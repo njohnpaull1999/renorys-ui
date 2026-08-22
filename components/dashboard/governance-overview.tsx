@@ -25,8 +25,8 @@ const meta: Record<
   },
   'm-approvals': {
     icon: ClipboardCheck,
-    ring: 'bg-teal-muted text-teal-foreground',
-    text: 'text-teal-foreground',
+    ring: 'bg-teal-muted text-teal',
+    text: 'text-teal',
   },
 }
 
