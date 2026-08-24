@@ -39,9 +39,12 @@ The project is a stock Next.js app and needs **no environment variables** and
 no build configuration — Vercel detects the framework and runs
 `next build` automatically.
 
-**One-click import:**
+**One-click import** (imports this repository directly):
 
-https://vercel.com/new/clone?repository-url=https://github.com/njohnpaull1999/polaris
+https://vercel.com/new/import?s=https://github.com/njohnpaull1999/polaris
+
+Pick a project name, leave every build setting at its detected default, and
+click Deploy. Vercel returns the live URL when the build finishes.
 
 **Or from the CLI:**
 
