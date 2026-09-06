@@ -54,10 +54,19 @@ vercel        # preview deployment
 vercel --prod # production deployment
 ```
 
+## Backend
+
+The governance API lives in [`services/api`](services/api) — a containerised
+FastAPI service that provisions the five governed workspace types through a
+policy-checked, approved and audited pipeline. It runs against a mock
+provisioner with no Microsoft 365 tenant required, and deploys to Fly.io from
+its own `fly.toml`. See [`services/api/README.md`](services/api/README.md).
+
 ## Project structure
 
 ```
 app/                    Next.js App Router entry, global styles
+services/api/           Python governance API (FastAPI, containerised)
 components/app-shell/   Shell, sidebar, top bar, navigation config
 components/dashboard/   Home dashboard sections
 components/workspace/   Split-screen AI create flow + summary panel
