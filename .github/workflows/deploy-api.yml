@@ -22,11 +22,15 @@ on:
       app_name:
         description: "Fly app name (must be globally unique)"
         required: false
-        default: polaris-api
+        default: polaris-confmq
       cors_origins:
         description: "Comma-separated origins allowed to call the API (e.g. the Vercel URL)"
         required: false
         default: ""
+      fly_org:
+        description: "Fly organisation slug that owns the app"
+        required: false
+        default: personal
   push:
     branches:
       - master
@@ -41,7 +45,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  APP_NAME: ${{ inputs.app_name || 'polaris-api' }}
+  APP_NAME: ${{ inputs.app_name || 'polaris-confmq' }}
+  FLY_ORG: ${{ inputs.fly_org || 'personal' }}
 
 jobs:
   test:
@@ -140,7 +145,21 @@ jobs:
 
       - uses: superfly/flyctl-actions/setup-flyctl@master
 
-      - name: Create the app if it does not exist
+      # Reports what the token can actually see. An app-scoped deploy token
+      # authenticates fine but cannot create apps or list organisations, so
+      # its "unauthorized" on creation is otherwise indistinguishable from a
+      # wrong org slug.
+      - name: Diagnose the token
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          flyctl version
+          echo "--- whoami ---"
+          flyctl auth whoami || echo "(cannot resolve an account — token is likely app-scoped)"
+          echo "--- apps visible to this token ---"
+          flyctl apps list || echo "(cannot list apps)"
+
+      - name: Ensure the app exists
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
@@ -148,11 +167,26 @@ jobs:
           # unlike parsing `apps list --json` it does not depend on flyctl's
           # output field casing, which has changed between versions.
           if flyctl status --app "${APP_NAME}" >/dev/null 2>&1; then
-            echo "App ${APP_NAME} already exists."
-          else
-            echo "Creating ${APP_NAME}..."
-            flyctl apps create "${APP_NAME}" --org personal
+            echo "App ${APP_NAME} exists."
+            exit 0
           fi
+
+          echo "App ${APP_NAME} not found. Attempting to create it in org ${FLY_ORG}..."
+          if flyctl apps create "${APP_NAME}" --org "${FLY_ORG}"; then
+            exit 0
+          fi
+
+          # Creating an app needs org-level rights that a deploy token
+          # deliberately lacks — that is the point of a deploy token — so say
+          # so rather than failing with a bare "unauthorized".
+          echo "::error::Cannot find or create Fly app '${APP_NAME}' in org '${FLY_ORG}'."
+          echo "The token authenticated but may not create apps. Either create it once yourself" >&2
+          echo "  fly apps create ${APP_NAME}" >&2
+          echo "or set FLY_API_TOKEN to an org-scoped token" >&2
+          echo "  fly tokens create org ${FLY_ORG}" >&2
+          echo "If the app already exists under a different name or org, re-run this workflow" >&2
+          echo "from the Actions tab with the app_name / fly_org inputs set correctly." >&2
+          exit 1
 
       # Staged secrets are written now but applied by the deploy below, so the
       # machine restarts once rather than twice. That matters while state is
