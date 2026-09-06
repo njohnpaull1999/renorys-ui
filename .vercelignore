@@ -1,0 +1,3 @@
+# The Python service is deployed separately (see services/api/README.md).
+# Excluding it keeps the Vercel build context to the Next.js app.
+services/
