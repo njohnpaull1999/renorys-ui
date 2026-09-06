@@ -1,0 +1,183 @@
+# Deploys services/api to Fly.io.
+#
+# The deploy runs here rather than from a developer's machine so that the Fly
+# credential lives in one place (a repository secret) and every deploy leaves
+# a log. It also means the service can be deployed and debugged by anyone with
+# push access, without installing flyctl.
+#
+# Required repository secret:
+#   FLY_API_TOKEN   — from `fly tokens create deploy` (preferred: scoped to
+#                     deploys) or `fly auth token` (full account access).
+#
+# Optional repository secret:
+#   POLARIS_API_KEY — shared secret the frontend must send as X-API-Key.
+#                     Held as a secret rather than a workflow input so it never
+#                     appears in a run's parameters or logs.
+
+name: Deploy API to Fly.io
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: "Fly app name (must be globally unique)"
+        required: false
+        default: polaris-api
+      cors_origins:
+        description: "Comma-separated origins allowed to call the API (e.g. the Vercel URL)"
+        required: false
+        default: ""
+  push:
+    branches:
+      - master
+      - "claude/**"
+    paths:
+      - "services/api/**"
+      - ".github/workflows/deploy-api.yml"
+
+# Never let two deploys of the same app overlap.
+concurrency:
+  group: fly-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_NAME: ${{ inputs.app_name || 'polaris-api' }}
+
+jobs:
+  test:
+    name: Domain and service tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The domain and service suites import nothing outside the standard
+      # library, so they run before any dependency is installed. If these fail,
+      # nothing is deployed.
+      - name: Run dependency-free suites
+        working-directory: services/api
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: Install dependencies
+        working-directory: services/api
+        run: pip install -r requirements-dev.txt
+
+      - name: Run the full suite, including the HTTP layer
+        working-directory: services/api
+        run: pytest -v
+
+  deploy:
+    name: Deploy to Fly.io
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Fail with an actionable message rather than an opaque flyctl auth
+      # error, which is the single most confusing first-deploy failure.
+      - name: Check the Fly token is present
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [ -z "${FLY_API_TOKEN}" ]; then
+            echo "::error::FLY_API_TOKEN is not set. Add it under Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Create the app if it does not exist
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          # `flyctl status` exits non-zero for an app that does not exist, and
+          # unlike parsing `apps list --json` it does not depend on flyctl's
+          # output field casing, which has changed between versions.
+          if flyctl status --app "${APP_NAME}" >/dev/null 2>&1; then
+            echo "App ${APP_NAME} already exists."
+          else
+            echo "Creating ${APP_NAME}..."
+            flyctl apps create "${APP_NAME}" --org personal
+          fi
+
+      # Staged secrets are written now but applied by the deploy below, so the
+      # machine restarts once rather than twice. That matters while state is
+      # held in memory: every restart resets to seed data.
+      - name: Stage secrets
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          CORS_ORIGINS: ${{ inputs.cors_origins }}
+          POLARIS_API_KEY: ${{ secrets.POLARIS_API_KEY }}
+        working-directory: services/api
+        run: |
+          if [ -n "${CORS_ORIGINS}" ]; then
+            echo "Staging CORS_ORIGINS=${CORS_ORIGINS}"
+            flyctl secrets set --app "${APP_NAME}" --stage "CORS_ORIGINS=${CORS_ORIGINS}"
+          else
+            echo "No cors_origins supplied — the browser will not be able to call this API yet."
+          fi
+          if [ -n "${POLARIS_API_KEY}" ]; then
+            echo "Staging API_KEY (value not logged)"
+            flyctl secrets set --app "${APP_NAME}" --stage "API_KEY=${POLARIS_API_KEY}"
+          fi
+
+      - name: Deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        working-directory: services/api
+        # --remote-only builds on Fly's builder, so the runner needs no
+        # registry credentials and the image is built where it will run.
+        run: flyctl deploy --remote-only --app "${APP_NAME}"
+
+      - name: Report status
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        working-directory: services/api
+        if: always()
+        run: flyctl status --app "${APP_NAME}" || true
+
+      # Startup failures show here rather than only in `fly logs`, which is
+      # what makes a failed deploy diagnosable from the Actions run alone.
+      - name: Recent logs
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        if: always()
+        run: timeout 30 flyctl logs --app "${APP_NAME}" --no-tail || true
+
+      - name: Health check
+        run: |
+          URL="https://${APP_NAME}.fly.dev/health"
+          echo "Polling ${URL}"
+          for attempt in $(seq 1 20); do
+            if curl -fsS --max-time 10 "${URL}"; then
+              echo
+              echo "Service is healthy."
+              exit 0
+            fi
+            echo "  attempt ${attempt}/20 — not ready yet"
+            sleep 10
+          done
+          echo "::error::Health check never passed. Check the logs above."
+          exit 1
+
+      - name: End-to-end smoke test
+        env:
+          POLARIS_API_KEY: ${{ secrets.POLARIS_API_KEY }}
+        working-directory: services/api
+        run: ./scripts/smoke.sh "https://${APP_NAME}.fly.dev" "${POLARIS_API_KEY}"
+
+      - name: Summarise
+        if: success()
+        run: |
+          {
+            echo "### API deployed"
+            echo
+            echo "- URL: https://${APP_NAME}.fly.dev"
+            echo "- Health: https://${APP_NAME}.fly.dev/health"
+            echo "- Docs: https://${APP_NAME}.fly.dev/docs"
+            echo
+            echo "Full create path verified end to end by the smoke test."
+          } >> "$GITHUB_STEP_SUMMARY"
