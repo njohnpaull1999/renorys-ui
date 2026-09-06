@@ -69,9 +69,60 @@ jobs:
         working-directory: services/api
         run: pytest -v
 
+  build:
+    name: Build and exercise the container
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Builds the same image Fly will run. Doing it here means a broken
+      # Dockerfile fails in seconds against a local daemon rather than halfway
+      # through a remote Fly build.
+      - name: Build the image
+        run: docker build -t polaris-api:ci services/api
+
+      - name: Start the container
+        run: |
+          docker run -d --name polaris-api-ci -p 8000:8000 \
+            -e CORS_ORIGINS=http://localhost:3000 \
+            -e MOCK_STEP_DELAY_SECONDS=0.1 \
+            polaris-api:ci
+
+      - name: Wait for health
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 5 http://localhost:8000/health; then
+              echo
+              echo "Container is healthy."
+              exit 0
+            fi
+            echo "  attempt ${attempt}/30 — not ready yet"
+            sleep 2
+          done
+          echo "::error::The container never became healthy."
+          docker logs polaris-api-ci
+          exit 1
+
+      # Exercises the real create path — policy pre-flight, submit, approval,
+      # provisioning, audit — against the built image rather than the source
+      # tree, so anything the image misses (a file not COPYed, a missing
+      # dependency) surfaces here.
+      - name: Smoke test the container
+        working-directory: services/api
+        run: ./scripts/smoke.sh http://localhost:8000
+
+      - name: Container logs
+        if: always()
+        run: docker logs polaris-api-ci || true
+
+      - name: Stop the container
+        if: always()
+        run: docker rm -f polaris-api-ci || true
+
   deploy:
     name: Deploy to Fly.io
-    needs: test
+    needs: [test, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
