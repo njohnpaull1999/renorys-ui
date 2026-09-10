@@ -58,6 +58,12 @@ PROBES = (
         "/sites/root?$select=id,webUrl",
         "Confirms SharePoint is reachable and reports the tenant's root site URL.",
     ),
+    (
+        "site-permissions",
+        "/sites/root/permissions",
+        "Whether this app can manage site grants, which decides if it can grant "
+        "itself access to sites it creates.",
+    ),
 )
 
 #: Reading published labels with an *application* permission has moved between
@@ -357,6 +363,33 @@ def _check_sharepoint_host(report: dict) -> None:
         print(f"SharePoint root: {actual} (matches SHAREPOINT_HOST)")
 
 
+def _print_site_access(report: dict) -> None:
+    """Say whether provisioning can grant itself access to the sites it makes.
+
+    Reading a site's permissions and creating one need the same privilege, so
+    a read-only GET answers a question about a write without performing one.
+    Under Sites.Selected alone this is expected to be refused — that is the
+    boundary working, not a fault — but which it is should be a fact about the
+    tenant rather than a claim from the documentation.
+    """
+    probe = next((p for p in report.get("probes", []) if p["name"] == "site-permissions"), None)
+    if probe is None:
+        return
+    print()
+    if probe["ok"]:
+        print("Site permissions: readable, so this app can grant itself site access.")
+        print("Provisioning's grant_site_access step will work unattended.")
+        return
+
+    print(f"Site permissions: not manageable by this app ({probe['status']}).")
+    print("Expected under Sites.Selected: an app holding it cannot widen its own")
+    print("access. Provisioning will create the container and then stop at")
+    print("grant_site_access with the exact command an administrator needs:")
+    print("  Grant-PnPAzureADAppSitePermission -AppId <id> -Site <url> -Permissions Write")
+    print("Granting Sites.FullControl.All would let it self-grant, at the cost of")
+    print("full control over every site in the tenant.")
+
+
 def _print_labels(report: dict) -> None:
     """List the published sensitivity labels and their GUIDs.
 
@@ -396,6 +429,7 @@ def main() -> int:
     render(destination)
     if got_token:
         _check_sharepoint_host(report)
+        _print_site_access(report)
         _print_labels(report)
     return 0 if got_token else 1
 
