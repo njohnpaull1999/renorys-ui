@@ -319,6 +319,7 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          SHAREPOINT_HOST: ${{ vars.SHAREPOINT_HOST }}
         working-directory: services/api
         run: |
           if [ -n "${CORS_ORIGINS}" ]; then
@@ -370,6 +371,18 @@ jobs:
             echo "No Graph token can be acquired without it. Add the Directory"
             echo "(tenant) ID from the app registration overview as the"
             echo "AZURE_TENANT_ID repository secret or variable."
+          fi
+
+          # fly.toml carries a placeholder host, and every site URL Polaris
+          # composes, reserves and displays is built from it. A wrong value is
+          # not a cosmetic problem: it produces URLs that belong to no tenant.
+          if [ -n "${SHAREPOINT_HOST}" ]; then
+            echo "Staging SHAREPOINT_HOST=${SHAREPOINT_HOST}"
+            flyctl secrets set --app "${APP_NAME}" --stage "SHAREPOINT_HOST=${SHAREPOINT_HOST}"
+          else
+            echo "::warning::SHAREPOINT_HOST is not set, so the placeholder in"
+            echo "fly.toml is in effect and composed site URLs will be wrong."
+            echo "The Entra ID check reports the tenant's real root site URL."
           fi
 
           # GRAPH_ENABLED is never staged here, by design. Credentials being
