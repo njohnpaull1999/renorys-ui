@@ -45,7 +45,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U polaris -d polaris"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -93,19 +93,24 @@ jobs:
       - name: Wait for the API
         run: |
           for attempt in $(seq 1 30); do
-            if curl -fsS --max-time 5 http://localhost:8000/health | tee /tmp/health.json; then
+            # `curl -o file`, never `curl | tee`: the exit status of a pipeline
+            # is the *last* command's, so piping made this loop see tee's
+            # success and treat an unreachable API as ready on the first
+            # attempt.
+            if curl -fsS --max-time 5 -o /tmp/health.json http://localhost:8000/health; then
+              cat /tmp/health.json
               echo
               # Starting on in-memory storage when a database was configured is
               # a silent downgrade; fail loudly instead.
-              grep -q '"storage":"postgres"' /tmp/health.json || {
-                echo "::error::API did not come up on postgres storage."
-                docker logs polaris-api-e2e
-                exit 1
-              }
-              echo "API ready on postgres."
-              exit 0
+              if grep -q '"storage":"postgres"' /tmp/health.json; then
+                echo "API ready on postgres."
+                exit 0
+              fi
+              echo "::error::The API is up but did not attach to postgres."
+              docker logs polaris-api-e2e
+              exit 1
             fi
-            echo "  attempt ${attempt}/30"
+            echo "  attempt ${attempt}/30 — not ready yet"
             sleep 2
           done
           docker logs polaris-api-e2e
