@@ -188,6 +188,11 @@ export interface Health {
   status: string
   environment: string
   provisioner: string
+  /** 'postgres' when a database is configured, 'memory' otherwise. */
+  storage: string
+  /** False when a database was configured but could not be used — the case
+   *  where the service runs but nothing is being kept. */
+  databaseReady: boolean
   graphConfigured: boolean
   version: string
 }

@@ -111,7 +111,10 @@ function specs(health: { value: Health | null }): CheckSpec[] {
       run: async (signal) => {
         const result = await getHealth(signal)
         health.value = result
-        return `${result.status} · ${result.environment} · provisioner ${result.provisioner} · v${result.version}`
+        return (
+          `${result.status} · ${result.environment} · provisioner ` +
+          `${result.provisioner} · storage ${result.storage} · v${result.version}`
+        )
       },
     },
     {

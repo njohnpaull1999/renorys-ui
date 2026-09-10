@@ -74,6 +74,87 @@ jobs:
         working-directory: services/api
         run: pytest -v
 
+  database:
+    name: Migrations and repositories
+    needs: test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: polaris
+          POSTGRES_PASSWORD: polaris
+          POSTGRES_DB: polaris
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://polaris:polaris@localhost:5432/polaris?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        working-directory: services/api
+        run: pip install -r requirements-dev.txt
+
+      - name: Apply migrations
+        working-directory: services/api
+        run: alembic upgrade head
+
+      # A migration that cannot be undone is a migration you cannot deploy with
+      # confidence, so the down path is exercised rather than assumed.
+      - name: Verify the migration is reversible
+        working-directory: services/api
+        run: |
+          alembic downgrade base
+          alembic upgrade head
+
+      - name: Confirm the schema is what the code expects
+        working-directory: services/api
+        run: |
+          python - <<'PYCHECK'
+          import asyncio, os
+          from sqlalchemy import text
+          from app.db.session import create_engine
+
+          EXPECTED = {
+              "tenants", "divisions", "principals", "workspaces", "workspace_owners",
+              "provisioning_requests", "request_steps", "policy_evaluations",
+              "approvals", "audit_events", "entra_groups", "group_memberships",
+              "workspace_access_grants", "sync_runs", "certifications",
+              "certification_decisions", "policy_violations",
+          }
+
+          async def main():
+              engine = create_engine(os.environ["DATABASE_URL"])
+              async with engine.connect() as conn:
+                  rows = await conn.execute(text(
+                      "select table_name from information_schema.tables "
+                      "where table_schema = 'public'"
+                  ))
+                  present = {r[0] for r in rows}
+                  missing = EXPECTED - present
+                  assert not missing, f"missing tables: {sorted(missing)}"
+                  # The recursive view is the piece most likely to be silently wrong.
+                  await conn.execute(text("select * from effective_access limit 1"))
+              await engine.dispose()
+              print(f"{len(EXPECTED)} tables present; effective_access queryable")
+
+          asyncio.run(main())
+          PYCHECK
+
+      - name: Run repository tests
+        working-directory: services/api
+        run: pytest tests/test_repositories.py -v
+
   build:
     name: Build and exercise the container
     needs: test
@@ -127,7 +208,7 @@ jobs:
 
   deploy:
     name: Deploy to Fly.io
-    needs: [test, build]
+    needs: [test, build, database]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -204,6 +285,7 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           CORS_ORIGINS: ${{ inputs.cors_origins || vars.CORS_ORIGINS }}
           CORS_ORIGIN_REGEX: ${{ vars.CORS_ORIGIN_REGEX }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           POLARIS_API_KEY: ${{ secrets.POLARIS_API_KEY }}
         working-directory: services/api
         run: |
@@ -215,6 +297,10 @@ jobs:
             echo "which already covers every polaris-*.vercel.app deployment."
             echo "Add the CORS_ORIGINS repository variable only for origins the regex"
             echo "does not cover, such as a custom domain."
+          fi
+          if [ -n "${DATABASE_URL}" ]; then
+            echo "Staging DATABASE_URL (value not logged)"
+            flyctl secrets set --app "${APP_NAME}" --stage "DATABASE_URL=${DATABASE_URL}"
           fi
           if [ -n "${CORS_ORIGIN_REGEX}" ]; then
             echo "Staging CORS_ORIGIN_REGEX=${CORS_ORIGIN_REGEX}"
@@ -233,15 +319,23 @@ jobs:
         # registry credentials and the image is built where it will run.
         run: flyctl deploy --remote-only --app "${APP_NAME}"
 
-      # Authoritative guarantee of the single-instance constraint above.
-      # Fly provisions a second machine on a fresh app for high availability;
-      # with unshared in-process state that turns every other request into a
-      # 404, so the count is pinned rather than left to configuration.
-      - name: Pin to a single machine
+      # Instance count follows durability. With state in process, a second
+      # machine turns every other request into a 404 because the two share
+      # nothing — so the count is pinned to one. With Postgres behind it, that
+      # constraint is gone and a second machine is worth having.
+      - name: Set the instance count
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         working-directory: services/api
-        run: flyctl scale count 1 --app "${APP_NAME}" --yes
+        run: |
+          if [ -n "${DATABASE_URL}" ]; then
+            echo "Postgres configured — running two machines."
+            flyctl scale count 2 --app "${APP_NAME}" --yes
+          else
+            echo "In-memory state — pinning to a single machine."
+            flyctl scale count 1 --app "${APP_NAME}" --yes
+          fi
 
       - name: Report status
         env:

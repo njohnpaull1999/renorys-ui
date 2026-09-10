@@ -30,6 +30,10 @@ test.describe('connectivity diagnostics', () => {
     await expect(page.locator('[data-fact="microsoft-graph"]')).toContainText(
       'Not configured',
     )
+    // CI runs the API against a real Postgres, so this must report durable
+    // storage — an in-memory fallback here would mean the database silently
+    // failed to attach.
+    await expect(page.locator('[data-fact="storage"]')).toContainText('durable')
 
     // The name-composition check proves the server derives governed names —
     // if the UI were composing it locally, this row would not exist.

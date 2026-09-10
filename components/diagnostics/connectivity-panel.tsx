@@ -164,6 +164,23 @@ function Summary({
           <Fact label="Environment" value={report.health.environment} />
           <Fact label="Provisioner" value={report.health.provisioner} />
           <Fact
+            label="Storage"
+            value={
+              report.health.storage === 'postgres'
+                ? report.health.databaseReady
+                  ? 'Postgres · durable'
+                  : 'Postgres configured but UNAVAILABLE'
+                : 'In memory · lost on restart'
+            }
+            // A database that was configured and then failed is the worst case:
+            // the service looks healthy while keeping nothing.
+            tone={
+              report.health.storage === 'postgres' && report.health.databaseReady
+                ? 'muted'
+                : 'risk'
+            }
+          />
+          <Fact
             label="Microsoft Graph"
             value={report.health.graphConfigured ? 'Configured' : 'Not configured'}
             tone={report.health.graphConfigured ? 'risk' : 'muted'}
