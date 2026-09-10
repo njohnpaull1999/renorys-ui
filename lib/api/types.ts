@@ -1,0 +1,193 @@
+/**
+ * Wire types for the Polaris governance API.
+ *
+ * These mirror the Pydantic schemas in `services/api/app/api/schemas.py`. The
+ * service serialises camelCase deliberately so these types need no mapping
+ * layer — a field added there is a field added here, with the same name.
+ *
+ * Kept separate from `lib/mock-data.ts`: that file is the demo fallback used
+ * when no API is configured, and its types describe the same domain but are
+ * not the wire contract.
+ */
+
+export type WorkspaceType =
+  | 'SharePoint Site'
+  | 'Microsoft Team'
+  | 'External Collaboration'
+  | 'GADD Deal Site'
+  | 'Five Arrows Deal Site'
+
+export type Sensitivity = 'Internal' | 'Confidential' | 'Strictly Confidential'
+
+export type ExternalSharing = 'Disabled' | 'Approved Domains' | 'Any Guest'
+
+export type RequestStatus =
+  | 'Draft'
+  | 'Policy Blocked'
+  | 'Awaiting Approval'
+  | 'Provisioning'
+  | 'Completed'
+  | 'Failed'
+  | 'Rejected'
+
+export type StepStatus =
+  | 'Pending'
+  | 'Running'
+  | 'Succeeded'
+  | 'Failed'
+  | 'Skipped'
+
+export type PolicySeverity = 'Blocking' | 'Warning' | 'Info'
+
+/** The slots the conversation collects. Everything but the type is optional so
+ *  a partially-filled request can be previewed and policy-checked mid-flow. */
+export interface WorkspaceRequestBody {
+  workspaceType: WorkspaceType
+  name?: string | null
+  divisionCode?: string | null
+  sensitivity?: Sensitivity | null
+  primaryOwner?: string | null
+  secondaryOwner?: string | null
+  externalSharing?: ExternalSharing | null
+  guestDomains?: string[]
+  dealCode?: string | null
+  templateId?: string | null
+  justification?: string | null
+}
+
+export interface PolicyFinding {
+  ruleId: string
+  severity: PolicySeverity
+  title: string
+  detail: string
+  passed: boolean
+}
+
+export interface PolicyEvaluation {
+  passed: boolean
+  findings: PolicyFinding[]
+  blockingCount: number
+  warningCount: number
+  evaluatedAt: string
+}
+
+export interface NamePreview {
+  displayName: string
+  siteUrl: string | null
+  ownersGroup: string | null
+  membersGroup: string | null
+  complete: boolean
+}
+
+export interface ProvisioningStep {
+  key: string
+  label: string
+  status: StepStatus
+  detail: string | null
+  startedAt: string | null
+  finishedAt: string | null
+}
+
+export interface ProvisioningRequest {
+  id: string
+  displayName: string
+  workspaceType: WorkspaceType
+  status: RequestStatus
+  progress: number
+  steps: ProvisioningStep[]
+  evaluation: PolicyEvaluation | null
+  workspaceId: string | null
+  error: string | null
+  requestedBy: string | null
+  approver: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ApiWorkspace {
+  id: string
+  displayName: string
+  name: string
+  type: WorkspaceType
+  division: string
+  divisionCode: string
+  sensitivity: Sensitivity
+  status: string
+  role: string
+  siteUrl: string | null
+  owners: string[]
+  externalSharing: ExternalSharing
+  templateId: string | null
+  dealCode: string | null
+  certificationDue: string | null
+  createdAt: string
+}
+
+/** Drives the conversation's options: which sensitivities a type permits, what
+ *  it requires, and the step plan it will run. */
+export interface WorkspaceTypeSpec {
+  type: WorkspaceType
+  description: string
+  containerKind: string
+  templateId: string
+  templateName: string
+  allowedSensitivities: Sensitivity[]
+  defaultSensitivity: Sensitivity
+  allowedExternalSharing: ExternalSharing[]
+  defaultExternalSharing: ExternalSharing
+  requiresSecondaryOwner: boolean
+  requiresApproval: boolean
+  requiresDealCode: boolean
+  requiresJustification: boolean
+  lockedDivisionCode: string | null
+  retentionYears: number
+  certificationIntervalDays: number
+  steps: string[]
+}
+
+export interface Division {
+  name: string
+  code: string
+}
+
+export interface Principal {
+  upn: string
+  displayName: string
+  id: string | null
+  divisionCode: string | null
+}
+
+export interface AuditEvent {
+  id: string
+  actor: string
+  action: string
+  target: string
+  detail: string
+  correlationId: string | null
+  occurredAt: string
+}
+
+export interface Metric {
+  id: string
+  label: string
+  value: number
+  hint: string
+  tone: string
+}
+
+export interface PendingActionCard {
+  id: string
+  kind: 'ownership' | 'access-review' | 'certification' | 'violation'
+  title: string
+  count: number
+  description: string
+  emphasis: 'neutral' | 'governance' | 'warning' | 'risk'
+}
+
+export interface Health {
+  status: string
+  environment: string
+  provisioner: string
+  graphConfigured: boolean
+  version: string
+}

@@ -1,3 +1,5 @@
+'use client'
+
 import {
   Archive,
   ArrowLeftRight,
@@ -9,6 +11,9 @@ import {
 
 import { cn } from '@/lib/utils'
 import { recentActivity, type ActivityItem } from '@/lib/mock-data'
+import { getAudit } from '@/lib/api/client'
+import { toActivityItem } from '@/lib/api/adapters'
+import { useApi } from '@/hooks/use-api'
 import type { LucideIcon } from 'lucide-react'
 
 const kindMeta: Record<
@@ -30,12 +35,15 @@ const kindMeta: Record<
 }
 
 export function RecentActivity() {
+  const { data } = useApi((signal) => getAudit(8, signal))
+  const items = data ? data.map(toActivityItem) : recentActivity
+
   return (
     <ol className="flex flex-col">
-      {recentActivity.map((item, i) => {
+      {items.map((item, i) => {
         const m = kindMeta[item.kind]
         const Icon = m.icon
-        const isLast = i === recentActivity.length - 1
+        const isLast = i === items.length - 1
         return (
           <li key={item.id} className="flex gap-3">
             <div className="flex flex-col items-center">

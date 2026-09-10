@@ -5,6 +5,9 @@ import { MoreHorizontal, SlidersHorizontal } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { workspaces, type Workspace } from '@/lib/mock-data'
+import { listWorkspaces } from '@/lib/api/client'
+import { toWorkspace } from '@/lib/api/adapters'
+import { useApi } from '@/hooks/use-api'
 import { Button } from '@/components/ui/button'
 import {
   Table,
@@ -42,8 +45,10 @@ export function MyWorkspacesTable({
   onManage: (intent: string) => void
 }) {
   const [filter, setFilter] = useState<Filter>('all')
+  const { data } = useApi(listWorkspaces)
+  const source = data ? data.map(toWorkspace) : workspaces
 
-  const rows = workspaces.filter((w) => {
+  const rows = source.filter((w) => {
     if (filter === 'owned') return w.role === 'Owner'
     if (filter === 'attention') return attentionStatuses.includes(w.status)
     return true

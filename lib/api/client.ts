@@ -1,0 +1,212 @@
+/**
+ * Client for the Polaris governance API.
+ *
+ * The browser calls the service directly, which is why the service needs the
+ * frontend origin in its CORS allow-list. The base URL is baked in at build
+ * time from `NEXT_PUBLIC_POLARIS_API_URL`.
+ *
+ * When that variable is unset the app runs in demo mode against the seed data
+ * in `lib/mock-data.ts` rather than erroring — a Vercel preview with no backend
+ * attached should still render, and `isApiConfigured` is what every caller uses
+ * to decide which source it is showing.
+ *
+ * Note on authentication: there is deliberately no API key here. A key shipped
+ * to a browser is not a secret, so gating the API that way would be theatre.
+ * Real authentication arrives with Entra ID SSO; until then the acting user is
+ * sent as a header, which is honest about being unverified.
+ */
+
+import type {
+  ApiWorkspace,
+  AuditEvent,
+  Division,
+  Health,
+  Metric,
+  NamePreview,
+  PendingActionCard,
+  PolicyEvaluation,
+  Principal,
+  ProvisioningRequest,
+  WorkspaceRequestBody,
+  WorkspaceTypeSpec,
+} from '@/lib/api/types'
+
+const RAW_BASE_URL = process.env.NEXT_PUBLIC_POLARIS_API_URL ?? ''
+
+/** Base URL without a trailing slash, so path joins never double up. */
+export const API_BASE_URL = RAW_BASE_URL.trim().replace(/\/+$/, '')
+
+/** False when no backend is configured — callers fall back to demo data. */
+export const isApiConfigured = API_BASE_URL.length > 0
+
+/**
+ * Identity of the acting user.
+ *
+ * Sent as `X-Polaris-User` and used by the service for audit records and
+ * segregation-of-duties checks. It is a header rather than a token because
+ * there is no authentication yet; this is the single line that changes when
+ * Entra ID SSO lands.
+ */
+export const ACTING_USER = 'eleanor.vance@contoso.com'
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly detail?: string,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST'
+  body?: unknown
+  signal?: AbortSignal
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (!isApiConfigured) {
+    throw new ApiError(
+      'No API is configured. Set NEXT_PUBLIC_POLARIS_API_URL to the Polaris API origin.',
+      0,
+    )
+  }
+
+  const { method = 'GET', body, signal } = options
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Polaris-User': ACTING_USER,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: 'no-store',
+    })
+  } catch (cause) {
+    // A network-level failure here is usually one of two things, and the
+    // distinction is invisible to JavaScript: the service is down, or the
+    // browser blocked the response because the origin is not in the service's
+    // CORS allow-list. Say both rather than reporting a bare "failed to fetch".
+    throw new ApiError(
+      `Could not reach the Polaris API at ${API_BASE_URL}. It may be unreachable, ` +
+        'or this origin may not be in its CORS_ORIGINS allow-list.',
+      0,
+      cause instanceof Error ? cause.message : undefined,
+    )
+  }
+
+  if (!response.ok) {
+    let detail: string | undefined
+    try {
+      const payload = await response.json()
+      detail = typeof payload?.detail === 'string' ? payload.detail : undefined
+    } catch {
+      // Error bodies are not always JSON; the status alone still tells us enough.
+    }
+    throw new ApiError(
+      detail ?? `The Polaris API returned ${response.status} for ${path}.`,
+      response.status,
+      detail,
+    )
+  }
+
+  if (response.status === 204) return undefined as T
+  return (await response.json()) as T
+}
+
+const v1 = (path: string) => `/api/v1${path}`
+
+// --- reference data ------------------------------------------------------
+
+export const getHealth = (signal?: AbortSignal) =>
+  request<Health>('/health', { signal })
+
+export const getWorkspaceTypes = (signal?: AbortSignal) =>
+  request<WorkspaceTypeSpec[]>(v1('/catalog/workspace-types'), { signal })
+
+export const getDivisions = (signal?: AbortSignal) =>
+  request<Division[]>(v1('/divisions'), { signal })
+
+export const getUsers = (query?: string, signal?: AbortSignal) =>
+  request<Principal[]>(
+    v1(`/users${query ? `?q=${encodeURIComponent(query)}` : ''}`),
+    { signal },
+  )
+
+// --- the create path -----------------------------------------------------
+
+/** Live governed name and URLs. Accepts a partially-filled request. */
+export const previewName = (body: WorkspaceRequestBody, signal?: AbortSignal) =>
+  request<NamePreview>(v1('/workspaces/preview'), {
+    method: 'POST',
+    body,
+    signal,
+  })
+
+/** Run the policy checklist without creating anything. */
+export const policyCheck = (body: WorkspaceRequestBody, signal?: AbortSignal) =>
+  request<PolicyEvaluation>(v1('/workspaces/policy-check'), {
+    method: 'POST',
+    body,
+    signal,
+  })
+
+/** Submit a create request. Returns immediately with a request to poll. */
+export const submitWorkspace = (body: WorkspaceRequestBody, signal?: AbortSignal) =>
+  request<ProvisioningRequest>(v1('/workspaces'), {
+    method: 'POST',
+    body,
+    signal,
+  })
+
+export const getRequest = (id: string, signal?: AbortSignal) =>
+  request<ProvisioningRequest>(v1(`/requests/${id}`), { signal })
+
+/**
+ * Approve a gated request.
+ *
+ * `decidedBy` must differ from the requester — the service enforces
+ * segregation of duties and returns 409 if it does not.
+ */
+export const approveRequest = (
+  id: string,
+  decidedBy: string,
+  signal?: AbortSignal,
+) =>
+  request<ProvisioningRequest>(v1(`/requests/${id}/approve`), {
+    method: 'POST',
+    body: { decidedBy },
+    signal,
+  })
+
+export const rejectRequest = (
+  id: string,
+  decidedBy: string,
+  comment?: string,
+  signal?: AbortSignal,
+) =>
+  request<ProvisioningRequest>(v1(`/requests/${id}/reject`), {
+    method: 'POST',
+    body: { decidedBy, comment },
+    signal,
+  })
+
+// --- dashboard -----------------------------------------------------------
+
+export const listWorkspaces = (signal?: AbortSignal) =>
+  request<ApiWorkspace[]>(v1('/workspaces'), { signal })
+
+export const getMetrics = (signal?: AbortSignal) =>
+  request<Metric[]>(v1('/dashboard/metrics'), { signal })
+
+export const getPendingActions = (signal?: AbortSignal) =>
+  request<PendingActionCard[]>(v1('/dashboard/pending-actions'), { signal })
+
+export const getAudit = (limit = 20, signal?: AbortSignal) =>
+  request<AuditEvent[]>(v1(`/audit?limit=${limit}`), { signal })

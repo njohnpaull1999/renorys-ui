@@ -191,10 +191,18 @@ jobs:
       # Staged secrets are written now but applied by the deploy below, so the
       # machine restarts once rather than twice. That matters while state is
       # held in memory: every restart resets to seed data.
-      - name: Stage secrets
+      # CORS_ORIGINS comes from the repository variable of the same name, so the
+      # allowed frontend origins are configured once in GitHub rather than being
+      # re-typed on every manual deploy. A workflow_dispatch input overrides it
+      # for a one-off deploy without editing the variable.
+      #
+      # It is a variable and not a secret deliberately: an allow-list of public
+      # origins is not confidential, and keeping it visible means the value in
+      # effect can be read straight off the run log.
+      - name: Stage configuration
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-          CORS_ORIGINS: ${{ inputs.cors_origins }}
+          CORS_ORIGINS: ${{ inputs.cors_origins || vars.CORS_ORIGINS }}
           POLARIS_API_KEY: ${{ secrets.POLARIS_API_KEY }}
         working-directory: services/api
         run: |
@@ -202,7 +210,10 @@ jobs:
             echo "Staging CORS_ORIGINS=${CORS_ORIGINS}"
             flyctl secrets set --app "${APP_NAME}" --stage "CORS_ORIGINS=${CORS_ORIGINS}"
           else
-            echo "No cors_origins supplied — the browser will not be able to call this API yet."
+            echo "::warning::Neither the cors_origins input nor the CORS_ORIGINS repository variable is set."
+            echo "Browsers will be blocked from calling this API. Add a repository variable named"
+            echo "CORS_ORIGINS under Settings -> Secrets and variables -> Actions -> Variables,"
+            echo "set to the frontend origin, e.g. https://your-app.vercel.app"
           fi
           if [ -n "${POLARIS_API_KEY}" ]; then
             echo "Staging API_KEY (value not logged)"
