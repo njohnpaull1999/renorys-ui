@@ -175,12 +175,19 @@ def find_labels(token: str) -> tuple[dict, list | None]:
             )
         attempts.append(f"{short} -> {result['status']}")
 
+    # 403 rather than 404 across the board is the informative case: the
+    # resources exist, and an application-only token is refused. Graph does not
+    # expose label definitions to app-only credentials, whatever the consented
+    # permission says — so this is not a consent gap to chase, and the GUIDs
+    # have to come from Security & Compliance PowerShell instead.
+    denied = all("-> 40" in attempt and "-> 404" not in attempt for attempt in attempts)
     return (
         {
             "name": "sensitivity-labels",
             "ok": False,
             "status": 0,
-            "detail": "no endpoint answered: " + "; ".join(attempts),
+            "detail": ("app-only access refused by every endpoint: " if denied else "no endpoint answered: ")
+            + "; ".join(attempts),
             "why": "Published label GUIDs, which apply_label needs.",
         },
         None,
@@ -359,6 +366,14 @@ def _print_labels(report: dict) -> None:
     """
     labels = report.get("sensitivityLabels")
     if labels is None:
+        # Not a failure to fix in this repository — see find_labels.
+        print()
+        print("Sensitivity labels: not readable with application-only credentials.")
+        print("Get the GUIDs from Security & Compliance PowerShell instead:")
+        print("  Connect-IPPSSession")
+        print("  Get-Label | Format-Table Name,Guid,ContentType")
+        print("ContentType names which labels are container-scoped — only those")
+        print("can be applied to a group or site.")
         return
     print()
     if not labels:
