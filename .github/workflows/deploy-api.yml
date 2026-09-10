@@ -206,9 +206,37 @@ jobs:
         if: always()
         run: docker rm -f polaris-api-ci || true
 
+  migrate:
+    name: Apply migrations to the deployment database
+    needs: [test, database, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Apply migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        working-directory: services/api
+        run: |
+          if [ -z "${DATABASE_URL}" ]; then
+            echo "No DATABASE_URL secret — the service will run on in-memory"
+            echo "storage. Nothing to migrate."
+            exit 0
+          fi
+          pip install -r requirements.txt
+          echo "Current revision:"
+          alembic current
+          alembic upgrade head
+          echo "Now at:"
+          alembic current
+
   deploy:
     name: Deploy to Fly.io
-    needs: [test, build, database]
+    needs: [test, build, database, migrate]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -353,13 +381,37 @@ jobs:
         run: timeout 30 flyctl logs --app "${APP_NAME}" --no-tail || true
 
       - name: Health check
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           URL="https://${APP_NAME}.fly.dev/health"
           echo "Polling ${URL}"
           for attempt in $(seq 1 20); do
-            if curl -fsS --max-time 10 "${URL}"; then
+            # Written to a file rather than piped: a pipeline's exit status is
+            # the last command's, so piping here would report success against
+            # an unreachable service.
+            if curl -fsS --max-time 10 -o /tmp/health.json "${URL}"; then
+              cat /tmp/health.json
               echo
-              echo "Service is healthy."
+              if [ -n "${DATABASE_URL}" ]; then
+                # A database was configured, so the service starting on
+                # in-memory storage is a silent downgrade — it would look
+                # healthy while keeping nothing.
+                if ! grep -q '"storage":"postgres"' /tmp/health.json; then
+                  echo "::error::A database is configured but the service is on in-memory storage."
+                  flyctl logs --app "${APP_NAME}" --no-tail || true
+                  exit 1
+                fi
+                if ! grep -q '"databaseReady":true' /tmp/health.json; then
+                  echo "::error::The service could not use the configured database."
+                  flyctl logs --app "${APP_NAME}" --no-tail || true
+                  exit 1
+                fi
+                echo "Service is healthy, on durable storage."
+              else
+                echo "Service is healthy (in-memory storage)."
+              fi
               exit 0
             fi
             echo "  attempt ${attempt}/20 — not ready yet"
