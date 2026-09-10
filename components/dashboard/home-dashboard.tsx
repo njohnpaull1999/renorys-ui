@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -28,7 +28,24 @@ interface FlowState {
 
 export function HomeDashboard() {
   const [flow, setFlow] = useState<FlowState | null>(null)
-  const [apiError, setApiError] = useState<string | null>(null)
+  // Every section reports independently: one endpoint failing while others
+  // succeed must still surface, or a partial outage looks like healthy data.
+  const [errors, setErrors] = useState<Record<string, string | null>>({})
+  const report = useCallback(
+    (key: string) => (message: string | null) =>
+      setErrors((previous) =>
+        previous[key] === message ? previous : { ...previous, [key]: message },
+      ),
+    [],
+  )
+  const apiError = useMemo(
+    () => Object.values(errors).find(Boolean) ?? null,
+    [errors],
+  )
+  const reportMetrics = useMemo(() => report('metrics'), [report])
+  const reportWorkspaces = useMemo(() => report('workspaces'), [report])
+  const reportPending = useMemo(() => report('pending'), [report])
+  const reportActivity = useMemo(() => report('activity'), [report])
   // Bumped when a flow closes so the dashboard sections remount and refetch —
   // a workspace provisioned through the conversation should appear in the
   // table without a page reload.
@@ -51,7 +68,10 @@ export function HomeDashboard() {
 
           <DataSourceBanner error={apiError} />
 
-          <GovernanceOverview key={`metrics-${refreshKey}`} onError={setApiError} />
+          <GovernanceOverview
+            key={`metrics-${refreshKey}`}
+            onError={reportMetrics}
+          />
 
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="flex flex-col gap-6 lg:col-span-2">
@@ -72,6 +92,7 @@ export function HomeDashboard() {
                   <MyWorkspacesTable
                     key={`workspaces-${refreshKey}`}
                     onManage={start}
+                    onError={reportWorkspaces}
                   />
                 </CardContent>
               </Card>
@@ -89,6 +110,7 @@ export function HomeDashboard() {
                   <PendingActions
                     key={`pending-${refreshKey}`}
                     onSelect={start}
+                    onError={reportPending}
                   />
                 </CardContent>
               </Card>
@@ -101,7 +123,10 @@ export function HomeDashboard() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <RecentActivity key={`activity-${refreshKey}`} />
+                  <RecentActivity
+                    key={`activity-${refreshKey}`}
+                    onError={reportActivity}
+                  />
                 </CardContent>
               </Card>
             </div>

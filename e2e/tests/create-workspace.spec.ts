@@ -179,5 +179,15 @@ test.describe('create a GADD deal site', () => {
     ).toBeDisabled()
 
     await page.screenshot({ path: 'screenshots/06-policy-blocked.png', fullPage: true })
+
+    // A blocking verdict must not be a dead end: every failing combination
+    // here is reachable through options the UI itself offered, so there has to
+    // be a way back that is not closing the window.
+    await page.getByRole('button', { name: 'Start over' }).click()
+    await expect(
+      page.getByText('What type of workspace are you setting up?').last(),
+    ).toBeVisible()
+    await chooseChip(page, 'Microsoft Team')
+    await expect(page.getByPlaceholder('e.g. Project Northwind')).toBeVisible()
   })
 })

@@ -88,12 +88,21 @@ export function usePolling<T>(
   options: {
     enabled: boolean
     intervalMs?: number
+    /** Consecutive failures tolerated before giving up. */
+    maxFailures?: number
     done: (value: T) => boolean
     onUpdate: (value: T) => void
     onError?: (message: string) => void
   },
 ) {
-  const { enabled, intervalMs = 1200, done, onUpdate, onError } = options
+  const {
+    enabled,
+    intervalMs = 1200,
+    maxFailures = 4,
+    done,
+    onUpdate,
+    onError,
+  } = options
 
   // Held in refs so changing callbacks do not restart the timer mid-poll.
   const doneRef = useRef(done)
@@ -109,15 +118,30 @@ export function usePolling<T>(
     let timer: ReturnType<typeof setTimeout> | undefined
     let active = true
 
+    // A provisioning run is several seconds of polling, so a single dropped
+    // request — a cold start, a 502, a blip — is expected. Treating one as
+    // fatal would tell the user their workspace failed while the backend went
+    // on to create it, which is the worst possible thing for this service to
+    // get wrong. Only a sustained loss of contact counts as a failure.
+    let consecutiveFailures = 0
+
     const tick = async () => {
       try {
         const value = await fetcher(controller.signal)
         if (!active) return
+        consecutiveFailures = 0
         updateRef.current(value)
         if (doneRef.current(value)) return
         timer = setTimeout(tick, intervalMs)
       } catch (cause: unknown) {
         if (!active || controller.signal.aborted) return
+        consecutiveFailures += 1
+        if (consecutiveFailures < maxFailures) {
+          // Back off a little on each retry rather than hammering a service
+          // that is already struggling.
+          timer = setTimeout(tick, intervalMs * consecutiveFailures)
+          return
+        }
         errorRef.current?.(
           cause instanceof ApiError
             ? cause.message

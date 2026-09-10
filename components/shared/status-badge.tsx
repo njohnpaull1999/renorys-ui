@@ -29,8 +29,17 @@ const statusStyles: Record<
   },
 }
 
+// The service types these fields as plain strings, so a value added
+// server-side can reach the browser before the frontend knows about it. An
+// unknown status must render in a neutral style, not throw on a missing
+// lookup and unmount the dashboard.
+const unknownStatus = {
+  wrap: 'border-border bg-muted text-muted-foreground',
+  dot: 'bg-muted-foreground',
+}
+
 export function StatusBadge({ status }: { status: WorkspaceStatus }) {
-  const s = statusStyles[status]
+  const s = statusStyles[status] ?? unknownStatus
   return (
     <span
       className={cn(
@@ -60,7 +69,8 @@ export function SensitivityBadge({
     <span
       className={cn(
         'inline-flex h-6 w-fit items-center gap-1.5 rounded-md border px-2 text-xs font-medium whitespace-nowrap',
-        sensitivityStyles[sensitivity],
+        sensitivityStyles[sensitivity] ??
+          'border-border bg-muted text-muted-foreground',
       )}
     >
       {sensitivity === 'Strictly Confidential' && (

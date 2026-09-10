@@ -1,13 +1,13 @@
 'use client'
 
-import { useEffect } from 'react'
 import { LayoutGrid, BadgeCheck, TriangleAlert, ClipboardCheck } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { governanceMetrics, type GovernanceMetric } from '@/lib/mock-data'
 import { getMetrics } from '@/lib/api/client'
 import { toMetric } from '@/lib/api/adapters'
-import { useApi } from '@/hooks/use-api'
+import { useSectionData } from '@/hooks/use-section-data'
+import { Skeleton } from '@/components/ui/skeleton'
 import type { LucideIcon } from 'lucide-react'
 
 const meta: Record<
@@ -41,19 +41,26 @@ export function GovernanceOverview({
 }: {
   onError?: (message: string | null) => void
 } = {}) {
-  const { data, error } = useApi(getMetrics)
+  const { items, loading } = useSectionData(
+    getMetrics,
+    toMetric,
+    governanceMetrics,
+    onError,
+  )
 
-  useEffect(() => {
-    onError?.(error)
-  }, [error, onError])
-
-  // Falls back to seed data so the tiles never render empty; the dashboard
-  // banner is what tells the user the numbers are not live.
-  const metrics = data ? data.map(toMetric) : governanceMetrics
+  if (loading) {
+    return (
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-[7.5rem] w-full rounded-xl" />
+        ))}
+      </div>
+    )
+  }
 
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      {metrics.map((metric) => (
+      {items.map((metric) => (
         <MetricCard key={metric.id} metric={metric} />
       ))}
     </div>
