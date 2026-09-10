@@ -25,6 +25,16 @@ on:
     # Once a day. Enough to notice a deployment drifting out of sync without
     # generating noise.
     - cron: "17 7 * * *"
+  # Narrow on purpose: this checks live deployments, so it should run when the
+  # check itself changes, not on every commit. workflow_dispatch only becomes
+  # available once this file is on the default branch.
+  push:
+    branches:
+      - master
+      - "claude/**"
+    paths:
+      - ".github/workflows/production-check.yml"
+      - "e2e/tests/production.spec.ts"
 
 jobs:
   check:
