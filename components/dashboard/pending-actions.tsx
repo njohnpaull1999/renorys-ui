@@ -12,7 +12,8 @@ import { cn } from '@/lib/utils'
 import { pendingActions, type PendingAction } from '@/lib/mock-data'
 import { getPendingActions } from '@/lib/api/client'
 import { toPendingAction } from '@/lib/api/adapters'
-import { useApi } from '@/hooks/use-api'
+import { useSectionData } from '@/hooks/use-section-data'
+import { Skeleton } from '@/components/ui/skeleton'
 import type { LucideIcon } from 'lucide-react'
 
 const iconMap: Record<PendingAction['kind'], LucideIcon> = {
@@ -40,17 +41,36 @@ const emphasisMap: Record<
 
 export function PendingActions({
   onSelect,
+  onError,
 }: {
   onSelect: (intent: string) => void
+  onError?: (message: string | null) => void
 }) {
-  const { data } = useApi(getPendingActions)
-  const actions = data ? data.map(toPendingAction) : pendingActions
+  const { items, loading } = useSectionData(
+    getPendingActions,
+    toPendingAction,
+    pendingActions,
+    onError,
+  )
+
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-3">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-12 w-full" />
+        ))}
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col divide-y divide-border">
-      {actions.map((action) => {
-        const Icon = iconMap[action.kind]
-        const e = emphasisMap[action.emphasis]
+      {items.map((action) => {
+        // The service types `kind` as a plain string, so an unrecognised value
+        // must degrade to a neutral icon rather than render `<undefined />`,
+        // which React throws on.
+        const Icon = iconMap[action.kind] ?? ClipboardCheck
+        const e = emphasisMap[action.emphasis] ?? emphasisMap.neutral
         const intent =
           action.kind === 'access-review'
             ? 'review'

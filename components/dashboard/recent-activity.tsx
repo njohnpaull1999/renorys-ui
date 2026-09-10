@@ -13,7 +13,8 @@ import { cn } from '@/lib/utils'
 import { recentActivity, type ActivityItem } from '@/lib/mock-data'
 import { getAudit } from '@/lib/api/client'
 import { toActivityItem } from '@/lib/api/adapters'
-import { useApi } from '@/hooks/use-api'
+import { useSectionData } from '@/hooks/use-section-data'
+import { Skeleton } from '@/components/ui/skeleton'
 import type { LucideIcon } from 'lucide-react'
 
 const kindMeta: Record<
@@ -34,14 +35,32 @@ const kindMeta: Record<
   archived: { icon: Archive, ring: 'bg-muted text-muted-foreground' },
 }
 
-export function RecentActivity() {
-  const { data } = useApi((signal) => getAudit(8, signal))
-  const items = data ? data.map(toActivityItem) : recentActivity
+export function RecentActivity({
+  onError,
+}: {
+  onError?: (message: string | null) => void
+} = {}) {
+  const { items, loading } = useSectionData(
+    (signal) => getAudit(8, signal),
+    toActivityItem,
+    recentActivity,
+    onError,
+  )
+
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-10 w-full" />
+        ))}
+      </div>
+    )
+  }
 
   return (
     <ol className="flex flex-col">
       {items.map((item, i) => {
-        const m = kindMeta[item.kind]
+        const m = kindMeta[item.kind] ?? kindMeta.reviewed
         const Icon = m.icon
         const isLast = i === items.length - 1
         return (

@@ -62,23 +62,32 @@ because they are consumed at different times.
 | Value | Where it goes | Purpose |
 |---|---|---|
 | `NEXT_PUBLIC_POLARIS_API_URL` | **Vercel** → Settings → Environment Variables | Where the browser sends API calls. Inlined at build time, so a redeploy is needed after changing it. |
-| `CORS_ORIGINS` | **GitHub** → Settings → Secrets and variables → Actions → **Variables** | Which origins the API accepts browser calls from. Read by the API deploy workflow. |
+| `CORS_ORIGINS` | **GitHub** → Settings → Secrets and variables → Actions → **Variables** | *Optional.* Extra exact origins, for anything the regex below does not cover. |
 
-`CORS_ORIGINS` is the frontend's exact origin — scheme included, no trailing
-slash — and comma-separated with no spaces for more than one:
+Browser origins are matched by **pattern**, not by a hand-maintained list.
+Vercel mints a new hostname for every deployment — `polaris-<hash>` for a
+one-off, `polaris-git-<branch>` for a branch preview — so an exact allow-list
+breaks on every preview. The default pattern
+(`services/api/app/cors.py`) admits any `polaris-*.vercel.app` hostname, which
+means production, previews and one-off deployments all work with no
+configuration at all.
 
-```
-https://polaris.vercel.app,https://polaris-git-main-you.vercel.app
-```
+`CORS_ORIGINS` remains for anything the pattern does not cover, such as
+`http://localhost:3000` or a custom domain. It is a repository *variable*
+rather than a secret on purpose: an allow-list of public origins is not
+confidential, and as a variable the value in effect is readable from the deploy
+log instead of being masked when you are debugging a CORS failure.
 
-It is a repository *variable* rather than a secret on purpose: an allow-list of
-public origins is not confidential, and as a variable the value in effect is
-readable from the deploy log instead of being masked when you are debugging a
-CORS failure. Every deploy preflights the configured origin against the live
-API and fails if it is not allowed.
+Every deploy preflights a fixed set of origins against the live API — the
+shapes Vercel actually mints, plus lookalikes that must be refused — and fails
+if any behaves unexpectedly.
 
-Set the Vercel variable first so you know the real URL, then set
-`CORS_ORIGINS` to it and re-run the **Deploy API to Fly.io** workflow.
+**Security note.** The default pattern is deliberately broad and is only
+acceptable while the service holds mock data behind no authentication. Vercel
+project names are not reserved, so a third party could register
+`polaris-anything.vercel.app` and reach this API. Narrow `CORS_ORIGIN_REGEX` to
+exact origins — or put real authentication in front — before this service
+touches a tenant.
 
 With no `NEXT_PUBLIC_POLARIS_API_URL` set the dashboard runs on the sample data
 in `lib/mock-data.ts` and says so in a banner.

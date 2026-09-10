@@ -133,6 +133,10 @@ export const getWorkspaceTypes = (signal?: AbortSignal) =>
 export const getDivisions = (signal?: AbortSignal) =>
   request<Division[]>(v1('/divisions'), { signal })
 
+/** The acting user, as the service sees them. */
+export const getMe = (signal?: AbortSignal) =>
+  request<Principal>(v1('/me'), { signal })
+
 export const getUsers = (query?: string, signal?: AbortSignal) =>
   request<Principal[]>(
     v1(`/users${query ? `?q=${encodeURIComponent(query)}` : ''}`),

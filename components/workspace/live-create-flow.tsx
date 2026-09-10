@@ -56,6 +56,10 @@ import { getDivisions } from '@/lib/api/client'
  * site is asked for its deal code and a plain SharePoint site is not.
  */
 
+/** Asked both by the opener and by the first step, so it lives in one place —
+ *  the duplicate-question guard compares prompt text exactly. */
+const TYPE_QUESTION = 'What type of workspace are you setting up?'
+
 type StepKey =
   | 'type'
   | 'name'
@@ -105,7 +109,7 @@ function buildSteps(
   const steps: StepDef[] = [
     {
       key: 'type',
-      prompt: 'What type of workspace are you setting up?',
+      prompt: TYPE_QUESTION,
       kind: 'choice',
       choices: specs.map((s) => ({ label: s.type, hint: s.description })),
       apply: (answer) => {
@@ -203,9 +207,11 @@ function buildSteps(
             ? 'Internal only'
             : 'Guests from named, approved domains',
       })),
+      // Domains are cleared here and collected by the guestDomains step that
+      // this answer may add.
       apply: (answer) => ({
         externalSharing: answer as WorkspaceRequestBody['externalSharing'],
-        guestDomains: answer === 'Approved Domains' ? [] : [],
+        guestDomains: [],
       }),
     })
   }
@@ -269,10 +275,21 @@ export function LiveCreateFlow({
   const [evaluation, setEvaluation] = useState<PolicyEvaluation | null>(null)
   const [request, setRequest] = useState<ProvisioningRequest | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  // True when the last preview/policy call failed, so `evaluation` describes an
+  // older, less complete request than the one on screen.
+  const [policyStale, setPolicyStale] = useState(false)
 
   const idRef = useRef(0)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const nextId = () => ++idRef.current
+  // Held so it can be cancelled on unmount and never outlives the component.
+  const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(
+    () => () => {
+      if (advanceTimer.current) clearTimeout(advanceTimer.current)
+    },
+    [],
+  )
 
   const say = useCallback((role: 'assistant' | 'user', text: string) => {
     setMessages((m) => [...m, { id: ++idRef.current, role, text }])
@@ -308,7 +325,7 @@ export function LiveCreateFlow({
           'I’ll guide you through provisioning a governed workspace. Every answer is checked against your organisation’s policies as we go.',
         )
         if (seedPrompt?.trim()) say('user', seedPrompt.trim())
-        say('assistant', 'What type of workspace are you setting up?')
+        say('assistant', TYPE_QUESTION)
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return
@@ -334,10 +351,14 @@ export function LiveCreateFlow({
         if (controller.signal.aborted) return
         setPreview(namePreview)
         setEvaluation(verdict)
+        setPolicyStale(false)
       })
       .catch(() => {
-        // A stale preview is not worth interrupting the conversation for; the
-        // submit call re-runs policy server-side and is the authority.
+        if (controller.signal.aborted) return
+        // Do not silently keep showing the previous verdict: it was computed
+        // for a less complete request, and gating the submit button on it
+        // would either block a valid request or admit an invalid one.
+        setPolicyStale(true)
       })
     return () => controller.abort()
   }, [body, answered])
@@ -381,12 +402,34 @@ export function LiveCreateFlow({
 
     const nextIndex = stepIndex + 1
     setTyping(true)
-    setTimeout(() => {
-      setTyping(false)
+    if (advanceTimer.current) clearTimeout(advanceTimer.current)
+    advanceTimer.current = setTimeout(() => {
+      // These two updates MUST land in the same commit. The effect that asks
+      // the next question runs on `typing` going false, and if it saw the old
+      // stepIndex it would re-ask the question just answered. React batches
+      // timer callbacks, so this holds — but do not separate them with an
+      // await or a flushSync.
+      //
       // `steps` is recomputed from the patched body, so a type that adds a
       // deal-code question grows the list before we read the next prompt.
+      setTyping(false)
       setStepIndex(nextIndex)
     }, 450)
+  }
+
+  /** Return to the first question, keeping the conversation transcript. */
+  function restart() {
+    if (advanceTimer.current) clearTimeout(advanceTimer.current)
+    setBody({ workspaceType: 'SharePoint Site', primaryOwner: ACTING_USER })
+    setStepIndex(0)
+    setAnswered(false)
+    setPreview(null)
+    setEvaluation(null)
+    setRequest(null)
+    setActionError(null)
+    setPolicyStale(false)
+    setPhase('collecting')
+    say('assistant', `Let's start again. ${TYPE_QUESTION}`)
   }
 
   // Once the index runs past the (possibly grown) step list, collection is done.
@@ -575,13 +618,26 @@ export function LiveCreateFlow({
               {phase === 'ready' && (
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm text-muted-foreground">
-                    {evaluation?.passed
-                      ? 'All policy checks passed.'
-                      : `${evaluation?.blockingCount ?? 0} policy check(s) still failing.`}
+                    {policyStale
+                      ? 'Could not confirm the policy verdict — retrying.'
+                      : evaluation?.passed
+                        ? 'All policy checks passed.'
+                        : `${evaluation?.blockingCount ?? 0} policy check(s) failing — see the summary.`}
                   </p>
-                  <Button onClick={handleSubmit} disabled={!evaluation?.passed}>
-                    Provision workspace
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    {/* Blocking findings are reachable through choices the UI
+                        itself offers, so there has to be a way back. Without
+                        this the only exit is closing the window. */}
+                    <Button variant="ghost" onClick={restart}>
+                      Start over
+                    </Button>
+                    <Button
+                      onClick={handleSubmit}
+                      disabled={!evaluation?.passed || policyStale}
+                    >
+                      Provision workspace
+                    </Button>
+                  </div>
                 </div>
               )}
 
@@ -594,11 +650,15 @@ export function LiveCreateFlow({
               {phase === 'awaiting-approval' && (
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm text-muted-foreground">
-                    Awaiting approval from {body.secondaryOwner}.
+                    {body.secondaryOwner
+                      ? `Awaiting approval from ${body.secondaryOwner}.`
+                      : 'Awaiting approval from a governance approver. No secondary owner was nominated, so this cannot be approved from here.'}
                   </p>
-                  <Button variant="outline" onClick={handleApprove}>
-                    Approve as {body.secondaryOwner} (demo)
-                  </Button>
+                  {body.secondaryOwner && (
+                    <Button variant="outline" onClick={handleApprove}>
+                      Approve as {body.secondaryOwner} (demo)
+                    </Button>
+                  )}
                 </div>
               )}
 
@@ -613,9 +673,14 @@ export function LiveCreateFlow({
                   <p className="text-sm text-destructive">
                     Blocked by policy. Nothing was created.
                   </p>
-                  <Button variant="outline" onClick={onClose}>
-                    Close
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button variant="outline" onClick={restart}>
+                      Start over
+                    </Button>
+                    <Button variant="ghost" onClick={onClose}>
+                      Close
+                    </Button>
+                  </div>
                 </div>
               )}
 

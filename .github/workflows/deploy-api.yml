@@ -203,6 +203,7 @@ jobs:
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           CORS_ORIGINS: ${{ inputs.cors_origins || vars.CORS_ORIGINS }}
+          CORS_ORIGIN_REGEX: ${{ vars.CORS_ORIGIN_REGEX }}
           POLARIS_API_KEY: ${{ secrets.POLARIS_API_KEY }}
         working-directory: services/api
         run: |
@@ -210,10 +211,14 @@ jobs:
             echo "Staging CORS_ORIGINS=${CORS_ORIGINS}"
             flyctl secrets set --app "${APP_NAME}" --stage "CORS_ORIGINS=${CORS_ORIGINS}"
           else
-            echo "::warning::Neither the cors_origins input nor the CORS_ORIGINS repository variable is set."
-            echo "Browsers will be blocked from calling this API. Add a repository variable named"
-            echo "CORS_ORIGINS under Settings -> Secrets and variables -> Actions -> Variables,"
-            echo "set to the frontend origin, e.g. https://your-app.vercel.app"
+            echo "No exact CORS origins configured — relying on CORS_ORIGIN_REGEX,"
+            echo "which already covers every polaris-*.vercel.app deployment."
+            echo "Add the CORS_ORIGINS repository variable only for origins the regex"
+            echo "does not cover, such as a custom domain."
+          fi
+          if [ -n "${CORS_ORIGIN_REGEX}" ]; then
+            echo "Staging CORS_ORIGIN_REGEX=${CORS_ORIGIN_REGEX}"
+            flyctl secrets set --app "${APP_NAME}" --stage "CORS_ORIGIN_REGEX=${CORS_ORIGIN_REGEX}"
           fi
           if [ -n "${POLARIS_API_KEY}" ]; then
             echo "Staging API_KEY (value not logged)"
@@ -271,30 +276,65 @@ jobs:
 
       # CORS failures are invisible to the frontend — a blocked response and a
       # dead server look identical to JavaScript — so the allow-list is
-      # verified here, against the origin actually configured, rather than
-      # discovered later in a browser console.
-      - name: Verify CORS for the frontend origin
+      # verified here rather than discovered later in a browser console.
+      #
+      # The origins tested are fixed rather than read from configuration: the
+      # point is to prove the *regex* admits every shape of hostname Vercel
+      # mints for this project and refuses everything else, which a check that
+      # only ever preflights the one origin someone typed into a variable
+      # cannot do.
+      - name: Verify CORS
         env:
           CORS_ORIGINS: ${{ inputs.cors_origins || vars.CORS_ORIGINS }}
         run: |
-          if [ -z "${CORS_ORIGINS}" ]; then
-            echo "No CORS origins configured — nothing to verify."
-            exit 0
+          BASE="https://${APP_NAME}.fly.dev/api/v1/workspaces/preview"
+          failures=0
+
+          check() {
+            local origin="$1" expect="$2" headers got
+            headers=$(curl -sS -i -X OPTIONS \
+              -H "Origin: ${origin}" \
+              -H "Access-Control-Request-Method: POST" \
+              -H "Access-Control-Request-Headers: content-type,x-polaris-user" \
+              "${BASE}" || true)
+            if printf '%s' "${headers}" | grep -qiF "access-control-allow-origin: ${origin}"; then
+              got=allow
+            else
+              got=deny
+            fi
+            if [ "${got}" = "${expect}" ]; then
+              printf '  ok    %-6s %s\n' "${expect}" "${origin}"
+            else
+              printf '  FAIL  expected %s, got %s: %s\n' "${expect}" "${got}" "${origin}"
+              failures=$((failures + 1))
+            fi
+          }
+
+          echo "Vercel deployment hostnames — must be allowed:"
+          check "https://polaris.vercel.app" allow
+          check "https://polaris-eight-rust.vercel.app" allow
+          check "https://polaris-git-main-njohnpaull1999.vercel.app" allow
+          check "https://polaris-abc123xyz-njohnpaull1999.vercel.app" allow
+
+          echo "Must be refused:"
+          check "https://polaris.evil.example" deny
+          check "https://notpolaris.vercel.app" deny
+          check "https://polaris-eight-rust.vercel.app.evil.example" deny
+
+          if [ -n "${CORS_ORIGINS}" ]; then
+            echo "Extra exact origins from configuration — must be allowed:"
+            IFS=',' read -ra extra <<< "${CORS_ORIGINS}"
+            for origin in "${extra[@]}"; do
+              origin="$(echo "${origin}" | xargs)"
+              [ -n "${origin}" ] && check "${origin}" allow
+            done
           fi
-          ORIGIN="${CORS_ORIGINS%%,*}"
-          echo "Preflighting ${ORIGIN}"
-          HEADERS=$(curl -sS -i -X OPTIONS \
-            -H "Origin: ${ORIGIN}" \
-            -H "Access-Control-Request-Method: POST" \
-            -H "Access-Control-Request-Headers: content-type,x-polaris-user" \
-            "https://${APP_NAME}.fly.dev/api/v1/workspaces/preview")
-          printf '%s\n' "${HEADERS}" | head -20
-          if printf '%s' "${HEADERS}" | grep -qi "access-control-allow-origin: ${ORIGIN}"; then
-            echo "CORS allows ${ORIGIN}."
-          else
-            echo "::error::The API did not allow ${ORIGIN}. Check the CORS_ORIGINS repository variable matches the frontend origin exactly — scheme included, no trailing slash."
+
+          if [ "${failures}" -ne 0 ]; then
+            echo "::error::${failures} CORS check(s) failed. A deployment origin is blocked, or a disallowed one is permitted — see CORS_ORIGIN_REGEX in services/api/app/cors.py."
             exit 1
           fi
+          echo "All CORS checks behaved as expected."
 
       - name: End-to-end smoke test
         env:

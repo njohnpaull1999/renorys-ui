@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils'
 import { workspaces, type Workspace } from '@/lib/mock-data'
 import { listWorkspaces } from '@/lib/api/client'
 import { toWorkspace } from '@/lib/api/adapters'
-import { useApi } from '@/hooks/use-api'
+import { useSectionData } from '@/hooks/use-section-data'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import {
   Table,
@@ -41,14 +42,20 @@ const attentionStatuses: Workspace['status'][] = [
 
 export function MyWorkspacesTable({
   onManage,
+  onError,
 }: {
   onManage: (intent: string) => void
+  onError?: (message: string | null) => void
 }) {
   const [filter, setFilter] = useState<Filter>('all')
-  const { data } = useApi(listWorkspaces)
-  const source = data ? data.map(toWorkspace) : workspaces
+  const { items, loading } = useSectionData(
+    listWorkspaces,
+    toWorkspace,
+    workspaces,
+    onError,
+  )
 
-  const rows = source.filter((w) => {
+  const rows = items.filter((w) => {
     if (filter === 'owned') return w.role === 'Owner'
     if (filter === 'attention') return attentionStatuses.includes(w.status)
     return true
@@ -89,6 +96,24 @@ export function MyWorkspacesTable({
             </TableRow>
           </TableHeader>
           <TableBody>
+            {loading &&
+              [0, 1, 2, 3].map((i) => (
+                <TableRow key={`skeleton-${i}`}>
+                  <TableCell colSpan={7} className="px-4">
+                    <Skeleton className="h-9 w-full" />
+                  </TableCell>
+                </TableRow>
+              ))}
+            {!loading && rows.length === 0 && (
+              <TableRow>
+                <TableCell
+                  colSpan={7}
+                  className="px-4 py-8 text-center text-sm text-muted-foreground"
+                >
+                  No workspaces to show.
+                </TableCell>
+              </TableRow>
+            )}
             {rows.map((w) => (
               <TableRow key={w.id} className="group">
                 <TableCell className="pl-4">

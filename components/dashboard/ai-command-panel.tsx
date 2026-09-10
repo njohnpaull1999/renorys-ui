@@ -12,6 +12,8 @@ import {
 } from 'lucide-react'
 
 import { currentUser, suggestedActions } from '@/lib/mock-data'
+import { getMe } from '@/lib/api/client'
+import { useApi } from '@/hooks/use-api'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -47,7 +49,9 @@ export function AICommandPanel({
     )
   }, [])
 
-  const firstName = currentUser.name.split(' ')[0]
+  // Falls back to the sample user only when there is no service to ask.
+  const { data: me } = useApi(getMe)
+  const firstName = (me?.displayName ?? currentUser.name).split(' ')[0]
 
   function submit() {
     const value = draft.trim()
