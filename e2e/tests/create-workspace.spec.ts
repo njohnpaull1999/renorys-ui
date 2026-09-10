@@ -63,8 +63,13 @@ test.describe('dashboard', () => {
     expect(calls.some((c) => c.includes('/api/v1/audit'))).toBeTruthy()
     expect(calls.some((c) => c.includes('/dashboard/pending-actions'))).toBeTruthy()
 
-    // Seeded workspaces served by the API.
-    await expect(page.getByText('Project Atlas')).toBeVisible()
+    // Seeded workspaces served by the API. Scoped to the table because the
+    // audit timeline also mentions this workspace as "GA · Project Atlas",
+    // and an unscoped text match resolves to both.
+    await expect(
+      page.getByRole('row').filter({ hasText: 'Project Atlas' }),
+    ).toHaveCount(1)
+    await expect(page.getByText('Project Atlas', { exact: true })).toBeVisible()
     await page.screenshot({ path: 'screenshots/01-dashboard.png', fullPage: true })
   })
 })
