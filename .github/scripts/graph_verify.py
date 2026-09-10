@@ -1,0 +1,273 @@
+"""Verify an Entra ID app registration from a CI runner. Read-only.
+
+Talks to Entra and Graph with nothing but the standard library, so it needs no
+install step and can run before — or entirely without — a deployment. The
+permission assessment is imported from `app.domain.graph_permissions`, the same
+module the deployed /admin/graph-check endpoint uses, so both paths give the
+same verdict.
+
+Every Graph call here is a GET. Adding anything else defeats the purpose: this
+exists so that "are these credentials right" can be answered without the answer
+costing a real Microsoft 365 group.
+
+Exit status:
+  0  a token was issued (consent may still be incomplete — reported as warnings)
+  1  no token could be issued: the credentials themselves are wrong or missing
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "services" / "api"))
+sys.path.insert(0, str(REPO_ROOT / ".github" / "scripts"))
+
+from app.domain.graph_permissions import assess, decode_claims  # noqa: E402
+from graph_report import main as render  # noqa: E402
+
+GRAPH_ROOT = "https://graph.microsoft.com/v1.0"
+LOGIN_ROOT = "https://login.microsoftonline.com"
+TIMEOUT = 30
+
+PROBES = (
+    (
+        "organization",
+        "/organization?$select=id,displayName,verifiedDomains",
+        "Confirms the token is accepted by Graph and names the tenant it opened.",
+    ),
+    (
+        "users",
+        "/users?$top=1&$select=id",
+        "Owner UPNs are resolved through this before a group is created.",
+    ),
+    (
+        "groups",
+        "/groups?$top=1&$select=id",
+        "Name availability is checked against this before provisioning.",
+    ),
+    (
+        "sharepoint-root",
+        "/sites/root?$select=id,webUrl",
+        "Confirms SharePoint is reachable and reports the tenant's root site URL.",
+    ),
+)
+
+
+class TokenError(Exception):
+    pass
+
+
+def acquire_token(tenant: str, client_id: str, secret: str) -> str:
+    payload = urllib.parse.urlencode(
+        {
+            "grant_type": "client_credentials",
+            "client_id": client_id,
+            "client_secret": secret,
+            "scope": "https://graph.microsoft.com/.default",
+        }
+    ).encode()
+    request = urllib.request.Request(
+        f"{LOGIN_ROOT}/{tenant}/oauth2/v2.0/token",
+        data=payload,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            body = json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        raise TokenError(_entra_error(exc)) from None
+    except urllib.error.URLError as exc:
+        raise TokenError(f"Could not reach {LOGIN_ROOT}: {exc.reason}") from None
+
+    token = body.get("access_token")
+    if not token:
+        raise TokenError("The token endpoint returned 200 with no access_token.")
+    return token
+
+
+def _entra_error(exc: urllib.error.HTTPError) -> str:
+    """Entra's error codes are genuinely diagnostic — AADSTS7000215 for a wrong
+    secret, AADSTS700016 for an unknown client, AADSTS90002 for a tenant that
+    does not exist. Pass the code through; the secret is never in the response.
+    """
+    raw = exc.read().decode("utf-8", "replace")
+    try:
+        body = json.loads(raw)
+        detail = body.get("error_description") or body.get("error") or raw
+    except ValueError:
+        detail = raw
+    first = next(iter((detail or "").splitlines()), "no detail returned")
+    return f"{exc.code} — {first[:300]}"
+
+
+def probe(token: str, name: str, path: str, why: str) -> dict:
+    request = urllib.request.Request(
+        f"{GRAPH_ROOT}{path}", headers={"Authorization": f"Bearer {token}"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            body = json.loads(response.read() or b"{}")
+        return {
+            "name": name,
+            "ok": True,
+            "status": response.status,
+            "detail": _describe(name, body),
+            "why": why,
+        }
+    except urllib.error.HTTPError as exc:
+        return {
+            "name": name,
+            "ok": False,
+            "status": exc.code,
+            "detail": _graph_error(exc),
+            "why": why,
+        }
+    except urllib.error.URLError as exc:
+        return {"name": name, "ok": False, "status": 0, "detail": str(exc.reason), "why": why}
+
+
+def _describe(name: str, body: dict) -> str:
+    if name == "organization":
+        orgs = body.get("value") or []
+        if not orgs:
+            return "No organization returned."
+        org = orgs[0]
+        default = next(
+            (d.get("name") for d in org.get("verifiedDomains", []) if d.get("isDefault")),
+            None,
+        )
+        return f"{org.get('displayName', 'unknown tenant')}" + (f" ({default})" if default else "")
+    if name == "sharepoint-root":
+        return body.get("webUrl", "OK")
+    value = body.get("value")
+    return f"Readable ({len(value) if isinstance(value, list) else 0} record sampled)."
+
+
+def _graph_error(exc: urllib.error.HTTPError) -> str:
+    raw = exc.read().decode("utf-8", "replace")
+    try:
+        error = json.loads(raw).get("error", {})
+        code = error.get("code", "unknown")
+        first = next(iter(error.get("message", "").splitlines()), "")
+        return f"{code}: {first[:200]}" if first else code
+    except ValueError:
+        return raw[:200] or f"HTTP {exc.code}"
+
+
+def build_report() -> tuple[dict, bool]:
+    settings = {
+        "AZURE_TENANT_ID": os.environ.get("AZURE_TENANT_ID", "").strip(),
+        "AZURE_CLIENT_ID": os.environ.get("AZURE_CLIENT_ID", "").strip(),
+        "AZURE_CLIENT_SECRET": os.environ.get("AZURE_CLIENT_SECRET", "").strip(),
+    }
+    missing = [name for name, value in settings.items() if not value]
+    if missing:
+        return (
+            {
+                "reachable": False,
+                "summary": "Graph credentials are incomplete. Missing: "
+                + ", ".join(missing)
+                + ".",
+                "missingSettings": missing,
+                "provisioningEnabled": False,
+            },
+            False,
+        )
+
+    try:
+        token = acquire_token(
+            settings["AZURE_TENANT_ID"],
+            settings["AZURE_CLIENT_ID"],
+            settings["AZURE_CLIENT_SECRET"],
+        )
+    except TokenError as exc:
+        return (
+            {
+                "reachable": False,
+                "summary": f"Could not acquire a token: {exc}",
+                "missingSettings": [],
+                "provisioningEnabled": False,
+            },
+            False,
+        )
+
+    claims = decode_claims(token)
+    report = assess(claims.roles)
+    probes = [probe(token, name, path, why) for name, path, why in PROBES]
+
+    return (
+        {
+            "reachable": True,
+            "summary": _summarise(report, probes, claims.decoded),
+            "tenantId": claims.tenant_id,
+            "appId": claims.app_id,
+            "appName": claims.app_name,
+            "permissionsReadable": claims.decoded,
+            "grantedPermissions": sorted(claims.roles),
+            "unusedPermissions": list(report.extra),
+            "requirements": [
+                {
+                    "capability": v.capability,
+                    "granted": v.granted,
+                    "blocking": v.blocking,
+                    "satisfiedBy": v.satisfied_by,
+                    "anyOf": list(v.any_of),
+                    "why": v.why,
+                }
+                for v in report.verdicts
+            ],
+            "canProvision": report.can_provision and claims.decoded,
+            "probes": probes,
+            # This script never enables anything; it reports on credentials
+            # only. Whether the deployed service has the write path armed is a
+            # separate question, answered by /health.
+            "provisioningEnabled": False,
+            "missingSettings": [],
+        },
+        True,
+    )
+
+
+def _summarise(report, probes: list[dict], decoded: bool) -> str:
+    if not decoded:
+        return (
+            "A token was issued, so the client id and secret are valid. The token "
+            "could not be parsed, so the consented permissions are unknown — read "
+            "the probe results instead."
+        )
+    blocking = report.missing_blocking
+    failed = [p["name"] for p in probes if not p["ok"]]
+    if not blocking and not failed:
+        return (
+            "Credentials are valid and every permission on the provisioning path "
+            "is consented. Sensitivity label mapping is still outstanding before "
+            "provisioning can be enabled."
+        )
+    parts = []
+    if blocking:
+        parts.append(
+            f"{len(blocking)} required permission(s) not consented: "
+            + ", ".join(v.capability for v in blocking)
+        )
+    if failed:
+        parts.append("read-only probe(s) failed: " + ", ".join(failed))
+    return "A token was issued, but " + "; ".join(parts) + "."
+
+
+def main() -> int:
+    report, got_token = build_report()
+    destination = os.environ.get("REPORT_PATH") or "/tmp/graph-check.json"
+    pathlib.Path(destination).write_text(json.dumps(report, indent=2))
+    render(destination)
+    return 0 if got_token else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
