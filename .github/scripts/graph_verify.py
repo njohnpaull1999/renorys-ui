@@ -33,6 +33,7 @@ from app.domain.graph_permissions import assess, decode_claims  # noqa: E402
 from graph_report import main as render  # noqa: E402
 
 GRAPH_ROOT = "https://graph.microsoft.com/v1.0"
+GRAPH_BETA = "https://graph.microsoft.com/beta"
 LOGIN_ROOT = "https://login.microsoftonline.com"
 TIMEOUT = 30
 
@@ -57,11 +58,18 @@ PROBES = (
         "/sites/root?$select=id,webUrl",
         "Confirms SharePoint is reachable and reports the tenant's root site URL.",
     ),
-    (
-        "sensitivity-labels",
-        "/security/informationProtection/sensitivityLabels",
-        "Lists published sensitivity labels and their GUIDs, which apply_label needs.",
-    ),
+)
+
+#: Reading published labels with an *application* permission has moved between
+#: Graph versions and paths, and the documentation lags. Rather than hard-code
+#: one guess, try the known shapes in order and report which answered — the
+#: result is a fact about this tenant, not a reading of the docs.
+LABEL_ENDPOINTS: tuple[str, ...] = (
+    f"{GRAPH_BETA}/security/informationProtection/sensitivityLabels",
+    f"{GRAPH_ROOT}/security/dataSecurityAndGovernance/sensitivityLabels",
+    f"{GRAPH_BETA}/security/dataSecurityAndGovernance/sensitivityLabels",
+    f"{GRAPH_ROOT}/informationProtection/policy/labels",
+    f"{GRAPH_BETA}/informationProtection/policy/labels",
 )
 
 
@@ -115,9 +123,8 @@ def _entra_error(exc: urllib.error.HTTPError) -> str:
 def probe(
     token: str, name: str, path: str, why: str, bodies: dict | None = None
 ) -> dict:
-    request = urllib.request.Request(
-        f"{GRAPH_ROOT}{path}", headers={"Authorization": f"Bearer {token}"}
-    )
+    url = path if path.startswith("http") else f"{GRAPH_ROOT}{path}"
+    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             body = json.loads(response.read() or b"{}")
@@ -142,6 +149,44 @@ def probe(
         return {"name": name, "ok": False, "status": 0, "detail": str(exc.reason), "why": why}
 
 
+def find_labels(token: str) -> tuple[dict, list | None]:
+    """Locate an endpoint that lists sensitivity labels, and read it.
+
+    Returns the probe result and the labels, or None when nothing answered.
+    Every candidate is a GET.
+    """
+    attempts: list[str] = []
+    for url in LABEL_ENDPOINTS:
+        bodies: dict = {}
+        result = probe(token, "sensitivity-labels", url, "", bodies)
+        short = url.replace("https://graph.microsoft.com/", "")
+        if result["ok"]:
+            labels = bodies.get("sensitivity-labels", {}).get("value")
+            count = len(labels) if isinstance(labels, list) else 0
+            return (
+                {
+                    "name": "sensitivity-labels",
+                    "ok": True,
+                    "status": result["status"],
+                    "detail": f"{count} label(s) via {short}",
+                    "why": "Published label GUIDs, which apply_label needs.",
+                },
+                labels if isinstance(labels, list) else [],
+            )
+        attempts.append(f"{short} -> {result['status']}")
+
+    return (
+        {
+            "name": "sensitivity-labels",
+            "ok": False,
+            "status": 0,
+            "detail": "no endpoint answered: " + "; ".join(attempts),
+            "why": "Published label GUIDs, which apply_label needs.",
+        },
+        None,
+    )
+
+
 def _describe(name: str, body: dict) -> str:
     if name == "organization":
         orgs = body.get("value") or []
@@ -155,10 +200,6 @@ def _describe(name: str, body: dict) -> str:
         return f"{org.get('displayName', 'unknown tenant')}" + (f" ({default})" if default else "")
     if name == "sharepoint-root":
         return body.get("webUrl", "OK")
-    if name == "sensitivity-labels":
-        labels = body.get("value") or []
-        active = [label for label in labels if label.get("isActive", True)]
-        return f"{len(active)} published label(s)."
     value = body.get("value")
     return f"Readable ({len(value) if isinstance(value, list) else 0} record sampled)."
 
@@ -213,9 +254,9 @@ def build_report() -> tuple[dict, bool]:
 
     claims = decode_claims(token)
     report = assess(claims.roles)
-    bodies: dict = {}
-    probes = [probe(token, name, path, why, bodies) for name, path, why in PROBES]
-    labels = bodies.get("sensitivity-labels", {}).get("value")
+    probes = [probe(token, name, path, why) for name, path, why in PROBES]
+    label_probe, labels = find_labels(token)
+    probes.append(label_probe)
 
     return (
         {
