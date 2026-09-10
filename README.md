@@ -54,6 +54,35 @@ vercel        # preview deployment
 vercel --prod # production deployment
 ```
 
+## Configuration
+
+Two values connect the frontend and the API. They live in different places
+because they are consumed at different times.
+
+| Value | Where it goes | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_POLARIS_API_URL` | **Vercel** → Settings → Environment Variables | Where the browser sends API calls. Inlined at build time, so a redeploy is needed after changing it. |
+| `CORS_ORIGINS` | **GitHub** → Settings → Secrets and variables → Actions → **Variables** | Which origins the API accepts browser calls from. Read by the API deploy workflow. |
+
+`CORS_ORIGINS` is the frontend's exact origin — scheme included, no trailing
+slash — and comma-separated with no spaces for more than one:
+
+```
+https://polaris.vercel.app,https://polaris-git-main-you.vercel.app
+```
+
+It is a repository *variable* rather than a secret on purpose: an allow-list of
+public origins is not confidential, and as a variable the value in effect is
+readable from the deploy log instead of being masked when you are debugging a
+CORS failure. Every deploy preflights the configured origin against the live
+API and fails if it is not allowed.
+
+Set the Vercel variable first so you know the real URL, then set
+`CORS_ORIGINS` to it and re-run the **Deploy API to Fly.io** workflow.
+
+With no `NEXT_PUBLIC_POLARIS_API_URL` set the dashboard runs on the sample data
+in `lib/mock-data.ts` and says so in a banner.
+
 ## Backend
 
 The governance API lives in [`services/api`](services/api) — a containerised

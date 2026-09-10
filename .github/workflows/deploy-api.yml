@@ -269,6 +269,33 @@ jobs:
           echo "::error::Health check never passed. Check the logs above."
           exit 1
 
+      # CORS failures are invisible to the frontend — a blocked response and a
+      # dead server look identical to JavaScript — so the allow-list is
+      # verified here, against the origin actually configured, rather than
+      # discovered later in a browser console.
+      - name: Verify CORS for the frontend origin
+        env:
+          CORS_ORIGINS: ${{ inputs.cors_origins || vars.CORS_ORIGINS }}
+        run: |
+          if [ -z "${CORS_ORIGINS}" ]; then
+            echo "No CORS origins configured — nothing to verify."
+            exit 0
+          fi
+          ORIGIN="${CORS_ORIGINS%%,*}"
+          echo "Preflighting ${ORIGIN}"
+          HEADERS=$(curl -sS -i -X OPTIONS \
+            -H "Origin: ${ORIGIN}" \
+            -H "Access-Control-Request-Method: POST" \
+            -H "Access-Control-Request-Headers: content-type,x-polaris-user" \
+            "https://${APP_NAME}.fly.dev/api/v1/workspaces/preview")
+          printf '%s\n' "${HEADERS}" | head -20
+          if printf '%s' "${HEADERS}" | grep -qi "access-control-allow-origin: ${ORIGIN}"; then
+            echo "CORS allows ${ORIGIN}."
+          else
+            echo "::error::The API did not allow ${ORIGIN}. Check the CORS_ORIGINS repository variable matches the frontend origin exactly — scheme included, no trailing slash."
+            exit 1
+          fi
+
       - name: End-to-end smoke test
         env:
           POLARIS_API_KEY: ${{ secrets.POLARIS_API_KEY }}
