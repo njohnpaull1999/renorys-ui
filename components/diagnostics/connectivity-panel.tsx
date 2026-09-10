@@ -182,7 +182,16 @@ function Summary({
           />
           <Fact
             label="Microsoft Graph"
-            value={report.health.graphConfigured ? 'Configured' : 'Not configured'}
+            // Three states, not two. 'risk' is reserved for the one that can
+            // change a real tenant — holding credentials with writes disabled
+            // is the intended resting state, not a warning.
+            value={
+              report.health.graphConfigured
+                ? 'Live — provisioning writes to the tenant'
+                : report.health.graphCredentialsPresent
+                  ? 'Credentials held, provisioning off'
+                  : 'Not configured'
+            }
             tone={report.health.graphConfigured ? 'risk' : 'muted'}
           />
           <Fact label="Version" value={report.health.version} />

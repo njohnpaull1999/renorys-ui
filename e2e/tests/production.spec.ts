@@ -76,10 +76,14 @@ test.describe('deployed stack', () => {
     // The deployment is on Postgres, not silently fallen back to memory.
     await expect(page.locator('[data-fact="storage"]')).toContainText('durable')
 
-    // And is not pointed at a real Microsoft 365 tenant yet.
-    await expect(page.locator('[data-fact="microsoft-graph"]')).toContainText(
-      'Not configured',
-    )
+    // And the provisioning write path is not armed. Asserted as "not live"
+    // rather than "not configured" on purpose: credentials get deployed
+    // before writes are enabled, so this must keep holding once an app
+    // registration exists. What must never be true in this deployment is that
+    // a provisioning run could reach a real tenant.
+    await expect(
+      page.locator('[data-fact="microsoft-graph"]'),
+    ).not.toContainText('Live')
 
     await page.screenshot({
       path: 'screenshots/prod-02-diagnostics.png',

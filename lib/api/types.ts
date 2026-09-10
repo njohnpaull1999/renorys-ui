@@ -196,6 +196,10 @@ export interface Health {
   /** False when a database was configured but could not be used — the case
    *  where the service runs but nothing is being kept. */
   databaseReady: boolean
+  /** True only when provisioning will write to a real tenant. */
   graphConfigured: boolean
+  /** True when an app registration is configured, whether or not writes are
+   *  armed. Absent on deployments older than this field. */
+  graphCredentialsPresent?: boolean
   version: string
 }

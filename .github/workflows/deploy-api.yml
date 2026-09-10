@@ -315,6 +315,10 @@ jobs:
           CORS_ORIGIN_REGEX: ${{ vars.CORS_ORIGIN_REGEX }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           POLARIS_API_KEY: ${{ secrets.POLARIS_API_KEY }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
         working-directory: services/api
         run: |
           if [ -n "${CORS_ORIGINS}" ]; then
@@ -338,6 +342,43 @@ jobs:
             echo "Staging API_KEY (value not logged)"
             flyctl secrets set --app "${APP_NAME}" --stage "API_KEY=${POLARIS_API_KEY}"
           fi
+          if [ -n "${ADMIN_TOKEN}" ]; then
+            echo "Staging ADMIN_TOKEN (value not logged) — /admin endpoints enabled"
+            flyctl secrets set --app "${APP_NAME}" --stage "ADMIN_TOKEN=${ADMIN_TOKEN}"
+          else
+            echo "No ADMIN_TOKEN secret — the /admin endpoints will not be mounted."
+          fi
+
+          # The Entra ID app registration. Client id is read from either a
+          # secret or a variable because it is not confidential; the secret is
+          # only ever a secret. The tenant id is required and easy to forget:
+          # the client-credentials token endpoint is per-tenant, so two of the
+          # three values acquire nothing.
+          if [ -n "${AZURE_CLIENT_ID}" ]; then
+            echo "Staging AZURE_CLIENT_ID=${AZURE_CLIENT_ID}"
+            flyctl secrets set --app "${APP_NAME}" --stage "AZURE_CLIENT_ID=${AZURE_CLIENT_ID}"
+          fi
+          if [ -n "${AZURE_CLIENT_SECRET}" ]; then
+            echo "Staging AZURE_CLIENT_SECRET (value not logged)"
+            flyctl secrets set --app "${APP_NAME}" --stage "AZURE_CLIENT_SECRET=${AZURE_CLIENT_SECRET}"
+          fi
+          if [ -n "${AZURE_TENANT_ID}" ]; then
+            echo "Staging AZURE_TENANT_ID=${AZURE_TENANT_ID}"
+            flyctl secrets set --app "${APP_NAME}" --stage "AZURE_TENANT_ID=${AZURE_TENANT_ID}"
+          elif [ -n "${AZURE_CLIENT_ID}" ]; then
+            echo "::warning::AZURE_CLIENT_ID is set but AZURE_TENANT_ID is not."
+            echo "No Graph token can be acquired without it. Add the Directory"
+            echo "(tenant) ID from the app registration overview as the"
+            echo "AZURE_TENANT_ID repository secret or variable."
+          fi
+
+          # GRAPH_ENABLED is never staged here, by design. Credentials being
+          # present must not arm the write path: provisioning creates a real
+          # Microsoft 365 group and then fails on apply_label, because no
+          # Purview label GUIDs are mapped yet. That leaves an ungoverned group
+          # in the tenant. Verify with GET /api/v1/admin/graph-check first, map
+          # the labels, then set GRAPH_ENABLED deliberately.
+          echo "GRAPH_ENABLED is not set by this workflow — provisioning stays mocked."
 
       - name: Deploy
         env:
@@ -481,6 +522,37 @@ jobs:
             exit 1
           fi
           echo "All CORS checks behaved as expected."
+
+      # Reports what the Entra ID app registration can actually do, using
+      # read-only Graph calls. Never fails the deploy: the service is designed
+      # to run without Graph, so incomplete consent is a finding to act on,
+      # not a broken deployment.
+      - name: Verify the Entra ID app registration
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          if [ -z "${ADMIN_TOKEN}" ]; then
+            echo "No ADMIN_TOKEN secret — /admin is not mounted, so the app"
+            echo "registration cannot be verified from here. Add the secret to"
+            echo "enable this check."
+            exit 0
+          fi
+
+          URL="https://${APP_NAME}.fly.dev/api/v1/admin/graph-check"
+          body="$(mktemp)"
+          # Write to a file rather than piping: the exit status of a pipeline is
+          # the last command's, which has already masked one unreachable-API bug
+          # in this workflow.
+          code="$(curl -sS -o "${body}" -w '%{http_code}' \
+            -H "X-Admin-Token: ${ADMIN_TOKEN}" "${URL}" || echo 000)"
+
+          if [ "${code}" != "200" ]; then
+            echo "::warning::graph-check returned HTTP ${code}"
+            printf '%.500s\n' "$(cat "${body}")"
+            exit 0
+          fi
+
+          python3 "${GITHUB_WORKSPACE}/.github/scripts/graph_report.py" "${body}"
 
       - name: End-to-end smoke test
         env:
