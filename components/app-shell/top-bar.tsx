@@ -4,9 +4,9 @@ import Link from 'next/link'
 import { Bell, CircleHelp, Search } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { currentUser } from '@/lib/mock-data'
 import { getHealth, isApiConfigured } from '@/lib/api/client'
 import { useApi } from '@/hooks/use-api'
+import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -20,6 +20,8 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 export function TopBar({ title }: { title: string }) {
+  const { user } = useCurrentUser()
+
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card/80 px-4 backdrop-blur-sm">
       <SidebarTrigger className="text-muted-foreground" />
@@ -75,8 +77,11 @@ export function TopBar({ title }: { title: string }) {
         <Separator orientation="vertical" className="mx-1 h-5" />
 
         <Avatar className="size-8">
-          <AvatarFallback className="bg-brand-muted text-xs font-semibold text-primary">
-            {currentUser.initials}
+          <AvatarFallback
+            className="bg-brand-muted text-xs font-semibold text-primary"
+            title={user?.displayName ?? 'Not signed in'}
+          >
+            {initialsOf(user)}
           </AvatarFallback>
         </Avatar>
       </div>

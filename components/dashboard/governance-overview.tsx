@@ -3,7 +3,7 @@
 import { LayoutGrid, BadgeCheck, TriangleAlert, ClipboardCheck } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { governanceMetrics, type GovernanceMetric } from '@/lib/mock-data'
+import type { GovernanceMetric } from '@/lib/view-models'
 import { getMetrics } from '@/lib/api/client'
 import { toMetric } from '@/lib/api/adapters'
 import { useSectionData } from '@/hooks/use-section-data'
@@ -41,12 +41,7 @@ export function GovernanceOverview({
 }: {
   onError?: (message: string | null) => void
 } = {}) {
-  const { items, loading } = useSectionData(
-    getMetrics,
-    toMetric,
-    governanceMetrics,
-    onError,
-  )
+  const { items, loading } = useSectionData(getMetrics, toMetric, onError)
 
   if (loading) {
     return (

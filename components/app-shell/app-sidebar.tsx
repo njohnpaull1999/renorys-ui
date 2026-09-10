@@ -3,7 +3,7 @@
 import { ChevronsUpDown, LogOut, Sparkles, UserCog } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { currentUser } from '@/lib/mock-data'
+import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   DropdownMenu,
@@ -35,6 +35,12 @@ export function AppSidebar({
   activeItem: string
   onNavigate: (id: string) => void
 }) {
+  const { user } = useCurrentUser()
+  const name = user?.displayName ?? 'Not signed in'
+  const subtitle = user
+    ? [user.division, user.jobTitle].filter(Boolean).join(' · ')
+    : 'No governance service'
+
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
       <SidebarHeader className="p-3">
@@ -107,15 +113,15 @@ export function AppSidebar({
           >
             <Avatar className="size-8 rounded-md">
               <AvatarFallback className="rounded-md bg-sidebar-primary/20 text-xs font-semibold text-sidebar-accent-foreground">
-                {currentUser.initials}
+                {initialsOf(user)}
               </AvatarFallback>
             </Avatar>
             <div className="grid flex-1 leading-tight group-data-[collapsible=icon]:hidden">
               <span className="truncate text-sm font-medium text-sidebar-accent-foreground">
-                {currentUser.name}
+                {name}
               </span>
               <span className="truncate text-[0.68rem] text-sidebar-foreground/60">
-                {currentUser.division} · {currentUser.role}
+                {subtitle}
               </span>
             </div>
             <ChevronsUpDown className="ml-auto size-4 text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden" />
@@ -127,9 +133,9 @@ export function AppSidebar({
             sideOffset={8}
           >
             <DropdownMenuLabel className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium">{currentUser.name}</span>
+              <span className="text-sm font-medium">{name}</span>
               <span className="text-xs font-normal text-muted-foreground">
-                {currentUser.email}
+                {user?.upn ?? '—'}
               </span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />

@@ -2,10 +2,9 @@
  * Adapters from the API wire shapes to the view models the dashboard
  * components already render.
  *
- * The components were written against `lib/mock-data.ts` and their prop types
- * are good ones, so the API is adapted to them rather than the other way
- * round: swapping a component from demo data to live data becomes a change of
- * data source, not a rewrite, and the demo fallback keeps working unchanged.
+ * The components' prop types are good ones, so the API is adapted to them
+ * rather than the other way round — the wire format can change shape without
+ * every component changing with it.
  */
 
 import type {
@@ -17,7 +16,7 @@ import type {
   Workspace,
   WorkspaceStatus,
   WorkspaceType,
-} from '@/lib/mock-data'
+} from '@/lib/view-models'
 import type {
   ApiWorkspace,
   AuditEvent,

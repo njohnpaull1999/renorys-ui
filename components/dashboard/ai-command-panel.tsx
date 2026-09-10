@@ -11,9 +11,8 @@ import {
   ArrowLeftRight,
 } from 'lucide-react'
 
-import { currentUser, suggestedActions } from '@/lib/mock-data'
-import { getMe } from '@/lib/api/client'
-import { useApi } from '@/hooks/use-api'
+import { resolveIntent, suggestedActions } from '@/lib/intents'
+import { useCurrentUser } from '@/hooks/use-current-user'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -22,7 +21,6 @@ import {
   InputGroupButton,
   InputGroupTextarea,
 } from '@/components/ui/input-group'
-import { resolveIntent } from '@/components/workspace/flow-scripts'
 import type { LucideIcon } from 'lucide-react'
 
 const actionIcons: Record<string, LucideIcon> = {
@@ -49,9 +47,9 @@ export function AICommandPanel({
     )
   }, [])
 
-  // Falls back to the sample user only when there is no service to ask.
-  const { data: me } = useApi(getMe)
-  const firstName = (me?.displayName ?? currentUser.name).split(' ')[0]
+  const { user } = useCurrentUser()
+  // No invented name when there is nobody to ask; the greeting just drops it.
+  const firstName = user?.displayName.split(' ')[0] ?? null
 
   function submit() {
     const value = draft.trim()
@@ -81,7 +79,8 @@ export function AICommandPanel({
             </span>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-balance text-foreground md:text-3xl">
-            {greeting}, {firstName}. What would you like to do?
+            {firstName ? `${greeting}, ${firstName}. ` : ''}What would you like
+            to do?
           </h1>
           <p className="max-w-xl text-sm text-muted-foreground">
             Describe a task in plain language — create, manage, review or migrate
@@ -134,9 +133,7 @@ export function AICommandPanel({
               return (
                 <button
                   key={action.id}
-                  onClick={() =>
-                    onStart(resolveIntent(action.label), action.label)
-                  }
+                  onClick={() => onStart(action.intent, action.label)}
                   className={cn(
                     'group inline-flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition-all',
                     'hover:border-primary/40 hover:bg-brand-muted hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',

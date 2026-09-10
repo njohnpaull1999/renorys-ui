@@ -5,10 +5,10 @@
  * frontend origin in its CORS allow-list. The base URL is baked in at build
  * time from `NEXT_PUBLIC_POLARIS_API_URL`.
  *
- * When that variable is unset the app runs in demo mode against the seed data
- * in `lib/mock-data.ts` rather than erroring — a Vercel preview with no backend
- * attached should still render, and `isApiConfigured` is what every caller uses
- * to decide which source it is showing.
+ * When that variable is unset the app has nothing to show and says so. There
+ * is deliberately no sample-data fallback: a governance console that can render
+ * invented workspaces when the service is unreachable can mislead exactly the
+ * person who is checking whether something is governed.
  *
  * Note on authentication: there is deliberately no API key here. A key shipped
  * to a browser is not a secret, so gating the API that way would be theatre.

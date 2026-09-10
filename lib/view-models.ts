@@ -1,0 +1,83 @@
+/**
+ * View models the dashboard components render.
+ *
+ * Types only. These used to live alongside arrays of invented workspaces in
+ * `lib/mock-data.ts`; the data is gone because everything on screen now comes
+ * from the governance service, and a governance console that can fall back to
+ * fabricated records is one that can mislead without anyone noticing.
+ *
+ * Separate from `lib/api/types.ts`, which describes the wire format. These are
+ * what components consume; `lib/api/adapters.ts` maps between the two.
+ */
+
+export type Sensitivity = 'Internal' | 'Confidential' | 'Strictly Confidential'
+
+export type WorkspaceStatus =
+  | 'Active'
+  | 'Awaiting Approval'
+  | 'Certification Due'
+  | 'Policy Violation'
+  | 'Migration In Progress'
+
+export type WorkspaceType =
+  | 'SharePoint Site'
+  | 'Microsoft Team'
+  | 'External Collaboration'
+  | 'GADD Deal Site'
+  | 'Five Arrows Deal Site'
+
+export type Role = 'Owner' | 'Secondary Owner' | 'Member' | 'Reviewer'
+
+export interface Workspace {
+  id: string
+  code: string
+  name: string
+  type: WorkspaceType
+  division: string
+  divisionCode: string
+  sensitivity: Sensitivity
+  role: Role
+  status: WorkspaceStatus
+  certificationDue: string | null
+}
+
+export type PendingActionKind =
+  | 'ownership'
+  | 'access-review'
+  | 'certification'
+  | 'violation'
+
+export interface PendingAction {
+  id: string
+  kind: PendingActionKind
+  title: string
+  count: number
+  description: string
+  emphasis: 'neutral' | 'warning' | 'risk' | 'governance'
+}
+
+export interface GovernanceMetric {
+  id: string
+  label: string
+  value: number
+  hint: string
+  tone: 'neutral' | 'governance' | 'warning' | 'risk'
+}
+
+export type ActivityKind =
+  | 'created'
+  | 'approved'
+  | 'reviewed'
+  | 'violation'
+  | 'migration'
+  | 'archived'
+
+export interface ActivityItem {
+  id: string
+  kind: ActivityKind
+  actor: string
+  action: string
+  target: string
+  meta: string
+  time: string
+}

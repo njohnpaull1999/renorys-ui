@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils'
-import type { Sensitivity, WorkspaceStatus } from '@/lib/mock-data'
+import type { Sensitivity, WorkspaceStatus } from '@/lib/view-models'
 
 const dotBase = 'size-1.5 rounded-full'
 

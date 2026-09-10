@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { MoreHorizontal, SlidersHorizontal } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { workspaces, type Workspace } from '@/lib/mock-data'
+import type { Workspace } from '@/lib/view-models'
 import { listWorkspaces } from '@/lib/api/client'
 import { toWorkspace } from '@/lib/api/adapters'
 import { useSectionData } from '@/hooks/use-section-data'
@@ -48,12 +48,7 @@ export function MyWorkspacesTable({
   onError?: (message: string | null) => void
 }) {
   const [filter, setFilter] = useState<Filter>('all')
-  const { items, loading } = useSectionData(
-    listWorkspaces,
-    toWorkspace,
-    workspaces,
-    onError,
-  )
+  const { items, loading } = useSectionData(listWorkspaces, toWorkspace, onError)
 
   const rows = items.filter((w) => {
     if (filter === 'owned') return w.role === 'Owner'
