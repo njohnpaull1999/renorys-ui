@@ -261,11 +261,43 @@ def _summarise(report, probes: list[dict], decoded: bool) -> str:
     return "A token was issued, but " + "; ".join(parts) + "."
 
 
+def _check_sharepoint_host(report: dict) -> None:
+    """Compare the configured SharePoint host against the tenant's real one.
+
+    The default is a placeholder, and a wrong host yields site URLs that belong
+    to no tenant — visible in the UI, written to the audit trail, and only
+    obviously wrong to someone who knows the tenant. Since the probe already
+    reads the root site, checking costs nothing.
+    """
+    configured = os.environ.get("SHAREPOINT_HOST", "").strip().rstrip("/")
+    probe = next((p for p in report.get("probes", []) if p["name"] == "sharepoint-root"), None)
+    if not probe or not probe["ok"]:
+        return
+    actual = str(probe["detail"]).strip().rstrip("/")
+    if not actual.startswith("https://"):
+        return
+
+    print()
+    if not configured:
+        print(f"SharePoint root: {actual}")
+        print("::warning::SHAREPOINT_HOST is not configured. Set the repository")
+        print(f"variable SHAREPOINT_HOST to {actual} — the built-in default is a")
+        print("placeholder, and every composed site URL depends on it.")
+    elif configured.casefold() != actual.casefold():
+        print(f"SharePoint root: {actual}")
+        print(f"::warning::SHAREPOINT_HOST is set to {configured}, but the tenant's")
+        print(f"root site is {actual}. Composed site URLs will be wrong.")
+    else:
+        print(f"SharePoint root: {actual} (matches SHAREPOINT_HOST)")
+
+
 def main() -> int:
     report, got_token = build_report()
     destination = os.environ.get("REPORT_PATH") or "/tmp/graph-check.json"
     pathlib.Path(destination).write_text(json.dumps(report, indent=2))
     render(destination)
+    if got_token:
+        _check_sharepoint_host(report)
     return 0 if got_token else 1
 
 
