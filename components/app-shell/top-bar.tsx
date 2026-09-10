@@ -1,8 +1,12 @@
 'use client'
 
+import Link from 'next/link'
 import { Bell, CircleHelp, Search } from 'lucide-react'
 
+import { cn } from '@/lib/utils'
 import { currentUser } from '@/lib/mock-data'
+import { getHealth, isApiConfigured } from '@/lib/api/client'
+import { useApi } from '@/hooks/use-api'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -43,10 +47,7 @@ export function TopBar({ title }: { title: string }) {
       </div>
 
       <div className="ml-auto flex items-center gap-1.5">
-        <span className="mr-1 hidden items-center gap-1.5 rounded-full border border-teal-muted bg-teal-muted/50 px-2.5 py-1 text-xs font-medium text-teal-foreground sm:inline-flex">
-          <span className="size-1.5 rounded-full bg-teal" aria-hidden />
-          Production · EU
-        </span>
+        <ConnectionIndicator />
 
         <Tooltip>
           <TooltipTrigger
@@ -80,5 +81,76 @@ export function TopBar({ title }: { title: string }) {
         </Avatar>
       </div>
     </header>
+  )
+}
+
+/**
+ * Environment indicator, doubling as a live connection status.
+ *
+ * It used to be a hardcoded "Production · EU" label. Showing the real
+ * environment and provisioner is more useful and cannot mislead — and the most
+ * confusing state this app has is looking healthy while quietly serving sample
+ * data, which this makes visible from every screen.
+ */
+function ConnectionIndicator() {
+  const { data: health, error, loading } = useApi(getHealth)
+
+  let tone: 'live' | 'demo' | 'down' | 'checking'
+  let label: string
+  let title: string
+
+  if (!isApiConfigured) {
+    tone = 'demo'
+    label = 'Demo data'
+    title = 'No governance service configured — showing sample data'
+  } else if (loading) {
+    tone = 'checking'
+    label = 'Checking…'
+    title = 'Contacting the governance service'
+  } else if (error || !health) {
+    tone = 'down'
+    label = 'Service unreachable'
+    title = error ?? 'The governance service did not respond'
+  } else {
+    tone = 'live'
+    label = `${health.environment} · ${health.provisioner}`
+    title = `Connected · ${health.provisioner} provisioner · v${health.version}`
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Link
+            href="/diagnostics"
+            aria-label={`Connection status: ${label}. Open connectivity checks.`}
+            className={cn(
+              'mr-1 hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors sm:inline-flex',
+              tone === 'live' &&
+                'border-teal-muted bg-teal-muted/50 text-teal-foreground hover:bg-teal-muted',
+              tone === 'demo' &&
+                'border-warning-muted bg-warning-muted/50 text-warning-foreground hover:bg-warning-muted',
+              tone === 'down' &&
+                'border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/15',
+              tone === 'checking' &&
+                'border-border bg-muted text-muted-foreground',
+            )}
+          />
+        }
+      >
+        <span
+          className={cn(
+            'size-1.5 rounded-full',
+            tone === 'live' && 'bg-teal',
+            tone === 'demo' && 'bg-warning',
+            tone === 'down' && 'bg-destructive',
+            tone === 'checking' && 'bg-muted-foreground/50 animate-pulse',
+          )}
+          aria-hidden
+        />
+        {label}
+      </TooltipTrigger>
+      <TooltipContent>{title} · click for details</TooltipContent>
+    </Tooltip>
   )
 }
