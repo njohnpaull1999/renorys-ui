@@ -1,0 +1,90 @@
+# Checks that the two deployments are wired to each other.
+#
+# Every other suite runs the code locally, which proves the code works and
+# nothing about whether the Vercel build and the Fly service can actually talk —
+# that depends on an environment variable in Vercel and a CORS allow-list on the
+# API, neither of which lives in this repository.
+#
+# Read-only: it loads pages and reads diagnostics. It provisions nothing, so it
+# is safe to run against the environment someone is demonstrating from.
+
+name: Production check
+
+on:
+  workflow_dispatch:
+    inputs:
+      web_url:
+        description: "Deployed frontend URL"
+        required: false
+        default: https://polaris-eight-rust.vercel.app
+      api_url:
+        description: "Deployed API URL"
+        required: false
+        default: https://polaris-confmq.fly.dev
+  schedule:
+    # Once a day. Enough to notice a deployment drifting out of sync without
+    # generating noise.
+    - cron: "17 7 * * *"
+
+jobs:
+  check:
+    name: Deployed frontend against deployed API
+    runs-on: ubuntu-latest
+    env:
+      PROD_WEB_URL: ${{ inputs.web_url || vars.PRODUCTION_WEB_URL || 'https://polaris-eight-rust.vercel.app' }}
+      PROD_API_URL: ${{ inputs.api_url || vars.PRODUCTION_API_URL || 'https://polaris-confmq.fly.dev' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check the API directly first
+        # If this fails the browser test cannot succeed, and the cause is the
+        # API rather than the frontend — worth separating before Playwright
+        # reports it as a page problem.
+        run: |
+          echo "API: ${PROD_API_URL}"
+          curl -fsS --max-time 20 -o /tmp/health.json "${PROD_API_URL}/health"
+          cat /tmp/health.json
+          echo
+          grep -q '"status":"ok"' /tmp/health.json
+
+      - name: Check CORS for the deployed frontend origin
+        run: |
+          ORIGIN="${PROD_WEB_URL%/}"
+          echo "Preflighting ${ORIGIN}"
+          HEADERS=$(curl -sS -i -X OPTIONS \
+            -H "Origin: ${ORIGIN}" \
+            -H "Access-Control-Request-Method: POST" \
+            -H "Access-Control-Request-Headers: content-type,x-polaris-user" \
+            "${PROD_API_URL}/api/v1/workspaces/preview" || true)
+          printf '%s\n' "${HEADERS}" | head -15
+          if printf '%s' "${HEADERS}" | grep -qiF "access-control-allow-origin: ${ORIGIN}"; then
+            echo "The API allows ${ORIGIN}."
+          else
+            echo "::error::The API does not allow ${ORIGIN}. The browser will be blocked."
+            exit 1
+          fi
+
+      - name: Install Playwright
+        working-directory: e2e
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+
+      - name: Run the production checks
+        working-directory: e2e
+        run: npx playwright test tests/production.spec.ts
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-check
+          path: |
+            e2e/screenshots/
+            e2e/test-results/
+          if-no-files-found: warn
+          retention-days: 14

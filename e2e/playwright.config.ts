@@ -8,6 +8,9 @@ import { defineConfig, devices } from '@playwright/test'
  */
 export default defineConfig({
   testDir: './tests',
+  // The production spec targets deployed URLs and skips itself without them,
+  // but excluding it keeps the local suites from even loading it.
+  testIgnore: process.env.PROD_WEB_URL ? [] : ['**/production.spec.ts'],
   // Provisioning is a real multi-step run against the API, so allow for it.
   timeout: 90_000,
   expect: { timeout: 15_000 },
