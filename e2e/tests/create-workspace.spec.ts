@@ -173,7 +173,7 @@ test.describe('create a GADD deal site', () => {
     await expect(
       page.getByText('Strictly Confidential workspaces may not enable external sharing.'),
     ).toBeVisible()
-    await expect(page.getByText(/policy check\(s\) still failing/)).toBeVisible()
+    await expect(page.getByText(/policy check\(s\) failing/)).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Provision workspace' }),
     ).toBeDisabled()
