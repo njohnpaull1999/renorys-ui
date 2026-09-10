@@ -10,6 +10,9 @@ import {
 
 import { cn } from '@/lib/utils'
 import { pendingActions, type PendingAction } from '@/lib/mock-data'
+import { getPendingActions } from '@/lib/api/client'
+import { toPendingAction } from '@/lib/api/adapters'
+import { useApi } from '@/hooks/use-api'
 import type { LucideIcon } from 'lucide-react'
 
 const iconMap: Record<PendingAction['kind'], LucideIcon> = {
@@ -40,9 +43,12 @@ export function PendingActions({
 }: {
   onSelect: (intent: string) => void
 }) {
+  const { data } = useApi(getPendingActions)
+  const actions = data ? data.map(toPendingAction) : pendingActions
+
   return (
     <div className="flex flex-col divide-y divide-border">
-      {pendingActions.map((action) => {
+      {actions.map((action) => {
         const Icon = iconMap[action.kind]
         const e = emphasisMap[action.emphasis]
         const intent =

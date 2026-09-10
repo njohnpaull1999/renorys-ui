@@ -1,7 +1,13 @@
+'use client'
+
+import { useEffect } from 'react'
 import { LayoutGrid, BadgeCheck, TriangleAlert, ClipboardCheck } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { governanceMetrics, type GovernanceMetric } from '@/lib/mock-data'
+import { getMetrics } from '@/lib/api/client'
+import { toMetric } from '@/lib/api/adapters'
+import { useApi } from '@/hooks/use-api'
 import type { LucideIcon } from 'lucide-react'
 
 const meta: Record<
@@ -30,10 +36,24 @@ const meta: Record<
   },
 }
 
-export function GovernanceOverview() {
+export function GovernanceOverview({
+  onError,
+}: {
+  onError?: (message: string | null) => void
+} = {}) {
+  const { data, error } = useApi(getMetrics)
+
+  useEffect(() => {
+    onError?.(error)
+  }, [error, onError])
+
+  // Falls back to seed data so the tiles never render empty; the dashboard
+  // banner is what tells the user the numbers are not live.
+  const metrics = data ? data.map(toMetric) : governanceMetrics
+
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      {governanceMetrics.map((metric) => (
+      {metrics.map((metric) => (
         <MetricCard key={metric.id} metric={metric} />
       ))}
     </div>
@@ -41,7 +61,9 @@ export function GovernanceOverview() {
 }
 
 function MetricCard({ metric }: { metric: GovernanceMetric }) {
-  const m = meta[metric.id]
+  // The service could add a tile the frontend does not know about; render it
+  // in the neutral style rather than crashing on a missing lookup.
+  const m = meta[metric.id] ?? meta['m-active']
   const Icon = m.icon
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">

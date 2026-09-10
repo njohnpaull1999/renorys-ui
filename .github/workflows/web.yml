@@ -1,0 +1,52 @@
+# Type-checks and builds the Next.js frontend.
+#
+# `next.config.mjs` sets `typescript.ignoreBuildErrors`, so `next build` alone
+# would happily ship a type error. `tsc --noEmit` therefore runs as its own
+# step, before the build, and is the gate that actually catches them.
+
+name: Web
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+      - "claude/**"
+    paths-ignore:
+      - "services/**"
+      - "**/*.md"
+  pull_request:
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Type-check and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type-check
+        run: pnpm exec tsc --noEmit
+
+      - name: Build
+        # Set so the build exercises the same code path as production, where
+        # the API client is configured. The value is inlined into the bundle at
+        # build time; Vercel supplies the real one.
+        env:
+          NEXT_PUBLIC_POLARIS_API_URL: https://polaris-confmq.fly.dev
+        run: pnpm build

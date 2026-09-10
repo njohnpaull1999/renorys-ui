@@ -20,6 +20,9 @@ import {
   type FlowStatus,
   WorkspaceSummaryPanel,
 } from '@/components/workspace/workspace-summary-panel'
+import { ChatBubble, TypingBubble } from '@/components/workspace/chat'
+import { LiveCreateFlow } from '@/components/workspace/live-create-flow'
+import { isApiConfigured } from '@/lib/api/client'
 
 interface Message {
   id: number
@@ -28,6 +31,25 @@ interface Message {
 }
 
 export function CreateFlow({
+  intent,
+  seedPrompt,
+  onClose,
+}: {
+  intent: string
+  seedPrompt?: string
+  onClose: () => void
+}) {
+  // Creating a workspace runs against the governance service when one is
+  // configured. The other intents — manage, review, migrate — have no backend
+  // endpoints yet, so they stay on the scripted walkthrough below rather than
+  // pretending to do something real.
+  if (intent === 'create' && isApiConfigured) {
+    return <LiveCreateFlow seedPrompt={seedPrompt} onClose={onClose} />
+  }
+  return <ScriptedFlow intent={intent} seedPrompt={seedPrompt} onClose={onClose} />
+}
+
+function ScriptedFlow({
   intent,
   seedPrompt,
   onClose,
@@ -312,59 +334,6 @@ export function CreateFlow({
             provisioningIndex={provisioningIndex}
           />
         </div>
-      </div>
-    </div>
-  )
-}
-
-function ChatBubble({
-  role,
-  text,
-}: {
-  role: 'assistant' | 'user'
-  text: string
-}) {
-  const isUser = role === 'user'
-  return (
-    <div
-      className={cn(
-        'flex items-start gap-3 animate-in fade-in slide-in-from-bottom-2 duration-300',
-        isUser && 'flex-row-reverse',
-      )}
-    >
-      {!isUser && (
-        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-          <Sparkles className="size-3.5" />
-        </span>
-      )}
-      <div
-        className={cn(
-          'max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed',
-          isUser
-            ? 'rounded-tr-sm bg-primary text-primary-foreground'
-            : 'rounded-tl-sm bg-muted text-foreground',
-        )}
-      >
-        {text}
-      </div>
-    </div>
-  )
-}
-
-function TypingBubble() {
-  return (
-    <div className="flex items-start gap-3">
-      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-        <Sparkles className="size-3.5" />
-      </span>
-      <div className="flex items-center gap-1 rounded-2xl rounded-tl-sm bg-muted px-4 py-3">
-        {[0, 1, 2].map((i) => (
-          <span
-            key={i}
-            className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50"
-            style={{ animationDelay: `${i * 120}ms` }}
-          />
-        ))}
       </div>
     </div>
   )

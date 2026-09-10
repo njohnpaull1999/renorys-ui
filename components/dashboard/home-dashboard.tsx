@@ -18,6 +18,7 @@ import { PendingActions } from '@/components/dashboard/pending-actions'
 import { MyWorkspacesTable } from '@/components/dashboard/my-workspaces-table'
 import { RecentActivity } from '@/components/dashboard/recent-activity'
 import { CreateFlow } from '@/components/workspace/create-flow'
+import { DataSourceBanner } from '@/components/shared/data-source'
 
 interface FlowState {
   key: number
@@ -27,9 +28,19 @@ interface FlowState {
 
 export function HomeDashboard() {
   const [flow, setFlow] = useState<FlowState | null>(null)
+  const [apiError, setApiError] = useState<string | null>(null)
+  // Bumped when a flow closes so the dashboard sections remount and refetch —
+  // a workspace provisioned through the conversation should appear in the
+  // table without a page reload.
+  const [refreshKey, setRefreshKey] = useState(0)
 
   function start(intent: string, seed = '') {
     setFlow({ key: Date.now(), intent, seed })
+  }
+
+  function closeFlow() {
+    setFlow(null)
+    setRefreshKey((k) => k + 1)
   }
 
   return (
@@ -38,7 +49,9 @@ export function HomeDashboard() {
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 md:p-6 lg:p-8">
           <AICommandPanel onStart={start} />
 
-          <GovernanceOverview />
+          <DataSourceBanner error={apiError} />
+
+          <GovernanceOverview key={`metrics-${refreshKey}`} onError={setApiError} />
 
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="flex flex-col gap-6 lg:col-span-2">
@@ -56,7 +69,10 @@ export function HomeDashboard() {
                   </CardAction>
                 </CardHeader>
                 <CardContent className="pt-4">
-                  <MyWorkspacesTable onManage={start} />
+                  <MyWorkspacesTable
+                    key={`workspaces-${refreshKey}`}
+                    onManage={start}
+                  />
                 </CardContent>
               </Card>
             </div>
@@ -70,7 +86,10 @@ export function HomeDashboard() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <PendingActions onSelect={start} />
+                  <PendingActions
+                    key={`pending-${refreshKey}`}
+                    onSelect={start}
+                  />
                 </CardContent>
               </Card>
 
@@ -82,7 +101,7 @@ export function HomeDashboard() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <RecentActivity />
+                  <RecentActivity key={`activity-${refreshKey}`} />
                 </CardContent>
               </Card>
             </div>
@@ -95,7 +114,7 @@ export function HomeDashboard() {
           key={flow.key}
           intent={flow.intent}
           seedPrompt={flow.seed}
-          onClose={() => setFlow(null)}
+          onClose={closeFlow}
         />
       )}
     </>
