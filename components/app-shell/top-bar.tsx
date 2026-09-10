@@ -123,6 +123,8 @@ function ConnectionIndicator() {
         render={
           <Link
             href="/diagnostics"
+            data-testid="connection-indicator"
+            data-tone={tone}
             aria-label={`Connection status: ${label}. Open connectivity checks.`}
             className={cn(
               'mr-1 hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors sm:inline-flex',

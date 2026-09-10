@@ -14,7 +14,13 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  reporter: [
+    ['list'],
+    ['html', { open: 'never' }],
+    // Read by the workflow's failure-summary step, which prints failures at
+    // the very end of the log where they are actually findable.
+    ['json', { outputFile: 'test-results/results.json' }],
+  ],
   use: {
     baseURL: process.env.WEB_URL ?? 'http://localhost:3000',
     // Evidence for a human reading the run afterwards.

@@ -25,12 +25,20 @@ test.describe('connectivity diagnostics', () => {
     await expect(page.locator('[data-check][data-status="pass"]')).toHaveCount(8)
 
     // The health facts come from the service, not from constants.
-    await expect(page.getByText('Provisioner')).toBeVisible()
-    await expect(page.getByText('mock', { exact: true })).toBeVisible()
-    await expect(page.getByText('Not configured')).toBeVisible() // Microsoft Graph
+    await expect(page.locator('[data-fact="provisioner"]')).toContainText('mock')
+    await expect(page.locator('[data-fact="environment"]')).toContainText('local')
+    await expect(page.locator('[data-fact="microsoft-graph"]')).toContainText(
+      'Not configured',
+    )
 
-    // The name-composition check proves the server derives governed names.
-    await expect(page.getByText('GA-ConnectivityCheck-CONF')).toBeVisible()
+    // The name-composition check proves the server derives governed names —
+    // if the UI were composing it locally, this row would not exist.
+    await expect(page.locator('[data-check="preview"]')).toContainText(
+      'GA-ConnectivityCheck-CONF',
+    )
+    await expect(page.locator('[data-check="health"]')).toContainText(
+      'provisioner mock',
+    )
 
     await page.screenshot({ path: 'screenshots/07-diagnostics.png', fullPage: true })
   })
@@ -52,8 +60,9 @@ test.describe('connectivity diagnostics', () => {
 
     // The environment chip reflects the live service rather than a hardcoded
     // label, and is the route into the checks.
-    const indicator = page.getByRole('link', { name: /Connection status/ })
+    const indicator = page.getByTestId('connection-indicator')
     await expect(indicator).toBeVisible()
+    await expect(indicator).toHaveAttribute('data-tone', 'live')
     await expect(indicator).toContainText('mock')
 
     await indicator.click()

@@ -143,7 +143,7 @@ function Summary({
           )}
         </span>
         <div className="flex flex-col">
-          <span className="text-sm font-semibold text-foreground">
+          <span data-summary className="text-sm font-semibold text-foreground">
             {running
               ? 'Checking connectivity…'
               : healthy
@@ -185,7 +185,7 @@ function Fact({
   tone?: 'muted' | 'risk'
 }) {
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col" data-fact={label.toLowerCase().replace(/\s+/g, '-')}>
       <dt className="text-muted-foreground">{label}</dt>
       <dd
         className={cn(

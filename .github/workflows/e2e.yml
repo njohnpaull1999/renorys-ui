@@ -109,10 +109,13 @@ jobs:
           API_URL: http://localhost:8000
         run: npx playwright test
 
-      # The API's own log is the independent record of what the browser sent.
-      - name: API request log
+      # The API's own log is the independent record of what the browser sent,
+      # but it runs to hundreds of lines and buries the test output above it.
+      # The tail is enough to confirm the browser reached the service; the full
+      # log is in the uploaded artifact if it is ever needed.
+      - name: API request log (tail)
         if: always()
-        run: docker logs polaris-api-e2e || true
+        run: docker logs --tail 40 polaris-api-e2e 2>&1 || true
 
       - name: Frontend log
         if: always()
@@ -129,6 +132,36 @@ jobs:
             e2e/test-results/
           if-no-files-found: warn
           retention-days: 14
+
+      # Printed last so a failure is the first thing visible at the bottom of
+      # the log, rather than buried under the server logs above.
+      - name: Failure summary
+        if: failure()
+        working-directory: e2e
+        run: |
+          echo "=============== FAILED TESTS ==============="
+          node -e '
+            const fs = require("fs");
+            const path = "test-results/results.json";
+            if (!fs.existsSync(path)) { console.log("No results.json — the run failed before tests started."); process.exit(0); }
+            const report = JSON.parse(fs.readFileSync(path, "utf8"));
+            const walk = (suite) => {
+              for (const spec of suite.specs ?? []) {
+                for (const test of spec.tests ?? []) {
+                  for (const result of test.results ?? []) {
+                    if (result.status === "passed" || result.status === "skipped") continue;
+                    console.log(`\n✘ ${spec.title}`);
+                    console.log(`  ${spec.file}:${spec.line}`);
+                    const message = (result.error?.message ?? "").replace(/\u001b\[[0-9;]*m/g, "");
+                    console.log(message.split("\n").slice(0, 25).map((l) => "  " + l).join("\n"));
+                  }
+                }
+              }
+              for (const child of suite.suites ?? []) walk(child);
+            };
+            for (const suite of report.suites ?? []) walk(suite);
+          '
+          echo "============================================"
 
       - name: Stop the API
         if: always()
