@@ -5,9 +5,9 @@
  * service serialises camelCase deliberately so these types need no mapping
  * layer — a field added there is a field added here, with the same name.
  *
- * Kept separate from `lib/mock-data.ts`: that file is the demo fallback used
- * when no API is configured, and its types describe the same domain but are
- * not the wire contract.
+ * Kept separate from `lib/view-models.ts`: those are what components render,
+ * mapped from these by `lib/api/adapters.ts`. The wire format can then change
+ * shape without every component changing with it.
  */
 
 export type WorkspaceType =
@@ -155,6 +155,9 @@ export interface Principal {
   displayName: string
   id: string | null
   divisionCode: string | null
+  /** Division name, resolved by the service. */
+  division: string | null
+  jobTitle: string | null
 }
 
 export interface AuditEvent {
@@ -188,6 +191,15 @@ export interface Health {
   status: string
   environment: string
   provisioner: string
+  /** 'postgres' when a database is configured, 'memory' otherwise. */
+  storage: string
+  /** False when a database was configured but could not be used — the case
+   *  where the service runs but nothing is being kept. */
+  databaseReady: boolean
+  /** True only when provisioning will write to a real tenant. */
   graphConfigured: boolean
+  /** True when an app registration is configured, whether or not writes are
+   *  armed. Absent on deployments older than this field. */
+  graphCredentialsPresent?: boolean
   version: string
 }

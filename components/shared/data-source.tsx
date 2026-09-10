@@ -1,25 +1,26 @@
 'use client'
 
-import { CloudOff, Database, TriangleAlert } from 'lucide-react'
+import { CloudOff, Plug, TriangleAlert } from 'lucide-react'
+import Link from 'next/link'
 
 import { cn } from '@/lib/utils'
 import { API_BASE_URL, isApiConfigured } from '@/lib/api/client'
 
 /**
- * States where the data on screen is not live, said plainly.
+ * States where the dashboard has nothing real to show.
  *
- * A governance console that silently shows stale or invented numbers is worse
- * than one that shows none, so demo mode and a failing backend are both
- * visible rather than blended into the page.
+ * The app holds no sample data, so when the service is unreachable the panels
+ * are empty rather than plausible. This says why, which is the difference
+ * between an obvious gap and a confusing one.
  */
 export function DataSourceBanner({ error }: { error?: string | null }) {
   if (!isApiConfigured) {
     return (
       <Banner
-        tone="neutral"
-        icon={<Database className="size-4" />}
-        title="Demo data"
-        detail="No governance service is configured, so this dashboard is showing sample data. Set NEXT_PUBLIC_POLARIS_API_URL to connect one."
+        tone="warning"
+        icon={<Plug className="size-4" />}
+        title="No governance service configured"
+        detail="Set NEXT_PUBLIC_POLARIS_API_URL to the Polaris API and redeploy — Next.js inlines it at build time, so adding it without rebuilding changes nothing. Until then there is nothing to show."
       />
     )
   }
@@ -29,7 +30,7 @@ export function DataSourceBanner({ error }: { error?: string | null }) {
         tone="risk"
         icon={<CloudOff className="size-4" />}
         title="Cannot reach the governance service"
-        detail={`${error} Showing sample data instead. API: ${API_BASE_URL}`}
+        detail={`${error} Nothing on this page is live. API: ${API_BASE_URL}`}
       />
     )
   }
@@ -42,7 +43,7 @@ function Banner({
   title,
   detail,
 }: {
-  tone: 'neutral' | 'risk'
+  tone: 'warning' | 'risk'
   icon: React.ReactNode
   title: string
   detail: string
@@ -53,7 +54,7 @@ function Banner({
         'flex items-start gap-3 rounded-xl border px-4 py-3',
         tone === 'risk'
           ? 'border-destructive/20 bg-destructive/5'
-          : 'border-border bg-muted/50',
+          : 'border-warning-muted bg-warning-muted/40',
       )}
     >
       <span
@@ -61,33 +62,38 @@ function Banner({
           'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg',
           tone === 'risk'
             ? 'bg-destructive/10 text-destructive'
-            : 'bg-background text-muted-foreground',
+            : 'bg-background text-warning-foreground',
         )}
       >
         {icon}
       </span>
-      <div className="flex min-w-0 flex-col gap-0.5">
+      <div className="flex min-w-0 flex-col gap-1">
         <span
           className={cn(
             'text-sm font-medium',
-            tone === 'risk' ? 'text-destructive' : 'text-foreground',
+            tone === 'risk' ? 'text-destructive' : 'text-warning-foreground',
           )}
         >
           {title}
         </span>
         <span className="text-xs break-words text-muted-foreground">{detail}</span>
+        <Link
+          href="/diagnostics"
+          className="w-fit text-xs font-medium text-primary underline-offset-2 hover:underline"
+        >
+          Run connectivity checks
+        </Link>
       </div>
     </div>
   )
 }
 
-/** Inline marker for a single section that fell back to sample data. */
-export function DemoNotice({ error }: { error: string | null }) {
-  if (!error) return null
+/** Inline marker for a section that has nothing to show. */
+export function EmptySection({ message }: { message: string }) {
   return (
-    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <TriangleAlert className="size-3 text-warning" />
-      Showing sample data — the governance service did not respond.
+    <p className="flex items-center gap-1.5 py-6 text-sm text-muted-foreground">
+      <TriangleAlert className="size-3.5 text-warning" />
+      {message}
     </p>
   )
 }

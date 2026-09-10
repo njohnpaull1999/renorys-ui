@@ -10,10 +10,11 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { recentActivity, type ActivityItem } from '@/lib/mock-data'
+import type { ActivityItem } from '@/lib/view-models'
 import { getAudit } from '@/lib/api/client'
 import { toActivityItem } from '@/lib/api/adapters'
 import { useSectionData } from '@/hooks/use-section-data'
+import { EmptySection } from '@/components/shared/data-source'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { LucideIcon } from 'lucide-react'
 
@@ -43,7 +44,6 @@ export function RecentActivity({
   const { items, loading } = useSectionData(
     (signal) => getAudit(8, signal),
     toActivityItem,
-    recentActivity,
     onError,
   )
 
@@ -55,6 +55,10 @@ export function RecentActivity({
         ))}
       </div>
     )
+  }
+
+  if (items.length === 0) {
+    return <EmptySection message="No recorded activity." />
   }
 
   return (

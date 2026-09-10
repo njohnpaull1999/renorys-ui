@@ -33,6 +33,24 @@ jobs:
   e2e:
     name: Browser tests
     runs-on: ubuntu-latest
+    # The API runs against a real Postgres here, so these tests prove the whole
+    # path the deployed service takes: browser -> API -> database.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: polaris
+          POSTGRES_PASSWORD: polaris
+          POSTGRES_DB: polaris
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U polaris -d polaris"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://polaris:polaris@localhost:5432/polaris?sslmode=disable
     steps:
       - uses: actions/checkout@v4
 
@@ -48,26 +66,51 @@ jobs:
       - name: Install web dependencies
         run: pnpm install --frozen-lockfile
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Apply migrations
+        working-directory: services/api
+        run: |
+          pip install -r requirements.txt
+          alembic upgrade head
+
       - name: Build the API image
         run: docker build -t polaris-api:e2e services/api
 
       - name: Start the API
+        # --network host so the container reaches the postgres service on
+        # localhost, the same address the runner uses.
         run: |
-          docker run -d --name polaris-api-e2e -p 8000:8000 \
+          docker run -d --name polaris-api-e2e --network host \
             -e CORS_ORIGINS=http://localhost:3000 \
             -e MOCK_STEP_DELAY_SECONDS=0.2 \
             -e ENVIRONMENT=local \
+            -e DATABASE_URL="${DATABASE_URL}" \
             polaris-api:e2e
 
       - name: Wait for the API
         run: |
           for attempt in $(seq 1 30); do
-            if curl -fsS --max-time 5 http://localhost:8000/health; then
+            # `curl -o file`, never `curl | tee`: the exit status of a pipeline
+            # is the *last* command's, so piping made this loop see tee's
+            # success and treat an unreachable API as ready on the first
+            # attempt.
+            if curl -fsS --max-time 5 -o /tmp/health.json http://localhost:8000/health; then
+              cat /tmp/health.json
               echo
-              echo "API ready."
-              exit 0
+              # Starting on in-memory storage when a database was configured is
+              # a silent downgrade; fail loudly instead.
+              if grep -q '"storage":"postgres"' /tmp/health.json; then
+                echo "API ready on postgres."
+                exit 0
+              fi
+              echo "::error::The API is up but did not attach to postgres."
+              docker logs polaris-api-e2e
+              exit 1
             fi
-            echo "  attempt ${attempt}/30"
+            echo "  attempt ${attempt}/30 — not ready yet"
             sleep 2
           done
           docker logs polaris-api-e2e
@@ -109,10 +152,13 @@ jobs:
           API_URL: http://localhost:8000
         run: npx playwright test
 
-      # The API's own log is the independent record of what the browser sent.
-      - name: API request log
+      # The API's own log is the independent record of what the browser sent,
+      # but it runs to hundreds of lines and buries the test output above it.
+      # The tail is enough to confirm the browser reached the service; the full
+      # log is in the uploaded artifact if it is ever needed.
+      - name: API request log (tail)
         if: always()
-        run: docker logs polaris-api-e2e || true
+        run: docker logs --tail 40 polaris-api-e2e 2>&1 || true
 
       - name: Frontend log
         if: always()
@@ -129,6 +175,36 @@ jobs:
             e2e/test-results/
           if-no-files-found: warn
           retention-days: 14
+
+      # Printed last so a failure is the first thing visible at the bottom of
+      # the log, rather than buried under the server logs above.
+      - name: Failure summary
+        if: failure()
+        working-directory: e2e
+        run: |
+          echo "=============== FAILED TESTS ==============="
+          node -e '
+            const fs = require("fs");
+            const path = "test-results/results.json";
+            if (!fs.existsSync(path)) { console.log("No results.json — the run failed before tests started."); process.exit(0); }
+            const report = JSON.parse(fs.readFileSync(path, "utf8"));
+            const walk = (suite) => {
+              for (const spec of suite.specs ?? []) {
+                for (const test of spec.tests ?? []) {
+                  for (const result of test.results ?? []) {
+                    if (result.status === "passed" || result.status === "skipped") continue;
+                    console.log(`\n✘ ${spec.title}`);
+                    console.log(`  ${spec.file}:${spec.line}`);
+                    const message = (result.error?.message ?? "").replace(/\u001b\[[0-9;]*m/g, "");
+                    console.log(message.split("\n").slice(0, 25).map((l) => "  " + l).join("\n"));
+                  }
+                }
+              }
+              for (const child of suite.suites ?? []) walk(child);
+            };
+            for (const suite of report.suites ?? []) walk(suite);
+          '
+          echo "============================================"
 
       - name: Stop the API
         if: always()

@@ -9,10 +9,11 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { pendingActions, type PendingAction } from '@/lib/mock-data'
+import type { PendingAction } from '@/lib/view-models'
 import { getPendingActions } from '@/lib/api/client'
 import { toPendingAction } from '@/lib/api/adapters'
 import { useSectionData } from '@/hooks/use-section-data'
+import { EmptySection } from '@/components/shared/data-source'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { LucideIcon } from 'lucide-react'
 
@@ -49,7 +50,6 @@ export function PendingActions({
   const { items, loading } = useSectionData(
     getPendingActions,
     toPendingAction,
-    pendingActions,
     onError,
   )
 
@@ -61,6 +61,10 @@ export function PendingActions({
         ))}
       </div>
     )
+  }
+
+  if (items.length === 0) {
+    return <EmptySection message="Nothing to show — no data from the service." />
   }
 
   return (
