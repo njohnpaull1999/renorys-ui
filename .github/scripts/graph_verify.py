@@ -57,6 +57,11 @@ PROBES = (
         "/sites/root?$select=id,webUrl",
         "Confirms SharePoint is reachable and reports the tenant's root site URL.",
     ),
+    (
+        "sensitivity-labels",
+        "/security/informationProtection/sensitivityLabels",
+        "Lists published sensitivity labels and their GUIDs, which apply_label needs.",
+    ),
 )
 
 
@@ -107,13 +112,17 @@ def _entra_error(exc: urllib.error.HTTPError) -> str:
     return f"{exc.code} — {first[:300]}"
 
 
-def probe(token: str, name: str, path: str, why: str) -> dict:
+def probe(
+    token: str, name: str, path: str, why: str, bodies: dict | None = None
+) -> dict:
     request = urllib.request.Request(
         f"{GRAPH_ROOT}{path}", headers={"Authorization": f"Bearer {token}"}
     )
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             body = json.loads(response.read() or b"{}")
+        if bodies is not None:
+            bodies[name] = body
         return {
             "name": name,
             "ok": True,
@@ -146,6 +155,10 @@ def _describe(name: str, body: dict) -> str:
         return f"{org.get('displayName', 'unknown tenant')}" + (f" ({default})" if default else "")
     if name == "sharepoint-root":
         return body.get("webUrl", "OK")
+    if name == "sensitivity-labels":
+        labels = body.get("value") or []
+        active = [label for label in labels if label.get("isActive", True)]
+        return f"{len(active)} published label(s)."
     value = body.get("value")
     return f"Readable ({len(value) if isinstance(value, list) else 0} record sampled)."
 
@@ -200,7 +213,9 @@ def build_report() -> tuple[dict, bool]:
 
     claims = decode_claims(token)
     report = assess(claims.roles)
-    probes = [probe(token, name, path, why) for name, path, why in PROBES]
+    bodies: dict = {}
+    probes = [probe(token, name, path, why, bodies) for name, path, why in PROBES]
+    labels = bodies.get("sensitivity-labels", {}).get("value")
 
     return (
         {
@@ -230,6 +245,9 @@ def build_report() -> tuple[dict, bool]:
             # separate question, answered by /health.
             "provisioningEnabled": False,
             "missingSettings": [],
+            # None when the labels could not be read at all, which is not
+            # the same as an empty list meaning none are published.
+            "sensitivityLabels": labels,
         },
         True,
     )
@@ -291,6 +309,30 @@ def _check_sharepoint_host(report: dict) -> None:
         print(f"SharePoint root: {actual} (matches SHAREPOINT_HOST)")
 
 
+def _print_labels(report: dict) -> None:
+    """List the published sensitivity labels and their GUIDs.
+
+    apply_label refuses to guess a label id, because a wrong GUID applies the
+    wrong protection. This prints the real ones so the mapping is made from the
+    tenant rather than from someone reading a portal screen.
+    """
+    labels = report.get("sensitivityLabels")
+    if labels is None:
+        return
+    print()
+    if not labels:
+        print("Sensitivity labels: none published.")
+        print("::warning::No published sensitivity labels found. Container labels")
+        print("must be published in Purview before provisioning can apply one.")
+        return
+    print("Published sensitivity labels:")
+    for label in labels:
+        name = label.get("displayName") or label.get("name") or "(unnamed)"
+        print(f"  {label.get('id', '(no id)')}  {name}")
+    print()
+    print("Map the container labels to Sensitivity values in providers/graph.py.")
+
+
 def main() -> int:
     report, got_token = build_report()
     destination = os.environ.get("REPORT_PATH") or "/tmp/graph-check.json"
@@ -298,6 +340,7 @@ def main() -> int:
     render(destination)
     if got_token:
         _check_sharepoint_host(report)
+        _print_labels(report)
     return 0 if got_token else 1
 
 
