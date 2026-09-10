@@ -1,0 +1,135 @@
+# Browser tests: the real UI, in a real browser, against a real API.
+#
+# The unit suites prove the service's logic and the Web workflow proves the
+# frontend compiles. Neither proves the browser actually calls the API — that
+# is what this runs. Both halves are started here rather than mocked:
+#
+#   API  — the same container image the Fly deploy ships, with
+#          CORS_ORIGINS set to the test frontend's origin.
+#   Web  — a production `next build` with NEXT_PUBLIC_POLARIS_API_URL pointed
+#          at that container, so the API URL is inlined exactly as it is on
+#          Vercel.
+#
+# It deliberately runs against a local API rather than the deployed one: the
+# tests provision workspaces, and a test run should not write into the
+# environment someone is demonstrating from.
+
+name: E2E
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+      - "claude/**"
+    paths-ignore:
+      - "**/*.md"
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install web dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the API image
+        run: docker build -t polaris-api:e2e services/api
+
+      - name: Start the API
+        run: |
+          docker run -d --name polaris-api-e2e -p 8000:8000 \
+            -e CORS_ORIGINS=http://localhost:3000 \
+            -e MOCK_STEP_DELAY_SECONDS=0.2 \
+            -e ENVIRONMENT=local \
+            polaris-api:e2e
+
+      - name: Wait for the API
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 5 http://localhost:8000/health; then
+              echo
+              echo "API ready."
+              exit 0
+            fi
+            echo "  attempt ${attempt}/30"
+            sleep 2
+          done
+          docker logs polaris-api-e2e
+          echo "::error::The API never became healthy."
+          exit 1
+
+      - name: Build the frontend against that API
+        env:
+          NEXT_PUBLIC_POLARIS_API_URL: http://localhost:8000
+        run: pnpm build
+
+      - name: Start the frontend
+        env:
+          NEXT_PUBLIC_POLARIS_API_URL: http://localhost:8000
+        run: |
+          pnpm start > /tmp/next.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 5 -o /dev/null http://localhost:3000; then
+              echo "Frontend ready."
+              exit 0
+            fi
+            echo "  attempt ${attempt}/30"
+            sleep 2
+          done
+          cat /tmp/next.log
+          echo "::error::The frontend never started."
+          exit 1
+
+      - name: Install Playwright
+        working-directory: e2e
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+
+      - name: Run browser tests
+        working-directory: e2e
+        env:
+          WEB_URL: http://localhost:3000
+          API_URL: http://localhost:8000
+        run: npx playwright test
+
+      # The API's own log is the independent record of what the browser sent.
+      - name: API request log
+        if: always()
+        run: docker logs polaris-api-e2e || true
+
+      - name: Frontend log
+        if: always()
+        run: cat /tmp/next.log || true
+
+      - name: Upload screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-evidence
+          path: |
+            e2e/screenshots/
+            e2e/playwright-report/
+            e2e/test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop the API
+        if: always()
+        run: docker rm -f polaris-api-e2e || true

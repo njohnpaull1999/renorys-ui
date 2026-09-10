@@ -1,0 +1,178 @@
+import { expect, test, type Page, type Request } from '@playwright/test'
+
+/**
+ * Drives the real UI in a real browser against a real API.
+ *
+ * The point of these tests is to prove something the unit suites cannot: that
+ * the browser actually issues the API calls, that what the panel displays comes
+ * from the service rather than from local state, and that the governed create
+ * path completes end to end through the UI.
+ */
+
+const API_URL = process.env.API_URL ?? 'http://localhost:8000'
+
+/** Records every request the page makes to the API, so the test can assert on
+ *  what was actually sent rather than only on what was rendered. */
+function recordApiCalls(page: Page): string[] {
+  const calls: string[] = []
+  page.on('request', (request: Request) => {
+    const url = request.url()
+    if (url.startsWith(API_URL)) {
+      calls.push(`${request.method()} ${url.slice(API_URL.length)}`)
+    }
+  })
+  return calls
+}
+
+async function chooseChip(page: Page, name: string | RegExp) {
+  const chip = page.getByRole('button', { name, exact: typeof name === 'string' })
+  await expect(chip).toBeVisible()
+  await chip.click()
+}
+
+async function answerText(page: Page, placeholder: string, value: string) {
+  const field = page.getByPlaceholder(placeholder)
+  await expect(field).toBeVisible()
+  await field.fill(value)
+  await field.press('Enter')
+}
+
+test.describe('dashboard', () => {
+  test('reads its data from the API, not the bundled sample data', async ({ page }) => {
+    const calls = recordApiCalls(page)
+    await page.goto('/')
+
+    await expect(
+      page.getByRole('heading', { name: /What would you like to do\?/ }),
+    ).toBeVisible()
+
+    // The banner only renders when the app has no API configured or cannot
+    // reach it. Its absence is the assertion that this is live data.
+    await expect(page.getByText('Demo data')).toHaveCount(0)
+    await expect(
+      page.getByText('Cannot reach the governance service'),
+    ).toHaveCount(0)
+
+    await expect
+      .poll(() => calls.filter((c) => c.includes('/dashboard/metrics')).length, {
+        message: 'the dashboard should have fetched metrics from the API',
+      })
+      .toBeGreaterThan(0)
+
+    expect(calls.some((c) => c.includes('/api/v1/workspaces'))).toBeTruthy()
+    expect(calls.some((c) => c.includes('/api/v1/audit'))).toBeTruthy()
+    expect(calls.some((c) => c.includes('/dashboard/pending-actions'))).toBeTruthy()
+
+    // Seeded workspaces served by the API.
+    await expect(page.getByText('Project Atlas')).toBeVisible()
+    await page.screenshot({ path: 'screenshots/01-dashboard.png', fullPage: true })
+  })
+})
+
+test.describe('create a GADD deal site', () => {
+  test('completes the governed create path through the UI', async ({ page }) => {
+    const calls = recordApiCalls(page)
+    await page.goto('/')
+
+    await page.getByRole('button', { name: 'Create a workspace' }).click()
+
+    // The type options come from the service's catalogue.
+    await expect(
+      page.getByText('What type of workspace are you setting up?'),
+    ).toBeVisible()
+    await chooseChip(page, 'GADD Deal Site')
+
+    await answerText(page, 'e.g. Project Northwind', 'Project Northwind')
+
+    // A GADD deal site permits only Confidential and Strictly Confidential.
+    // If the UI were using a hardcoded list, Internal would be offered here.
+    await expect(page.getByText(/sensitivity classification/i)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Internal', exact: true })).toHaveCount(0)
+    await chooseChip(page, 'Confidential')
+
+    // Asked only because the service says this type requires it.
+    await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0142')
+
+    await chooseChip(page, 'Amara Okafor')
+    await chooseChip(page, 'Disabled')
+    await answerText(
+      page,
+      'e.g. Buy-side advisory mandate for a live transaction.',
+      'Buy-side advisory mandate for a live transaction.',
+    )
+
+    // The governed name is composed server-side — the UI never builds it.
+    await expect(page.getByText('GA-ProjectNorthwind-CONF').first()).toBeVisible()
+    await expect(
+      page.getByText('https://contoso.sharepoint.com/sites/ga-projectnorthwind-conf'),
+    ).toBeVisible()
+    await expect(page.getByText('sg-GA-ProjectNorthwind-CONF-Members')).toBeVisible()
+
+    // The policy verdict is the service's.
+    await expect(page.getByText('Policy checks')).toBeVisible()
+    await expect(page.getByText('Passed', { exact: true })).toBeVisible()
+    await page.screenshot({ path: 'screenshots/02-collected.png', fullPage: true })
+
+    await page.getByRole('button', { name: 'Provision workspace' }).click()
+
+    // Deal sites are gated: a second person must approve.
+    await expect(page.getByText(/Awaiting approval from/)).toBeVisible()
+    await page.screenshot({ path: 'screenshots/03-awaiting-approval.png', fullPage: true })
+
+    await page.getByRole('button', { name: /^Approve as/ }).click()
+
+    await expect(page.getByText('Workspace provisioned')).toBeVisible({
+      timeout: 60_000,
+    })
+    await page.screenshot({ path: 'screenshots/04-provisioned.png', fullPage: true })
+
+    // Provisioning steps came back from the request, with real detail lines.
+    await expect(page.getByText('Reserving name and URL')).toBeVisible()
+    await expect(page.getByText(/Registered deal GADD-2026-0142/)).toBeVisible()
+
+    // The whole pipeline was exercised over HTTP.
+    expect(calls.some((c) => c.startsWith('GET /api/v1/catalog/workspace-types'))).toBeTruthy()
+    expect(calls.some((c) => c.startsWith('POST /api/v1/workspaces/preview'))).toBeTruthy()
+    expect(calls.some((c) => c.startsWith('POST /api/v1/workspaces/policy-check'))).toBeTruthy()
+    expect(calls.some((c) => c === 'POST /api/v1/workspaces')).toBeTruthy()
+    expect(calls.some((c) => /POST \/api\/v1\/requests\/.+\/approve/.test(c))).toBeTruthy()
+    expect(calls.some((c) => /GET \/api\/v1\/requests\/[^/]+$/.test(c))).toBeTruthy()
+
+    // Back on the dashboard, the workspace the conversation just created is there.
+    await page.getByRole('button', { name: 'Back to Home' }).click()
+    await expect(page.getByText('Project Northwind').first()).toBeVisible()
+    await page.screenshot({ path: 'screenshots/05-dashboard-after.png', fullPage: true })
+  })
+
+  test('blocks a policy violation before anything is submitted', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Create a workspace' }).click()
+
+    await chooseChip(page, 'GADD Deal Site')
+    await answerText(page, 'e.g. Project Northwind', 'Project Halcyon')
+    await chooseChip(page, 'Strictly Confidential')
+    await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0999')
+    await chooseChip(page, 'Amara Okafor')
+
+    // Strictly Confidential workspaces may not share externally. The option is
+    // still offered by the type, so this is the policy engine's call, not the
+    // option list's.
+    await chooseChip(page, 'Approved Domains')
+    await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.com')
+    await answerText(
+      page,
+      'e.g. Buy-side advisory mandate for a live transaction.',
+      'Testing the guardrail.',
+    )
+
+    await expect(
+      page.getByText('Strictly Confidential workspaces may not enable external sharing.'),
+    ).toBeVisible()
+    await expect(page.getByText(/policy check\(s\) still failing/)).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Provision workspace' }),
+    ).toBeDisabled()
+
+    await page.screenshot({ path: 'screenshots/06-policy-blocked.png', fullPage: true })
+  })
+})
