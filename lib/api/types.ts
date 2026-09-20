@@ -203,3 +203,48 @@ export interface Health {
   graphCredentialsPresent?: boolean
   version: string
 }
+
+// --- migrations ------------------------------------------------------------
+
+export type MigrationStatus =
+  | 'Queued'
+  | 'Provisioning VM'
+  | 'Running'
+  | 'Succeeded'
+  | 'Failed'
+  | 'Cancelled'
+
+/**
+ * What the UI posts to request a site-to-site migration.
+ *
+ * `destinationWorkspaceId` — not a raw URL — on purpose: the destination is
+ * always a Polaris-governed workspace, so its site URL and access groups are
+ * resolved from that workspace at dispatch time rather than typed in here.
+ */
+export interface MigrationJobBody {
+  displayName: string
+  sourceSiteUrl: string
+  destinationWorkspaceId: string
+  preserveAccessGroups?: boolean
+  /** Omit for "run at the next cron tick". */
+  scheduledAt?: string | null
+}
+
+export interface MigrationJob {
+  id: string
+  displayName: string
+  sourceSiteUrl: string
+  destinationWorkspaceId: string
+  status: MigrationStatus
+  preserveAccessGroups: boolean
+  vmName: string | null
+  scheduledAt: string | null
+  startedAt: string | null
+  finishedAt: string | null
+  error: string | null
+  reportUrl: string | null
+  requestedBy: string
+  createdAt: string
+  updatedAt: string
+}
+

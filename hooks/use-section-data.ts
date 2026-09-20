@@ -19,8 +19,8 @@ export function useSectionData<T, V>(
   fetcher: (signal?: AbortSignal) => Promise<T[]>,
   map: (item: T) => V,
   onError?: (message: string | null) => void,
-): { items: V[]; loading: boolean; error: string | null; live: boolean } {
-  const { data, error, loading } = useApi(fetcher)
+): { items: V[]; loading: boolean; error: string | null; live: boolean; refresh: () => void } {
+  const { data, error, loading, refresh } = useApi(fetcher)
 
   useEffect(() => {
     onError?.(
@@ -35,5 +35,6 @@ export function useSectionData<T, V>(
     loading: isApiConfigured && loading,
     error,
     live: data !== null,
+    refresh,
   }
 }

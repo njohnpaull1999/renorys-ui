@@ -7,6 +7,7 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { AppSidebar } from '@/components/app-shell/app-sidebar'
 import { TopBar } from '@/components/app-shell/top-bar'
 import { navGroups } from '@/components/app-shell/nav-config'
+import { MigrationsPanel } from '@/components/operations/migrations-panel'
 
 const allItems = navGroups.flatMap((g) => g.items)
 
@@ -17,16 +18,21 @@ function titleFor(id: string) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [activeItem, setActiveItem] = useState('home')
 
+  let content: React.ReactNode
+  if (activeItem === 'home') {
+    content = children
+  } else if (activeItem === 'migrations') {
+    content = <MigrationsPanel />
+  } else {
+    content = <ComingSoon label={titleFor(activeItem)} />
+  }
+
   return (
     <SidebarProvider>
       <AppSidebar activeItem={activeItem} onNavigate={setActiveItem} />
       <SidebarInset className="bg-background">
         <TopBar title={titleFor(activeItem)} />
-        {activeItem === 'home' ? (
-          children
-        ) : (
-          <ComingSoon label={titleFor(activeItem)} />
-        )}
+        {content}
       </SidebarInset>
     </SidebarProvider>
   )

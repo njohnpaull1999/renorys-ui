@@ -22,6 +22,8 @@ import type {
   Division,
   Health,
   Metric,
+  MigrationJob,
+  MigrationJobBody,
   NamePreview,
   PendingActionCard,
   PolicyEvaluation,
@@ -224,3 +226,31 @@ export const getPendingActions = (signal?: AbortSignal) =>
 
 export const getAudit = (limit = 20, signal?: AbortSignal) =>
   request<AuditEvent[]>(v1(`/audit?limit=${limit}`), { signal })
+
+// --- migrations ------------------------------------------------------------
+
+/** Queue a migration. Runs at the next hourly cron tick unless `scheduledAt`
+ *  is set — nothing runs synchronously here. */
+export const createMigration = (body: MigrationJobBody, signal?: AbortSignal) =>
+  request<MigrationJob>(v1('/migrations'), {
+    method: 'POST',
+    body,
+    signal,
+  })
+
+export const listMigrations = (statusFilter?: string, signal?: AbortSignal) =>
+  request<MigrationJob[]>(
+    v1(`/migrations${statusFilter ? `?status_filter=${encodeURIComponent(statusFilter)}` : ''}`),
+    { signal },
+  )
+
+export const getMigration = (id: string, signal?: AbortSignal) =>
+  request<MigrationJob>(v1(`/migrations/${id}`), { signal })
+
+/** Only succeeds while the job is still 'Queued' — once the dispatcher has
+ *  claimed it, the service returns 409. */
+export const cancelMigration = (id: string, signal?: AbortSignal) =>
+  request<MigrationJob>(v1(`/migrations/${id}/cancel`), {
+    method: 'POST',
+    signal,
+  })
