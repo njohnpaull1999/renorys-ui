@@ -5,7 +5,7 @@ import { MoreHorizontal, SlidersHorizontal } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import type { Workspace } from '@/lib/view-models'
-import { listWorkspaces } from '@/lib/api/client'
+import { listMyWorkspaces } from '@/lib/api/client'
 import { toWorkspace } from '@/lib/api/adapters'
 import { useSectionData } from '@/hooks/use-section-data'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -48,10 +48,10 @@ export function MyWorkspacesTable({
   onError?: (message: string | null) => void
 }) {
   const [filter, setFilter] = useState<Filter>('all')
-  const { items, loading } = useSectionData(listWorkspaces, toWorkspace, onError)
+  const { items, loading } = useSectionData(listMyWorkspaces, toWorkspace, onError)
 
   const rows = items.filter((w) => {
-    if (filter === 'owned') return w.role === 'Owner'
+    if (filter === 'owned') return w.role === 'Owner' || w.role === 'Secondary Owner'
     if (filter === 'attention') return attentionStatuses.includes(w.status)
     return true
   })

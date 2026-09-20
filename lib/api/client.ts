@@ -218,6 +218,14 @@ export const rejectRequest = (
 export const listWorkspaces = (signal?: AbortSignal) =>
   request<ApiWorkspace[]>(v1('/workspaces'), { signal })
 
+/** Workspaces the acting user actually has a relationship to — owner,
+ *  secondary owner, member or reviewer — resolved server-side from the
+ *  `X-Polaris-User` header. This is what "My Workspaces" should always call;
+ *  `listWorkspaces` above returns the whole tenant and is for lookup/admin
+ *  contexts (migrations picker, direct workspace management). */
+export const listMyWorkspaces = (signal?: AbortSignal) =>
+  request<ApiWorkspace[]>(v1('/workspaces?mine=true'), { signal })
+
 export const getMetrics = (signal?: AbortSignal) =>
   request<Metric[]>(v1('/dashboard/metrics'), { signal })
 
