@@ -8,6 +8,10 @@ import { AppSidebar } from '@/components/app-shell/app-sidebar'
 import { TopBar } from '@/components/app-shell/top-bar'
 import { navGroups } from '@/components/app-shell/nav-config'
 import { MigrationsPanel } from '@/components/operations/migrations-panel'
+import { CreateFlow } from '@/components/workspace/create-flow'
+import { WorkspaceCatalogPage } from '@/components/workspace/workspace-catalog-page'
+import { CreateWorkspacePage } from '@/components/workspace/create-workspace-page'
+import { ManageWorkspacePage } from '@/components/workspace/manage-workspace-page'
 
 const allItems = navGroups.flatMap((g) => g.items)
 
@@ -15,14 +19,42 @@ function titleFor(id: string) {
   return allItems.find((i) => i.id === id)?.label ?? 'Home'
 }
 
+interface FlowState {
+  key: number
+  intent: string
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [activeItem, setActiveItem] = useState('home')
+  // One flow overlay for the whole shell, not one per page that can trigger
+  // it — Home's AI panel, the workspace catalog's row menu, and the
+  // dedicated Create Workspace page all end up calling the same `startFlow`.
+  const [flow, setFlow] = useState<FlowState | null>(null)
+  // Bumped whenever a flow closes so pages that list workspaces (the catalog
+  // page here; Home does this itself) refetch — a workspace just created or
+  // reviewed should show up without a manual refresh.
+  const [refreshKey, setRefreshKey] = useState(0)
+
+  function startFlow(intent: string) {
+    setFlow({ key: Date.now(), intent })
+  }
+
+  function closeFlow() {
+    setFlow(null)
+    setRefreshKey((k) => k + 1)
+  }
 
   let content: React.ReactNode
   if (activeItem === 'home') {
     content = children
   } else if (activeItem === 'migrations') {
     content = <MigrationsPanel />
+  } else if (activeItem === 'my-workspaces') {
+    content = <WorkspaceCatalogPage key={refreshKey} onManage={startFlow} />
+  } else if (activeItem === 'create-workspace') {
+    content = <CreateWorkspacePage onStart={() => startFlow('create')} />
+  } else if (activeItem === 'manage-workspace') {
+    content = <ManageWorkspacePage key={refreshKey} />
   } else {
     content = <ComingSoon label={titleFor(activeItem)} />
   }
@@ -34,6 +66,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <TopBar title={titleFor(activeItem)} />
         {content}
       </SidebarInset>
+      {flow && (
+        <CreateFlow key={flow.key} intent={flow.intent} onClose={closeFlow} />
+      )}
     </SidebarProvider>
   )
 }
