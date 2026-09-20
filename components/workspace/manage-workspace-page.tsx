@@ -1,12 +1,12 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { ExternalLink, Info, Search } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ExternalLink, Info, Search, TriangleAlert, Wrench } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
-import { listWorkspaces } from '@/lib/api/client'
-import type { ApiWorkspace } from '@/lib/api/types'
+import { ApiError, getAudit, isApiConfigured, listWorkspaces } from '@/lib/api/client'
+import type { ApiWorkspace, AuditEvent } from '@/lib/api/types'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { SectionHeader } from '@/components/shared/section-header'
 import { DataSourceBanner } from '@/components/shared/data-source'
@@ -138,6 +138,10 @@ function WorkspaceDetail({ workspace }: { workspace: ApiWorkspace }) {
         </div>
       </div>
 
+      {workspace.status === 'Policy Violation' && (
+        <PolicyViolationPanel workspaceName={workspace.displayName} />
+      )}
+
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Type" value={workspace.type} />
         <Field label="Your role" value={workspace.role} />
@@ -211,6 +215,137 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
     <div className="flex flex-col gap-0.5">
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className="truncate text-sm text-foreground">{value}</dd>
+    </div>
+  )
+}
+
+/**
+ * What's actually wrong with a `Policy Violation` workspace, and how to fix
+ * it — pulled from the audit trail rather than invented.
+ *
+ * There is no dedicated "why is this workspace non-compliant" endpoint. But
+ * `workspace_service.py` already writes one audit event per governance
+ * control that couldn't be applied at creation time — action "governance
+ * control not applied", target the workspace's display name, and a detail
+ * string of the shape `"{label}: {reason} Remedy: {remedy}"` — so this reuses
+ * the same `/audit` endpoint the activity timeline calls, filtered client-side
+ * to this workspace's name.
+ *
+ * The filter is by display name, not a stable id: the service does not carry
+ * a workspace-to-request correlation id through to `ApiWorkspace`, and
+ * display names are not (yet) guaranteed unique or immutable. Good enough for
+ * a single-tenant POC catalogue; worth a real `requestId` field on the
+ * workspace record before this matters in practice.
+ */
+function usePolicyViolations(workspaceName: string) {
+  const [violations, setViolations] = useState<AuditEvent[] | null>(null)
+  const [loading, setLoading] = useState(isApiConfigured)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isApiConfigured) {
+      setLoading(false)
+      return
+    }
+    const controller = new AbortController()
+    let active = true
+    setLoading(true)
+    getAudit(200, controller.signal)
+      .then((events) => {
+        if (!active) return
+        setViolations(
+          events.filter(
+            (e) =>
+              e.target === workspaceName &&
+              e.action === 'governance control not applied',
+          ),
+        )
+        setError(null)
+      })
+      .catch((cause: unknown) => {
+        if (!active || controller.signal.aborted) return
+        setError(
+          cause instanceof ApiError
+            ? cause.message
+            : 'Could not load why this workspace is flagged.',
+        )
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [workspaceName])
+
+  return { violations, loading, error }
+}
+
+/** Splits `"{label}: {reason} Remedy: {remedy}"` back into its parts — the
+ *  exact reverse of the f-string `workspace_service.py` builds it with. */
+function parseGap(detail: string): { label: string; reason: string; remedy: string | null } {
+  const remedyMarker = ' Remedy: '
+  const remedyIndex = detail.indexOf(remedyMarker)
+  const main = remedyIndex === -1 ? detail : detail.slice(0, remedyIndex)
+  const remedy = remedyIndex === -1 ? null : detail.slice(remedyIndex + remedyMarker.length)
+  const separatorIndex = main.indexOf(': ')
+  if (separatorIndex === -1) return { label: main, reason: '', remedy }
+  return {
+    label: main.slice(0, separatorIndex),
+    reason: main.slice(separatorIndex + 2),
+    remedy,
+  }
+}
+
+function PolicyViolationPanel({ workspaceName }: { workspaceName: string }) {
+  const { violations, loading, error } = usePolicyViolations(workspaceName)
+
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-destructive/20 bg-destructive/5 p-4">
+      <div className="flex items-center gap-2 text-sm font-semibold text-destructive">
+        <TriangleAlert className="size-4" />
+        Policy violation — governance controls not fully applied
+      </div>
+
+      {loading && <Skeleton className="h-16 w-full" />}
+
+      {!loading && error && <p className="text-sm text-destructive">{error}</p>}
+
+      {!loading && !error && (!violations || violations.length === 0) && (
+        <p className="text-sm text-muted-foreground">
+          This workspace is flagged as a policy violation, but no matching
+          governance-control record was found in the audit trail for it —
+          it may predate audit logging, or its display name has since
+          changed. Check the full audit trail, or contact governance to
+          investigate.
+        </p>
+      )}
+
+      {violations && violations.length > 0 && (
+        <ul className="flex flex-col gap-3">
+          {violations.map((event) => {
+            const { label, reason, remedy } = parseGap(event.detail)
+            return (
+              <li
+                key={event.id}
+                className="flex flex-col gap-1.5 rounded-md border border-destructive/20 bg-card p-3"
+              >
+                <span className="text-sm font-medium text-foreground">{label}</span>
+                {reason && (
+                  <span className="text-sm text-muted-foreground">{reason}</span>
+                )}
+                {remedy && (
+                  <span className="flex items-start gap-1.5 text-sm text-foreground">
+                    <Wrench className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                    {remedy}
+                  </span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }
