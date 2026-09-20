@@ -19,6 +19,7 @@ import { MyWorkspacesTable } from '@/components/dashboard/my-workspaces-table'
 import { RecentActivity } from '@/components/dashboard/recent-activity'
 import { CreateFlow } from '@/components/workspace/create-flow'
 import { DataSourceBanner } from '@/components/shared/data-source'
+import { VersionFooter } from '@/components/shared/version-footer'
 
 interface FlowState {
   key: number
@@ -132,6 +133,8 @@ export function HomeDashboard() {
             </div>
           </div>
         </div>
+
+        <VersionFooter />
       </div>
 
       {flow && (
