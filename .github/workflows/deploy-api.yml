@@ -320,6 +320,7 @@ jobs:
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           SHAREPOINT_HOST: ${{ vars.SHAREPOINT_HOST }}
+          GRAPH_ENABLED: ${{ vars.GRAPH_ENABLED }}
         working-directory: services/api
         run: |
           if [ -n "${CORS_ORIGINS}" ]; then
@@ -385,13 +386,22 @@ jobs:
             echo "The Entra ID check reports the tenant's real root site URL."
           fi
 
-          # GRAPH_ENABLED is never staged here, by design. Credentials being
-          # present must not arm the write path: provisioning creates a real
-          # Microsoft 365 group and then fails on apply_label, because no
-          # Purview label GUIDs are mapped yet. That leaves an ungoverned group
-          # in the tenant. Verify with GET /api/v1/admin/graph-check first, map
-          # the labels, then set GRAPH_ENABLED deliberately.
-          echo "GRAPH_ENABLED is not set by this workflow — provisioning stays mocked."
+          # The write path. Read from a repository variable rather than
+          # hard-coded, so arming it is a deliberate act by someone with
+          # repository access and the value in force is readable off this log.
+          # Credentials being present is deliberately not enough on its own.
+          if [ "${GRAPH_ENABLED}" = "true" ]; then
+            echo "::warning::GRAPH_ENABLED=true — provisioning will write to the real tenant."
+            flyctl secrets set --app "${APP_NAME}" --stage "GRAPH_ENABLED=true"
+          else
+            echo "GRAPH_ENABLED is not true — provisioning stays mocked."
+            echo "Set the GRAPH_ENABLED repository variable to 'true' to arm it."
+            # Staged explicitly rather than omitted, so turning the variable off
+            # actually disarms a deployment that was previously armed. Omitting
+            # it would leave the old secret in place and the switch would be
+            # one-way.
+            flyctl secrets set --app "${APP_NAME}" --stage "GRAPH_ENABLED=false"
+          fi
 
       - name: Deploy
         env:

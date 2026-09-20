@@ -8,9 +8,20 @@ import { defineConfig, devices } from '@playwright/test'
  */
 export default defineConfig({
   testDir: './tests',
-  // The production spec targets deployed URLs and skips itself without them,
-  // but excluding it keeps the local suites from even loading it.
-  testIgnore: process.env.PROD_WEB_URL ? [] : ['**/production.spec.ts'],
+  // Two modes, and each excludes the other's specs.
+  //
+  // Local: the production spec targets deployed URLs, so excluding it keeps
+  // the local suites from even loading it.
+  //
+  // Production: create-workspace.spec.ts submits and approves a request, which
+  // provisions. Against a deployment with GRAPH_ENABLED it would create real
+  // Microsoft 365 objects in the tenant. The production workflow names its one
+  // spec explicitly so this never fires today, but that is a convention rather
+  // than a guarantee — anyone running `npx playwright test` with PROD_WEB_URL
+  // set would otherwise provision for real. Stated here so it cannot.
+  testIgnore: process.env.PROD_WEB_URL
+    ? ['**/create-workspace.spec.ts']
+    : ['**/production.spec.ts'],
   // Provisioning is a real multi-step run against the API, so allow for it.
   timeout: 90_000,
   expect: { timeout: 15_000 },

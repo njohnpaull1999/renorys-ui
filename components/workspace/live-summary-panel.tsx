@@ -162,6 +162,7 @@ export function LiveSummaryPanel({
                   step.status === 'Pending'
                     ? 'text-muted-foreground/50'
                     : 'text-foreground',
+                  step.status === 'Skipped' && 'text-warning-foreground',
                 )}
               >
                 <StepIcon status={step.status} />
@@ -198,6 +199,14 @@ function StepIcon({ status }: { status: string }) {
       <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-destructive text-white">
         <X className="size-2.5" />
       </span>
+    )
+  }
+  // A control that could not be applied. Distinct from Pending, which this
+  // used to fall through to — a governance gap rendered as "not started yet"
+  // is the one thing this panel must not do.
+  if (status === 'Skipped') {
+    return (
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
     )
   }
   return <span className="mt-0.5 size-4 shrink-0 rounded-full border border-border" />
