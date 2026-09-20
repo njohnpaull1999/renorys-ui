@@ -1,0 +1,81 @@
+'use client'
+
+import { useEffect, useMemo, useRef } from 'react'
+import {
+  EventType,
+  PublicClientApplication,
+  type AccountInfo,
+} from '@azure/msal-browser'
+import { MsalProvider } from '@azure/msal-react'
+
+import { isAuthConfigured, msalConfig } from '@/lib/auth/msal-config'
+import { setActingUser } from '@/lib/api/client'
+
+/**
+ * Wraps the app in MSAL's provider and keeps the API client's acting-user
+ * header in sync with whichever account is currently signed in.
+ *
+ * When auth is not configured (`NEXT_PUBLIC_AZURE_CLIENT_ID` /
+ * `NEXT_PUBLIC_AZURE_TENANT_ID` unset — e.g. local dev against a mock API),
+ * this renders children directly and the app keeps using the demo seed user,
+ * exactly as it did before sign-in existed.
+ */
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const instanceRef = useRef<PublicClientApplication | null>(null)
+
+  const instance = useMemo(() => {
+    if (!isAuthConfigured) return null
+    if (!instanceRef.current) {
+      instanceRef.current = new PublicClientApplication(msalConfig)
+    }
+    return instanceRef.current
+  }, [])
+
+  useEffect(() => {
+    if (!instance) return
+
+    let cancelled = false
+
+    void instance.initialize().then(async () => {
+      // Completes a sign-in that redirected away and back.
+      const result = await instance.handleRedirectPromise()
+      if (cancelled) return
+
+      const account: AccountInfo | null =
+        result?.account ?? instance.getActiveAccount() ?? instance.getAllAccounts()[0] ?? null
+
+      if (account) {
+        instance.setActiveAccount(account)
+        setActingUser(account.username)
+      }
+    })
+
+    const callbackId = instance.addEventCallback((event) => {
+      if (
+        (event.eventType === EventType.LOGIN_SUCCESS ||
+          event.eventType === EventType.ACQUIRE_TOKEN_SUCCESS) &&
+        event.payload &&
+        'account' in event.payload &&
+        event.payload.account
+      ) {
+        const account = event.payload.account as AccountInfo
+        instance.setActiveAccount(account)
+        setActingUser(account.username)
+      }
+      if (event.eventType === EventType.LOGOUT_SUCCESS) {
+        setActingUser('')
+      }
+    })
+
+    return () => {
+      cancelled = true
+      if (callbackId) instance.removeEventCallback(callbackId)
+    }
+  }, [instance])
+
+  if (!instance) {
+    return <>{children}</>
+  }
+
+  return <MsalProvider instance={instance}>{children}</MsalProvider>
+}

@@ -1,12 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { Bell, CircleHelp, Search } from 'lucide-react'
+import { Bell, CircleHelp, LogOut, Search } from 'lucide-react'
+import { useMsal } from '@azure/msal-react'
 
 import { cn } from '@/lib/utils'
 import { getHealth, isApiConfigured } from '@/lib/api/client'
 import { useApi } from '@/hooks/use-api'
 import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
+import { isAuthConfigured } from '@/lib/auth/msal-config'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -84,8 +86,34 @@ export function TopBar({ title }: { title: string }) {
             {initialsOf(user)}
           </AvatarFallback>
         </Avatar>
+
+        {isAuthConfigured && <SignOutButton />}
       </div>
     </header>
+  )
+}
+
+/** Sign-out control, only rendered once MSAL auth is actually configured. */
+function SignOutButton() {
+  const { instance } = useMsal()
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Sign out"
+            onClick={() => {
+              void instance.logoutRedirect()
+            }}
+          />
+        }
+      >
+        <LogOut className="size-4 text-muted-foreground" />
+      </TooltipTrigger>
+      <TooltipContent>Sign out</TooltipContent>
+    </Tooltip>
   )
 }
 

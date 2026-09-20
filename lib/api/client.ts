@@ -43,11 +43,21 @@ export const isApiConfigured = API_BASE_URL.length > 0
  * Identity of the acting user.
  *
  * Sent as `X-Polaris-User` and used by the service for audit records and
- * segregation-of-duties checks. It is a header rather than a token because
- * there is no authentication yet; this is the single line that changes when
- * Entra ID SSO lands.
+ * segregation-of-duties checks. Set once MSAL sign-in completes (see
+ * `components/auth/auth-provider.tsx`); falls back to the demo seed user so
+ * the app still renders something sensible before sign-in resolves or when
+ * auth is not configured at all.
+ *
+ * `export let` rather than `const`: ES module exports are live bindings, so
+ * every file that imports `ACTING_USER` sees the updated value the moment
+ * `setActingUser` runs, without needing its own subscription.
  */
-export const ACTING_USER = 'eleanor.vance@contoso.com'
+export let ACTING_USER = 'eleanor.vance@contoso.com'
+
+/** Called by the auth provider once the signed-in user's UPN is known. */
+export function setActingUser(upn: string): void {
+  ACTING_USER = upn
+}
 
 export class ApiError extends Error {
   constructor(

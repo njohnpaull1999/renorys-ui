@@ -1,0 +1,54 @@
+'use client'
+
+import { useMsal, useIsAuthenticated } from '@azure/msal-react'
+import { InteractionStatus } from '@azure/msal-browser'
+import { ShieldCheck } from 'lucide-react'
+
+import { isAuthConfigured, loginRequest } from '@/lib/auth/msal-config'
+import { Button } from '@/components/ui/button'
+
+/**
+ * Gates the app behind an Entra ID sign-in.
+ *
+ * Renders children unconditionally when auth is not configured, so local
+ * development against a demo/mock API keeps working exactly as before.
+ */
+export function SignInGate({ children }: { children: React.ReactNode }) {
+  const isAuthenticated = useIsAuthenticated()
+  const { instance, inProgress } = useMsal()
+
+  if (!isAuthConfigured) {
+    return <>{children}</>
+  }
+
+  if (isAuthenticated) {
+    return <>{children}</>
+  }
+
+  const signingIn = inProgress !== InteractionStatus.None
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      <div className="flex w-full max-w-sm flex-col items-center gap-6 rounded-xl border border-border bg-card p-8 text-center shadow-sm">
+        <ShieldCheck className="size-10 text-primary" />
+        <div className="space-y-1.5">
+          <h1 className="text-lg font-semibold text-foreground">
+            Sign in to Polaris
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Sign in with your organisation account to continue.
+          </p>
+        </div>
+        <Button
+          className="w-full"
+          disabled={signingIn}
+          onClick={() => {
+            void instance.loginRedirect(loginRequest)
+          }}
+        >
+          {signingIn ? 'Signing in…' : 'Sign in with Microsoft'}
+        </Button>
+      </div>
+    </div>
+  )
+}
