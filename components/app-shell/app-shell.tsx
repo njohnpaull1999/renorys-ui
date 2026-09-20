@@ -12,6 +12,8 @@ import { CreateFlow } from '@/components/workspace/create-flow'
 import { WorkspaceCatalogPage } from '@/components/workspace/workspace-catalog-page'
 import { CreateWorkspacePage } from '@/components/workspace/create-workspace-page'
 import { ManageWorkspacePage } from '@/components/workspace/manage-workspace-page'
+import { TemplatesPage } from '@/components/administration/templates-page'
+import { PoliciesPage } from '@/components/administration/policies-page'
 
 const allItems = navGroups.flatMap((g) => g.items)
 
@@ -55,6 +57,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     content = <CreateWorkspacePage onStart={() => startFlow('create')} />
   } else if (activeItem === 'manage-workspace') {
     content = <ManageWorkspacePage key={refreshKey} />
+  } else if (activeItem === 'templates') {
+    content = <TemplatesPage />
+  } else if (activeItem === 'policies') {
+    content = <PoliciesPage />
   } else {
     content = <ComingSoon label={titleFor(activeItem)} />
   }
