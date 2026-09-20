@@ -378,10 +378,24 @@ export function LiveCreateFlow({
         setRequest(value)
         if (value.status === 'Completed') {
           setPhase('done')
-          say(
-            'assistant',
-            `${value.displayName} is provisioned and fully governed. Owners have been notified and the first certification is scheduled.`,
-          )
+          // "Fully governed" is only true when every control applied. Saying it
+          // over a workspace with an unapplied sensitivity label would be the
+          // most damaging sentence this product could print.
+          const gaps = value.steps.filter((s) => s.status === 'Skipped')
+          if (gaps.length > 0) {
+            say(
+              'assistant',
+              `${value.displayName} is provisioned, but ${gaps.length} governance ` +
+                `${gaps.length === 1 ? 'control was' : 'controls were'} not applied: ` +
+                `${gaps.map((s) => s.label).join(', ')}. It is recorded as being in ` +
+                `policy violation until they are resolved.`,
+            )
+          } else {
+            say(
+              'assistant',
+              `${value.displayName} is provisioned and fully governed. Owners have been notified and the first certification is scheduled.`,
+            )
+          }
         } else if (value.status === 'Failed') {
           setPhase('failed')
           say('assistant', `Provisioning failed: ${value.error ?? 'unknown error'}`)
