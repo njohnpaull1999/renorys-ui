@@ -257,7 +257,12 @@ export function MigrationsPanel() {
   const [banner, setBanner] = useState<string | null>(null)
   const [cancellingId, setCancellingId] = useState<string | null>(null)
   const { items, loading, refresh } = useSectionData(
-    listMigrations as (signal?: AbortSignal) => Promise<MigrationJob[]>,
+    // `listMigrations` takes an optional status filter before the abort
+    // signal; `useSectionData` always calls its fetcher with just the signal,
+    // so that has to be adapted here rather than passing `listMigrations`
+    // directly — doing so silently turned the signal into the status filter
+    // and hid every job the panel was supposed to show.
+    (signal?: AbortSignal) => listMigrations(undefined, signal),
     identity,
     setBanner,
   )
