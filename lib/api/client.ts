@@ -46,15 +46,19 @@ export const isApiConfigured = API_BASE_URL.length > 0
  *
  * Sent as `X-Polaris-User` and used by the service for audit records and
  * segregation-of-duties checks. Set once MSAL sign-in completes (see
- * `components/auth/auth-provider.tsx`); falls back to the demo seed user so
- * the app still renders something sensible before sign-in resolves or when
- * auth is not configured at all.
+ * `components/auth/auth-provider.tsx`).
+ *
+ * Empty until then rather than defaulting to a demo person: a governance
+ * console that shows "Eleanor Vance" while nobody has actually signed in is
+ * lying about whose session it is, which is exactly the kind of thing this
+ * app exists to prevent. Callers that need a display name before sign-in
+ * resolves should show a loading/unsigned-in state, not a fake identity.
  *
  * `export let` rather than `const`: ES module exports are live bindings, so
  * every file that imports `ACTING_USER` sees the updated value the moment
  * `setActingUser` runs, without needing its own subscription.
  */
-export let ACTING_USER = 'eleanor.vance@contoso.com'
+export let ACTING_USER = ''
 
 /** Called by the auth provider once the signed-in user's UPN is known. */
 export function setActingUser(upn: string): void {
