@@ -104,6 +104,13 @@ export interface ProvisioningRequest {
   updatedAt: string
 }
 
+export interface ControlGapCard {
+  stepKey: string
+  label: string
+  reason: string
+  remedy: string
+}
+
 export interface ApiWorkspace {
   id: string
   displayName: string
@@ -121,6 +128,7 @@ export interface ApiWorkspace {
   dealCode: string | null
   certificationDue: string | null
   createdAt: string
+  controlGaps: ControlGapCard[]
 }
 
 /** Drives the conversation's options: which sensitivities a type permits, what

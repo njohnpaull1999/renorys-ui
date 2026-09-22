@@ -1,13 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { MoreHorizontal, SlidersHorizontal } from 'lucide-react'
+import { MoreHorizontal, SlidersHorizontal, TriangleAlert } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import type { Workspace } from '@/lib/view-models'
-import { listMyWorkspaces } from '@/lib/api/client'
+import { listMyWorkspaces, resolveControlGap } from '@/lib/api/client'
 import { toWorkspace } from '@/lib/api/adapters'
 import { useSectionData } from '@/hooks/use-section-data'
+import { useCurrentUser } from '@/hooks/use-current-user'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import {
@@ -49,8 +50,33 @@ export function MyWorkspacesTable({
 }) {
   const [filter, setFilter] = useState<Filter>('all')
   const { items, loading } = useSectionData(listMyWorkspaces, toWorkspace, onError)
+  const { user } = useCurrentUser()
+  const [overrides, setOverrides] = useState<Record<string, Workspace>>({})
+  const [resolving, setResolving] = useState<string | null>(null)
 
-  const rows = items.filter((w) => {
+  const merged = items.map((w) => overrides[w.id] ?? w)
+
+  async function markApplied(workspace: Workspace, stepKey: string) {
+    const key = `${workspace.id}:${stepKey}`
+    setResolving(key)
+    try {
+      const updated = await resolveControlGap(workspace.id, stepKey)
+      setOverrides((prev) => ({
+        ...prev,
+        [workspace.id]: {
+          ...workspace,
+          status: updated.status as Workspace['status'],
+          controlGaps: updated.controlGaps,
+        },
+      }))
+    } catch {
+      onError?.('Could not confirm this control. Try again from the workspace detail page.')
+    } finally {
+      setResolving(null)
+    }
+  }
+
+  const rows = merged.filter((w) => {
     if (filter === 'owned') return w.role === 'Owner' || w.role === 'Secondary Owner'
     if (filter === 'attention') return attentionStatuses.includes(w.status)
     return true
@@ -136,7 +162,18 @@ export function MyWorkspacesTable({
                   {w.role}
                 </TableCell>
                 <TableCell>
-                  <StatusBadge status={w.status} />
+                  <div className="flex items-center gap-1.5">
+                    <StatusBadge status={w.status} />
+                    {w.controlGaps.length > 0 && (
+                      <span
+                        title={w.controlGaps.map((g) => g.label).join('; ')}
+                        className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-[0.65rem] font-medium text-destructive"
+                      >
+                        <TriangleAlert className="size-3" />
+                        {w.controlGaps.length}
+                      </span>
+                    )}
+                  </div>
                 </TableCell>
                 <TableCell className="hidden text-sm tabular-nums text-muted-foreground lg:table-cell">
                   {w.certificationDue ?? '—'}
@@ -155,7 +192,7 @@ export function MyWorkspacesTable({
                     >
                       <MoreHorizontal className="size-4" />
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-44">
+                    <DropdownMenuContent align="end" className="w-56">
                       <DropdownMenuItem onClick={() => onManage('manage')}>
                         <SlidersHorizontal />
                         Manage
@@ -166,6 +203,23 @@ export function MyWorkspacesTable({
                       <DropdownMenuItem onClick={() => onManage('migrate')}>
                         Migrate content
                       </DropdownMenuItem>
+                      {w.controlGaps.map((gap) => {
+                        const key = `${w.id}:${gap.stepKey}`
+                        const canResolve = Boolean(user && w.role === 'Owner') ||
+                          Boolean(user && w.role === 'Secondary Owner')
+                        return (
+                          <DropdownMenuItem
+                            key={gap.stepKey}
+                            disabled={!canResolve || resolving === key}
+                            onClick={() => markApplied(w, gap.stepKey)}
+                          >
+                            <TriangleAlert />
+                            {resolving === key
+                              ? 'Confirming…'
+                              : `Mark "${gap.label}" applied`}
+                          </DropdownMenuItem>
+                        )
+                      })}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </TableCell>

@@ -28,6 +28,13 @@ export type WorkspaceType =
 
 export type Role = 'Owner' | 'Secondary Owner' | 'Member' | 'Reviewer'
 
+export interface ControlGap {
+  stepKey: string
+  label: string
+  reason: string
+  remedy: string
+}
+
 export interface Workspace {
   id: string
   code: string
@@ -39,6 +46,7 @@ export interface Workspace {
   role: Role
   status: WorkspaceStatus
   certificationDue: string | null
+  controlGaps: ControlGap[]
 }
 
 export type PendingActionKind =

@@ -36,6 +36,7 @@ export function toWorkspace(api: ApiWorkspace): Workspace {
     role: api.role as Role,
     status: api.status as WorkspaceStatus,
     certificationDue: api.certificationDue,
+    controlGaps: api.controlGaps ?? [],
   }
 }
 

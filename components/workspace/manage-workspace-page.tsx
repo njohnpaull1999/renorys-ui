@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ExternalLink, Info, Search, TriangleAlert, Wrench } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
-import { ApiError, getAudit, isApiConfigured, listWorkspaces } from '@/lib/api/client'
-import type { ApiWorkspace, AuditEvent } from '@/lib/api/types'
+import { useCurrentUser } from '@/hooks/use-current-user'
+import { ApiError, listWorkspaces, resolveControlGap } from '@/lib/api/client'
+import type { ApiWorkspace } from '@/lib/api/types'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { SectionHeader } from '@/components/shared/section-header'
 import { DataSourceBanner } from '@/components/shared/data-source'
@@ -35,6 +36,7 @@ export function ManageWorkspacePage() {
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
 
   const { items: workspaces, loading } = useSectionData<ApiWorkspace, ApiWorkspace>(
     listWorkspaces,
@@ -42,16 +44,21 @@ export function ManageWorkspacePage() {
     setError,
   )
 
+  const merged = useMemo(
+    () => workspaces.map((w) => overrides[w.id] ?? w),
+    [workspaces, overrides],
+  )
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return workspaces
-    return workspaces.filter(
+    if (!q) return merged
+    return merged.filter(
       (w) =>
         w.displayName.toLowerCase().includes(q) ||
         w.name.toLowerCase().includes(q) ||
         w.divisionCode.toLowerCase().includes(q),
     )
-  }, [workspaces, query])
+  }, [merged, query])
 
   const selected = filtered.find((w) => w.id === selectedId) ?? filtered[0] ?? null
 
@@ -112,7 +119,12 @@ export function ManageWorkspacePage() {
               {loading ? 'Loading workspaces…' : 'Select a workspace to see its details.'}
             </div>
           ) : (
-            <WorkspaceDetail workspace={selected} />
+            <WorkspaceDetail
+              workspace={selected}
+              onWorkspaceUpdated={(updated) =>
+                setOverrides((prev) => ({ ...prev, [updated.id]: updated }))
+              }
+            />
           )}
         </div>
       </div>
@@ -120,7 +132,13 @@ export function ManageWorkspacePage() {
   )
 }
 
-function WorkspaceDetail({ workspace }: { workspace: ApiWorkspace }) {
+function WorkspaceDetail({
+  workspace,
+  onWorkspaceUpdated,
+}: {
+  workspace: ApiWorkspace
+  onWorkspaceUpdated: (updated: ApiWorkspace) => void
+}) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -138,8 +156,8 @@ function WorkspaceDetail({ workspace }: { workspace: ApiWorkspace }) {
         </div>
       </div>
 
-      {workspace.status === 'Policy Violation' && (
-        <PolicyViolationPanel workspaceName={workspace.displayName} />
+      {workspace.controlGaps.length > 0 && (
+        <ControlGapsPanel workspace={workspace} onWorkspaceUpdated={onWorkspaceUpdated} />
       )}
 
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -221,85 +239,48 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 
 /**
  * What's actually wrong with a `Policy Violation` workspace, and how to fix
- * it — pulled from the audit trail rather than invented.
+ * it — read directly from `Workspace.controlGaps`, which the service records
+ * durably per workspace (`services/api/app/domain/models.py::ControlGap`)
+ * rather than reconstructed from audit prose.
  *
- * There is no dedicated "why is this workspace non-compliant" endpoint. But
- * `workspace_service.py` already writes one audit event per governance
- * control that couldn't be applied at creation time — action "governance
- * control not applied", target the workspace's display name, and a detail
- * string of the shape `"{label}: {reason} Remedy: {remedy}"` — so this reuses
- * the same `/audit` endpoint the activity timeline calls, filtered client-side
- * to this workspace's name.
- *
- * The filter is by display name, not a stable id: the service does not carry
- * a workspace-to-request correlation id through to `ApiWorkspace`, and
- * display names are not (yet) guaranteed unique or immutable. Good enough for
- * a single-tenant POC catalogue; worth a real `requestId` field on the
- * workspace record before this matters in practice.
+ * Microsoft Graph app-only credentials cannot write Purview sensitivity
+ * labels (`app.providers.graph.apply_label` — see `README.md`), so the most
+ * common gap here is "apply this label by hand". An owner or secondary owner
+ * applies it in the M365 admin center or via
+ * `Set-UnifiedGroup -Identity <group> -SensitivityLabelId <guid>`, then
+ * confirms it here — Polaris tracks the confirmation, it does not perform
+ * the write itself.
  */
-function usePolicyViolations(workspaceName: string) {
-  const [violations, setViolations] = useState<AuditEvent[] | null>(null)
-  const [loading, setLoading] = useState(isApiConfigured)
-  const [error, setError] = useState<string | null>(null)
+function ControlGapsPanel({
+  workspace,
+  onWorkspaceUpdated,
+}: {
+  workspace: ApiWorkspace
+  onWorkspaceUpdated: (updated: ApiWorkspace) => void
+}) {
+  const { user } = useCurrentUser()
+  const canResolve = Boolean(
+    user && (workspace.owners[0] === user.upn || workspace.owners.includes(user.upn)),
+  )
+  const [resolvingKey, setResolvingKey] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!isApiConfigured) {
-      setLoading(false)
-      return
+  async function markApplied(stepKey: string) {
+    setResolvingKey(stepKey)
+    setActionError(null)
+    try {
+      const updated = await resolveControlGap(workspace.id, stepKey)
+      onWorkspaceUpdated(updated)
+    } catch (cause) {
+      setActionError(
+        cause instanceof ApiError
+          ? cause.message
+          : 'Could not confirm this control. Try again.',
+      )
+    } finally {
+      setResolvingKey(null)
     }
-    const controller = new AbortController()
-    let active = true
-    setLoading(true)
-    getAudit(200, controller.signal)
-      .then((events) => {
-        if (!active) return
-        setViolations(
-          events.filter(
-            (e) =>
-              e.target === workspaceName &&
-              e.action === 'governance control not applied',
-          ),
-        )
-        setError(null)
-      })
-      .catch((cause: unknown) => {
-        if (!active || controller.signal.aborted) return
-        setError(
-          cause instanceof ApiError
-            ? cause.message
-            : 'Could not load why this workspace is flagged.',
-        )
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
-      controller.abort()
-    }
-  }, [workspaceName])
-
-  return { violations, loading, error }
-}
-
-/** Splits `"{label}: {reason} Remedy: {remedy}"` back into its parts — the
- *  exact reverse of the f-string `workspace_service.py` builds it with. */
-function parseGap(detail: string): { label: string; reason: string; remedy: string | null } {
-  const remedyMarker = ' Remedy: '
-  const remedyIndex = detail.indexOf(remedyMarker)
-  const main = remedyIndex === -1 ? detail : detail.slice(0, remedyIndex)
-  const remedy = remedyIndex === -1 ? null : detail.slice(remedyIndex + remedyMarker.length)
-  const separatorIndex = main.indexOf(': ')
-  if (separatorIndex === -1) return { label: main, reason: '', remedy }
-  return {
-    label: main.slice(0, separatorIndex),
-    reason: main.slice(separatorIndex + 2),
-    remedy,
   }
-}
-
-function PolicyViolationPanel({ workspaceName }: { workspaceName: string }) {
-  const { violations, loading, error } = usePolicyViolations(workspaceName)
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-destructive/20 bg-destructive/5 p-4">
@@ -308,44 +289,43 @@ function PolicyViolationPanel({ workspaceName }: { workspaceName: string }) {
         Policy violation — governance controls not fully applied
       </div>
 
-      {loading && <Skeleton className="h-16 w-full" />}
-
-      {!loading && error && <p className="text-sm text-destructive">{error}</p>}
-
-      {!loading && !error && (!violations || violations.length === 0) && (
-        <p className="text-sm text-muted-foreground">
-          This workspace is flagged as a policy violation, but no matching
-          governance-control record was found in the audit trail for it —
-          it may predate audit logging, or its display name has since
-          changed. Check the full audit trail, or contact governance to
-          investigate.
-        </p>
-      )}
-
-      {violations && violations.length > 0 && (
-        <ul className="flex flex-col gap-3">
-          {violations.map((event) => {
-            const { label, reason, remedy } = parseGap(event.detail)
-            return (
-              <li
-                key={event.id}
-                className="flex flex-col gap-1.5 rounded-md border border-destructive/20 bg-card p-3"
+      <ul className="flex flex-col gap-3">
+        {workspace.controlGaps.map((gap) => (
+          <li
+            key={gap.stepKey}
+            className="flex flex-col gap-1.5 rounded-md border border-destructive/20 bg-card p-3"
+          >
+            <span className="text-sm font-medium text-foreground">{gap.label}</span>
+            {gap.reason && (
+              <span className="text-sm text-muted-foreground">{gap.reason}</span>
+            )}
+            {gap.remedy && (
+              <span className="flex items-start gap-1.5 text-sm text-foreground">
+                <Wrench className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                {gap.remedy}
+              </span>
+            )}
+            <div className="mt-1 flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!canResolve || resolvingKey === gap.stepKey}
+                onClick={() => markApplied(gap.stepKey)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <span className="text-sm font-medium text-foreground">{label}</span>
-                {reason && (
-                  <span className="text-sm text-muted-foreground">{reason}</span>
-                )}
-                {remedy && (
-                  <span className="flex items-start gap-1.5 text-sm text-foreground">
-                    <Wrench className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                    {remedy}
-                  </span>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      )}
+                {resolvingKey === gap.stepKey ? 'Confirming…' : 'Mark as applied'}
+              </button>
+              {!canResolve && (
+                <span className="text-xs text-muted-foreground">
+                  Only this workspace's owner can confirm this.
+                </span>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      {actionError && <p className="text-sm text-destructive">{actionError}</p>}
     </div>
   )
 }
+

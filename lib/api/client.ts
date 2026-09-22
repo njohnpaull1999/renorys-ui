@@ -222,6 +222,19 @@ export const rejectRequest = (
 export const listWorkspaces = (signal?: AbortSignal) =>
   request<ApiWorkspace[]>(v1('/workspaces'), { signal })
 
+export const getWorkspace = (id: string, signal?: AbortSignal) =>
+  request<ApiWorkspace>(v1(`/workspaces/${id}`), { signal })
+
+/** An owner confirms a governance control (e.g. a Purview sensitivity label)
+ *  was applied outside Polaris — see `README.md` on why Graph app-only
+ *  credentials cannot write labels themselves. Clears the workspace back to
+ *  `Active` once no gaps remain. */
+export const resolveControlGap = (workspaceId: string, stepKey: string, signal?: AbortSignal) =>
+  request<ApiWorkspace>(v1(`/workspaces/${workspaceId}/control-gaps/${stepKey}/resolve`), {
+    method: 'POST',
+    signal,
+  })
+
 /** Workspaces the acting user actually has a relationship to — owner,
  *  secondary owner, member or reviewer — resolved server-side from the
  *  `X-Polaris-User` header. This is what "My Workspaces" should always call;
