@@ -6,8 +6,9 @@
  * The owner's side of the lifecycle: a queue of sites whose certification is
  * due or whose lease is ending, and for the selected site, the attestation an
  * owner would give (recertification) and the decision on its future
- * (renewal). Sites are real; history is illustrative; nothing is submitted.
- * Data: `lib/mock/site-lifecycle.ts`.
+ * (renewal). Before recertifying, the owner reviews who has access and can
+ * stage removals (`site-access.tsx`). Sites and access are real; history is
+ * illustrative; nothing is submitted. Data: `lib/mock/site-lifecycle.ts`.
  */
 
 import { useMemo, useState } from 'react'
@@ -16,6 +17,7 @@ import {
   CalendarPlus,
   Check,
   ExternalLink,
+  Settings2,
   Trash2,
   Users,
 } from 'lucide-react'
@@ -25,6 +27,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { SectionHeader } from '@/components/shared/section-header'
 import { SensitivityBadge } from '@/components/shared/status-badge'
+import {
+  AccessReview,
+  SiteSettingsSheet,
+  StagedChanges,
+} from '@/components/governance/site-access'
 import {
   CertificationBadge,
   PREVIEW_ONLY,
@@ -99,8 +106,9 @@ export function RecertifyRenewPage() {
 
       <PreviewNotice>
         Proof of concept. These are real sites from the tenant; which ones are due, and
-        why, is illustrative. Selecting a site shows the review an owner would complete —
-        nothing can be submitted.
+        why, is illustrative. People and groups with access are read from the tenant.
+        Removals are only staged on this page — nothing is changed in Microsoft 365 and
+        the review can’t be submitted.
       </PreviewNotice>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
@@ -151,6 +159,20 @@ function ReviewPanel({ item }: { item: QueueItem }) {
   const site = cert.site
   // Owner answers are held locally so the form can be explored; nothing is sent.
   const [checks, setChecks] = useState<Record<string, boolean>>({})
+  // Removals the owner has staged; applied with the review (never, here).
+  const [staged, setStaged] = useState<Set<string>>(new Set())
+  const [settingsOpen, setSettingsOpen] = useState(false)
+
+  function stage(upn: string) {
+    setStaged((prev) => new Set(prev).add(upn))
+  }
+  function unstage(upn: string) {
+    setStaged((prev) => {
+      const next = new Set(prev)
+      next.delete(upn)
+      return next
+    })
+  }
   const [decision, setDecision] = useState<Decision>(
     renew.state === 'Inactive' || renew.inactiveDays >= INACTIVE_DAYS ? 'archive' : 'renew-12',
   )
@@ -167,7 +189,10 @@ function ReviewPanel({ item }: { item: QueueItem }) {
     {
       id: 'members',
       title: 'Members and guests reviewed',
-      detail: 'Everyone with access still needs it; leavers and finished guests are removed.',
+      detail:
+        staged.size > 0
+          ? `Everyone left with access still needs it — ${staged.size} ${staged.size === 1 ? 'person is' : 'people are'} being removed (step 1).`
+          : 'Everyone with access still needs it; leavers and finished guests are removed.',
     },
     {
       id: 'sensitivity',
@@ -215,10 +240,14 @@ function ReviewPanel({ item }: { item: QueueItem }) {
                 <ExternalLink className="size-3" aria-hidden />
               </span>
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {site.sensitivity && <SensitivityBadge sensitivity={site.sensitivity} />}
               <CertificationBadge state={cert.state} />
               <RenewalBadge state={renew.state} />
+              <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
+                <Settings2 className="size-3.5" />
+                Site settings
+              </Button>
             </div>
           </div>
         </CardHeader>
@@ -252,7 +281,20 @@ function ReviewPanel({ item }: { item: QueueItem }) {
 
       <Card>
         <CardHeader>
-          <CardTitle>1 · Recertify</CardTitle>
+          <CardTitle>1 · Review access</CardTitle>
+          <CardDescription>
+            Who can reach this site, and through which group. Remove anyone who no longer
+            needs access before you recertify.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <AccessReview site={site} staged={staged} onStage={stage} onUnstage={unstage} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>2 · Recertify</CardTitle>
           <CardDescription>
             Confirm each statement. Certifying resets the {cert.cadenceDays ?? 365}-day cycle.
           </CardDescription>
@@ -291,7 +333,7 @@ function ReviewPanel({ item }: { item: QueueItem }) {
 
       <Card>
         <CardHeader>
-          <CardTitle>2 · Renew</CardTitle>
+          <CardTitle>3 · Renew</CardTitle>
           <CardDescription>
             {renew.state === 'Lease expired'
               ? `The lease ended ${-(renew.leaseDaysLeft ?? 0)} days ago — decide what happens to the site.`
@@ -329,11 +371,19 @@ function ReviewPanel({ item }: { item: QueueItem }) {
         </CardContent>
       </Card>
 
+      <StagedChanges
+        site={site}
+        staged={staged}
+        onUnstage={unstage}
+        onDiscard={() => setStaged(new Set())}
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
         <p className="text-sm text-muted-foreground">
           {allChecked
             ? 'All statements confirmed.'
             : `${attestations.filter((a) => checks[a.id]).length} of ${attestations.length} statements confirmed.`}
+          {staged.size > 0 && ` · ${staged.size} access ${staged.size === 1 ? 'change' : 'changes'} staged.`}
         </p>
         <div className="flex items-center gap-2">
           <Button variant="ghost" disabled title={PREVIEW_ONLY}>
@@ -344,6 +394,8 @@ function ReviewPanel({ item }: { item: QueueItem }) {
           </Button>
         </div>
       </div>
+
+      <SiteSettingsSheet site={site} open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   )
 }
