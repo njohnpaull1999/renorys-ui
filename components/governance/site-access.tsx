@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -132,7 +133,7 @@ export function AccessReview({
       </div>
 
       <div className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        <h4 className="text-sm font-medium text-foreground">
           Access granted through
         </h4>
         <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
@@ -144,20 +145,11 @@ export function AccessReview({
                 className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <span
-                    className={cn(
-                      'flex size-7 shrink-0 items-center justify-center rounded-md border',
-                      g.source === 'Polaris access group'
-                        ? 'border-brand-muted bg-brand-muted/60 text-primary'
-                        : 'border-border bg-muted text-muted-foreground',
-                    )}
-                  >
-                    {g.source === 'Polaris access group' ? (
-                      <ShieldCheck className="size-3.5" />
-                    ) : (
-                      <Building2 className="size-3.5" />
-                    )}
-                  </span>
+                  {g.source === 'Polaris access group' ? (
+                    <ShieldCheck className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  ) : (
+                    <Building2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  )}
                   <div className="flex min-w-0 flex-col">
                     <span className="truncate text-sm font-medium text-foreground">
                       {g.group}
@@ -181,9 +173,9 @@ export function AccessReview({
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">People</h4>
+          <h4 className="text-sm font-medium text-foreground">People</h4>
           <Button variant="outline" size="sm" disabled title={PREVIEW_ONLY}>
-            <UserPlus className="size-3.5" />
+            <UserPlus data-icon="inline-start" />
             Add people
           </Button>
         </div>
@@ -202,7 +194,7 @@ export function AccessReview({
                 <span
                   className={cn(
                     'flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-                    isStaged ? 'bg-destructive/10 text-destructive' : 'bg-brand-muted text-primary',
+                    isStaged ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground',
                   )}
                   aria-hidden
                 >
@@ -223,20 +215,13 @@ export function AccessReview({
                   <span className="truncate text-xs text-muted-foreground">{p.upn}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className={cn(
-                      'inline-flex h-6 items-center rounded-full border px-2 text-xs font-medium',
-                      p.isOwner
-                        ? 'border-brand-muted bg-brand-muted/70 text-primary'
-                        : 'border-border bg-muted text-muted-foreground',
-                    )}
-                  >
+                  <Badge variant={p.isOwner ? 'secondary' : 'outline'} className="h-6">
                     {p.isOwner ? 'Owner' : 'Member'}
-                  </span>
+                  </Badge>
                   {p.grants.map((g) => (
                     <span
                       key={`${g.group}-${g.role}`}
-                      className="inline-flex h-6 max-w-56 items-center truncate rounded-md border border-border px-1.5 text-[0.7rem] text-muted-foreground"
+                      className="inline-flex h-6 max-w-56 items-center truncate rounded-md border border-border px-1.5 text-xs text-muted-foreground"
                       title={`${g.source}: ${g.group} (${g.role.toLowerCase()})`}
                     >
                       {g.source === 'Polaris access group' ? g.group : `M365 ${g.role.toLowerCase()}`}
@@ -246,7 +231,7 @@ export function AccessReview({
                 <div className="ml-auto">
                   {isStaged ? (
                     <Button variant="ghost" size="sm" onClick={() => onUnstage(p.upn)}>
-                      <RotateCcw className="size-3.5" />
+                      <RotateCcw data-icon="inline-start" />
                       Undo
                     </Button>
                   ) : (
@@ -257,14 +242,14 @@ export function AccessReview({
                       title={blocked ?? `Remove ${p.name} from every group listed`}
                       onClick={() => onStage(p.upn)}
                     >
-                      <UserMinus className="size-3.5" />
+                      <UserMinus data-icon="inline-start" />
                       Remove
                     </Button>
                   )}
                 </div>
                 {blocked && (
                   <p className="basis-full pl-11 text-xs text-muted-foreground">
-                    <Lock className="mr-1 inline size-3 align-[-1px]" />
+                    <Lock className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />
                     {blocked}
                   </p>
                 )}
@@ -398,7 +383,7 @@ export function SiteSettingsSheet({
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
           {sections.map((section) => (
             <section key={section.title} className="flex flex-col gap-2">
-              <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              <h4 className="text-sm font-medium text-foreground">
                 {section.title}
               </h4>
               <dl className="divide-y divide-border rounded-lg border border-border">

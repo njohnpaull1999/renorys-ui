@@ -133,6 +133,11 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* One stroke weight for every icon (docs/design-system.md). Lucide's
+     default of 2 reads heavy at 14–16 px next to body text. */
+  svg.lucide {
+    stroke-width: 1.75;
+  }
   body {
     @apply bg-background text-foreground;
   }

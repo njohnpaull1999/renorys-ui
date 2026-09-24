@@ -12,14 +12,12 @@
 
 import { useState } from 'react'
 import {
-  FileStack,
   MoreHorizontal,
   Plus,
-  ShieldCheck,
 } from 'lucide-react'
 
-import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
+
+
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -35,6 +33,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { SectionHeader } from '@/components/shared/section-header'
+import { SensitivityBadge } from '@/components/shared/status-badge'
+import { ToneBadge } from '@/components/shared/status'
 import type { Sensitivity, WorkspaceType } from '@/lib/view-models'
 
 interface MockTemplate {
@@ -118,23 +118,17 @@ const mockTemplates: MockTemplate[] = [
   },
 ]
 
-const sensitivityDot: Record<Sensitivity, string> = {
-  Internal: 'bg-muted-foreground',
-  Confidential: 'bg-warning',
-  'Strictly Confidential': 'bg-destructive',
-}
-
 export function TemplatesPage() {
   const [templates] = useState(mockTemplates)
 
   return (
     <div className="flex flex-1 flex-col gap-6 p-6">
       <SectionHeader
-        title="Governed Templates"
+        title="Templates"
         description="The container templates workspace creation is built from. Preview only — nothing on this page is wired to the API."
         action={
-          <Button size="sm" disabled>
-            <Plus />
+          <Button disabled>
+            <Plus data-icon="inline-start" />
             New template
           </Button>
         }
@@ -145,12 +139,7 @@ export function TemplatesPage() {
           <Card key={t.id} className="ring-1 ring-foreground/10">
             <CardHeader>
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
-                    <FileStack className="size-4" />
-                  </span>
-                  <CardTitle>{t.name}</CardTitle>
-                </div>
+                <CardTitle>{t.name}</CardTitle>
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     render={
@@ -176,51 +165,39 @@ export function TemplatesPage() {
             <CardContent className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 {t.sensitivities.map((s) => (
-                  <span
-                    key={s}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground"
-                  >
-                    <span className={cn('size-1.5 rounded-full', sensitivityDot[s])} aria-hidden />
-                    {s}
-                  </span>
+                  <SensitivityBadge key={s} sensitivity={s} />
                 ))}
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-[0.65rem] font-semibold tracking-wide uppercase text-muted-foreground/70">
+                  <span className="text-muted-foreground">
                     External sharing
                   </span>
                   <span className="text-foreground">{t.externalSharing}</span>
                 </div>
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-[0.65rem] font-semibold tracking-wide uppercase text-muted-foreground/70">
+                  <span className="text-muted-foreground">
                     Retention
                   </span>
                   <span className="text-foreground">{t.retentionYears} years</span>
                 </div>
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-[0.65rem] font-semibold tracking-wide uppercase text-muted-foreground/70">
+                  <span className="text-muted-foreground">
                     In use by
                   </span>
                   <span className="text-foreground">{t.inUseBy} workspace{t.inUseBy === 1 ? '' : 's'}</span>
                 </div>
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-[0.65rem] font-semibold tracking-wide uppercase text-muted-foreground/70">
+                  <span className="text-muted-foreground">
                     Type
                   </span>
                   <span className="text-foreground">{t.workspaceType}</span>
                 </div>
-              </div>
+              </dl>
 
               <div className="flex items-center justify-between border-t border-border pt-3">
-                <Badge
-                  variant={t.status === 'Published' ? 'default' : 'outline'}
-                  className={cn(t.status === 'Draft' && 'text-muted-foreground')}
-                >
-                  {t.status === 'Published' && <ShieldCheck />}
-                  {t.status}
-                </Badge>
+                <ToneBadge tone={t.status === 'Published' ? 'success' : 'neutral'}>{t.status}</ToneBadge>
                 <Button variant="ghost" size="sm" disabled>
                   View steps
                 </Button>

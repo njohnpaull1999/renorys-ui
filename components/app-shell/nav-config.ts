@@ -1,22 +1,6 @@
-import {
-  Archive,
-  ArrowLeftRight,
-  BadgeCheck,
-  ClipboardCheck,
-  FileStack,
-  FolderTree,
-  House,
-  LayoutGrid,
-  RefreshCcw,
-  type LucideIcon,
-  Plus,
-  ScrollText,
-  Settings,
-  ShieldCheck,
-  SlidersHorizontal,
-  TriangleAlert,
-  UserCog,
-} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+
+import { ConceptIcon as I } from '@/lib/icons'
 
 export interface NavItem {
   id: string
@@ -35,51 +19,51 @@ export interface NavGroup {
 export const navGroups: NavGroup[] = [
   {
     id: 'top',
-    items: [{ id: 'home', label: 'Home', icon: House }],
+    items: [{ id: 'home', label: 'Home', icon: I.home }],
   },
   {
     id: 'workspaces',
     label: 'Workspaces',
     items: [
-      { id: 'my-workspaces', label: 'My Workspaces', icon: LayoutGrid },
-      { id: 'create-workspace', label: 'Create Workspace', icon: Plus },
-      { id: 'manage-workspace', label: 'Manage Workspace', icon: SlidersHorizontal },
+      { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
+      { id: 'create-workspace', label: 'Create Workspace', icon: I.create },
+      { id: 'manage-workspace', label: 'Manage Workspace', icon: I.manage },
     ],
   },
   {
     id: 'governance',
     label: 'Governance',
     items: [
-      { id: 'access-reviews', label: 'Access Reviews', icon: ShieldCheck, badge: 5 },
-      { id: 'certifications', label: 'Certifications', icon: BadgeCheck, badge: 2 },
-      { id: 'recertify-renew', label: 'Recertify & Renew', icon: RefreshCcw },
+      { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview, badge: 5 },
+      { id: 'certifications', label: 'Certifications', icon: I.certification, badge: 2 },
+      { id: 'recertify-renew', label: 'Recertify & Renew', icon: I.recertify },
       {
         id: 'policy-violations',
         label: 'Policy Violations',
-        icon: TriangleAlert,
+        icon: I.violation,
         badge: 1,
         risk: true,
       },
-      { id: 'approvals', label: 'Approvals', icon: ClipboardCheck, badge: 3 },
+      { id: 'approvals', label: 'Approvals', icon: I.approval, badge: 3 },
     ],
   },
   {
     id: 'operations',
     label: 'Operations',
     items: [
-      { id: 'migrations', label: 'Migrations', icon: ArrowLeftRight },
-      { id: 'archive-restore', label: 'Archive & Restore', icon: Archive },
+      { id: 'migrations', label: 'Migrations', icon: I.migration },
+      { id: 'archive-restore', label: 'Archive & Restore', icon: I.archive },
     ],
   },
   {
     id: 'administration',
     label: 'Administration',
     items: [
-      { id: 'templates', label: 'Templates', icon: FileStack },
-      { id: 'policies', label: 'Policies', icon: ScrollText },
-      { id: 'access-governance', label: 'Access Governance', icon: FolderTree },
-      { id: 'audit', label: 'Audit', icon: UserCog },
-      { id: 'settings', label: 'Settings', icon: Settings },
+      { id: 'templates', label: 'Templates', icon: I.template },
+      { id: 'policies', label: 'Policies', icon: I.policy },
+      { id: 'access-governance', label: 'Access Governance', icon: I.accessGovernance },
+      { id: 'audit', label: 'Audit', icon: I.audit },
+      { id: 'settings', label: 'Settings', icon: I.settings },
     ],
   },
 ]

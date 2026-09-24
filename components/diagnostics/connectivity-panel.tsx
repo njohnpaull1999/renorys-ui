@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   Check,
   Circle,
+  CircleCheck,
+  CircleX,
   ClipboardCopy,
   Loader2,
   RefreshCw,
@@ -122,26 +124,15 @@ function Summary({
       )}
     >
       <div className="flex items-center gap-2.5">
-        <span
-          className={cn(
-            'flex size-8 items-center justify-center rounded-lg',
-            healthy
-              ? 'bg-success text-success-foreground'
-              : failedCount > 0
-                ? 'bg-destructive text-white'
-                : 'bg-muted text-muted-foreground',
-          )}
-        >
-          {running ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : healthy ? (
-            <Check className="size-4" />
-          ) : failedCount > 0 ? (
-            <X className="size-4" />
-          ) : (
-            <Circle className="size-4" />
-          )}
-        </span>
+        {running ? (
+          <Loader2 className="size-5 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+        ) : healthy ? (
+          <CircleCheck className="size-5 shrink-0 text-success" aria-hidden />
+        ) : failedCount > 0 ? (
+          <CircleX className="size-5 shrink-0 text-destructive" aria-hidden />
+        ) : (
+          <Circle className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+        )}
         <div className="flex flex-col">
           <span data-summary className="text-sm font-semibold text-foreground">
             {running
@@ -259,7 +250,7 @@ function CheckRow({ check, first }: { check: CheckResult; first: boolean }) {
         )}
         {check.hint && (
           <span className="mt-1 flex items-start gap-1.5 rounded-md bg-warning-muted/40 px-2 py-1.5 text-xs text-warning-foreground">
-            <TriangleAlert className="mt-0.5 size-3 shrink-0" />
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
             {check.hint}
           </span>
         )}
@@ -272,14 +263,14 @@ function StatusIcon({ status }: { status: CheckResult['status'] }) {
   if (status === 'pass') {
     return (
       <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground">
-        <Check className="size-3" />
+        <Check className="size-3.5" />
       </span>
     )
   }
   if (status === 'fail') {
     return (
       <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-destructive text-white">
-        <X className="size-3" />
+        <X className="size-3.5" />
       </span>
     )
   }

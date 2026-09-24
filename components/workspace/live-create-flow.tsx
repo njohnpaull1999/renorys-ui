@@ -549,7 +549,7 @@ export function LiveCreateFlow({
         </FlowHeader>
         <div className="flex flex-1 items-center justify-center p-8">
           <div className="max-w-md rounded-xl border border-destructive/20 bg-destructive/5 p-6 text-center">
-            <TriangleAlert className="mx-auto mb-3 size-6 text-destructive" />
+            <TriangleAlert className="mx-auto mb-3 size-5 text-destructive" aria-hidden />
             <p className="text-sm font-medium text-foreground">
               Could not reach the governance service
             </p>
@@ -724,9 +724,9 @@ export function LiveCreateFlow({
                       )}
                     >
                       {phase === 'done' ? (
-                        <Check className="size-3" />
+                        <Check className="size-3.5" />
                       ) : (
-                        <X className="size-3" />
+                        <X className="size-3.5" />
                       )}
                     </span>
                     {phase === 'done' ? 'Workspace provisioned' : 'Provisioning failed'}

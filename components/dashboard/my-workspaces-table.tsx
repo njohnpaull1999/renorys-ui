@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { MoreHorizontal, SlidersHorizontal, TriangleAlert } from 'lucide-react'
 
-import { cn } from '@/lib/utils'
+
 import type { Workspace } from '@/lib/view-models'
 import { listMyWorkspaces, resolveControlGap } from '@/lib/api/client'
 import { toWorkspace } from '@/lib/api/adapters'
@@ -11,6 +11,8 @@ import { useSectionData } from '@/hooks/use-section-data'
 import { useCurrentUser } from '@/hooks/use-current-user'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ToneBadge } from '@/components/shared/status'
 import {
   Table,
   TableBody,
@@ -84,22 +86,15 @@ export function MyWorkspacesTable({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-1 rounded-lg border border-border bg-muted/50 p-1">
-        {filters.map((f) => (
-          <button
-            key={f.id}
-            onClick={() => setFilter(f.id)}
-            className={cn(
-              'flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-              filter === f.id
-                ? 'bg-card text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      <Tabs value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
+        <TabsList>
+          {filters.map((f) => (
+            <TabsTrigger key={f.id} value={f.id} className="px-3">
+              {f.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         <Table>
@@ -139,9 +134,6 @@ export function MyWorkspacesTable({
               <TableRow key={w.id} className="group">
                 <TableCell className="pl-4">
                   <div className="flex items-center gap-3">
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted font-mono text-[0.7rem] font-semibold text-muted-foreground">
-                      {w.divisionCode}
-                    </span>
                     <div className="flex flex-col">
                       <span className="text-sm font-medium text-foreground">
                         {w.name}
@@ -165,12 +157,10 @@ export function MyWorkspacesTable({
                   <div className="flex items-center gap-1.5">
                     <StatusBadge status={w.status} />
                     {w.controlGaps.length > 0 && (
-                      <span
-                        title={w.controlGaps.map((g) => g.label).join('; ')}
-                        className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-[0.65rem] font-medium text-destructive"
-                      >
-                        <TriangleAlert className="size-3" />
-                        {w.controlGaps.length}
+                      <span title={w.controlGaps.map((g) => g.label).join('; ')}>
+                        <ToneBadge tone="danger">
+                          {w.controlGaps.length} {w.controlGaps.length === 1 ? 'gap' : 'gaps'}
+                        </ToneBadge>
                       </span>
                     )}
                   </div>

@@ -13,14 +13,11 @@
 import { useState } from 'react'
 import {
   ChevronDown,
-  Info,
-  ScrollText,
-  ShieldAlert,
   ShieldCheck,
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
+
 import {
   Card,
   CardContent,
@@ -29,7 +26,10 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { SectionHeader } from '@/components/shared/section-header'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Stat } from '@/components/shared/stat'
+import { ToneBadge } from '@/components/shared/status'
+import { Switch } from '@/components/ui/switch'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 
 type Severity = 'Blocking' | 'Warning'
 
@@ -100,11 +100,6 @@ const initialPolicies: MockPolicy[] = [
   },
 ]
 
-const severityStyle: Record<Severity, string> = {
-  Blocking: 'border-destructive/20 bg-destructive/10 text-destructive',
-  Warning: 'border-warning-muted bg-warning-muted/60 text-warning-foreground',
-}
-
 export function PoliciesPage() {
   const [policies, setPolicies] = useState(initialPolicies)
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -121,51 +116,21 @@ export function PoliciesPage() {
   return (
     <div className="flex flex-1 flex-col gap-6 p-6">
       <SectionHeader
-        title="Governance Policies"
-        description="The rules the policy engine checks a workspace request against. Preview only — toggling here does not affect provisioning."
+        title="Policies"
+        description="The rules the policy engine checks every workspace request against. Preview only — toggling here does not affect provisioning."
       />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card size="sm" className="ring-1 ring-foreground/10">
-          <CardContent className="flex items-center gap-3">
-            <span className="flex size-8 items-center justify-center rounded-md border border-destructive/20 bg-destructive/10 text-destructive">
-              <ShieldAlert className="size-4" />
-            </span>
-            <div className="flex flex-col">
-              <span className="text-lg font-semibold text-foreground">{blockingCount}</span>
-              <span className="text-xs text-muted-foreground">Blocking rules active</span>
-            </div>
-          </CardContent>
-        </Card>
-        <Card size="sm" className="ring-1 ring-foreground/10">
-          <CardContent className="flex items-center gap-3">
-            <span className="flex size-8 items-center justify-center rounded-md border border-warning-muted bg-warning-muted/60 text-warning-foreground">
-              <Info className="size-4" />
-            </span>
-            <div className="flex flex-col">
-              <span className="text-lg font-semibold text-foreground">{warningCount}</span>
-              <span className="text-xs text-muted-foreground">Warning rules active</span>
-            </div>
-          </CardContent>
-        </Card>
-        <Card size="sm" className="ring-1 ring-foreground/10">
-          <CardContent className="flex items-center gap-3">
-            <span className="flex size-8 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
-              <ScrollText className="size-4" />
-            </span>
-            <div className="flex flex-col">
-              <span className="text-lg font-semibold text-foreground">{policies.length}</span>
-              <span className="text-xs text-muted-foreground">Total rules defined</span>
-            </div>
-          </CardContent>
-        </Card>
+        <Stat label="Blocking rules active" value={blockingCount} hint="Stop provisioning when they fail" />
+        <Stat label="Warning rules active" value={warningCount} hint="Surface, but do not block" />
+        <Stat label="Rules defined" value={policies.length} />
       </div>
 
-      <Card className="ring-1 ring-foreground/10">
+      <Card>
         <CardHeader>
           <CardTitle>Rules</CardTitle>
           <CardDescription>
-            Ordered as the engine evaluates them — blocking rules stop provisioning; warnings surface but do not block.
+            In evaluation order. Blocking rules stop provisioning; warnings are recorded but do not block.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-0 divide-y divide-border p-0">
@@ -174,6 +139,7 @@ export function PoliciesPage() {
               <div className="flex items-start justify-between gap-3">
                 <button
                   onClick={() => setExpanded((e) => (e === p.id ? null : p.id))}
+                  aria-expanded={expanded === p.id}
                   className="flex flex-1 items-start gap-3 text-left"
                 >
                   <ChevronDown
@@ -181,64 +147,28 @@ export function PoliciesPage() {
                       'mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform',
                       expanded === p.id && 'rotate-180',
                     )}
+                    aria-hidden
                   />
                   <div className="flex flex-col gap-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[0.7rem] text-muted-foreground">{p.code}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{p.code}</span>
                       <span className="text-sm font-medium text-foreground">{p.title}</span>
                     </div>
                     <span className="text-xs text-muted-foreground">{p.appliesTo}</span>
                     {expanded === p.id && (
-                      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-                        {p.description}
-                      </p>
+                      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{p.description}</p>
                     )}
                   </div>
                 </button>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  <span
-                    className={cn(
-                      'inline-flex h-6 items-center gap-1.5 rounded-full border px-2 text-xs font-medium whitespace-nowrap',
-                      severityStyle[p.severity],
-                    )}
-                  >
-                    {p.severity === 'Blocking' ? (
-                      <ShieldAlert className="size-3" />
-                    ) : (
-                      <Info className="size-3" />
-                    )}
-                    {p.severity}
-                  </span>
-
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <button
-                          role="switch"
-                          aria-checked={p.enabled}
-                          aria-label={`${p.enabled ? 'Disable' : 'Enable'} ${p.title}`}
-                          onClick={() => toggle(p.id)}
-                          className={cn(
-                            'relative h-5 w-9 shrink-0 rounded-full border transition-colors',
-                            p.enabled
-                              ? 'border-primary/30 bg-primary'
-                              : 'border-border bg-muted',
-                          )}
-                        />
-                      }
-                    >
-                      <span
-                        className={cn(
-                          'absolute top-0.5 size-3.5 rounded-full bg-card shadow-sm transition-transform',
-                          p.enabled ? 'translate-x-[1.15rem]' : 'translate-x-0.5',
-                        )}
-                      />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {p.enabled ? 'Enabled' : 'Disabled'} · preview only, not wired to the policy engine
-                    </TooltipContent>
-                  </Tooltip>
+                <div className="flex shrink-0 items-center gap-3">
+                  <ToneBadge tone={p.severity === 'Blocking' ? 'danger' : 'warning'}>{p.severity}</ToneBadge>
+                  <Switch
+                    checked={p.enabled}
+                    onCheckedChange={() => toggle(p.id)}
+                    aria-label={`${p.enabled ? 'Disable' : 'Enable'} ${p.title}`}
+                    title={`${p.enabled ? 'Enabled' : 'Disabled'} · preview only, not wired to the policy engine`}
+                  />
                 </div>
               </div>
             </div>
@@ -246,12 +176,13 @@ export function PoliciesPage() {
         </CardContent>
       </Card>
 
-      <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-        <ShieldCheck className="size-3.5 shrink-0" />
-        This is a static preview. The rules actually enforced live in the
-        governance service and are evaluated on every workspace request —
-        toggles here have no effect on them.
-      </div>
+      <Alert>
+        <ShieldCheck aria-hidden />
+        <AlertDescription>
+          This is a static preview. The rules actually enforced live in the governance service and are
+          evaluated on every workspace request — the switches here have no effect on them.
+        </AlertDescription>
+      </Alert>
     </div>
   )
 }

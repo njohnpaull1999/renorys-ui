@@ -3,6 +3,7 @@
 import { Compass, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { FlowHeader } from '@/components/workspace/chat'
 import { LiveCreateFlow } from '@/components/workspace/live-create-flow'
 import { isApiConfigured } from '@/lib/api/client'
@@ -71,16 +72,20 @@ function NotAvailableYet({ intent, onClose }: { intent: Intent; onClose: () => v
       </FlowHeader>
 
       <div className="flex flex-1 items-center justify-center p-8">
-        <div className="flex max-w-md flex-col items-center gap-3 text-center">
-          <span className="flex size-12 items-center justify-center rounded-xl border border-border bg-muted text-muted-foreground">
-            <Compass className="size-5" />
-          </span>
-          <h2 className="text-base font-semibold text-foreground">{copy.title}</h2>
-          <p className="text-sm text-muted-foreground">{copy.detail}</p>
-          <Button variant="outline" onClick={onClose} className="mt-2">
-            Back to Home
-          </Button>
-        </div>
+        <Empty className="max-w-md">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Compass />
+            </EmptyMedia>
+            <EmptyTitle>{copy.title}</EmptyTitle>
+            <EmptyDescription>{copy.detail}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button variant="outline" onClick={onClose}>
+              Back to Home
+            </Button>
+          </EmptyContent>
+        </Empty>
       </div>
     </div>
   )

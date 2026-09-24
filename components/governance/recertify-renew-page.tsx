@@ -13,9 +13,7 @@
 
 import { useMemo, useState } from 'react'
 import {
-  Archive,
   CalendarPlus,
-  Check,
   ExternalLink,
   Settings2,
   Trash2,
@@ -26,6 +24,9 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { SectionHeader } from '@/components/shared/section-header'
+import { Checkbox } from '@/components/ui/checkbox'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { ConceptIcon } from '@/lib/icons'
 import { SensitivityBadge } from '@/components/shared/status-badge'
 import {
   AccessReview,
@@ -130,7 +131,7 @@ export function RecertifyRenewPage() {
                   className={cn(
                     'flex flex-col gap-1.5 rounded-lg border px-3 py-2.5 text-left transition-colors',
                     active
-                      ? 'border-primary/30 bg-brand-muted/60'
+                      ? 'border-foreground/20 bg-muted/60'
                       : 'border-transparent hover:border-border hover:bg-muted/50',
                   )}
                 >
@@ -215,7 +216,7 @@ function ReviewPanel({ item }: { item: QueueItem }) {
       id: 'archive',
       title: 'Archive',
       detail: 'Make read-only and move out of everyday search. Can be restored.',
-      icon: Archive,
+      icon: ConceptIcon.archive,
     },
     {
       id: 'delete',
@@ -237,7 +238,7 @@ function ReviewPanel({ item }: { item: QueueItem }) {
               <CardTitle className="text-base">{site.name}</CardTitle>
               <span className="flex items-center gap-1 text-xs text-muted-foreground">
                 {site.url.replace('https://', '')}
-                <ExternalLink className="size-3" aria-hidden />
+                <ExternalLink className="size-3.5" aria-hidden />
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -245,7 +246,7 @@ function ReviewPanel({ item }: { item: QueueItem }) {
               <CertificationBadge state={cert.state} />
               <RenewalBadge state={renew.state} />
               <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
-                <Settings2 className="size-3.5" />
+                <Settings2 data-icon="inline-start" />
                 Site settings
               </Button>
             </div>
@@ -303,29 +304,23 @@ function ReviewPanel({ item }: { item: QueueItem }) {
           {attestations.map((a) => {
             const on = !!checks[a.id]
             return (
-              <button
+              <label
                 key={a.id}
-                role="checkbox"
-                aria-checked={on}
-                onClick={() => setChecks((c) => ({ ...c, [a.id]: !c[a.id] }))}
                 className={cn(
-                  'flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
-                  on ? 'border-success-muted bg-success-muted/40' : 'border-border hover:bg-muted/50',
+                  'flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 transition-colors',
+                  on ? 'border-foreground/20 bg-muted/40' : 'border-border hover:bg-muted/40',
                 )}
               >
-                <span
-                  className={cn(
-                    'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border',
-                    on ? 'border-success bg-success text-success-foreground' : 'border-input bg-background',
-                  )}
-                >
-                  {on && <Check className="size-3" />}
-                </span>
+                <Checkbox
+                  checked={on}
+                  onCheckedChange={(v) => setChecks((c) => ({ ...c, [a.id]: v === true }))}
+                  className="mt-0.5"
+                />
                 <span className="flex flex-col gap-0.5">
                   <span className="text-sm font-medium text-foreground">{a.title}</span>
                   <span className="text-xs text-muted-foreground">{a.detail}</span>
                 </span>
-              </button>
+              </label>
             )
           })}
         </CardContent>
@@ -345,29 +340,34 @@ function ReviewPanel({ item }: { item: QueueItem }) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div role="radiogroup" aria-label="Renewal decision" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <RadioGroup
+            value={decision}
+            onValueChange={(v) => setDecision(v as Decision)}
+            aria-label="Renewal decision"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+          >
             {decisions.map((d) => {
               const on = decision === d.id
               return (
-                <button
+                <label
                   key={d.id}
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => setDecision(d.id)}
                   className={cn(
-                    'flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
-                    on ? 'border-primary/40 bg-brand-muted/50' : 'border-border hover:bg-muted/50',
+                    'flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 transition-colors',
+                    on ? 'border-primary/40 bg-muted/40' : 'border-border hover:bg-muted/40',
                   )}
                 >
-                  <d.icon className={cn('mt-0.5 size-4 shrink-0', d.tone ?? 'text-primary')} />
+                  <RadioGroupItem value={d.id} className="mt-0.5" />
                   <span className="flex flex-col gap-0.5">
-                    <span className={cn('text-sm font-medium', d.tone ?? 'text-foreground')}>{d.title}</span>
+                    <span className={cn('flex items-center gap-1.5 text-sm font-medium', d.tone ?? 'text-foreground')}>
+                      <d.icon className="size-4" aria-hidden />
+                      {d.title}
+                    </span>
                     <span className="text-xs text-muted-foreground">{d.detail}</span>
                   </span>
-                </button>
+                </label>
               )
             })}
-          </div>
+          </RadioGroup>
         </CardContent>
       </Card>
 
@@ -415,7 +415,7 @@ function Fact({
     <div className="flex flex-col gap-0.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className={cn('flex items-center gap-1 text-sm', warn ? 'font-medium text-destructive' : 'text-foreground')}>
-        {Icon && <Icon className="size-3.5 text-muted-foreground" />}
+        {Icon && <Icon className="size-4 text-muted-foreground" aria-hidden />}
         {value}
       </dd>
     </div>

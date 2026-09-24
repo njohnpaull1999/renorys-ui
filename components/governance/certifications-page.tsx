@@ -11,14 +11,9 @@
 
 import { useMemo, useState } from 'react'
 import {
-  BadgeCheck,
-  CalendarClock,
-  CircleDashed,
-  CircleOff,
   Megaphone,
   Pencil,
   Search,
-  ShieldAlert,
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
@@ -33,6 +28,11 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { SectionHeader } from '@/components/shared/section-header'
+import { Stat } from '@/components/shared/stat'
+import { ToneBadge } from '@/components/shared/status'
+import { Progress } from '@/components/ui/progress'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { SensitivityBadge } from '@/components/shared/status-badge'
 import {
   CertificationBadge,
@@ -106,11 +106,11 @@ export function CertificationsPage() {
   return (
     <div className="flex flex-1 flex-col gap-6 p-6">
       <SectionHeader
-        title="Site certifications"
+        title="Certifications"
         description={`Which sites are certified, and until when · as of ${formatDate(AS_OF)}`}
         action={
           <Button disabled title={PREVIEW_ONLY}>
-            <Megaphone className="size-4" />
+            <Megaphone data-icon="inline-start" />
             Launch campaign
           </Button>
         }
@@ -123,16 +123,15 @@ export function CertificationsPage() {
       </PreviewNotice>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Kpi icon={BadgeCheck} tone="success" value={counts.Certified} label="Certified" />
-        <Kpi
-          icon={CalendarClock}
-          tone="warning"
-          value={counts['Due soon']}
+        <Stat label="Certified" value={counts.Certified} hint="Within their review cycle" />
+        <Stat
           label={`Due in ${DUE_SOON_DAYS} days`}
+          value={counts['Due soon']}
+          tone={counts['Due soon'] ? 'warning' : undefined}
         />
-        <Kpi icon={ShieldAlert} tone="destructive" value={counts.Overdue} label="Overdue" />
-        <Kpi icon={CircleDashed} tone="brand" value={counts['Not certified']} label="Never certified" />
-        <Kpi icon={CircleOff} tone="muted" value={counts['Not enrolled']} label="Not enrolled" />
+        <Stat label="Overdue" value={counts.Overdue} tone={counts.Overdue ? 'danger' : undefined} />
+        <Stat label="Never certified" value={counts['Not certified']} />
+        <Stat label="Not enrolled" value={counts['Not enrolled']} hint="Not governed by Polaris" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -149,36 +148,28 @@ export function CertificationsPage() {
                 Certification status and time remaining for every site in the tenant.
               </CardDescription>
             </div>
-            <label className="flex h-8 w-full items-center gap-2 rounded-lg border border-input px-2.5 sm:w-64">
-              <Search className="size-3.5 text-muted-foreground" aria-hidden />
-              <input
+            <InputGroup className="w-full sm:w-64">
+              <InputGroupAddon>
+                <Search aria-hidden />
+              </InputGroupAddon>
+              <InputGroupInput
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search sites, owners, divisions…"
                 aria-label="Search sites"
-                className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               />
-            </label>
+            </InputGroup>
           </div>
-          <div role="tablist" aria-label="Filter by status" className="flex flex-wrap gap-1.5">
-            {FILTERS.map((f) => (
-              <button
-                key={f}
-                role="tab"
-                aria-selected={filter === f}
-                onClick={() => setFilter(f)}
-                className={cn(
-                  'inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors',
-                  filter === f
-                    ? 'border-primary/30 bg-brand-muted text-primary'
-                    : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground',
-                )}
-              >
-                {f}
-                <span className="tabular-nums opacity-70">{counts[f]}</span>
-              </button>
-            ))}
-          </div>
+          <Tabs value={filter} onValueChange={(v) => setFilter(v as (typeof FILTERS)[number])}>
+            <TabsList aria-label="Filter by status" className="flex-wrap">
+              {FILTERS.map((f) => (
+                <TabsTrigger key={f} value={f} className="px-2.5">
+                  {f}
+                  <span className="text-xs text-muted-foreground tabular-nums">{counts[f]}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
         </CardHeader>
         <CardContent className="px-0">
           <Table>
@@ -279,17 +270,13 @@ function TimeRemaining({
       </span>
     )
   }
-  const bar =
-    state === 'Overdue' ? 'bg-destructive' : state === 'Due soon' ? 'bg-warning' : 'bg-success'
   return (
     <div className="flex flex-col gap-1">
-      <div
-        className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-        role="img"
+      <Progress
+        value={state === 'Overdue' ? 100 : Math.max(remaining * 100, 3)}
         aria-label={`${Math.round(remaining * 100)}% of the ${cadenceDays}-day certification period remaining`}
-      >
-        <div className={cn('h-full rounded-full', bar)} style={{ width: `${Math.max(remaining * 100, state === 'Overdue' ? 100 : 3)}%` }} />
-      </div>
+        className={cn('gap-0', progressTone[state])}
+      />
       <span
         className={cn(
           'text-xs tabular-nums',
@@ -300,6 +287,13 @@ function TimeRemaining({
       </span>
     </div>
   )
+}
+
+// Status colour only where the bar is a status; a healthy bar stays neutral.
+const progressTone: Partial<Record<CertificationState, string>> = {
+  Overdue: '[&_[data-slot=progress-indicator]]:bg-destructive',
+  'Due soon': '[&_[data-slot=progress-indicator]]:bg-warning',
+  Certified: '[&_[data-slot=progress-indicator]]:bg-foreground/70',
 }
 
 function PolicyCard({ views }: { views: CertificationView[] }) {
@@ -327,7 +321,7 @@ function PolicyCard({ views }: { views: CertificationView[] }) {
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold tabular-nums">Every {CADENCE_DAYS[s]} days</span>
                 <Button variant="ghost" size="icon-sm" disabled title={PREVIEW_ONLY} aria-label={`Edit ${s} cadence`}>
-                  <Pencil className="size-3.5" />
+                  <Pencil />
                 </Button>
               </div>
             </div>
@@ -363,25 +357,14 @@ function CampaignsCard() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span
-                    className={cn(
-                      'inline-flex h-6 items-center rounded-full border px-2 text-xs font-medium',
-                      c.status === 'Active'
-                        ? 'border-brand-muted bg-brand-muted/70 text-primary'
-                        : 'border-border bg-muted text-muted-foreground',
-                    )}
-                  >
-                    {c.status}
-                  </span>
+                  <ToneBadge tone={c.status === 'Active' ? 'info' : 'neutral'}>{c.status}</ToneBadge>
                   <Button variant="outline" size="sm" disabled title={PREVIEW_ONLY}>
                     Manage
                   </Button>
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
-                </div>
+                <Progress value={pct} aria-label={`${pct}% complete`} className="flex-1 gap-0" />
                 <span className="w-40 text-right text-xs text-muted-foreground tabular-nums">
                   {c.completed} of {c.siteIds.length} sites certified
                 </span>
@@ -392,40 +375,6 @@ function CampaignsCard() {
             </div>
           )
         })}
-      </CardContent>
-    </Card>
-  )
-}
-
-const tones = {
-  success: 'border-success-muted bg-success-muted/60 text-success',
-  warning: 'border-warning-muted bg-warning-muted/60 text-warning-foreground',
-  destructive: 'border-destructive/20 bg-destructive/10 text-destructive',
-  brand: 'border-brand-muted bg-brand-muted/70 text-primary',
-  muted: 'border-border bg-muted text-muted-foreground',
-}
-
-function Kpi({
-  icon: Icon,
-  tone,
-  value,
-  label,
-}: {
-  icon: React.ComponentType<{ className?: string }>
-  tone: keyof typeof tones
-  value: number
-  label: string
-}) {
-  return (
-    <Card size="sm">
-      <CardContent className="flex items-center gap-3">
-        <span className={cn('flex size-8 items-center justify-center rounded-md border', tones[tone])}>
-          <Icon className="size-4" />
-        </span>
-        <div className="flex flex-col">
-          <span className="text-lg font-semibold text-foreground tabular-nums">{value}</span>
-          <span className="text-xs text-muted-foreground">{label}</span>
-        </div>
       </CardContent>
     </Card>
   )

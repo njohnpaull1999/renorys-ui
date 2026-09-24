@@ -4,6 +4,7 @@ import { CloudOff, Plug, TriangleAlert } from 'lucide-react'
 import Link from 'next/link'
 
 import { cn } from '@/lib/utils'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { API_BASE_URL, isApiConfigured } from '@/lib/api/client'
 
 /**
@@ -49,42 +50,19 @@ function Banner({
   detail: string
 }) {
   return (
-    <div
-      className={cn(
-        'flex items-start gap-3 rounded-xl border px-4 py-3',
-        tone === 'risk'
-          ? 'border-destructive/20 bg-destructive/5'
-          : 'border-warning-muted bg-warning-muted/40',
-      )}
-    >
-      <span
-        className={cn(
-          'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg',
-          tone === 'risk'
-            ? 'bg-destructive/10 text-destructive'
-            : 'bg-background text-warning-foreground',
-        )}
-      >
-        {icon}
-      </span>
-      <div className="flex min-w-0 flex-col gap-1">
-        <span
-          className={cn(
-            'text-sm font-medium',
-            tone === 'risk' ? 'text-destructive' : 'text-warning-foreground',
-          )}
-        >
-          {title}
-        </span>
-        <span className="text-xs break-words text-muted-foreground">{detail}</span>
+    <Alert variant={tone === 'risk' ? 'destructive' : 'default'} className={cn(tone === 'warning' && 'border-warning/40')}>
+      {icon}
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription className="flex flex-col gap-1">
+        <span className="break-words">{detail}</span>
         <Link
           href="/diagnostics"
-          className="w-fit text-xs font-medium text-primary underline-offset-2 hover:underline"
+          className="w-fit font-medium text-primary underline-offset-2 hover:underline"
         >
           Run connectivity checks
         </Link>
-      </div>
-    </div>
+      </AlertDescription>
+    </Alert>
   )
 }
 
@@ -92,7 +70,7 @@ function Banner({
 export function EmptySection({ message }: { message: string }) {
   return (
     <p className="flex items-center gap-1.5 py-6 text-sm text-muted-foreground">
-      <TriangleAlert className="size-3.5 text-warning" />
+      <TriangleAlert className="size-4 text-warning" aria-hidden />
       {message}
     </p>
   )

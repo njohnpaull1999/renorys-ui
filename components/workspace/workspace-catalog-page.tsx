@@ -29,7 +29,7 @@ export function WorkspaceCatalogPage({
         action={
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
             Owner, co-owner and reviewer roles only
-            <ArrowRight className="size-3" />
+            <ArrowRight className="size-3.5" />
           </span>
         }
       />

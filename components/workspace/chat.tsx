@@ -1,6 +1,6 @@
 'use client'
 
-import { Sparkles } from 'lucide-react'
+import { PolarisMark } from '@/components/shared/polaris-mark'
 
 import { cn } from '@/lib/utils'
 
@@ -32,9 +32,7 @@ export function ChatBubble({
       )}
     >
       {!isUser && (
-        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-          <Sparkles className="size-3.5" />
-        </span>
+        <PolarisMark className="mt-0.5 size-7" />
       )}
       <div
         className={cn(
@@ -53,9 +51,7 @@ export function ChatBubble({
 export function TypingBubble() {
   return (
     <div className="flex items-start gap-3">
-      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-        <Sparkles className="size-3.5" />
-      </span>
+      <PolarisMark className="mt-0.5 size-7" />
       <div className="flex items-center gap-1 rounded-2xl rounded-tl-sm bg-muted px-4 py-3">
         {[0, 1, 2].map((i) => (
           <span
@@ -82,9 +78,7 @@ export function FlowHeader({
 }) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 md:px-6">
-      <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-        <Sparkles className="size-4" />
-      </span>
+      <PolarisMark className="size-7" />
       <div className="flex flex-col leading-tight">
         <span className="text-sm font-semibold text-foreground">{title}</span>
         <span className="text-xs text-muted-foreground">{subtitle}</span>

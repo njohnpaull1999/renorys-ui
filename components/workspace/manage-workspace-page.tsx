@@ -178,7 +178,7 @@ function WorkspaceDetail({
                 className="inline-flex items-center gap-1 text-primary hover:underline"
               >
                 <span className="truncate">{workspace.siteUrl}</span>
-                <ExternalLink className="size-3 shrink-0" />
+                <ExternalLink className="size-3.5 shrink-0" />
               </a>
             ) : (
               '—'
@@ -196,7 +196,7 @@ function WorkspaceDetail({
       </dl>
 
       <div className="flex flex-col gap-2">
-        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        <h3 className="text-sm font-medium text-foreground">
           Owners
         </h3>
         <div className="flex flex-wrap gap-2">

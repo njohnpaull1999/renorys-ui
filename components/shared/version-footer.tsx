@@ -40,7 +40,7 @@ export function VersionFooter() {
           )}
           title={`UI (v${UI_VERSION}) and API (v${apiVersion}) are on different releases`}
         >
-          <TriangleAlert className="size-3" />
+          <TriangleAlert className="size-3.5" />
           version mismatch
         </span>
       )}

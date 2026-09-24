@@ -1,6 +1,7 @@
 'use client'
 
-import { ChevronsUpDown, LogOut, Sparkles, UserCog } from 'lucide-react'
+import { ChevronsUpDown, LogOut, UserCog } from 'lucide-react'
+import { PolarisMark } from '@/components/shared/polaris-mark'
 
 import { cn } from '@/lib/utils'
 import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
@@ -45,14 +46,12 @@ export function AppSidebar({
     <Sidebar collapsible="icon" className="border-sidebar-border">
       <SidebarHeader className="p-3">
         <div className="flex items-center gap-2.5 px-1 py-1">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
-            <Sparkles className="size-4" />
-          </div>
+          <PolarisMark className="bg-sidebar-primary text-sidebar-primary-foreground" />
           <div className="grid flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
             <span className="text-sm font-semibold text-sidebar-accent-foreground">
               Polaris
             </span>
-            <span className="text-[0.68rem] text-sidebar-foreground/60">
+            <span className="text-xs text-sidebar-foreground/60">
               Workspace Governance
             </span>
           </div>
@@ -63,7 +62,7 @@ export function AppSidebar({
         {navGroups.map((group) => (
           <SidebarGroup key={group.id}>
             {group.label && (
-              <SidebarGroupLabel className="text-[0.62rem] font-semibold tracking-[0.14em] text-sidebar-foreground/45 uppercase">
+              <SidebarGroupLabel className="text-xs font-medium text-sidebar-foreground/55">
                 {group.label}
               </SidebarGroupLabel>
             )}
@@ -85,7 +84,7 @@ export function AppSidebar({
                         {item.badge != null && (
                           <span
                             className={cn(
-                              'ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[0.66rem] font-semibold tabular-nums group-data-[collapsible=icon]:hidden',
+                              'ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-xs font-semibold tabular-nums group-data-[collapsible=icon]:hidden',
                               item.risk
                                 ? 'bg-destructive/20 text-destructive'
                                 : 'bg-sidebar-accent text-sidebar-foreground/70',
@@ -120,7 +119,7 @@ export function AppSidebar({
               <span className="truncate text-sm font-medium text-sidebar-accent-foreground">
                 {name}
               </span>
-              <span className="truncate text-[0.68rem] text-sidebar-foreground/60">
+              <span className="truncate text-xs text-sidebar-foreground/60">
                 {subtitle}
               </span>
             </div>

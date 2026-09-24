@@ -1,13 +1,8 @@
 'use client'
 
-import {
-  Archive,
-  ArrowLeftRight,
-  Check,
-  Plus,
-  ShieldCheck,
-  TriangleAlert,
-} from 'lucide-react'
+import { Check } from 'lucide-react'
+
+import { ConceptIcon } from '@/lib/icons'
 
 import { cn } from '@/lib/utils'
 import type { ActivityItem } from '@/lib/view-models'
@@ -18,22 +13,15 @@ import { EmptySection } from '@/components/shared/data-source'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { LucideIcon } from 'lucide-react'
 
-const kindMeta: Record<
-  ActivityItem['kind'],
-  { icon: LucideIcon; ring: string }
-> = {
-  created: { icon: Plus, ring: 'bg-brand-muted text-primary' },
-  approved: { icon: Check, ring: 'bg-success-muted text-success' },
-  reviewed: { icon: ShieldCheck, ring: 'bg-teal-muted text-teal-foreground' },
-  violation: {
-    icon: TriangleAlert,
-    ring: 'bg-destructive/10 text-destructive',
-  },
-  migration: {
-    icon: ArrowLeftRight,
-    ring: 'bg-warning-muted text-warning-foreground',
-  },
-  archived: { icon: Archive, ring: 'bg-muted text-muted-foreground' },
+// Timeline nodes stay neutral; only a violation is coloured, because it is
+// the one entry that is itself a problem.
+const kindMeta: Record<ActivityItem['kind'], { icon: LucideIcon; ring: string }> = {
+  created: { icon: ConceptIcon.create, ring: 'text-muted-foreground' },
+  approved: { icon: Check, ring: 'text-muted-foreground' },
+  reviewed: { icon: ConceptIcon.accessReview, ring: 'text-muted-foreground' },
+  violation: { icon: ConceptIcon.violation, ring: 'border-destructive/30 text-destructive' },
+  migration: { icon: ConceptIcon.migration, ring: 'text-muted-foreground' },
+  archived: { icon: ConceptIcon.archive, ring: 'text-muted-foreground' },
 }
 
 export function RecentActivity({
@@ -72,11 +60,11 @@ export function RecentActivity({
             <div className="flex flex-col items-center">
               <span
                 className={cn(
-                  'flex size-8 shrink-0 items-center justify-center rounded-full',
+                  'flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-card',
                   m.ring,
                 )}
               >
-                <Icon className="size-4" />
+                <Icon className="size-4" aria-hidden />
               </span>
               {!isLast && <span className="w-px flex-1 bg-border" />}
             </div>

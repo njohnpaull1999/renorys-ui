@@ -80,7 +80,7 @@ export function TopBar({ title }: { title: string }) {
 
         <Avatar className="size-8">
           <AvatarFallback
-            className="bg-brand-muted text-xs font-semibold text-primary"
+            className="bg-muted text-xs font-semibold text-muted-foreground"
             title={user?.displayName ?? 'Not signed in'}
           >
             {initialsOf(user)}
@@ -160,15 +160,9 @@ function ConnectionIndicator() {
             data-tone={tone}
             aria-label={`Connection status: ${label}. Open connectivity checks.`}
             className={cn(
-              'mr-1 hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors sm:inline-flex',
-              tone === 'live' &&
-                'border-teal-muted bg-teal-muted/50 text-teal-foreground hover:bg-teal-muted',
-              tone === 'demo' &&
-                'border-warning-muted bg-warning-muted/50 text-warning-foreground hover:bg-warning-muted',
-              tone === 'down' &&
-                'border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/15',
-              tone === 'checking' &&
-                'border-border bg-muted text-muted-foreground',
+              'mr-1 hidden items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:inline-flex',
+              tone === 'down' && 'text-destructive',
+              tone === 'checking' && 'text-muted-foreground',
             )}
           />
         }
@@ -176,7 +170,7 @@ function ConnectionIndicator() {
         <span
           className={cn(
             'size-1.5 rounded-full',
-            tone === 'live' && 'bg-teal',
+            tone === 'live' && 'bg-success',
             tone === 'demo' && 'bg-warning',
             tone === 'down' && 'bg-destructive',
             tone === 'checking' && 'bg-muted-foreground/50 animate-pulse',

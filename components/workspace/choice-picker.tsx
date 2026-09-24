@@ -145,7 +145,7 @@ export function ChoicePicker({
                 onMouseMove={() => setActive(index)}
                 className={cn(
                   'flex cursor-pointer flex-col gap-0.5 rounded-lg px-3 py-2 text-sm',
-                  index === active && 'bg-brand-muted text-primary',
+                  index === active && 'bg-muted text-foreground',
                 )}
               >
                 <span id={`${id}-opt-${index}-label`} className="font-medium">
@@ -156,7 +156,7 @@ export function ChoicePicker({
                     id={`${id}-opt-${index}-hint`}
                     className={cn(
                       'text-xs',
-                      index === active ? 'text-primary/80' : 'text-muted-foreground',
+                      'text-muted-foreground',
                     )}
                   >
                     {choice.hint}

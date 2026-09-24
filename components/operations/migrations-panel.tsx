@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeftRight, ArrowRight, Loader2, RefreshCcw, TriangleAlert, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { Progress as ProgressBar } from '@/components/ui/progress'
+import { ToneBadge, type Tone } from '@/components/shared/status'
 import { useSectionData } from '@/hooks/use-section-data'
 import {
   cancelMigration,
@@ -45,57 +47,21 @@ import {
 /** How often to refresh while any migration is still running. */
 const POLL_MS = 5_000
 
-const statusStyles: Record<MigrationStatus, { wrap: string; dot: string; label: string }> = {
-  Queued: {
-    wrap: 'border-border bg-muted text-muted-foreground',
-    dot: 'bg-muted-foreground',
-    label: 'Queued',
-  },
-  Enumerating: {
-    wrap: 'border-brand-muted bg-brand-muted/70 text-primary',
-    dot: 'bg-primary animate-pulse',
-    label: 'Scanning source',
-  },
-  Copying: {
-    wrap: 'border-teal-muted bg-teal-muted/70 text-teal',
-    dot: 'bg-teal animate-pulse',
-    label: 'Copying',
-  },
-  Succeeded: {
-    wrap: 'border-success-muted bg-success-muted/60 text-success',
-    dot: 'bg-success',
-    label: 'Succeeded',
-  },
-  PartiallySucceeded: {
-    wrap: 'border-warning-muted bg-warning-muted/60 text-warning-foreground',
-    dot: 'bg-warning',
-    label: 'Partially succeeded',
-  },
-  Failed: {
-    wrap: 'border-destructive/20 bg-destructive/10 text-destructive',
-    dot: 'bg-destructive',
-    label: 'Failed',
-  },
-  Cancelled: {
-    wrap: 'border-border bg-muted text-muted-foreground',
-    dot: 'bg-muted-foreground',
-    label: 'Cancelled',
-  },
+const statusView: Record<MigrationStatus, { tone: Tone; label: string }> = {
+  Queued: { tone: 'neutral', label: 'Queued' },
+  Enumerating: { tone: 'info', label: 'Scanning source' },
+  Copying: { tone: 'info', label: 'Copying' },
+  Succeeded: { tone: 'success', label: 'Succeeded' },
+  PartiallySucceeded: { tone: 'warning', label: 'Partially succeeded' },
+  Failed: { tone: 'danger', label: 'Failed' },
+  Cancelled: { tone: 'neutral', label: 'Cancelled' },
 }
 
 function MigrationStatusBadge({ status }: { status: MigrationStatus }) {
-  const s = statusStyles[status] ?? statusStyles.Queued
+  const s = statusView[status] ?? statusView.Queued
   return (
-    <span
-      data-testid="migration-status"
-      data-status={status}
-      className={cn(
-        'inline-flex h-6 w-fit items-center gap-1.5 rounded-full border px-2 text-xs font-medium whitespace-nowrap',
-        s.wrap,
-      )}
-    >
-      <span className={cn('size-1.5 rounded-full', s.dot)} aria-hidden />
-      {s.label}
+    <span data-testid="migration-status" data-status={status} className="inline-flex">
+      <ToneBadge tone={s.tone}>{s.label}</ToneBadge>
     </span>
   )
 }
@@ -145,13 +111,12 @@ function Progress({ job }: { job: MigrationJob }) {
   const pct = Math.min(100, Math.round((done / job.filesTotal) * 100))
   return (
     <div className="flex min-w-[10rem] flex-col gap-1" data-testid="migration-progress">
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-        <div
-          className={cn('h-full rounded-full', job.filesFailed ? 'bg-warning' : 'bg-teal')}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <span className="text-[0.7rem] text-muted-foreground">
+      <ProgressBar
+        value={pct}
+        aria-label={`${pct}% of files processed`}
+        className={cn('gap-0', job.filesFailed > 0 && '[&_[data-slot=progress-indicator]]:bg-warning')}
+      />
+      <span className="text-xs text-muted-foreground">
         {done} / {job.filesTotal} files · {formatBytes(job.bytesCopied)}
         {job.filesSkipped > 0 && ` · ${job.filesSkipped} skipped`}
         {job.filesFailed > 0 && (
@@ -180,7 +145,7 @@ function Field({
     <label className="flex flex-col gap-1.5">
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       {children}
-      {hint && <span className="text-[0.7rem] text-muted-foreground">{hint}</span>}
+      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
     </label>
   )
 }
@@ -409,7 +374,7 @@ function CreateMigrationForm({
         </label>
       </div>
 
-      <p className="text-[0.7rem] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Files, folders and created/modified dates are copied, and every file is checked against the
         source afterwards. Version history, authorship and item permissions are not — the
         destination keeps its own governed access.
@@ -567,12 +532,12 @@ export function MigrationsPanel() {
                     <span className="text-sm font-medium text-foreground">
                       {m.displayName}
                       {m.dryRun && (
-                        <span className="ml-1.5 rounded border border-border px-1 text-[0.65rem] font-normal text-muted-foreground">
+                        <span className="ml-1.5 rounded border border-border px-1 text-xs font-normal text-muted-foreground">
                           dry run
                         </span>
                       )}
                     </span>
-                    <span className="font-mono text-[0.7rem] text-muted-foreground">{m.id}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{m.id}</span>
                   </div>
                 </TableCell>
                 <TableCell className="hidden max-w-[22rem] align-top md:table-cell">
@@ -585,7 +550,7 @@ export function MigrationsPanel() {
                       </span>
                     </span>
                     <span className="flex items-center gap-1 truncate">
-                      <ArrowRight className="size-3 shrink-0" />
+                      <ArrowRight className="size-3.5 shrink-0" />
                       {workspaceNames.get(m.destinationWorkspaceId) ?? m.destinationWorkspaceId}
                       {m.destinationFolder && <span className="text-foreground/60"> / {m.destinationFolder}</span>}
                     </span>
@@ -596,14 +561,14 @@ export function MigrationsPanel() {
                     <MigrationStatusBadge status={m.status} />
                     {m.error && (
                       <span
-                        className="line-clamp-2 max-w-[16rem] whitespace-normal break-words text-[0.7rem] text-destructive"
+                        className="line-clamp-2 max-w-[16rem] whitespace-normal break-words text-xs text-destructive"
                         title={m.error}
                       >
                         {m.error}
                       </span>
                     )}
                     {m.failures.length > 0 && (
-                      <details className="max-w-[16rem] text-[0.7rem] text-muted-foreground">
+                      <details className="max-w-[16rem] text-xs text-muted-foreground">
                         <summary className="cursor-pointer">Failed files</summary>
                         <ul className="mt-1 flex flex-col gap-0.5">
                           {m.failures.map((f) => (
@@ -615,7 +580,7 @@ export function MigrationsPanel() {
                       </details>
                     )}
                     {m.scheduledAt && m.status === 'Queued' && (
-                      <span className="text-[0.7rem] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         Starts {new Date(m.scheduledAt).toLocaleString()}
                       </span>
                     )}

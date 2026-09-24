@@ -1,6 +1,13 @@
 'use client'
 
-import { Check, Loader2, ShieldCheck, TriangleAlert, X } from 'lucide-react'
+import {
+  Circle,
+  CircleAlert,
+  CircleCheck,
+  CircleX,
+  Loader2,
+  ShieldCheck,
+} from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import type {
@@ -84,9 +91,7 @@ export function LiveSummaryPanel({
   return (
     <aside className="flex h-full flex-col bg-muted/40">
       <div className="flex items-center gap-2 border-b border-border px-6 py-4">
-        <span className="flex size-7 items-center justify-center rounded-md bg-teal-muted text-teal-foreground">
-          <ShieldCheck className="size-4" />
-        </span>
+        <ShieldCheck className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="flex flex-col">
           <span className="text-sm font-semibold text-foreground">
             Live summary
@@ -185,31 +190,23 @@ export function LiveSummaryPanel({
 
 function StepIcon({ status }: { status: string }) {
   if (status === 'Succeeded') {
-    return (
-      <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground">
-        <Check className="size-2.5" />
-      </span>
-    )
+    return <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-label="Succeeded" />
   }
   if (status === 'Running') {
     return <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-primary" />
   }
   if (status === 'Failed') {
-    return (
-      <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-destructive text-white">
-        <X className="size-2.5" />
-      </span>
-    )
+    return <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" aria-label="Failed" />
   }
   // A control that could not be applied. Distinct from Pending, which this
   // used to fall through to — a governance gap rendered as "not started yet"
   // is the one thing this panel must not do.
   if (status === 'Skipped') {
     return (
-      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+      <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-label="Not applied" />
     )
   }
-  return <span className="mt-0.5 size-4 shrink-0 rounded-full border border-border" />
+  return <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground/60" aria-label="Pending" />
 }
 
 /**
@@ -225,12 +222,12 @@ function PolicyChecklist({ evaluation }: { evaluation: PolicyEvaluation }) {
   return (
     <div className="mt-6 rounded-lg border border-border bg-card p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold tracking-wide text-foreground">
+        <span className="text-sm font-medium text-foreground">
           Policy checks
         </span>
         <span
           className={cn(
-            'rounded-full px-2 py-0.5 text-[0.7rem] font-medium',
+            'rounded-full px-2 py-0.5 text-xs font-medium',
             evaluation.passed
               ? 'bg-success-muted text-success-foreground'
               : 'bg-destructive/10 text-destructive',
@@ -259,24 +256,13 @@ function FindingRow({ finding }: { finding: PolicyFinding }) {
 
   return (
     <li className="flex items-start gap-2 text-xs">
-      <span
-        className={cn(
-          'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full',
-          finding.passed
-            ? 'bg-success-muted text-success'
-            : blocking
-              ? 'bg-destructive/10 text-destructive'
-              : 'bg-warning-muted text-warning-foreground',
-        )}
-      >
-        {finding.passed ? (
-          <Check className="size-3" />
-        ) : blocking ? (
-          <X className="size-3" />
-        ) : (
-          <TriangleAlert className="size-2.5" />
-        )}
-      </span>
+      {finding.passed ? (
+        <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-label="Passed" />
+      ) : blocking ? (
+        <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" aria-label="Blocking" />
+      ) : (
+        <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-label="Warning" />
+      )}
       <div className="flex min-w-0 flex-col">
         <span
           className={cn(
@@ -295,7 +281,7 @@ function FindingRow({ finding }: { finding: PolicyFinding }) {
           </span>
         )}
         {warning && (
-          <span className="text-[0.7rem] text-muted-foreground/70">
+          <span className="text-xs text-muted-foreground/70">
             Warning — does not block provisioning
           </span>
         )}
