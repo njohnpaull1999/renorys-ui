@@ -15,6 +15,8 @@ import { CreateWorkspacePage } from '@/components/workspace/create-workspace-pag
 import { ManageWorkspacePage } from '@/components/workspace/manage-workspace-page'
 import { TemplatesPage } from '@/components/administration/templates-page'
 import { PoliciesPage } from '@/components/administration/policies-page'
+import { CertificationsPage } from '@/components/governance/certifications-page'
+import { RecertifyRenewPage } from '@/components/governance/recertify-renew-page'
 
 const allItems = navGroups.flatMap((g) => g.items)
 
@@ -67,6 +69,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     content = <TemplatesPage />
   } else if (activeItem === 'policies') {
     content = <PoliciesPage />
+  } else if (activeItem === 'certifications') {
+    content = <CertificationsPage />
+  } else if (activeItem === 'recertify-renew') {
+    content = <RecertifyRenewPage />
   } else {
     content = <ComingSoon label={titleFor(activeItem)} />
   }

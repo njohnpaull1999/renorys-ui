@@ -7,6 +7,7 @@ import {
   FolderTree,
   House,
   LayoutGrid,
+  RefreshCcw,
   type LucideIcon,
   Plus,
   ScrollText,
@@ -51,6 +52,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { id: 'access-reviews', label: 'Access Reviews', icon: ShieldCheck, badge: 5 },
       { id: 'certifications', label: 'Certifications', icon: BadgeCheck, badge: 2 },
+      { id: 'recertify-renew', label: 'Recertify & Renew', icon: RefreshCcw },
       {
         id: 'policy-violations',
         label: 'Policy Violations',
