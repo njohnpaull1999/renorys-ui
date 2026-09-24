@@ -27,14 +27,27 @@ TENANT=$(az account show --query tenantId -o tsv)
 az identity create -g "$IDENTITY_RG" -n "$IDENTITY_NAME" \
   --tags project=polaris purpose=github-deploy -o none
 
-if ! az identity federated-credential show -g "$IDENTITY_RG" --identity-name "$IDENTITY_NAME" \
-     -n github-production -o none 2>/dev/null; then
-  az identity federated-credential create -g "$IDENTITY_RG" --identity-name "$IDENTITY_NAME" \
-    -n github-production \
-    --issuer https://token.actions.githubusercontent.com \
-    --subject "repo:${REPO}:environment:production" \
-    --audiences api://AzureADTokenExchange -o none
+# GitHub sends one of two subject formats: the classic `repo:owner/name:...`,
+# or, for repositories opted into immutable IDs, `repo:owner@<id>/name@<id>:...`.
+# Registering both means sign-in works whichever one this repository uses.
+SUBJECTS=("github-production=repo:${REPO}:environment:production")
+if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
+  IDS=$(gh api "repos/$REPO" --jq '"\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"')
+  SUBJECTS+=("github-production-ids=repo:${IDS}:environment:production")
+else
+  echo "gh not signed in: registering only the classic subject format" >&2
 fi
+for entry in "${SUBJECTS[@]}"; do
+  name=${entry%%=*}
+  if ! az identity federated-credential show -g "$IDENTITY_RG" --identity-name "$IDENTITY_NAME" \
+       -n "$name" -o none 2>/dev/null; then
+    az identity federated-credential create -g "$IDENTITY_RG" --identity-name "$IDENTITY_NAME" \
+      -n "$name" \
+      --issuer https://token.actions.githubusercontent.com \
+      --subject "${entry#*=}" \
+      --audiences api://AzureADTokenExchange -o none
+  fi
+done
 
 PRINCIPAL=$(az identity show -g "$IDENTITY_RG" -n "$IDENTITY_NAME" --query principalId -o tsv)
 CLIENT=$(az identity show -g "$IDENTITY_RG" -n "$IDENTITY_NAME" --query clientId -o tsv)
