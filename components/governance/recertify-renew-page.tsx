@@ -159,7 +159,10 @@ function ReviewPanel({ item }: { item: QueueItem }) {
     {
       id: 'owners',
       title: 'Owners are correct',
-      detail: `${site.owners.join(' and ')} ${site.owners.length === 1 ? 'is' : 'are'} the right people to own this site.`,
+      detail:
+        site.owners.length === 1
+          ? `${site.owners[0]} is the right person to own this site.`
+          : `${site.owners.join(' and ')} are the right people to own this site.`,
     },
     {
       id: 'members',
