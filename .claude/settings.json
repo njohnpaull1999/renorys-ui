@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Project rule: record this prompt in docs/development-log.md — a dated Audit log entry of every action taken, and a Decisions entry (what/why/alternatives) for any meaningful code change. No secret values.'"
+          }
+        ]
+      }
+    ]
+  }
+}
