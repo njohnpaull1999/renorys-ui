@@ -16,6 +16,7 @@
  * sent as a header, which is honest about being unverified.
  */
 
+import { isAuthConfigured } from '@/lib/auth/msal-config'
 import type {
   ApiWorkspace,
   AuditEvent,
@@ -54,11 +55,16 @@ export const isApiConfigured = API_BASE_URL.length > 0
  * app exists to prevent. Callers that need a display name before sign-in
  * resolves should show a loading/unsigned-in state, not a fake identity.
  *
+ * The one exception is explicit: `NEXT_PUBLIC_POLARIS_DEV_USER`, honoured
+ * only when sign-in is not configured at all (local development against a
+ * mock API, the E2E build). A build with MSAL configured ignores it, so it
+ * can never stand in for — or hide the absence of — a real session.
+ *
  * `export let` rather than `const`: ES module exports are live bindings, so
  * every file that imports `ACTING_USER` sees the updated value the moment
  * `setActingUser` runs, without needing its own subscription.
  */
-export let ACTING_USER = ''
+export let ACTING_USER = isAuthConfigured ? '' : (process.env.NEXT_PUBLIC_POLARIS_DEV_USER ?? '')
 
 /** Called by the auth provider once the signed-in user's UPN is known. */
 export function setActingUser(upn: string): void {

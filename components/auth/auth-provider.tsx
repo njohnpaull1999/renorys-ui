@@ -17,8 +17,9 @@ import { setActingUser } from '@/lib/api/client'
  *
  * When auth is not configured (`NEXT_PUBLIC_AZURE_CLIENT_ID` /
  * `NEXT_PUBLIC_AZURE_TENANT_ID` unset — e.g. local dev against a mock API),
- * this renders children directly and the app keeps using the demo seed user,
- * exactly as it did before sign-in existed.
+ * this renders children directly. There is then no signed-in user unless
+ * `NEXT_PUBLIC_POLARIS_DEV_USER` names one (see `ACTING_USER` in
+ * `lib/api/client.ts`) — set for local development and the E2E build.
  */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const instanceRef = useRef<PublicClientApplication | null>(null)
