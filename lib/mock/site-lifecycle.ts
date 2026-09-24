@@ -43,9 +43,70 @@ export interface LifecycleSite {
   lastActivity: string
   /** Site lease: when the owner must next renew or archive it. */
   leaseEnds: string | null
+  /** Who can reach the site and through which group. Real where present. */
+  access?: AccessGrant[]
 }
 
 const host = 'https://cloudaventa.sharepoint.com/sites'
+
+// --- access (real) --------------------------------------------------------
+//
+// Read from the tenant on 24 Sep 2026: each site's Microsoft 365 group owners
+// and members and, for sites Polaris provisioned, its `sg-<site>-Owners` /
+// `sg-<site>-Members` access groups. Sharing links and direct SharePoint
+// permissions are not included: reading them needs SharePoint permissions this
+// preview does not use.
+
+export type AccessRole = 'Owner' | 'Member'
+
+export interface Person {
+  upn: string
+  name: string
+  jobTitle?: string
+  guest?: boolean
+}
+
+export interface AccessGrant {
+  group: string
+  source: 'Microsoft 365 group' | 'Polaris access group'
+  role: AccessRole
+  members: string[]
+}
+
+const CA = 'CloudAventa@CloudAventa.onmicrosoft.com'
+const REVATHI = 'revathi.johnpaul@cloudaventa.onmicrosoft.com'
+const NITHISH = 'nithish.rajkrish@cloudaventa.onmicrosoft.com'
+const MT1 = 'migrationtest1@cloudaventa.onmicrosoft.com'
+const MT2 = 'migrationtest2@cloudaventa.onmicrosoft.com'
+const MT3 = 'migrationtest3@cloudaventa.onmicrosoft.com'
+
+export const people: Record<string, Person> = {
+  [CA]: { upn: CA, name: 'Cloud Aventa', jobTitle: 'Tenant administrator' },
+  [REVATHI]: { upn: REVATHI, name: 'Revathi John Paul' },
+  [NITHISH]: { upn: NITHISH, name: 'Nithish Raj Krish' },
+  [MT1]: { upn: MT1, name: 'Migration Test User 1', jobTitle: 'Financial Analyst' },
+  [MT2]: { upn: MT2, name: 'Migration Test User 2', jobTitle: 'HR Specialist' },
+  [MT3]: { upn: MT3, name: 'Migration Test User 3', jobTitle: 'Legal Counsel' },
+}
+
+function m365(name: string, owners: string[], members: string[]): AccessGrant[] {
+  return [
+    { group: name, source: 'Microsoft 365 group', role: 'Owner', members: owners },
+    { group: name, source: 'Microsoft 365 group', role: 'Member', members },
+  ]
+}
+
+function polarisGroups(name: string, owners: string[], members: string[]): AccessGrant[] {
+  return [
+    { group: `sg-${name}-Owners`, source: 'Polaris access group', role: 'Owner', members: owners },
+    { group: `sg-${name}-Members`, source: 'Polaris access group', role: 'Member', members },
+  ]
+}
+
+/** POL-003: Confidential and above need a secondary owner. */
+export function minimumOwners(site: LifecycleSite) {
+  return site.sensitivity === 'Confidential' || site.sensitivity === 'Strictly Confidential' ? 2 : 1
+}
 
 export const sites: LifecycleSite[] = [
   {
@@ -73,6 +134,7 @@ export const sites: LifecycleSite[] = [
     certifiedBy: 'Cloud Aventa',
     lastActivity: '2026-09-21',
     leaseEnds: '2026-10-15',
+    access: [...m365('GA-gadddealsitetest01-CONF', [CA, MT1], []), ...polarisGroups('GA-gadddealsitetest01-CONF', [CA, MT1], [])],
   },
   {
     id: 'b5a92574-a875-4b67-97fe-f086579a0d47',
@@ -125,6 +187,7 @@ export const sites: LifecycleSite[] = [
     certifiedBy: null,
     lastActivity: '2026-09-22',
     leaseEnds: '2026-10-06',
+    access: [...m365('WM-test13-INT', [CA, REVATHI], []), ...polarisGroups('WM-test13-INT', [CA, REVATHI], [])],
   },
   {
     id: '944182bd-cada-4702-a653-508184c2eba1',
@@ -203,6 +266,7 @@ export const sites: LifecycleSite[] = [
     certifiedBy: 'Cloud Aventa',
     lastActivity: '2026-08-02',
     leaseEnds: null,
+    access: m365('ren-it', [CA], [CA, MT1, MT2, MT3, REVATHI, NITHISH]),
   },
   {
     id: '91bd0ad0-6b0a-42f7-85ce-cbaa165825e5',
@@ -216,6 +280,7 @@ export const sites: LifecycleSite[] = [
     certifiedBy: 'Cloud Aventa',
     lastActivity: '2024-11-14',
     leaseEnds: '2026-09-30',
+    access: m365('BlobDemo2', [CA], [CA]),
   },
   {
     id: '9a082f66-043d-45a3-8367-940787a9a05f',
@@ -229,6 +294,7 @@ export const sites: LifecycleSite[] = [
     certifiedBy: 'Cloud Aventa',
     lastActivity: '2025-01-08',
     leaseEnds: '2026-09-15',
+    access: m365('SQLMigrationTest', [CA], [CA]),
   },
   {
     id: '4894de86-efe7-4e88-b64d-9b20d8b22be7',
@@ -255,6 +321,7 @@ export const sites: LifecycleSite[] = [
     certifiedBy: null,
     lastActivity: '2025-12-01',
     leaseEnds: '2026-10-26',
+    access: m365('testsite', [CA], [CA]),
   },
 ]
 
