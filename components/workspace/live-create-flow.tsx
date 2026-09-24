@@ -14,11 +14,11 @@ import {
 } from '@/components/ui/input-group'
 import {
   ChatBubble,
-  ChoiceChips,
   FlowHeader,
   TypingBubble,
   type ChatMessage,
 } from '@/components/workspace/chat'
+import { ChoicePicker } from '@/components/workspace/choice-picker'
 import { LiveSummaryPanel } from '@/components/workspace/live-summary-panel'
 import { usePolling } from '@/hooks/use-api'
 import {
@@ -80,6 +80,7 @@ interface StepDef {
   key: StepKey
   prompt: string
   kind: 'choice' | 'text'
+  /** Composer placeholder for text steps; search placeholder for choices. */
   placeholder?: string
   choices?: Choice[]
   /** Turns the chosen or typed answer into a patch on the request. */
@@ -111,6 +112,7 @@ function buildSteps(
       key: 'type',
       prompt: TYPE_QUESTION,
       kind: 'choice',
+      placeholder: 'Search workspace types…',
       choices: specs.map((s) => ({ label: s.type, hint: s.description })),
       apply: (answer) => {
         const chosen = specs.find((s) => s.type === answer)
@@ -141,6 +143,7 @@ function buildSteps(
       key: 'division',
       prompt: 'Which division owns this workspace?',
       kind: 'choice',
+      placeholder: 'Search divisions by name or code…',
       choices: divisions.map((d) => ({
         label: `${d.name} (${d.code})`,
         hint: `Short code ${d.code}`,
@@ -158,6 +161,7 @@ function buildSteps(
       prompt:
         'What is the sensitivity classification? This drives the label, encryption and sharing controls.',
       kind: 'choice',
+      placeholder: 'Choose a classification…',
       // Only the classifications this type actually permits are offered, so
       // the user cannot pick one the policy engine will reject.
       choices: spec.allowedSensitivities.map((s) => ({ label: s })),
@@ -185,6 +189,7 @@ function buildSteps(
       prompt:
         'Governance requires two named owners. Who should be the secondary owner alongside you?',
       kind: 'choice',
+      placeholder: 'Search people by name or email…',
       choices: people
         .filter((p) => p.upn !== ACTING_USER)
         .map((p) => ({ label: p.displayName, hint: p.upn })),
@@ -200,6 +205,7 @@ function buildSteps(
       key: 'externalSharing',
       prompt: 'Will external guests need access?',
       kind: 'choice',
+      placeholder: 'Choose a sharing option…',
       choices: spec.allowedExternalSharing.map((option) => ({
         label: option,
         hint:
@@ -524,7 +530,7 @@ export function LiveCreateFlow({
     }
   }
 
-  const showChips =
+  const showPicker =
     phase === 'collecting' && !typing && currentStep?.kind === 'choice'
   const showComposer =
     phase === 'collecting' && !typing && currentStep?.kind === 'text'
@@ -588,9 +594,12 @@ export function LiveCreateFlow({
                 </p>
               )}
 
-              {showChips && currentStep?.choices && (
-                <ChoiceChips
+              {showPicker && currentStep?.choices && (
+                <ChoicePicker
+                  // Keyed by step so each question starts with a fresh search.
+                  key={currentStep.key}
                   choices={currentStep.choices}
+                  placeholder={currentStep.placeholder}
                   onChoose={(label) => advance(label, currentStep)}
                 />
               )}

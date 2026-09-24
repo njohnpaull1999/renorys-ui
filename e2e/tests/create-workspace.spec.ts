@@ -24,10 +24,22 @@ function recordApiCalls(page: Page): string[] {
   return calls
 }
 
-async function chooseChip(page: Page, name: string | RegExp) {
-  const chip = page.getByRole('button', { name, exact: typeof name === 'string' })
-  await expect(chip).toBeVisible()
-  await chip.click()
+/** Pick an option from the step's searchable dropdown (it opens on focus). */
+async function choose(page: Page, name: string) {
+  await expect(page.getByRole('combobox')).toBeVisible()
+  const option = page.getByRole('option', { name, exact: true })
+  await expect(option).toBeVisible()
+  await option.click()
+}
+
+/** Narrow the dropdown by typing, then take the highlighted match with Enter. */
+async function searchAndChoose(page: Page, query: string, expected: string) {
+  const box = page.getByRole('combobox')
+  await expect(box).toBeVisible()
+  await box.fill(query)
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(page.getByRole('option', { name: expected, exact: true })).toBeVisible()
+  await box.press('Enter')
 }
 
 async function answerText(page: Page, placeholder: string, value: string) {
@@ -85,21 +97,23 @@ test.describe('create a GADD deal site', () => {
     await expect(
       page.getByText('What type of workspace are you setting up?'),
     ).toBeVisible()
-    await chooseChip(page, 'GADD Deal Site')
+    await choose(page, 'GADD Deal Site')
 
     await answerText(page, 'e.g. Project Northwind', 'Project Northwind')
 
     // A GADD deal site permits only Confidential and Strictly Confidential.
     // If the UI were using a hardcoded list, Internal would be offered here.
     await expect(page.getByText(/sensitivity classification/i)).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Internal', exact: true })).toHaveCount(0)
-    await chooseChip(page, 'Confidential')
+    await expect(page.getByRole('option', { name: 'Confidential', exact: true })).toBeVisible()
+    await expect(page.getByRole('option', { name: 'Internal', exact: true })).toHaveCount(0)
+    await choose(page, 'Confidential')
 
     // Asked only because the service says this type requires it.
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0142')
 
-    await chooseChip(page, 'Amara Okafor')
-    await chooseChip(page, 'Disabled')
+    // Search matches the hint as well as the label: an email finds its owner.
+    await searchAndChoose(page, 'amara.okafor@', 'Amara Okafor')
+    await choose(page, 'Disabled')
     await answerText(
       page,
       'e.g. Buy-side advisory mandate for a live transaction.',
@@ -153,16 +167,16 @@ test.describe('create a GADD deal site', () => {
     await page.goto('/')
     await page.getByRole('button', { name: 'Create a workspace' }).click()
 
-    await chooseChip(page, 'GADD Deal Site')
+    await choose(page, 'GADD Deal Site')
     await answerText(page, 'e.g. Project Northwind', 'Project Halcyon')
-    await chooseChip(page, 'Strictly Confidential')
+    await choose(page, 'Strictly Confidential')
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0999')
-    await chooseChip(page, 'Amara Okafor')
+    await choose(page, 'Amara Okafor')
 
     // Strictly Confidential workspaces may not share externally. The option is
     // still offered by the type, so this is the policy engine's call, not the
     // option list's.
-    await chooseChip(page, 'Approved Domains')
+    await choose(page, 'Approved Domains')
     await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.com')
     await answerText(
       page,
@@ -187,7 +201,7 @@ test.describe('create a GADD deal site', () => {
     await expect(
       page.getByText('What type of workspace are you setting up?').last(),
     ).toBeVisible()
-    await chooseChip(page, 'Microsoft Team')
+    await choose(page, 'Microsoft Team')
     await expect(page.getByPlaceholder('e.g. Project Northwind')).toBeVisible()
   })
 })

@@ -69,30 +69,6 @@ export function TypingBubble() {
   )
 }
 
-/** Selectable answers for a step that offers a fixed set of choices. */
-export function ChoiceChips({
-  choices,
-  onChoose,
-}: {
-  choices: { label: string; hint?: string }[]
-  onChoose: (label: string) => void
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {choices.map((choice) => (
-        <button
-          key={choice.label}
-          onClick={() => onChoose(choice.label)}
-          title={choice.hint}
-          className="rounded-full border border-border bg-background px-3.5 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-brand-muted hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          {choice.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 export function FlowHeader({
   title,
   subtitle,
