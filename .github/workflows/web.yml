@@ -43,6 +43,12 @@ jobs:
       - name: Type-check
         run: pnpm exec tsc --noEmit
 
+      - name: Design system check
+        # Mechanical rules from docs/design-system.md: shadcn controls instead
+        # of hand-rolled ones, allowed icon sizes, no icon tiles, no all-caps
+        # micro labels, theme tokens only.
+        run: pnpm check:design
+
       - name: Build
         # Set so the build exercises the same code path as production, where
         # the API client is configured. The value is inlined into the bundle at

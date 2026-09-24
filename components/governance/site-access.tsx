@@ -21,9 +21,6 @@ import {
   ShieldCheck,
   UserMinus,
   UserPlus,
-  UserRound,
-  Users,
-  UsersRound,
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
@@ -39,6 +36,7 @@ import {
 } from '@/components/ui/sheet'
 import { SensitivityBadge } from '@/components/shared/status-badge'
 import { PREVIEW_ONLY } from '@/components/governance/lifecycle-badges'
+import { Stat } from '@/components/shared/stat'
 import {
   CADENCE_DAYS,
   INACTIVE_DAYS,
@@ -126,10 +124,19 @@ export function AccessReview({
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Tile icon={Users} label="People with access" value={remaining.length} total={list.length} />
-        <Tile icon={ShieldCheck} label={`Owners · min ${minOwners}`} value={ownersLeft} warn={ownersLeft < minOwners} />
-        <Tile icon={UserRound} label="Guests" value={remaining.filter((p) => p.guest).length} />
-        <Tile icon={UsersRound} label="Groups granting access" value={groupNames.size} />
+        <Stat
+          label="People with access"
+          value={remaining.length}
+          hint={remaining.length !== list.length ? `${list.length - remaining.length} being removed` : undefined}
+        />
+        <Stat
+          label="Owners"
+          value={ownersLeft}
+          hint={`Minimum ${minOwners}`}
+          tone={ownersLeft < minOwners ? 'danger' : undefined}
+        />
+        <Stat label="Guests" value={remaining.filter((p) => p.guest).length} />
+        <Stat label="Groups granting access" value={groupNames.size} />
       </div>
 
       <div className="flex flex-col gap-2">
@@ -411,34 +418,5 @@ export function SiteSettingsSheet({
         </SheetFooter>
       </SheetContent>
     </Sheet>
-  )
-}
-
-function Tile({
-  icon: Icon,
-  label,
-  value,
-  total,
-  warn,
-}: {
-  icon: React.ComponentType<{ className?: string }>
-  label: string
-  value: number
-  total?: number
-  warn?: boolean
-}) {
-  return (
-    <div className="flex items-center gap-2.5 rounded-lg border border-border px-3 py-2">
-      <Icon className={cn('size-4 shrink-0', warn ? 'text-destructive' : 'text-muted-foreground')} />
-      <div className="flex flex-col">
-        <span className={cn('text-base font-semibold tabular-nums', warn ? 'text-destructive' : 'text-foreground')}>
-          {value}
-          {total !== undefined && total !== value && (
-            <span className="text-xs font-normal text-muted-foreground"> of {total}</span>
-          )}
-        </span>
-        <span className="text-xs text-muted-foreground">{label}</span>
-      </div>
-    </div>
   )
 }
