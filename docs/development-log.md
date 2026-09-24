@@ -22,6 +22,40 @@ IDs that are not secrets are recorded so they can be found again.
 
 ## Decisions
 
+### 2026-09-24 · Access review and site settings in Recertify & Renew (POC)
+
+**What.** The review for a selected site now has three steps: **1 · Review
+access**, 2 · Recertify, 3 · Renew (`components/governance/site-access.tsx`).
+- Access dashboard: people with access, owners against the required minimum,
+  guests, and the groups granting access; each group with its source
+  (Microsoft 365 group or Polaris `sg-` access group) and what it grants; each
+  person with their role and every group they get access through.
+- **Remove** stages a removal (from every group listed for that person), shown
+  struck through with Undo, summarised in a "changes staged" panel, and
+  reflected in the "Members and guests reviewed" attestation. Staged changes
+  would be applied on submit; Submit stays disabled, so nothing reaches
+  Microsoft 365.
+- Removing an owner is refused when it would leave fewer than the required
+  owners — 2 for Confidential and above (POL-003), otherwise 1 — with the reason
+  shown, as the real service would enforce.
+- **Site settings** (button in the site header, opens a side sheet): general,
+  sharing and access, ownership and lifecycle settings, read-only; "Edit
+  settings" disabled. Named "Site settings" (rather than "Edit site
+  policies") because it is where owners expect site configuration, and the
+  governing *policies* are already a separate admin page.
+
+**Data.** Access is **real**: for the six queued sites, Microsoft 365 group
+owners and members and (for Polaris sites) `sg-<site>-Owners/Members`
+membership, read from the tenant. Sharing links and direct SharePoint
+permissions are not shown (they need SharePoint permissions the preview does
+not use) and the page says so. Sharing and lifecycle values in Site settings
+are illustrative.
+
+**Why staged, not immediate.** Access changes belong to the review: the owner
+removes people, then attests that everyone left needs access, and both are
+recorded together. Staging also keeps the POC honest: removal is explorable
+but changes nothing.
+
 ### 2026-09-24 · Certification and recertify/renew pages (POC, no functionality)
 
 **What.** Two preview pages under Governance:
@@ -201,6 +235,21 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-24 — Access review and site settings
+
+- Read the tenant (read-only): owners and members of the six queued sites'
+  Microsoft 365 groups, the list of `sg-*` access groups, and the members of
+  the `sg-` groups for WM-test13-INT and GA-gadddealsitetest01-CONF.
+- Added `components/governance/site-access.tsx`; extended
+  `lib/mock/site-lifecycle.ts` with people, access grants and `minimumOwners`;
+  updated `recertify-renew-page.tsx` (three steps, Site settings button,
+  staged-changes panel, updated notice).
+- `tsc --noEmit` passes. Screenshots reviewed: staging two removals on ren-it,
+  the Site settings sheet, and POL-003 blocking both owners on the Confidential
+  deal site. Added a disabled "Add people" button after the review. The :3000
+  dev server was stopped for the screenshots (temporary :3001 server) and
+  restarted. Not committed.
 
 ### 2026-09-24 — Certification and recertify/renew POC pages
 

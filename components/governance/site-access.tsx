@@ -20,6 +20,7 @@ import {
   RotateCcw,
   ShieldCheck,
   UserMinus,
+  UserPlus,
   UserRound,
   Users,
   UsersRound,
@@ -179,7 +180,13 @@ export function AccessReview({
       </div>
 
       <div className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">People</h4>
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">People</h4>
+          <Button variant="outline" size="sm" disabled title={PREVIEW_ONLY}>
+            <UserPlus className="size-3.5" />
+            Add people
+          </Button>
+        </div>
         <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
           {list.map((p) => {
             const isStaged = staged.has(p.upn)
