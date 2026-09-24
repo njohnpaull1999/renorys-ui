@@ -254,8 +254,8 @@ export const getAudit = (limit = 20, signal?: AbortSignal) =>
 
 // --- migrations ------------------------------------------------------------
 
-/** Queue a migration. Runs at the next hourly cron tick unless `scheduledAt`
- *  is set — nothing runs synchronously here. */
+/** Start a migration. The service hands it to the migration engine
+ *  immediately (or for `scheduledAt`); progress arrives on later reads. */
 export const createMigration = (body: MigrationJobBody, signal?: AbortSignal) =>
   request<MigrationJob>(v1('/migrations'), {
     method: 'POST',
@@ -272,8 +272,9 @@ export const listMigrations = (statusFilter?: string, signal?: AbortSignal) =>
 export const getMigration = (id: string, signal?: AbortSignal) =>
   request<MigrationJob>(v1(`/migrations/${id}`), { signal })
 
-/** Only succeeds while the job is still 'Queued' — once the dispatcher has
- *  claimed it, the service returns 409. */
+/** Ask the engine to stop a migration that has not finished. Accepted (202),
+ *  not done: the job shows 'Cancelled' once the engine confirms. 409 if it
+ *  already finished. */
 export const cancelMigration = (id: string, signal?: AbortSignal) =>
   request<MigrationJob>(v1(`/migrations/${id}/cancel`), {
     method: 'POST',

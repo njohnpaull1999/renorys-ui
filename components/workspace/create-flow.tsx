@@ -11,10 +11,11 @@ import type { Intent } from '@/lib/intents'
 /**
  * Routes an intent to the flow that can actually service it.
  *
- * Only `create` has endpoints. Manage, review and migrate previously ran a
+ * Only `create` runs here. Migrate has its own page (the shell routes it
+ * there when an API is configured). Manage and review previously ran a
  * scripted walkthrough over invented workspaces — it demonstrated the intended
- * interaction, but a governance tool that appears to migrate content and does
- * not is worse than one that says it cannot yet. They now say so.
+ * interaction, but a governance tool that appears to act and does not is worse
+ * than one that says it cannot yet. They now say so.
  */
 export function CreateFlow({
   intent,
@@ -50,7 +51,7 @@ const explanation: Record<string, { title: string; detail: string }> = {
   migrate: {
     title: 'Migrate content',
     detail:
-      'Migration will orchestrate SharePoint Migration Tool or Migration Manager rather than move files itself. Neither is wired up yet.',
+      'No governance service is configured, so there is nothing to run a migration against. Set NEXT_PUBLIC_POLARIS_API_URL and redeploy.',
   },
 }
 

@@ -8,7 +8,7 @@ const statusStyles: Record<
   { wrap: string; dot: string }
 > = {
   Active: {
-    wrap: 'border-success-muted bg-success-muted/60 text-success-foreground',
+    wrap: 'border-success-muted bg-success-muted/60 text-success',
     dot: 'bg-success',
   },
   'Awaiting Approval': {
@@ -24,7 +24,7 @@ const statusStyles: Record<
     dot: 'bg-destructive',
   },
   'Migration In Progress': {
-    wrap: 'border-teal-muted bg-teal-muted/70 text-teal-foreground',
+    wrap: 'border-teal-muted bg-teal-muted/70 text-teal',
     dot: 'bg-teal',
   },
 }

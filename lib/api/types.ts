@@ -216,43 +216,64 @@ export interface Health {
 
 export type MigrationStatus =
   | 'Queued'
-  | 'Provisioning VM'
-  | 'Running'
+  | 'Enumerating'
+  | 'Copying'
   | 'Succeeded'
+  | 'PartiallySucceeded'
   | 'Failed'
   | 'Cancelled'
 
+export type ConflictBehavior = 'skip' | 'overwrite' | 'rename'
+
 /**
- * What the UI posts to request a site-to-site migration.
+ * What the UI posts to request a migration.
  *
- * `destinationWorkspaceId` — not a raw URL — on purpose: the destination is
- * always a Polaris-governed workspace, so its site URL and access groups are
- * resolved from that workspace at dispatch time rather than typed in here.
+ * The source is any SharePoint library (optionally a folder in it). The
+ * destination is always a Polaris-governed workspace — `destinationWorkspaceId`,
+ * not a URL — so its site is resolved by the service, never typed in.
  */
 export interface MigrationJobBody {
   displayName: string
   sourceSiteUrl: string
+  sourceLibrary?: string
+  sourceFolder?: string
   destinationWorkspaceId: string
-  preserveAccessGroups?: boolean
-  /** Omit for "run at the next cron tick". */
+  destinationFolder?: string
+  conflictBehavior?: ConflictBehavior
+  dryRun?: boolean
+  /** Omit to start now. */
   scheduledAt?: string | null
+}
+
+export interface MigrationFailure {
+  path: string
+  detail: string | null
 }
 
 export interface MigrationJob {
   id: string
   displayName: string
   sourceSiteUrl: string
+  sourceLibrary: string
+  sourceFolder: string
   destinationWorkspaceId: string
+  destinationFolder: string
+  conflictBehavior: ConflictBehavior
+  dryRun: boolean
   status: MigrationStatus
-  preserveAccessGroups: boolean
-  vmName: string | null
+  isTerminal: boolean
   scheduledAt: string | null
   startedAt: string | null
   finishedAt: string | null
+  filesTotal: number
+  filesCopied: number
+  filesSkipped: number
+  filesFailed: number
+  bytesCopied: number
   error: string | null
-  reportUrl: string | null
+  message: string | null
+  failures: MigrationFailure[]
   requestedBy: string
   createdAt: string
   updatedAt: string
 }
-

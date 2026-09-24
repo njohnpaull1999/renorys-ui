@@ -8,6 +8,7 @@ import { AppSidebar } from '@/components/app-shell/app-sidebar'
 import { TopBar } from '@/components/app-shell/top-bar'
 import { navGroups } from '@/components/app-shell/nav-config'
 import { MigrationsPanel } from '@/components/operations/migrations-panel'
+import { isApiConfigured } from '@/lib/api/client'
 import { CreateFlow } from '@/components/workspace/create-flow'
 import { WorkspaceCatalogPage } from '@/components/workspace/workspace-catalog-page'
 import { CreateWorkspacePage } from '@/components/workspace/create-workspace-page'
@@ -38,6 +39,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [refreshKey, setRefreshKey] = useState(0)
 
   function startFlow(intent: string) {
+    // Migration has its own page rather than a conversational flow.
+    if (intent === 'migrate' && isApiConfigured) {
+      setActiveItem('migrations')
+      return
+    }
     setFlow({ key: Date.now(), intent })
   }
 
