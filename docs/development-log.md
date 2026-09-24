@@ -22,6 +22,43 @@ IDs that are not secrets are recorded so they can be found again.
 
 ## Decisions
 
+### 2026-09-24 · Certification and recertify/renew pages (POC, no functionality)
+
+**What.** Two preview pages under Governance:
+- **Certifications** (`components/governance/certifications-page.tsx`): KPIs
+  (certified / due in 30 days / overdue / never certified / not enrolled), the
+  certification policy (POL-005 cadence by sensitivity, reviewers, reminders,
+  escalation), review campaigns with progress, and a table of every site with
+  last certified, certified-until, a time-remaining bar and status. Filter tabs
+  and search work client-side; every action button is disabled.
+- **Recertify & Renew** (`components/governance/recertify-renew-page.tsx`,
+  new nav item): the owner's queue of sites needing attention (most urgent
+  first) and, for the selected site, the recertification attestations and the
+  renewal decision (renew 6 / 12 months, archive, delete). Checkboxes and the
+  decision can be clicked to explore the form; Submit and Delegate are disabled.
+
+**Data.** `lib/mock/site-lifecycle.ts`. Sites are **real**: 16 Microsoft 365
+group sites read from the tenant (names, URLs, owners, creation dates); system
+groups (All Company, Viva Engage, Deprecated) excluded. For Polaris-provisioned
+sites, sensitivity and division come from the governed name. Everything else is
+**illustrative**, because the tenant holds no certification records and no group
+expiration policy: certification, activity and lease dates are invented, and the
+pre-Polaris sites are shown as onboarded with an assumed sensitivity so that the
+due / overdue / expired states have real sites to attach to. The two migration
+POC sites are left not enrolled. States are computed against a fixed
+"as of" date (24 Sep 2026) so the preview renders the same every day.
+
+**Why this shape.** Requested as a POC with real sites and no functionality.
+It follows the existing Templates / Policies preview pattern (static data, a
+visible notice of what is and isn't real, disabled actions) so it is not
+mistaken for a working feature. The cadence reuses POL-005 from the Policies
+page rather than inventing a second rule.
+
+**Rejected.** Fetching sites live from Graph: the browser has no Graph token
+for this, and a POC with live reads but no writes would be half-functional.
+Inventing certification dates for Polaris sites *before* they were created
+(the first draft did this for one site; caught and corrected).
+
 ### 2026-09-24 · Browser tab icon
 
 **What.** `app/icon.svg` (Polaris mark: the header's Sparkles star, filled
@@ -164,6 +201,21 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-24 — Certification and recertify/renew POC pages
+
+- Read the tenant (read-only): listing SharePoint sites via
+  `/sites?search=*` was **403** for the CLI token; used Microsoft 365 groups
+  instead (30 found), then fetched owners and mail nicknames for 16 of them.
+- Added `lib/mock/site-lifecycle.ts`,
+  `components/governance/{lifecycle-badges,certifications-page,recertify-renew-page}.tsx`;
+  wired `certifications` and the new `recertify-renew` item into
+  `app-shell.tsx` / `nav-config.ts`.
+- Verified the derived states with a Node script, `tsc --noEmit` passes, and
+  reviewed full-page screenshots of both pages (fixed a single-owner wording
+  bug found in them). Screenshots were taken from a temporary sign-in-free dev
+  server on :3001; the agent's :3000 dev server was stopped for that and
+  restarted afterwards. Not committed.
 
 ### 2026-09-24 — Browser tab icon
 
