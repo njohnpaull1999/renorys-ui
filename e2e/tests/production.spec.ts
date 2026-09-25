@@ -34,7 +34,7 @@ test.describe('deployed stack', () => {
     await page.goto(WEB)
 
     await expect(
-      page.getByRole('heading', { name: /What would you like to do\?/ }),
+      page.getByRole('heading', { level: 1, name: /^(Good (morning|afternoon|evening)|Welcome back)/ }),
     ).toBeVisible()
 
     // These banners are the app saying it has nothing real to show.

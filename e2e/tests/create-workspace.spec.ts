@@ -55,7 +55,7 @@ test.describe('dashboard', () => {
     await page.goto('/')
 
     await expect(
-      page.getByRole('heading', { name: /What would you like to do\?/ }),
+      page.getByRole('heading', { level: 1, name: /^(Good (morning|afternoon|evening)|Welcome back)/ }),
     ).toBeVisible()
 
     // The banner only renders when the app has no API configured or cannot

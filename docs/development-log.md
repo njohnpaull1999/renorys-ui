@@ -22,6 +22,147 @@ IDs that are not secrets are recorded so they can be found again.
 
 ## Decisions
 
+### 2026-09-25 · Multiplex migration: single tenant, manual drift remediation
+
+**What.** Two more scope decisions, recorded as D6 and D7 in
+`docs/design/multiplex-migration.md` §14.1:
+- **D6: manual drift remediation.** Certifiers fix exception-group drift by
+  hand during recertification. The drift check only reports, and Polaris
+  never edits an exception group's membership after creating it (§8.7).
+- **D7: single tenant only.** Source and destination are always in the same
+  Entra tenant, so SIDs are never rewritten across tenants, and the mapping
+  file can't point at another tenant (§6, §10.4).
+
+These close the former Q10 and Q11.
+
+**Why.**
+- A one-click re-sync would change access after the plan was approved, so it
+  would need its own approval flow.
+- A single tenant keeps the Azure Files → Azure Files identity map the
+  identity, so server-side copy with the source's permissions always applies.
+
+**Alternatives rejected.** One-click re-sync and automatic sync (for D6);
+cross-tenant mapping (for D7).
+
+### 2026-09-25 · Multiplex migration scope decided
+
+**What.** The user answered the open questions in
+`docs/design/multiplex-migration.md`, which now records them as D1–D5 in §14.1:
+- **D1/D3:** no on-prem connectivity for now. The SMB reader, VNet
+  integration and on-prem agent are deferred.
+- **D2:** build order is Azure Files → Azure Files, then Azure Files →
+  SharePoint Online.
+- **D4:** any blocking loss fails the whole job. There's no `excludeItems`
+  mode, and `onBlocking` is no longer a job option.
+- **D5:** migrations create Entra security groups for Deny carve-outs. This is
+  always available, not an opt-in.
+
+**Design consequences.**
+- New §8.7 specifies exception groups:
+  - security-only groups, owned by the migration identity;
+  - reused only on an exact key, `sha256(G, D, membership snapshot)`, so an
+    existing group's membership is never edited;
+  - recorded in an `exception_groups` table;
+  - created before any content moves, waiting for replication to SharePoint;
+  - a per-job budget of 50 (`SEC_EXCEPTION_BUDGET`, blocking);
+  - a daily drift check surfaced in recertification, with no automatic sync;
+  - deleted once nothing grants them.
+- Per-user grants remain the first choice for small remainders
+  (`perUserExpansionLimit`, 5).
+- Example A was rewritten for cloud-only (`S-1-12-1`) identities and
+  same-tenant server-side copy. Example B now picks the exception group.
+- Phasing: P1 is Azure Files → Azure Files; P2 is Azure Files → SharePoint
+  with L2 and exception groups; P3 is the Migration API writer. On-prem is
+  deferred.
+- New open questions: Q10 (manual drift fix vs one-click re-sync) and Q11
+  (cross-tenant Azure Files).
+
+**Alternatives rejected.**
+- Reusing exception groups on *(G, D)* alone: it would require editing the
+  group's membership, which changes access to items migrated earlier.
+- Automatic membership sync: it would make access follow Entra rather than
+  the approved plan.
+
+**Follow-ups.**
+- Implementation starts at P0 when the user asks.
+- Granting `Group.Create` and `GroupMember.ReadWrite.All` to the migration
+  identity is a P2 tenant change needing admin consent.
+
+### 2026-09-25 · Multiplex migration design (proposed, not yet built)
+
+**What.** `docs/design/multiplex-migration.md`: how `migration-manager` extends
+from SharePoint → SharePoint to any-to-any, through a typed canonical model,
+per-adapter capability declarations, a pre-transfer policy compiler with a
+proved "access never widens" invariant, and a staged orchestration. The first
+slice is file share → file share: Azure Files → Azure Files, then on-prem SMB
+→ Azure Files.
+
+**Evaluation of the proposal the user supplied.** The architecture is sound.
+Ten changes were identified; the ones that matter for correctness:
+- Keep native security descriptors alongside the canonical ACL; normalising
+  alone would make NTFS → NTFS lossy.
+- Evaluate ACEs in order: an explicit Allow beats an inherited Deny, and share
+  permissions intersect. Evaluate per membership atom, not per raw principal.
+- Report that allow-only rewrites freeze group membership (point-in-time).
+- Apply security before content is visible: create with the final ACL, or
+  stage then publish. `Write` → `ApplySecurity` would expose files.
+- Use batched fan-out, not a sub-orchestration per file. Keep the plan and
+  manifest in blob, not in orchestration history.
+- Resolve identities once per job, not per item.
+
+**Why file share → file share first.** It's the only pair where Deny survives
+natively: Azure Files accepts a full Windows security descriptor at creation,
+with exact `Restore` semantics, and supports server-side copy with an ACL
+override. So it can prove the model, the evaluator, identity remapping and the
+commit protocol with an expected-empty loss report, before tackling
+allow-only destinations.
+
+**Not decided (blocks implementation).** Identity source (on-prem AD sync?
+destination Azure Files auth mode), network path to on-prem shares without
+VMs, blocking policy default, whether migrations may create exception groups,
+and cutover model. These are listed as Q1–Q9 in the doc.
+
+### 2026-09-25 · Design system on shadcn, with enforced icon and status rules
+
+**Problem.** The UI read as a generic AI-generated dashboard. The audit found:
+icons in tinted squares ("icon tiles") in 15 files; all-caps letter-spaced micro
+labels as page titles; pastel rounded pills for every status; the sparkle glyph
+in 9 places plus "Polaris Command" copy and a gradient hero; icon sizes at
+10/12/14/16/20/24 px; and hand-rolled switch, checkbox, radio and tab controls.
+
+**Decision.** `docs/design-system.md` is the source of truth, enforced by
+`scripts/check-design.mjs` (`pnpm check:design`, run in `web.yml`).
+- **Components:** shadcn (`base-nova` / Base UI) for every control. Added
+  tabs, switch, checkbox, radio-group, progress, alert, empty, toggle-group.
+  The CLI wrote `from "cn"` imports; corrected to `@/lib/utils`.
+- **Icons**, following Fluent 2 / Carbon guidance:
+  - One family (lucide) at one stroke weight (1.75, set globally).
+  - Three sizes only: 16, 14 and 20 px.
+  - One icon per concept, via `lib/icons.ts`. This fixes Audit (a user-with-cog,
+    now a history icon) and Access Governance (a folder tree, now a key).
+  - Icon + label for actions; icon-only only for universal actions.
+  - No decoration, no icon tiles, colour only when the icon is a status.
+  - The sparkle glyph is replaced by `PolarisMark`, the tab-icon star.
+- **Status:** `ToneBadge`, an outline badge with a coloured dot and a word, in
+  five tones. Every status badge in the app now uses it; `SensitivityBadge`
+  is a neutral label with a lock for Confidential and above.
+- **Typography:** `PageHeader` gives every page a real `h1` in sentence case.
+  `SectionHeader` is kept as an alias so existing imports keep working.
+- **Metrics:** `Stat` (label, number, hint). The number is coloured only when it
+  is itself a status and non-zero.
+- **Home:** the greeting becomes the page title; the task box sits in a plain
+  card; quick actions are outline buttons.
+- **Unchanged:** spacing and layout, as requested, and the navy sidebar, which
+  is part of the product's identity. Its group labels are now sentence case.
+
+**Alternatives considered.** A light sidebar (the shadcn default): rejected,
+because it would make the app look *more* like a stock template. Only a style
+guide with no check: rejected, because rules without a check drift.
+
+**Follow-ups.** The teal and brand-muted tokens are now unused and can be
+removed from `globals.css`. `choice-picker.tsx` is still a hand-built combobox;
+shadcn's Combobox could replace it.
+
 ### 2026-09-24 · Access review and site settings in Recertify & Renew (POC)
 
 **What.** The review for a selected site now has three steps: **1 · Review
@@ -235,6 +376,72 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-25 — Single tenant and manual drift decisions
+
+- Updated `docs/design/multiplex-migration.md`:
+  - §14.1: added D6 and D7;
+  - §14.2: removed Q10 and Q11;
+  - §8.7 drift paragraph, §6 step 3, §10.4 identity.
+- Updated the `multiplex-migration-scope` memory.
+- No code, tenant or deployment changes. Not committed.
+
+### 2026-09-25 — Multiplex migration scope decisions
+
+- Updated `docs/design/multiplex-migration.md` with the user's answers:
+  - header and §1 scope;
+  - §8.1 and §8.2 (fail the whole job);
+  - §8.4 and new §8.7 (exception groups);
+  - new loss codes `SEC_EXCEPTION_BUDGET` and `SEC_EXCEPTION_GROUP_CREATED`;
+  - §8.6 example now Azure Files → SharePoint;
+  - §10.1, §10.3 (on-prem deferred), §10.4 and §10.5 (cloud identities);
+  - §10.6 rows;
+  - §11 (`exception_groups` table, Graph permissions, no VNet);
+  - §12 tests;
+  - §14 split into decided (D1–D5) and open (Q6–Q11);
+  - §15 phasing.
+- No code, tenant or deployment changes. Not committed.
+
+### 2026-09-25 — Multiplex migration design doc
+
+- Read the current `migration-manager` (orchestrator, engine, models). Noted
+  that `clients/file_share.py` and `clients/blob_client.py` are empty
+  placeholders.
+- Verified platform facts against Microsoft docs: Azure Files Create File and
+  Copy File (security descriptor headers, 8 KiB inline limit, `Restore`
+  semantics, backup intent, permission copy mode), ADLS ACLs (32 entries, no
+  deny, evaluation order, RBAC before ACL), SharePoint limits (50,000 / 5,000
+  unique permissions, 100,000-item container rule, 400-character paths).
+  SPMT's Deny behaviour is sourced from third parties only. Items not
+  verified are marked "verify" in the doc.
+- Wrote `docs/design/multiplex-migration.md`. No code, tenant or deployment
+  changes. Not committed.
+
+### 2026-09-25 — Design system
+
+- Audited 7 pages by screenshot and grepped for the generic patterns (counts in
+  the decision above).
+- Added shadcn components via `pnpm dlx shadcn@latest add …` and fixed their
+  `cn` import path. Added `docs/design-system.md`, `lib/icons.ts`,
+  `components/shared/{status,stat,page-header,polaris-mark}.tsx` and
+  `scripts/check-design.mjs`; added the `check:design` script and a CI step in
+  `.github/workflows/web.yml`.
+- Refactored the shell, sidebar, top bar, home dashboard sections, templates,
+  policies, certifications, recertify & renew, site access, migrations, chat,
+  create flow, create workspace, live summary, connectivity panel and version
+  footer. Removed the unused imports this left behind (`tsc --noUnusedLocals`
+  clean outside `components/ui`).
+- The first run of the check had a false positive (`size-3` matching
+  `size-3.5`); fixed the regex. The polaris mark has an explicit
+  `design-ok` opt-out because it is a brand mark.
+- Verified: `tsc --noEmit` passes, `pnpm check:design` passes, and screenshots
+  of all six pages were reviewed after the change. Ran E2E locally against
+  an in-memory API: 5 passed, 1 skipped. Updated the Home heading assertion in
+  `create-workspace.spec.ts` and `production.spec.ts`. The one failure,
+  diagnostics "durable storage", comes from running the local API without
+  Postgres; CI provides it. One run collided with a workspace left by an
+  earlier run in the same in-memory API; a clean restart fixed it.
+- The :3000 dev server was stopped for testing and restarted. Not committed.
 
 ### 2026-09-24 — Access review and site settings
 
