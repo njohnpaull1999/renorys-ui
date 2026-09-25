@@ -22,6 +22,106 @@ IDs that are not secrets are recorded so they can be found again.
 
 ## Decisions
 
+### 2026-09-25 · Multiplex migration P0: canonical model, capabilities, NTFS evaluator, compiler (L0/L3)
+
+**What.** The compiler core from `docs/design/multiplex-migration.md` phase
+P0, in `migration-manager/`. It isn't wired into `function_app.py`, so
+deployed behaviour is unchanged.
+- `canonical/`:
+  - the `polaris.migration/v1` Pydantic models (`v1.py`);
+  - the atomic rights vocabulary and NTFS masks (`rights.py`);
+  - SIDs, with deterministic Entra `S-1-12-1` ↔ object ID conversion and
+    well-known principals (`principals.py`);
+  - generated JSON Schema in `canonical/schema/`, with a drift test.
+- `capabilities/`: the declaration schema and loader, plus
+  `azure-files-smb.yaml` and `sharepoint-online.yaml`. A `verify` value means
+  unconfirmed, and `supported()` treats it as false.
+- `dialects/ntfs.py`: SDDL parse and emit, and the canonical view.
+- `adapters/azure_files/reader.py`:
+  - a parents-first walk over a `ShareClient` protocol, fetching each
+    descriptor once per permission key;
+  - share-level RBAC turned into scope security.
+- `compiler/`:
+  - identity resolution (`identity.py`): well-known, then Entra SID, then
+    `onPremisesSecurityIdentifier`, then mapping file; batched;
+  - membership atoms (`atoms.py`);
+  - the NTFS evaluator (`evaluators/ntfs.py`);
+  - `compile_job` (`compile.py`), with the plan and loss report models.
+- Tests:
+  - fakes: `tests/fake_azure_files.py`, `tests/fake_directory.py`, and the
+    §10.5 scenario in `tests/scenario.py`;
+  - 84 new tests (114 in total), including Hypothesis property tests.
+- `requirements.txt` gains `pyyaml`; `requirements-dev.txt` gains
+  `hypothesis`.
+
+**Exit criteria met.**
+- The §10.5 example (J. Smith's Deny inside HR-Staff's Modify) compiles
+  Azure Files → Azure Files to a ready plan. Its only loss entry is
+  `FILE_ID_CHANGED`, and the descriptor passes through unchanged.
+- The golden test confirms J. Smith keeps `DELETE | FILE_EXECUTE`
+  (`0x10020`).
+- The invariant property test (300 examples) checks every planned item
+  person by person, with an evaluation independent of the compiler's atoms.
+  A deliberate mutation (skipping the proof step) is caught at once.
+
+**Why these choices.**
+- **SDDL, not binary descriptors.** SDDL is Azure Files' default
+  *Get Permission* format, and `x-ms-file-permission` accepts it. A binary
+  codec would add risk and no capability for this slice.
+- **The NTFS code lives in `dialects/`, not under an adapter.** The Azure
+  Files adapter, a future SMB adapter and the compiler's evaluator all use it.
+- **The evaluator follows AccessCheck's maximum-allowed rules.**
+  - The owner's implicit rights are granted before the DACL, so a Deny can't
+    remove them, and OWNER RIGHTS replaces them.
+  - Entries are evaluated in stored order, never re-sorted.
+  - Inherit-only entries and CREATOR OWNER are skipped on existing objects.
+  - Generic rights are mapped.
+  - A null DACL means full access.
+- **Share-level permissions are compared in two steps** (new design §8.8).
+  - First a membership-independent check: `dest ⊆ src` for every set of
+    principals holds exactly when each destination grant is covered by the
+    source's grant to that principal plus its grants to the implicit
+    principals. When it holds, every L0 item is proved without any Graph
+    membership calls.
+  - Only when it fails is there a per-descriptor proof over atoms, including
+    hypothetical ones: someone listed nowhere, or a newcomer to one group.
+- **Fail closed on anything unsure:**
+  - conditional ACEs, because Azure Files enforcement is `verify`;
+  - object and other unsupported ACEs;
+  - unparseable SDDL;
+  - domain-relative SID aliases;
+  - unknown share roles, which raise, since skipping one would understate a
+    destination's scope.
+- **Server-side copy uses `permission-copy-mode: override`** with the planned
+  descriptor rather than `source`. What's applied is exactly what was proved,
+  which matters because the SACL is dropped. This updates design §10.5.
+- **Orphaned SIDs pass through unchanged** (`ID_UNRESOLVED_PASSTHROUGH`,
+  info). In a single tenant (D7) they mean the same thing at both ends.
+- **Last access time isn't read.** Azure Files can't set it, and after a copy
+  it would describe the migration.
+
+**Found by the property tests.** A protected null DACL
+(`D:PNO_ACCESS_CONTROL`) lost its `P` flag on emit. Null DACLs are now only
+`dacl=None`, with the flags emitted alongside.
+
+**Alternatives rejected.**
+- Evaluating canonical ACEs instead of the native descriptor: it loses order
+  and flags.
+- Per-item proof on every item: it costs Graph membership calls when the
+  scope check already implies the result.
+- Treating unknown roles as granting nothing: that makes a destination look
+  narrower than it is.
+
+**Follow-ups (P1).**
+- A REST `ShareClient` (List/Get Permission/Create Permission/Create File/
+  Put Range/Copy File/Rename, backup intent).
+- The writer with the temp-then-rename commit, and verification.
+- Job artefacts in blob.
+- Wiring into the orchestrator.
+- API plan and loss-report endpoints, and UI plan review.
+- A Graph `Directory` implementation.
+- Confirm conditional ACE enforcement and ADS support on Azure Files.
+
 ### 2026-09-25 · Multiplex migration: single tenant, manual drift remediation
 
 **What.** Two more scope decisions, recorded as D6 and D7 in
@@ -376,6 +476,37 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-25 — Multiplex migration P0
+
+- Installed `hypothesis` and `pyyaml` into `migration-manager/.venv`, and
+  added them to `requirements-dev.txt` and `requirements.txt`.
+- Added:
+  - `migration-manager/canonical/` (with the generated `schema/`);
+  - `capabilities/`;
+  - `dialects/`;
+  - `adapters/azure_files/`;
+  - `compiler/`;
+  - `scripts/gen_schema.py`;
+  - the test fakes, the scenario, and nine test modules.
+- The first compiler test run failed on one test: the violating atom was
+  hypothetical, so the report named nobody. Fixed by reporting it as
+  Authenticated Users.
+- The first property-test run found the protected null DACL bug. Fixed in
+  `dialects/ntfs.py`; tests updated.
+- Mutation check: temporarily disabled the compiler's proof step. The
+  invariant test failed as expected (a user gained `0x1301ff` over `0x0`),
+  and the file was restored from a scratch backup.
+- Results: `ruff check .` clean; `pytest` 114 passed (30 existing, 84 new).
+- Updated:
+  - `docs/design/multiplex-migration.md`: §5 native security, the §8.6 loss
+    codes, new §8.8 scope security, §10.5 copy mode, the §11 layout, and P0
+    marked met;
+  - `migration-manager/README.md`: a multiplex section.
+- No tenant, Azure or deployment changes. `function_app.py` is untouched.
+- The user committed the P0 code as `2477cb6` (not pushed); this log entry
+  isn't in that commit. Pushing to master redeploys the Function App, with
+  no change in behaviour.
 
 ### 2026-09-25 — Single tenant and manual drift decisions
 
