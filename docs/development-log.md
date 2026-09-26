@@ -23,6 +23,36 @@ Testing 3
 
 ## Decisions
 
+### 2026-09-26 · Administration → Templates reads the real templates
+
+**What.** The Templates page was a static mock. It now shows the
+repository's site templates from `GET /catalog/templates`. Each card has:
+- the template's publish status in SharePoint (published, outdated, not
+  published, or unknown when the API can't reach SharePoint REST);
+- the workspace type and its governance (sensitivities, sharing, retention,
+  from `/catalog/workspace-types`);
+- how many workspaces use it;
+- a contents summary.
+
+"View contents" opens a sheet listing each library and list with its
+columns (in SharePoint's own type names), the folders, the site settings,
+and the source (repository path, SharePoint site template ID, action count).
+If a template needs publishing, the page shows the command to run.
+
+**API:** `SiteTemplateOut` gains `lists` (parsed from the site script: title,
+library or list, description, columns, folders), `settings` (regional
+settings in words) and `inUseBy` (workspaces whose template ID resolves to
+the template, including old versioned IDs).
+
+**Why read-only:** templates change in the repository and are published
+from it, so every change is reviewed and versioned. The page's old
+Edit / Duplicate / New template buttons had nothing behind them, so they're
+gone. The page says how templates change instead.
+
+**Rejected:** a "Publish" button. It would need an admin endpoint that
+writes tenant-wide objects, plus `SITE_TEMPLATE_VIEWERS` on the deployed
+API. Publishing stays a deliberate operator step for now.
+
 ### 2026-09-26 · Basic site templates, hidden in SharePoint, applied by Polaris
 
 **What:**
@@ -81,9 +111,9 @@ Testing 3
 **Follow-ups:**
 - make the Administration → Templates page real (`/catalog/templates`);
 - page and web-part templates;
-- `SHAREPOINT_HOST` in `services/api/.env` is an email address, not a URL.
-  The publish script takes `--tenant`, and applying derives the tenant from
-  the site URL.
+- `SHAREPOINT_HOST` in `services/api/.env` was an email address, not a URL.
+  The user has since corrected it. The publish script still accepts
+  `--tenant`.
 
 ### 2026-09-26 · Site templates: investigation and proposal
 
@@ -1478,6 +1508,33 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-26 — Real Templates admin page
+
+- **Code:**
+  - API: `app/domain/site_templates.py` (`lists`, `settings`, readable
+    locale and time zone); `app/api/schemas.py` (`TemplateListOut`,
+    `TemplateColumnOut`, new `SiteTemplateOut` fields);
+    `app/api/routes/catalog.py` (`inUseBy`); a test in
+    `tests/test_site_templates.py`. Full suite: 238 pass; the 2 known
+    `.env` failures remain.
+  - Frontend: `components/administration/templates-page.tsx` rewritten;
+    `lib/api/{types,client}.ts` (`SiteTemplate`, `getSiteTemplates`).
+    `tsc` and `check:design` pass.
+- **Browser check:**
+  - Ran an API on :8010 with in-memory data, no Graph secret and no
+    migration queue, but with the SharePoint certificate, so publish status
+    was read from the tenant (read-only). Ran a dev UI on :3001; the
+    agent's :3000 server was stopped for this.
+  - Playwright screenshots of the page and the GADD Deal Site sheet. All
+    five templates showed "Published v2", with seed usage counts. No page
+    errors.
+  - Stopped both and restarted :3000 against the Azure API.
+- **Checked:** the deployed API's `SHAREPOINT_HOST` is
+  `https://cloudaventa.sharepoint.com`. The local `.env` value, previously
+  an email address, has since been corrected by the user.
+- No tenant changes and no deployment. The user committed the work as
+  `e6b9d73` and `e3c9b16`; this log entry is still uncommitted.
 
 ### 2026-09-26 — Created and published site templates; applied to a test site
 
