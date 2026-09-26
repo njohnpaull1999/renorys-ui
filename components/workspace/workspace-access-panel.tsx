@@ -8,6 +8,9 @@
  * - Groups get Edit or Read on the document library. Microsoft 365 groups
  *   can't contain groups, so this is the only way a group gets in.
  *
+ * Any group opens `GroupMembersDialog`, which shows who is in it and, where
+ * the rules allow, edits its members.
+ *
  * Changes take effect immediately; nothing is staged. The service enforces
  * owner-only changes, POL-003 minimum owners and the sharing policy. The
  * panel disables what it can predict and shows the service's reason for
@@ -15,8 +18,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Combobox } from '@base-ui/react/combobox'
-import { Loader2, Lock, ShieldAlert, User, UserMinus, UserPlus, Users } from 'lucide-react'
+import { Loader2, Lock, ShieldAlert, UserMinus, UserPlus, Users } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import {
@@ -24,7 +26,6 @@ import {
   getWorkspaceAccess,
   grantWorkspaceAccess,
   revokeWorkspaceAccess,
-  searchPrincipals,
 } from '@/lib/api/client'
 import type { AccessEntry, AccessRole, DirectoryPrincipal, WorkspaceAccess } from '@/lib/api/types'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -32,6 +33,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { GroupMembersDialog } from '@/components/workspace/group-members-dialog'
+import { PrincipalIcon, PrincipalPicker } from '@/components/workspace/principal-picker'
 
 const ROLE_HINT: Record<AccessRole, string> = {
   Owner: 'Full control; manages access',
@@ -63,6 +66,7 @@ export function WorkspaceAccessPanel({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [openGroup, setOpenGroup] = useState<{ ref: string; name: string } | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -169,7 +173,7 @@ export function WorkspaceAccessPanel({
                 const isBusy = busy === p.id
                 return (
                   <li key={key} className="flex flex-wrap items-center gap-3 px-3 py-2.5" data-testid="access-entry">
-                    <PrincipalIcon principal={p} />
+                    <PrincipalIcon kind={p.kind} />
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="flex items-center gap-2 truncate text-sm font-medium text-foreground">
                         {p.displayName}
@@ -181,6 +185,17 @@ export function WorkspaceAccessPanel({
                           .join(' · ')}
                       </span>
                     </div>
+                    {p.kind === 'group' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setOpenGroup({ ref: p.id, name: p.displayName })}
+                        aria-label={`Members of ${p.displayName}`}
+                      >
+                        <Users aria-hidden />
+                        Members
+                      </Button>
+                    )}
                     <Badge variant="secondary" title={ROLE_HINT[entry.role]}>
                       {entry.role}
                     </Badge>
@@ -224,18 +239,16 @@ export function WorkspaceAccessPanel({
           : 'Every workspace keeps at least one owner.'}{' '}
         Changes apply in Microsoft 365 straight away and are audited.
       </p>
+      <GroupMembersDialog
+        workspaceId={access.workspaceId}
+        groupRef={openGroup?.ref ?? null}
+        fallbackName={openGroup?.name}
+        onOpenChange={(open) => !open && setOpenGroup(null)}
+      />
     </div>
   )
 }
 
-function PrincipalIcon({ principal }: { principal: DirectoryPrincipal }) {
-  const Icon = principal.kind === 'group' ? Users : User
-  return (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-      <Icon className="size-4" aria-hidden />
-    </span>
-  )
-}
 
 function AddAccess({
   access,
@@ -246,33 +259,9 @@ function AddAccess({
   onGranted: (next: WorkspaceAccess) => void
   onError: (message: string | null) => void
 }) {
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState<DirectoryPrincipal[]>([])
-  const [searching, setSearching] = useState(false)
   const [selected, setSelected] = useState<DirectoryPrincipal | null>(null)
   const [role, setRole] = useState<AccessRole | null>(null)
   const [saving, setSaving] = useState(false)
-
-  // Debounced server-side search: the directory is too big to filter here.
-  useEffect(() => {
-    const controller = new AbortController()
-    const term = selected && query === selected.displayName ? '' : query.trim()
-    setSearching(true)
-    const timer = setTimeout(() => {
-      searchPrincipals(term, controller.signal)
-        .then(setResults)
-        .catch(() => {
-          if (!controller.signal.aborted) setResults([])
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setSearching(false)
-        })
-    }, 250)
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [query, selected])
 
   const existing = useMemo(() => new Set(access.entries.map((e) => e.principal.id)), [access])
   const roles = selected ? access.roles[selected.kind] : []
@@ -291,7 +280,6 @@ function AddAccess({
       onGranted(await grantWorkspaceAccess(access.workspaceId, selected.id, selected.kind, role))
       setSelected(null)
       setRole(null)
-      setQuery('')
     } catch (cause) {
       onError(message(cause, `Could not add ${selected.displayName}.`))
     } finally {
@@ -302,58 +290,7 @@ function AddAccess({
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-        <Combobox.Root<DirectoryPrincipal>
-          items={results}
-          filter={null}
-          value={selected}
-          onValueChange={(v) => choose(v)}
-          inputValue={query}
-          onInputValueChange={setQuery}
-          itemToStringLabel={(p) => p.displayName}
-          isItemEqualToValue={(a, b) => a.id === b.id}
-        >
-          <div className="relative flex-1">
-            <Combobox.Input
-              placeholder="Search people and groups…"
-              aria-label="Person or group to add"
-              className="h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 py-1 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            />
-            {searching && (
-              <Loader2 className="absolute top-2 right-2 size-4 animate-spin text-muted-foreground" aria-hidden />
-            )}
-          </div>
-          <Combobox.Portal>
-            <Combobox.Positioner sideOffset={4} className="isolate z-50 outline-none">
-              <Combobox.Popup className="max-h-72 w-(--anchor-width) min-w-64 overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10">
-                <Combobox.Empty className="px-2 py-1.5 text-sm text-muted-foreground empty:hidden">
-                  {searching ? 'Searching…' : 'No people or groups match.'}
-                </Combobox.Empty>
-                <Combobox.List>
-                  {(p: DirectoryPrincipal) => (
-                    <Combobox.Item
-                      key={p.id}
-                      value={p}
-                      disabled={existing.has(p.id)}
-                      className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-                    >
-                      <PrincipalIcon principal={p} />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate font-medium">{p.displayName}</span>
-                        <span className="truncate text-xs text-muted-foreground">
-                          {p.kind === 'group'
-                            ? `${p.groupType ?? 'Group'} group${p.email ? ` · ${p.email}` : ''}`
-                            : [p.email, p.jobTitle].filter(Boolean).join(' · ')}
-                        </span>
-                      </span>
-                      {p.guest && <Badge variant="outline">Guest</Badge>}
-                      {existing.has(p.id) && <span className="text-xs text-muted-foreground">Has access</span>}
-                    </Combobox.Item>
-                  )}
-                </Combobox.List>
-              </Combobox.Popup>
-            </Combobox.Positioner>
-          </Combobox.Portal>
-        </Combobox.Root>
+        <PrincipalPicker value={selected} onChange={choose} existing={existing} />
 
         <ToggleGroup
           variant="outline"

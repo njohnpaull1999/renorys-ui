@@ -22,6 +22,7 @@ import type {
   ApiWorkspace,
   AuditEvent,
   DirectoryPrincipal,
+  GroupDetail,
   Division,
   Health,
   Metric,
@@ -31,6 +32,8 @@ import type {
   MigrationJob,
   MigrationJobBody,
   NamePreview,
+  PermissionScan,
+  PermissionScanSummary,
   PendingActionCard,
   PolicyEvaluation,
   Principal,
@@ -282,6 +285,47 @@ export const revokeWorkspaceAccess = (workspaceId: string, principalId: string, 
     v1(`/workspaces/${encodeURIComponent(workspaceId)}/access/${encodeURIComponent(principalId)}`),
     { method: 'DELETE', signal },
   )
+
+// --- group members and permission scans --------------------------------
+
+const ws = (id: string) => `/workspaces/${encodeURIComponent(id)}`
+
+/** A group that grants access to the workspace: `sitegroup:<id>` or an Entra object ID. */
+export const getGroup = (workspaceId: string, ref: string, signal?: AbortSignal) =>
+  request<GroupDetail>(v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}`), { signal })
+
+export const addGroupMember = (
+  workspaceId: string,
+  ref: string,
+  principalId: string,
+  kind: PrincipalKind,
+  signal?: AbortSignal,
+) =>
+  request<GroupDetail>(v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}/members`), {
+    method: 'POST',
+    body: { principalId, kind },
+    signal,
+  })
+
+export const removeGroupMember = (workspaceId: string, ref: string, memberId: string, signal?: AbortSignal) =>
+  request<GroupDetail>(
+    v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}/members/${encodeURIComponent(memberId)}`),
+    { method: 'DELETE', signal },
+  )
+
+/** The latest unique-permission scan of every workspace (summaries). */
+export const listPermissionScans = (signal?: AbortSignal) =>
+  request<PermissionScanSummary[]>(v1('/permission-scans'), { signal })
+
+/** Scans every workspace with a site, in the background. */
+export const scanAllPermissions = (signal?: AbortSignal) =>
+  request<{ started: number }>(v1('/permission-scans'), { method: 'POST', signal })
+
+export const getPermissionScan = (workspaceId: string, signal?: AbortSignal) =>
+  request<PermissionScan>(v1(`${ws(workspaceId)}/permission-scan`), { signal })
+
+export const startPermissionScan = (workspaceId: string, signal?: AbortSignal) =>
+  request<PermissionScan>(v1(`${ws(workspaceId)}/permission-scan`), { method: 'POST', signal })
 
 /** Workspaces the acting user actually has a relationship to — owner,
  *  secondary owner, member or reviewer — resolved server-side from the

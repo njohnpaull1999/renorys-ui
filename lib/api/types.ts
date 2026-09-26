@@ -449,3 +449,87 @@ export interface WorkspaceAccess {
   roles: Record<PrincipalKind, AccessRole[]>
   externalSharing: ExternalSharing
 }
+
+// --- group members ------------------------------------------------------------
+
+export interface GroupMember {
+  /** Removal handle: SharePoint's user ID, or the Entra object ID. */
+  id: string
+  displayName: string
+  kind: PrincipalKind
+  email: string | null
+  guest: boolean
+  /** Why it can't be removed here, if it can't. */
+  locked: string | null
+}
+
+export interface GroupDetail {
+  /** `sitegroup:<id>` or an Entra object ID. */
+  ref: string
+  displayName: string
+  source: 'SharePoint group' | 'Security group' | 'Microsoft 365 group'
+  description: string | null
+  members: GroupMember[]
+  editable: boolean
+  /** Why it can't be edited, when it can't. */
+  reason: string | null
+  accepts: PrincipalKind[]
+}
+
+// --- unique-permission scans -------------------------------------------------
+
+export type GrantKind =
+  | 'user'
+  | 'security group'
+  | 'Microsoft 365 group'
+  | 'SharePoint group'
+  | 'everyone'
+  | 'other'
+
+export interface PermissionGrant {
+  key: string
+  displayName: string
+  kind: GrantKind
+  roles: string[]
+  email: string | null
+  /** Opens the group-members dialog. */
+  groupRef: string | null
+}
+
+export interface GrantChange {
+  change: 'added' | 'removed' | 'changed'
+  grant: PermissionGrant
+  previousRoles: string[]
+}
+
+export interface UniqueScope {
+  library: string
+  /** Library-relative; "" for the library itself. */
+  path: string
+  kind: 'library' | 'folder' | 'file'
+  url: string
+  grants: PermissionGrant[]
+  /** What it would otherwise inherit from: "the site", a library, or a folder. */
+  comparedWith: string
+  changes: GrantChange[]
+}
+
+export type ScanStatus = 'running' | 'complete' | 'failed'
+
+export interface PermissionScanSummary {
+  workspaceId: string
+  status: ScanStatus
+  startedAt: string
+  finishedAt: string | null
+  itemsScanned: number
+  librariesScanned: number
+  uniqueCount: number
+  /** More unique items than the scan details; the count is still exact. */
+  truncated: boolean
+  error: string | null
+}
+
+export interface PermissionScan extends PermissionScanSummary {
+  scopes: UniqueScope[]
+  siteGrants: PermissionGrant[]
+}

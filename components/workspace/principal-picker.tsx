@@ -1,0 +1,135 @@
+'use client'
+
+/**
+ * Searchable dropdown of the tenant's people and groups
+ * (`GET /directory/principals`). The search runs server-side, debounced,
+ * because the directory is too big to filter here.
+ */
+
+import { useEffect, useMemo, useState } from 'react'
+import { Combobox } from '@base-ui/react/combobox'
+import { Loader2, User, Users } from 'lucide-react'
+
+import { searchPrincipals } from '@/lib/api/client'
+import type { DirectoryPrincipal, PrincipalKind } from '@/lib/api/types'
+import { Badge } from '@/components/ui/badge'
+
+export function PrincipalIcon({ kind }: { kind: PrincipalKind }) {
+  const Icon = kind === 'group' ? Users : User
+  return (
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+      <Icon className="size-4" aria-hidden />
+    </span>
+  )
+}
+
+export function PrincipalPicker({
+  value,
+  onChange,
+  existing,
+  existingLabel = 'Has access',
+  kinds,
+  placeholder = 'Search people and groups…',
+  label = 'Person or group to add',
+}: {
+  value: DirectoryPrincipal | null
+  onChange: (principal: DirectoryPrincipal | null) => void
+  /** IDs (or emails) already present: shown, but not selectable. */
+  existing?: Set<string>
+  existingLabel?: string
+  /** Only offer these kinds. */
+  kinds?: PrincipalKind[]
+  placeholder?: string
+  label?: string
+}) {
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<DirectoryPrincipal[]>([])
+  const [searching, setSearching] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const term = value && query === value.displayName ? '' : query.trim()
+    setSearching(true)
+    const timer = setTimeout(() => {
+      searchPrincipals(term, controller.signal)
+        .then(setResults)
+        .catch(() => {
+          if (!controller.signal.aborted) setResults([])
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setSearching(false)
+        })
+    }, 250)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [query, value])
+
+  // Clearing the selection from outside (after an add) clears the input too.
+  useEffect(() => {
+    if (value === null) setQuery('')
+  }, [value])
+
+  const items = useMemo(
+    () => (kinds ? results.filter((p) => kinds.includes(p.kind)) : results),
+    [results, kinds],
+  )
+  const taken = (p: DirectoryPrincipal) =>
+    !!existing && (existing.has(p.id) || (!!p.email && existing.has(p.email.toLowerCase())))
+
+  return (
+    <Combobox.Root<DirectoryPrincipal>
+      items={items}
+      filter={null}
+      value={value}
+      onValueChange={(v) => onChange(v)}
+      inputValue={query}
+      onInputValueChange={setQuery}
+      itemToStringLabel={(p) => p.displayName}
+      isItemEqualToValue={(a, b) => a.id === b.id}
+    >
+      <div className="relative flex-1">
+        <Combobox.Input
+          placeholder={placeholder}
+          aria-label={label}
+          className="h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 py-1 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        />
+        {searching && (
+          <Loader2 className="absolute top-2 right-2 size-4 animate-spin text-muted-foreground" aria-hidden />
+        )}
+      </div>
+      <Combobox.Portal>
+        <Combobox.Positioner sideOffset={4} className="isolate z-50 outline-none">
+          <Combobox.Popup className="max-h-72 w-(--anchor-width) min-w-64 overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10">
+            <Combobox.Empty className="px-2 py-1.5 text-sm text-muted-foreground empty:hidden">
+              {searching ? 'Searching…' : 'No people or groups match.'}
+            </Combobox.Empty>
+            <Combobox.List>
+              {(p: DirectoryPrincipal) => (
+                <Combobox.Item
+                  key={p.id}
+                  value={p}
+                  disabled={taken(p)}
+                  className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                >
+                  <PrincipalIcon kind={p.kind} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-medium">{p.displayName}</span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {p.kind === 'group'
+                        ? `${p.groupType ?? 'Group'} group${p.email ? ` · ${p.email}` : ''}`
+                        : [p.email, p.jobTitle].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  {p.guest && <Badge variant="outline">Guest</Badge>}
+                  {taken(p) && <span className="text-xs text-muted-foreground">{existingLabel}</span>}
+                </Combobox.Item>
+              )}
+            </Combobox.List>
+          </Combobox.Popup>
+        </Combobox.Positioner>
+      </Combobox.Portal>
+    </Combobox.Root>
+  )
+}
