@@ -14,19 +14,24 @@ import {
   CircleDashed,
   CircleX,
   ClipboardCheck,
+  File,
   FileStack,
+  Folder,
   History,
   House,
   KeyRound,
   LayoutGrid,
+  Library,
   Lock,
   Plus,
   RefreshCcw,
+  ScanSearch,
   ScrollText,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
   TriangleAlert,
+  Unlink,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -50,6 +55,12 @@ export const ConceptIcon = {
   settings: Settings,
   people: Users,
   sensitivity: Lock,
+  /** A library, folder or file that doesn't inherit its parent's permissions. */
+  brokenInheritance: Unlink,
+  scan: ScanSearch,
+  library: Library,
+  folder: Folder,
+  file: File,
 } satisfies Record<string, LucideIcon>
 
 /** Icons that *are* a status; always shown with a word (see StatusBadge). */
