@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, ChevronDown, ChevronUp, CircleCheck, Plus, RefreshCcw, TriangleAlert } from 'lucide-react'
+import { ChevronDown, ChevronUp, CircleCheck, Plus, RefreshCcw, TriangleAlert } from 'lucide-react'
 
 import { ExceptionGroupsCard } from '@/components/operations/exception-groups-card'
 import { PlanReviewSheet } from '@/components/operations/plan-review-sheet'
@@ -10,7 +10,6 @@ import {
   MigrationStatusBadge,
   POLL_MS,
   Progress,
-  describeLocation,
   identity,
   relativeTime,
 } from '@/components/operations/migration-shared'
@@ -181,7 +180,6 @@ export function MigrationHistoryPage({
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="pl-4">Migration</TableHead>
-              <TableHead className="hidden md:table-cell">Source → Destination</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Progress</TableHead>
               <TableHead className="hidden lg:table-cell">Started</TableHead>
@@ -192,14 +190,14 @@ export function MigrationHistoryPage({
             {showSkeleton &&
               [0, 1, 2].map((i) => (
                 <TableRow key={`skeleton-${i}`}>
-                  <TableCell colSpan={6} className="px-4">
+                  <TableCell colSpan={5} className="px-4">
                     <Skeleton className="h-9 w-full" />
                   </TableCell>
                 </TableRow>
               ))}
             {!showSkeleton && sorted.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={5} className="px-4 py-8 text-center text-sm text-muted-foreground">
                   No migrations yet.
                 </TableCell>
               </TableRow>
@@ -214,7 +212,7 @@ export function MigrationHistoryPage({
                   data-highlighted={highlighted || undefined}
                   className={cn(highlighted && 'bg-primary/5 hover:bg-primary/10')}
                 >
-                  <TableCell className="min-w-[11rem] pl-4 align-top whitespace-normal">
+                  <TableCell className="max-w-[18rem] min-w-[12rem] pl-4 align-top whitespace-normal">
                     <div className="flex flex-col">
                       <span className="text-sm font-medium text-foreground">
                         {m.displayName}
@@ -224,37 +222,11 @@ export function MigrationHistoryPage({
                           </span>
                         )}
                       </span>
+                      <span className="truncate text-xs text-muted-foreground" title={routeSummary(m, workspaceNames)}>
+                        {routeSummary(m, workspaceNames)}
+                      </span>
                       <span className="font-mono text-xs text-muted-foreground">{m.id}</span>
                     </div>
-                  </TableCell>
-                  <TableCell className="hidden max-w-[22rem] align-top md:table-cell">
-                    {m.sourceKind === 'azureFiles' ? (
-                      <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-                        <span className="truncate whitespace-normal">{describeLocation(m.sourceLocation)}</span>
-                        <span className="flex items-center gap-1 truncate">
-                          <ArrowRight className="size-3.5 shrink-0" />
-                          {m.destinationKind === 'sharepoint'
-                            ? `${(m.destinationWorkspaceId && workspaceNames.get(m.destinationWorkspaceId)) ?? m.destinationWorkspaceId} / ${m.destinationFolder}`
-                            : describeLocation(m.destinationLocation)}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-                        <span className="truncate whitespace-normal" title={m.sourceSiteUrl}>
-                          {m.sourceSiteUrl.replace(/^https:\/\//, '')}
-                          <span className="text-foreground/60">
-                            {' '}/ {m.sourceLibrary}
-                            {m.sourceFolder && ` / ${m.sourceFolder}`}
-                          </span>
-                        </span>
-                        <span className="flex items-center gap-1 truncate">
-                          <ArrowRight className="size-3.5 shrink-0" />
-                          {(m.destinationWorkspaceId && workspaceNames.get(m.destinationWorkspaceId)) ??
-                            m.destinationWorkspaceId}
-                          {m.destinationFolder && <span className="text-foreground/60"> / {m.destinationFolder}</span>}
-                        </span>
-                      </div>
-                    )}
                   </TableCell>
                   <TableCell className="align-top">
                     <StatusCell
@@ -263,7 +235,7 @@ export function MigrationHistoryPage({
                       onToggle={() => toggleExpanded(m.id)}
                     />
                   </TableCell>
-                  <TableCell className="min-w-[9rem] align-top whitespace-normal">
+                  <TableCell className="min-w-[8rem] align-top whitespace-normal">
                     <Progress job={m} />
                   </TableCell>
                   <TableCell
@@ -391,4 +363,20 @@ function StatusCell({
       )}
     </div>
   )
+}
+
+/**
+ * One short line for the table: what kind of source, and which workspace or
+ * share it goes to. The full source and destination paths are in the Details
+ * panel, so the table stays narrow and scannable.
+ */
+function routeSummary(job: MigrationJob, workspaceNames: Map<string, string>): string {
+  const from = job.sourceKind === 'azureFiles' ? 'File share' : 'SharePoint'
+  const to =
+    job.destinationKind === 'azureFiles'
+      ? [job.destinationLocation?.account, job.destinationLocation?.share].filter(Boolean).join(' / ') || '—'
+      : (job.destinationWorkspaceId && workspaceNames.get(job.destinationWorkspaceId)) ??
+        job.destinationWorkspaceId ??
+        '—'
+  return `${from} → ${to}`
 }

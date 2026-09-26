@@ -23,6 +23,47 @@ Testing 3
 
 ## Decisions
 
+### 2026-09-26 · Migration history: full source/destination paths move to the Details panel
+
+**What.** In `components/operations/migration-history-page.tsx`:
+- The **Source → Destination** column is removed from the table.
+- Under each migration name there is one short muted line,
+  `routeSummary()`: "SharePoint → <workspace>" or "File share →
+  <workspace | account / share>". It is truncated, with the full line on
+  hover.
+- The full source and destination paths are in the Details side panel,
+  which already showed them.
+- The Migration column is 12–18rem wide. Started shows from `lg` (1024px)
+  again.
+- **Measured** with realistic data: the table fits its card at 1024, 1263,
+  1366 and 1920px with all five columns visible.
+
+**Why.** The user asked for the long paths to live in the sliding panel, to
+unclutter the page and narrow the table.
+
+**Rejected:** keeping the column truncated to one line. It still costs
+width and hides the part of the path people need, which the panel shows
+in full.
+
+### 2026-09-26 · Migration history fits the page, Actions included, from 1024px
+
+**What.** In `components/operations/migration-history-page.tsx`:
+- **Source → Destination** now wraps anywhere (`wrap-anywhere`,
+  `whitespace-normal`, minimum width 10rem, instead of a 22rem max-width with
+  unbreakable text). Long site URLs and storage account names no longer set
+  the table's width.
+- **Minimum widths:** Migration drops from 11rem to 9rem, and Progress from
+  9rem to 8rem.
+- **Started** shows from 1120px (was `lg`, 1024px). Below that it is still
+  in the Details panel.
+- **Measured** with realistic long names (`polmigsrcqhcnxibi`, "Scanning
+  source"): the table fits its card with no inner scroll at 1024, 1100,
+  1119, 1120, 1200, 1263, 1366 and 1920px.
+
+**Why.** The deployed site showed Actions cut off at about 1263px of usable
+width (a 1918px screen at 150% zoom, with a scrollbar). The earlier fix was
+exact at 1280px without a scrollbar, so it had no margin.
+
 ### 2026-09-26 · Display-only normalisation of "Polaris" in service-provided text
 
 **What.**
@@ -1350,6 +1391,106 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-27 — How the frontend deploys (read only)
+
+- **Vercel (read only):** team `johnrenik-7420s-projects`, project `polaris`
+  (`prj_2PW2qTbBsjKrUpQTWtDnIHVDg6Pi`).
+  - Domains: `polaris.renit.co.uk` (verified) and
+    `polaris-eight-rust.vercel.app`.
+  - Production deployments are built from pushes to `master` of
+    `njohnpaull1999/polaris`. The latest is `c238d0f`; `d5a3bf6` was
+    deployed before it.
+- **Git:** `git fetch origin`. The local branch is `simon_white`, and
+  `origin/master` is 5 commits ahead of it.
+  - The only file changed on both sides is `docs/development-log.md`.
+  - Still uncommitted: `components/operations/migration-history-page.tsx`
+    and `docs/development-log.md`.
+- No commits, no pushes, no deployment.
+
+### 2026-09-26 — Moved migration paths into the Details panel
+
+- Edited `components/operations/migration-history-page.tsx` (UI only).
+  This builds on the uncommitted fit fix; `d5a3bf6` is the last commit.
+- Stopped the local server (PID 35324).
+- `pnpm build` passed; `pnpm check:design` passed.
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- Restarted `pnpm start -p 3000`.
+- **Measured:** the table fits at 1024, 1263, 1366 and 1920px.
+- Status 8/8, start flow 9/9, branding 7/7.
+- New screenshots in the session scratchpad.
+- No commits, no deployment.
+
+### 2026-09-26 — Located the updated UI after a session restart
+
+- The user committed the UI work as `d5a3bf6` ("User Interface migration
+  organisation") on branch `simon_white`. The branch is up to date with
+  `origin/simon_white`.
+- Still uncommitted: the one-screen fit fix in
+  `components/operations/migration-history-page.tsx`.
+- `http://localhost:3000` answers 200. Its build includes the fit fix: the
+  `1120px` breakpoint is present in `.next/static`.
+- `.github/workflows/web.yml` only type-checks, design-checks and builds.
+  Deployment to polaris.renit.co.uk happens outside this repo.
+- No changes, no commits, no deployment.
+
+### 2026-09-26 — Screenshots of the current UI for review
+
+- Captured 5 screenshots of the local build at 1263px wide, with a mocked
+  API, in the session scratchpad (outside the repo): Migration history,
+  failed row expanded, Details panel, New migration landing, SharePoint form.
+- No code changes, no commits, no deployment.
+
+### 2026-09-26 — Migration history: Actions column cut off on polaris.renit.co.uk
+
+- **Reported:** the user's screenshot of polaris.renit.co.uk, where the
+  Actions column was clipped.
+- Added realistic long-name records to the throwaway measurement script
+  (outside the repo).
+- Edited `components/operations/migration-history-page.tsx` (layout classes
+  only), in three rounds, measuring after each.
+- Every build passed, and `pnpm check:design` passed.
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- **Result:** fits at every width from 1024 to 1920px. Status 8/8, start
+  flow 9/9 and branding 7/7 checks still pass.
+- Reopened the sample-data review window.
+- Not deployed by Claude. polaris.renit.co.uk needs a frontend redeploy to
+  pick this up.
+- No commits.
+
+### 2026-09-26 — Explained the FIN-TEST18-SCONF sensitivity-label violation (read only)
+
+- Read `services/api/app/providers/graph.py` (`_apply_label_write`) and the
+  2026-09-24 decision "Sensitivity labels via Exchange Online app-only (in
+  progress)".
+- The violation is the known control gap: Graph rejects app-only label
+  writes with 401 "App-only token is not supported". The Exchange Online
+  route is designed but not built into the API (only the remedy text
+  mentions `Set-UnifiedGroup`).
+- No changes.
+
+### 2026-09-26 — UAT deployment slots requested: investigated, not created
+
+- **Request:** UAT deployment slots, each with its own URL, for the API and
+  migration-manager function apps.
+- **Read-only checks:**
+  - `services/api/infra/main.bicep` and `migration-manager/infra/main.bicep`.
+  - `az account show` (subscription "Polaris").
+  - `az functionapp list`:
+    - `func-polapi-perrm346wmhua` (`rg-polaris-api`) has kind
+      `functionapp,linux,container,azurecontainerapps`, in Container Apps
+      environment `cae-polapi-perrm346wmhua`.
+    - `func-polmig-hx6pkce7wovkc` (`rg-polaris-migration`) has SKU
+      `FlexConsumption`.
+    - A third app, `polaris-workspace-agent-newmy3smxp6lk`
+      (`rg-polaris-governance`), is also Flex Consumption and out of scope.
+- **Microsoft Learn**, "Azure Functions deployment slots" (updated
+  2026-09-16):
+  - Flex Consumption: "Not currently supported" (use rolling updates).
+  - Azure Container Apps: "Deployment slots don't apply. Use revisions."
+- **Result:** slots can't be created on either app as hosted. Alternatives
+  went to the user for a decision.
+- No Azure or code changes. No commits.
 
 ### 2026-09-26 — Display normalisation of legacy "Polaris" text
 
