@@ -23,6 +23,7 @@ import type {
   Metric,
   PendingActionCard,
 } from '@/lib/api/types'
+import { displayText } from '@/lib/branding'
 
 export function toWorkspace(api: ApiWorkspace): Workspace {
   return {
@@ -104,10 +105,11 @@ export function toActivityItem(api: AuditEvent): ActivityItem {
   return {
     id: api.id,
     kind: classify(api.action),
-    actor: api.actor,
-    action: api.action,
+    // Display text only; `target` is an object name and is shown as it is.
+    actor: displayText(api.actor),
+    action: displayText(api.action),
     target: api.target,
-    meta: api.detail,
+    meta: displayText(api.detail),
     time: relativeTime(api.occurredAt),
   }
 }

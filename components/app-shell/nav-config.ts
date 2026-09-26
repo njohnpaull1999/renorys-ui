@@ -8,6 +8,14 @@ export interface NavItem {
   icon: LucideIcon
   badge?: number
   risk?: boolean
+  /** Pages under this one, shown indented while any of them is open. The
+   *  item itself opens the first. */
+  children?: NavSubItem[]
+}
+
+export interface NavSubItem {
+  id: string
+  label: string
 }
 
 export interface NavGroup {
@@ -51,7 +59,15 @@ export const navGroups: NavGroup[] = [
     id: 'operations',
     label: 'Operations',
     items: [
-      { id: 'migrations', label: 'Migrations', icon: I.migration },
+      {
+        id: 'migrations',
+        label: 'Migrations',
+        icon: I.migration,
+        children: [
+          { id: 'migrations', label: 'New Migration' },
+          { id: 'migration-history', label: 'Migration History' },
+        ],
+      },
       { id: 'archive-restore', label: 'Archive & Restore', icon: I.archive },
     ],
   },
@@ -67,3 +83,9 @@ export const navGroups: NavGroup[] = [
     ],
   },
 ]
+
+/** Every page id and its title, sub-pages included. A parent comes before its
+ *  children, so an id shared with the first child takes the parent's title. */
+export const allNavPages: { id: string; label: string }[] = navGroups.flatMap((g) =>
+  g.items.flatMap((i) => [{ id: i.id, label: i.label }, ...(i.children ?? [])]),
+)

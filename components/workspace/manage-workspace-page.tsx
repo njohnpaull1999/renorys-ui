@@ -28,6 +28,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { SensitivityBadge, StatusBadge } from '@/components/shared/status-badge'
 import { UniquePermissions, formatScanTime } from '@/components/workspace/unique-permissions'
 import { WorkspaceAccessPanel } from '@/components/workspace/workspace-access-panel'
+import { displayText } from '@/lib/branding'
 
 /**
  * Per-workspace management: a catalog to pick from, a detail pane for the
@@ -440,7 +441,7 @@ function ControlGapsPanel({
           >
             <span className="text-sm font-medium text-foreground">{gap.label}</span>
             {gap.reason && (
-              <span className="text-sm text-muted-foreground">{gap.reason}</span>
+              <span className="text-sm text-muted-foreground">{displayText(gap.reason)}</span>
             )}
             {gap.remedy && (
               <span className="flex items-start gap-1.5 text-sm text-foreground">

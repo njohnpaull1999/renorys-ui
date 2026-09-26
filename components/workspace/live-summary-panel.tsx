@@ -18,6 +18,7 @@ import type {
   WorkspaceRequestBody,
   WorkspaceTypeSpec,
 } from '@/lib/api/types'
+import { displayText } from '@/lib/branding'
 
 /**
  * The governed workspace summary, populated from the service rather than from
@@ -172,10 +173,10 @@ export function LiveSummaryPanel({
               >
                 <StepIcon status={step.status} />
                 <div className="flex min-w-0 flex-col">
-                  <span>{step.label}</span>
+                  <span>{displayText(step.label)}</span>
                   {step.detail && step.status !== 'Pending' && (
                     <span className="text-muted-foreground/70 break-words">
-                      {step.detail}
+                      {displayText(step.detail)}
                     </span>
                   )}
                 </div>
@@ -277,7 +278,7 @@ function FindingRow({ finding }: { finding: PolicyFinding }) {
         </span>
         {!finding.passed && (
           <span className="text-muted-foreground break-words">
-            {finding.detail}
+            {displayText(finding.detail)}
           </span>
         )}
         {warning && (

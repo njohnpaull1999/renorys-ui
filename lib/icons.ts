@@ -17,6 +17,7 @@ import {
   File,
   FileStack,
   Folder,
+  FolderTree,
   History,
   House,
   KeyRound,
@@ -29,6 +30,7 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
+  Server,
   SlidersHorizontal,
   TriangleAlert,
   Unlink,
@@ -61,6 +63,9 @@ export const ConceptIcon = {
   library: Library,
   folder: Folder,
   file: File,
+  /** Migration sources. SharePoint uses its product mark, `SharePointLogo`. */
+  fileShare: FolderTree,
+  onPremises: Server,
 } satisfies Record<string, LucideIcon>
 
 /** Icons that *are* a status; always shown with a word (see StatusBadge). */

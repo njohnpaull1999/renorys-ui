@@ -115,7 +115,7 @@ export function RecertifyRenewPage() {
 
       <PreviewNotice>
         Proof of concept. These are real sites from the tenant; which ones are due, and
-        why, is illustrative. For sites that are Polaris workspaces, adding and revoking
+        why, is illustrative. For sites that are PolarisX workspaces, adding and revoking
         access is live and changes Microsoft 365 straight away. For other sites, removals
         are only staged. The review itself can’t be submitted yet.
       </PreviewNotice>

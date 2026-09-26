@@ -1,0 +1,278 @@
+'use client'
+
+import { useId } from 'react'
+import type * as React from 'react'
+import { ArrowDown, ArrowRight } from 'lucide-react'
+
+import { cn } from '@/lib/utils'
+import { Progress as ProgressBar } from '@/components/ui/progress'
+import { ToneBadge, type Tone } from '@/components/shared/status'
+import type { FileShareLocation, MigrationJob, MigrationStatus } from '@/lib/api/types'
+import { displayText } from '@/lib/branding'
+
+/**
+ * Pieces shared by the New migration and Migration history pages: status and
+ * progress rendering, formatting, and the Source → Destination layout.
+ */
+
+/** How often to refresh while any migration is still running. */
+export const POLL_MS = 5_000
+
+export const statusView: Record<MigrationStatus, { tone: Tone; label: string }> = {
+  Queued: { tone: 'neutral', label: 'Queued' },
+  Enumerating: { tone: 'info', label: 'Scanning source' },
+  Compiling: { tone: 'info', label: 'Checking permissions' },
+  AwaitingApproval: { tone: 'warning', label: 'Awaiting approval' },
+  Copying: { tone: 'info', label: 'Copying' },
+  Verifying: { tone: 'info', label: 'Verifying' },
+  Succeeded: { tone: 'success', label: 'Succeeded' },
+  PartiallySucceeded: { tone: 'warning', label: 'Partially succeeded' },
+  Failed: { tone: 'danger', label: 'Failed' },
+  Cancelled: { tone: 'neutral', label: 'Cancelled' },
+  PolicyBlocked: { tone: 'danger', label: 'Blocked by policy' },
+}
+
+export function describeLocation(location: FileShareLocation | null): string {
+  if (!location) return '—'
+  return [location.account, location.share, location.path].filter(Boolean).join(' / ')
+}
+
+/** Where a job copies from, as one line. */
+export function describeSource(job: MigrationJob): string {
+  if (job.sourceKind === 'azureFiles') return describeLocation(job.sourceLocation)
+  return [job.sourceSiteUrl.replace(/^https:\/\//, ''), job.sourceLibrary, job.sourceFolder]
+    .filter(Boolean)
+    .join(' / ')
+}
+
+/** Where a job copies to, as one line; workspace ids resolve to names. */
+export function describeDestination(job: MigrationJob, workspaceNames: Map<string, string>): string {
+  if (job.destinationKind === 'azureFiles') return describeLocation(job.destinationLocation)
+  const workspace =
+    (job.destinationWorkspaceId && workspaceNames.get(job.destinationWorkspaceId)) ??
+    job.destinationWorkspaceId ??
+    '—'
+  return job.destinationFolder ? `${workspace} / ${job.destinationFolder}` : workspace
+}
+
+export function migrationTypeLabel(job: MigrationJob): string {
+  if (job.sourceKind === 'azureFiles') {
+    return job.destinationKind === 'sharepoint'
+      ? 'File share → governed workspace'
+      : 'File share → file share'
+  }
+  return 'SharePoint → governed workspace'
+}
+
+export function MigrationStatusBadge({ status }: { status: MigrationStatus }) {
+  const s = statusView[status] ?? statusView.Queued
+  return (
+    <span data-testid="migration-status" data-status={status} className="inline-flex">
+      <ToneBadge tone={s.tone}>{s.label}</ToneBadge>
+    </span>
+  )
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let value = bytes / 1024
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit]}`
+}
+
+export function relativeTime(iso: string | null): string {
+  if (!iso) return '—'
+  const then = new Date(iso).getTime()
+  if (Number.isNaN(then)) return '—'
+  const seconds = Math.round((Date.now() - then) / 1000)
+  if (seconds < 60) return 'just now'
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`
+  const days = Math.round(hours / 24)
+  return `${days} day${days === 1 ? '' : 's'} ago`
+}
+
+export function formatDateTime(iso: string | null): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString()
+}
+
+/** Elapsed time from `startedAt` to `finishedAt`, or to now while running. */
+export function formatDuration(job: MigrationJob): string {
+  if (!job.startedAt) return '—'
+  const start = new Date(job.startedAt).getTime()
+  const end = job.finishedAt ? new Date(job.finishedAt).getTime() : Date.now()
+  if (Number.isNaN(start) || Number.isNaN(end)) return '—'
+  const seconds = Math.max(0, Math.round((end - start) / 1000))
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = seconds % 60
+  const text = h > 0 ? `${h} h ${m} min` : m > 0 ? `${m} min ${s} s` : `${s} s`
+  return job.finishedAt ? text : `${text} so far`
+}
+
+export function Progress({ job }: { job: MigrationJob }) {
+  if (job.dryRun && job.isTerminal) {
+    return (
+      <span className="block max-w-[18rem] whitespace-normal text-xs text-muted-foreground">
+        {displayText(job.message) ?? 'Dry run'}
+      </span>
+    )
+  }
+  if (job.status === 'AwaitingApproval' || job.status === 'Compiling') {
+    return (
+      <span className="block max-w-[18rem] whitespace-normal text-xs text-muted-foreground">
+        {job.status === 'Compiling'
+          ? 'Building the plan before anything moves…'
+          : `${job.lossSummary?.degraded ?? 0} degraded loss(es) to review`}
+      </span>
+    )
+  }
+  if (job.status === 'PolicyBlocked') {
+    return (
+      <span className="block max-w-[18rem] whitespace-normal text-xs text-muted-foreground">
+        {job.lossSummary?.blocking ?? 0} blocking loss(es). Nothing moved.
+      </span>
+    )
+  }
+  if (job.filesTotal === 0) {
+    return (
+      <span className="text-xs text-muted-foreground">
+        {job.isTerminal ? '—' : 'Waiting for the engine…'}
+      </span>
+    )
+  }
+  const done = job.filesCopied + job.filesSkipped + job.filesFailed
+  const pct = Math.min(100, Math.round((done / job.filesTotal) * 100))
+  return (
+    <div className="flex min-w-[8rem] flex-col gap-1" data-testid="migration-progress">
+      <ProgressBar
+        value={pct}
+        aria-label={`${pct}% of files processed`}
+        className={cn('gap-0', job.filesFailed > 0 && '[&_[data-slot=progress-indicator]]:bg-warning')}
+      />
+      <span className="text-xs text-muted-foreground">
+        {done} / {job.filesTotal} files · {formatBytes(job.bytesCopied)}
+        {job.filesSkipped > 0 && ` · ${job.filesSkipped} skipped`}
+        {job.filesFailed > 0 && (
+          <span className="text-destructive"> · {job.filesFailed} failed</span>
+        )}
+      </span>
+    </div>
+  )
+}
+
+export const identity = <T,>(x: T) => x
+
+export const selectClass =
+  'h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30'
+
+export function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string
+  hint?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      {children}
+      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+    </label>
+  )
+}
+
+/**
+ * Direction colours (docs/design-system.md → Colour): amber for where content
+ * comes from, governance teal for the governed destination. They mark the
+ * side, never a status, and are used only on the heading, its icon and the
+ * leading border.
+ */
+const sideView = {
+  source: { label: 'Source', border: 'border-l-migration-source', text: 'text-migration-source' },
+  destination: { label: 'Destination', border: 'border-l-teal', text: 'text-teal' },
+} as const
+
+/** One side of a migration: a headed, accented group of fields or facts. */
+export function DirectionSection({
+  side,
+  icon: Icon,
+  kind,
+  children,
+  className,
+}: {
+  side: keyof typeof sideView
+  /** A lucide concept icon, or a product mark such as `SharePointLogo`. */
+  icon: React.ComponentType<React.SVGProps<SVGSVGElement>>
+  /** What this side is, e.g. "SharePoint Online". */
+  kind: string
+  children: React.ReactNode
+  className?: string
+}) {
+  const view = sideView[side]
+  const headingId = useId()
+  return (
+    <div
+      role="group"
+      aria-labelledby={headingId}
+      data-side={side}
+      className={cn(
+        'flex min-w-0 flex-col gap-3 rounded-lg border border-l-2 border-border bg-card p-4',
+        view.border,
+        className,
+      )}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 id={headingId} className={cn('flex items-center gap-1.5 text-sm font-semibold', view.text)}>
+          <Icon className="size-4 self-center" aria-hidden />
+          {view.label}
+        </h3>
+        <span className="truncate text-xs text-muted-foreground">{kind}</span>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/** Source and destination side by side, with the direction between them. */
+export function DirectionLayout({
+  source,
+  destination,
+  stacked = false,
+}: {
+  source: React.ReactNode
+  destination: React.ReactNode
+  /** Always one above the other, for narrow containers such as a sheet. */
+  stacked?: boolean
+}) {
+  return (
+    <div
+      className={cn(
+        'grid items-stretch gap-3',
+        !stacked && 'md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]',
+      )}
+    >
+      {source}
+      {/* The direction, in a small outlined disc so it reads as a step
+          between the two sides rather than a stray glyph. */}
+      <div className="flex items-center justify-center" aria-hidden>
+        <span className="flex size-8 items-center justify-center rounded-full border border-border bg-card text-foreground/70 shadow-xs">
+          <ArrowRight className={cn('hidden size-4', !stacked && 'md:block')} />
+          <ArrowDown className={cn('size-4', !stacked && 'md:hidden')} />
+        </span>
+      </div>
+      {destination}
+    </div>
+  )
+}

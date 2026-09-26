@@ -53,7 +53,7 @@ export function useApi<T>(
         setError(
           cause instanceof ApiError
             ? cause.message
-            : 'Unexpected error talking to the Polaris API.',
+            : 'Unexpected error talking to the PolarisX API.',
         )
       })
       .finally(() => {
@@ -145,7 +145,7 @@ export function usePolling<T>(
         errorRef.current?.(
           cause instanceof ApiError
             ? cause.message
-            : 'Lost contact with the Polaris API while provisioning.',
+            : 'Lost contact with the PolarisX API while provisioning.',
         )
       }
     }

@@ -21,6 +21,12 @@ mechanical rules in CI (`web.yml`); the rest is for review.
   `text-success`, …) — never raw hex or Tailwind palette colours. One brand
   colour (`primary`) for primary actions, selection and focus; status colours
   only to mean status.
+- **Direction colours.** The one exception to "colour means status":
+  migrations mark their source with `migration-source` (amber) and their
+  destination with `teal`. Use them only through `DirectionSection`
+  (`components/operations/migration-shared.tsx`), on the heading, its icon
+  and the leading border. They are distinct from `warning` and `success` and
+  never mean a status.
 - **Radius.** `--radius` 0.5rem. Cards `rounded-xl` (shadcn default), controls
   `rounded-md`/`rounded-lg`, status badges fully rounded.
 

@@ -39,6 +39,7 @@ import {
 } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { GroupMembersDialog } from '@/components/workspace/group-members-dialog'
+import { displayText } from '@/lib/branding'
 
 const POLL_MS = 3000
 
@@ -441,7 +442,7 @@ export function UniquePermissions({
       {scan?.status === 'failed' && scan.error && (
         <Alert variant="destructive">
           <ShieldAlert aria-hidden />
-          <AlertDescription>{scan.error}</AlertDescription>
+          <AlertDescription>{displayText(scan.error)}</AlertDescription>
         </Alert>
       )}
       {loading && !scan && <Skeleton className="h-24 w-full" />}

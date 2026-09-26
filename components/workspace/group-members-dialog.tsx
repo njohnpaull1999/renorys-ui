@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PrincipalIcon, PrincipalPicker } from '@/components/workspace/principal-picker'
+import { displayText } from '@/lib/branding'
 
 function message(cause: unknown, fallback: string) {
   return cause instanceof ApiError ? cause.message : fallback
@@ -135,7 +136,7 @@ export function GroupMembersDialog({
         {group && !group.editable && group.reason && (
           <p className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
             <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {group.reason}
+            {displayText(group.reason)}
           </p>
         )}
 

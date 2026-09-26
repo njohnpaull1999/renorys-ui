@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronsUpDown, LogOut, UserCog } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, UserCog } from 'lucide-react'
 import { PolarisMark } from '@/components/shared/polaris-mark'
 
 import { cn } from '@/lib/utils'
@@ -26,6 +26,10 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  useSidebar,
 } from '@/components/ui/sidebar'
 import { navGroups } from '@/components/app-shell/nav-config'
 
@@ -37,6 +41,7 @@ export function AppSidebar({
   onNavigate: (id: string) => void
 }) {
   const { user } = useCurrentUser()
+  const { state } = useSidebar()
   const name = user?.displayName ?? 'Not signed in'
   const subtitle = user
     ? [user.division, user.jobTitle].filter(Boolean).join(' · ')
@@ -49,7 +54,7 @@ export function AppSidebar({
           <PolarisMark className="bg-sidebar-primary text-sidebar-primary-foreground" />
           <div className="grid flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
             <span className="text-sm font-semibold text-sidebar-accent-foreground">
-              Polaris
+              PolarisX
             </span>
             <span className="text-xs text-sidebar-foreground/60">
               Workspace Governance
@@ -70,14 +75,29 @@ export function AppSidebar({
               <SidebarMenu>
                 {group.items.map((item) => {
                   const Icon = item.icon
-                  const isActive = activeItem === item.id
+                  const children = item.children ?? []
+                  // A section with sub-pages opens while any of them is shown.
+                  const expanded =
+                    children.length > 0 &&
+                    (activeItem === item.id || children.some((c) => c.id === activeItem))
+                  // Expanded, the sub-page carries the selection; collapsed to
+                  // icons, the sub-pages are hidden, so the section does.
+                  const isActive =
+                    children.length > 0
+                      ? expanded && state === 'collapsed'
+                      : activeItem === item.id
+                  const Chevron = expanded ? ChevronDown : ChevronRight
                   return (
                     <SidebarMenuItem key={item.id}>
                       <SidebarMenuButton
                         isActive={isActive}
+                        aria-expanded={children.length > 0 ? expanded : undefined}
                         tooltip={item.label}
                         onClick={() => onNavigate(item.id)}
-                        className="text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground"
+                        className={cn(
+                          'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground',
+                          expanded && 'text-sidebar-accent-foreground',
+                        )}
                       >
                         <Icon />
                         <span>{item.label}</span>
@@ -93,7 +113,30 @@ export function AppSidebar({
                             {item.badge}
                           </span>
                         )}
+                        {children.length > 0 && (
+                          <Chevron
+                            aria-hidden
+                            className="ml-auto text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden"
+                          />
+                        )}
                       </SidebarMenuButton>
+                      {expanded && (
+                        <SidebarMenuSub>
+                          {children.map((child) => (
+                            <SidebarMenuSubItem key={child.id}>
+                              <SidebarMenuSubButton
+                                render={<button type="button" />}
+                                isActive={activeItem === child.id}
+                                aria-current={activeItem === child.id ? 'page' : undefined}
+                                onClick={() => onNavigate(child.id)}
+                                className="w-full text-sidebar-foreground/80"
+                              >
+                                <span>{child.label}</span>
+                              </SidebarMenuSubButton>
+                            </SidebarMenuSubItem>
+                          ))}
+                        </SidebarMenuSub>
+                      )}
                     </SidebarMenuItem>
                   )
                 })}
@@ -150,6 +193,12 @@ export function AppSidebar({
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+        {/* Vendor attribution: kept apart from the account menu above and
+            quieter than it. Hidden when the sidebar is collapsed to icons. */}
+        <div className="border-t border-sidebar-border px-2 pt-2 text-xs leading-snug text-sidebar-foreground/45 group-data-[collapsible=icon]:hidden">
+          <p>by REN-IT</p>
+          <p>Create. Govern. Protect.</p>
+        </div>
       </SidebarFooter>
     </Sidebar>
   )

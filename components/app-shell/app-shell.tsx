@@ -7,8 +7,9 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { AppSidebar } from '@/components/app-shell/app-sidebar'
 import { TopBar } from '@/components/app-shell/top-bar'
-import { navGroups } from '@/components/app-shell/nav-config'
-import { MigrationsPanel } from '@/components/operations/migrations-panel'
+import { allNavPages } from '@/components/app-shell/nav-config'
+import { NewMigrationPage } from '@/components/operations/new-migration-page'
+import { MigrationHistoryPage } from '@/components/operations/migration-history-page'
 import { isApiConfigured } from '@/lib/api/client'
 import { CreateFlow } from '@/components/workspace/create-flow'
 import { WorkspaceCatalogPage } from '@/components/workspace/workspace-catalog-page'
@@ -19,10 +20,8 @@ import { PoliciesPage } from '@/components/administration/policies-page'
 import { CertificationsPage } from '@/components/governance/certifications-page'
 import { RecertifyRenewPage } from '@/components/governance/recertify-renew-page'
 
-const allItems = navGroups.flatMap((g) => g.items)
-
 function titleFor(id: string) {
-  return allItems.find((i) => i.id === id)?.label ?? 'Home'
+  return allNavPages.find((i) => i.id === id)?.label ?? 'Home'
 }
 
 interface FlowState {
@@ -40,6 +39,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // page here; Home does this itself) refetch — a workspace just created or
   // reviewed should show up without a manual refresh.
   const [refreshKey, setRefreshKey] = useState(0)
+  // The migration just started from New migration, marked on Migration
+  // history until the user navigates elsewhere.
+  const [startedMigrationId, setStartedMigrationId] = useState<string | null>(null)
+
+  function navigate(id: string) {
+    setStartedMigrationId(null)
+    setActiveItem(id)
+  }
 
   function startFlow(intent: string) {
     // Migration has its own page rather than a conversational flow.
@@ -59,7 +66,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (activeItem === 'home') {
     content = children
   } else if (activeItem === 'migrations') {
-    content = <MigrationsPanel />
+    content = (
+      <NewMigrationPage
+        onStarted={(job) => {
+          setStartedMigrationId(job.id)
+          setActiveItem('migration-history')
+        }}
+      />
+    )
+  } else if (activeItem === 'migration-history') {
+    content = (
+      <MigrationHistoryPage
+        highlightId={startedMigrationId}
+        onNewMigration={() => navigate('migrations')}
+      />
+    )
   } else if (activeItem === 'my-workspaces') {
     content = <WorkspaceCatalogPage key={refreshKey} onManage={startFlow} />
   } else if (activeItem === 'create-workspace') {
@@ -80,8 +101,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <SidebarProvider>
-      <AppSidebar activeItem={activeItem} onNavigate={setActiveItem} />
-      <SidebarInset className="bg-background">
+      <AppSidebar activeItem={activeItem} onNavigate={navigate} />
+      {/* min-w-0: a wide table scrolls inside its own box instead of pushing
+          the whole page sideways under the sidebar. */}
+      <SidebarInset className="min-w-0 bg-background">
         <TopBar title={titleFor(activeItem)} />
         {content}
       </SidebarInset>

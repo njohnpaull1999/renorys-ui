@@ -10,8 +10,10 @@
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const ROOT = new URL('..', import.meta.url).pathname
+// fileURLToPath, not URL.pathname: on Windows the pathname is `/C:/…`.
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const DIRS = ['app', 'components']
 const SKIP = [join('components', 'ui')]
 

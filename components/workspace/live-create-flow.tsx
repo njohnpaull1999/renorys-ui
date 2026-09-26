@@ -42,6 +42,7 @@ import type {
   WorkspaceTypeSpec,
 } from '@/lib/api/types'
 import { getDivisions } from '@/lib/api/client'
+import { displayText } from '@/lib/branding'
 
 /**
  * The create-workspace conversation, driven by the governance service.
@@ -393,7 +394,7 @@ export function LiveCreateFlow({
               'assistant',
               `${value.displayName} is provisioned, but ${gaps.length} governance ` +
                 `${gaps.length === 1 ? 'control was' : 'controls were'} not applied: ` +
-                `${gaps.map((s) => s.label).join(', ')}. It is recorded as being in ` +
+                `${gaps.map((s) => displayText(s.label)).join(', ')}. It is recorded as being in ` +
                 `policy violation until they are resolved.`,
             )
           } else {
@@ -486,7 +487,7 @@ export function LiveCreateFlow({
         setPhase('blocked')
         const reasons = (created.evaluation?.findings ?? [])
           .filter((f) => !f.passed && f.severity === 'Blocking')
-          .map((f) => `• ${f.detail}`)
+          .map((f) => `• ${displayText(f.detail)}`)
           .join('\n')
         say('assistant', `Policy blocked this request:\n${reasons}`)
       } else if (created.status === 'Awaiting Approval') {
@@ -564,7 +565,7 @@ export function LiveCreateFlow({
     <div className="fixed inset-0 z-50 flex flex-col bg-background animate-in fade-in duration-200">
       <FlowHeader
         title="Create a workspace"
-        subtitle="Guided by Polaris · checked by the governance service"
+        subtitle="Guided by PolarisX · checked by the governance service"
         onClose={onClose}
       >
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close">

@@ -35,6 +35,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { GroupMembersDialog } from '@/components/workspace/group-members-dialog'
 import { PrincipalIcon, PrincipalPicker } from '@/components/workspace/principal-picker'
+import { displayText } from '@/lib/branding'
 
 const ROLE_HINT: Record<AccessRole, string> = {
   Owner: 'Full control; manages access',
@@ -129,7 +130,7 @@ export function WorkspaceAccessPanel({
       {!access.live && (
         <Alert>
           <ShieldAlert aria-hidden />
-          <AlertDescription>{access.note ?? 'Microsoft 365 could not be read.'} Access can’t be changed until it can.</AlertDescription>
+          <AlertDescription>{displayText(access.note) ?? 'Microsoft 365 could not be read.'} Access can’t be changed until it can.</AlertDescription>
         </Alert>
       )}
       {access.live && !access.canManage && (
@@ -231,7 +232,7 @@ export function WorkspaceAccessPanel({
         )
       })}
       {access.entries.length === 0 && (
-        <p className="text-sm text-muted-foreground">Nobody has access through anything Polaris manages.</p>
+        <p className="text-sm text-muted-foreground">Nobody has access through anything PolarisX manages.</p>
       )}
       <p className="text-xs text-muted-foreground">
         {access.minimumOwners > 1

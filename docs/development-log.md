@@ -23,6 +23,404 @@ Testing 3
 
 ## Decisions
 
+### 2026-09-26 · Display-only normalisation of "Polaris" in service-provided text
+
+**What.**
+- New `lib/branding.ts` with `displayText(text)`. It returns a new string
+  with the product name "Polaris" shown as "PolarisX"; the source value is
+  never changed. It replaces only the standalone word in prose. It leaves
+  alone:
+  - text in quotes (names and paths in messages);
+  - URLs, e-mail addresses and paths;
+  - dotted or hyphenated identifiers (`Polaris.Migration.*`,
+    `X-Polaris-User`, `rg-polaris-api`, `PolarisMigrations`);
+  - known Microsoft 365 / Entra object names: "Polaris exception · …",
+    "Polaris Workspace Governance", "Polaris Migration POC …",
+    "Polaris Exchange labels", "Polaris access group for …", "Created by
+    Polaris migration …", "governed by Polaris (request …)";
+  - "PolarisX" itself, so it never becomes "PolarisXX".
+- Applied where service text is rendered:
+  - `lib/api/client.ts`: `ApiError.message`, which every API error banner
+    shows. `ApiError.detail` keeps the service's text unchanged.
+  - `lib/api/adapters.ts`: `toActivityItem` actor, action and detail (the
+    audit feed). The target, an object name, is not changed.
+  - Migrations: `job.error`, `job.message` and failed-file details in
+    `migration-history-page.tsx`, `migration-details-sheet.tsx` and
+    `migration-shared.tsx`; loss-entry detail and remediation and
+    verification-finding detail in `plan-review-sheet.tsx`.
+  - Workspaces: provisioning step labels and details, and policy findings,
+    in `live-summary-panel.tsx`; skipped-step labels and blocking findings
+    in `live-create-flow.tsx`.
+  - `workspace-access-panel.tsx` (access `note`),
+    `manage-workspace-page.tsx` (control-gap reason),
+    `group-members-dialog.tsx` (group reason) and `unique-permissions.tsx`
+    (scan error).
+- **Not applied:**
+  - names of objects (exception groups, groups, sites, workspaces);
+  - user-written notes (plan decision notes);
+  - diagnostics check details. They show `ApiError` messages (already
+    normalised) or raw network errors, which are technical.
+
+**Why.** The UI must never show the old product name, but the backend,
+engine, stored records and Microsoft 365 objects stay exactly as they
+are.
+
+**Rejected.**
+- Rewriting the text once in the API client for every field: it would
+  alter data objects and hit object names.
+- A global find-and-replace: it would hit identifiers and tenant object
+  names.
+
+### 2026-09-26 · No horizontal page scroll; Migration history fits common screens
+
+**What.**
+- `components/app-shell/app-shell.tsx`: `SidebarInset` gets `min-w-0`. As a
+  flex child it had grown to its content's width: 1132px on a 1280px
+  screen. That scrolled the whole page sideways and slid the content under
+  the sidebar. Wide content now scrolls inside its own box on every page.
+- `components/operations/migration-history-page.tsx`:
+  - the Migration and Progress cells wrap (`whitespace-normal`, with
+    minimum widths of 11rem and 9rem);
+  - Actions stack vertically, without the fixed `w-48`;
+  - the "dry run" tag stays on one line.
+- `components/operations/migration-shared.tsx`: the progress block's
+  minimum width went from 10rem to 8rem.
+- **Measured:** no page scroll at 1024, 1280, 1366, 1440 or 1920px. The
+  table fits fully from 1280px up (974px table in 974px). At 1024px the
+  table scrolls inside its card and the page doesn't.
+
+**Why.** The user reported a horizontal scroll bar on a normal screen.
+
+**Rejected:** hiding columns at 1280px. Every column the user listed stays
+visible.
+
+### 2026-09-26 · Migration history: status shows only the badge; errors expand inline
+
+**What.** All changes are in
+`components/operations/migration-history-page.tsx`.
+- The Status column shows only the status badge. The error text, the
+  "Failed files" disclosure and the scheduled-start line no longer sit
+  under it.
+- A row whose job has `error` or `failures` gets a new `StatusCell`: the
+  badge becomes a toggle with a chevron, `aria-expanded` and
+  `aria-controls`. It expands a compact muted panel under the badge with
+  "Error details" (the service's `error`, in full) and "Failed files (n)"
+  (path · detail).
+  - Clicking again collapses the panel.
+  - The toggle's accessible name is "Failed" plus a hidden "Show error"
+    or "Hide error". Avoiding the word "details" keeps it distinct from
+    the row's Details button.
+  - This applies to any status that has error data (Failed, Blocked by
+    policy, Partially succeeded), not only Failed.
+- The scheduled start ("Starts …") moved into the Started column for queued
+  jobs, so it is still visible.
+- Unchanged:
+  - the Details sheet, Progress column, "dry run" tag next to the name,
+    columns and actions;
+  - `data-testid="migration-status"` and `data-status`;
+  - API data and payloads.
+
+**Rejected:** a popover or modal. An inline expand keeps the error next to
+its row, and the Details sheet already covers the full view.
+
+### 2026-09-26 · Migration form: Options, help text and actions polished
+
+**What.** All changes are in `components/operations/new-migration-page.tsx`.
+They apply to both the SharePoint and File Share forms and are
+presentation only.
+- **Options row:** the three controls share a baseline. Each column is a
+  label line, an h-8 control, then any hint. The dry-run checkbox gets a
+  spacer for the label line on desktop, so it is centred level with the
+  select (measured at the same y).
+  - "Leave empty to start now." stays as the Start field's hint, directly
+    under its control.
+- **Help text:** the "what is and isn't copied" text is now a muted footer
+  strip of the Options card (`bg-muted/40`, top border, info icon, `text-xs`).
+  This separates it from the settings. Its wording is unchanged.
+- **Actions:** they sit on a divider line under the form, bottom right.
+  Cancel changed from ghost to outline so it reads as the secondary
+  button; Start migration stays primary.
+- **Unchanged:**
+  - fields, names, options, defaults (Skip it, empty Start, dry run off);
+  - validation and when Start migration is enabled;
+  - the request payload;
+  - the native checkboxes (switches aren't used consistently in the app).
+
+**Why.** At the user's request, the options read as one set, and the help
+text is clearly not a setting.
+
+### 2026-09-26 · SharePoint form: tighter header spacing, clearer direction arrow
+
+**What.**
+- `new-migration-page.tsx`: `FormTitle` has `-mt-2`, so the gap between
+  the page description and "All migration types" drops to 16px. This
+  applies to the SharePoint and File Share forms and the On-Premises state.
+- `migration-shared.tsx`: the Source → Destination arrow sits in a small
+  outlined disc (`size-8`, `rounded-full`, border, card background) at 70%
+  foreground instead of a bare muted glyph. It points down when stacked.
+- Cards, accents, labels, fields and behaviour are unchanged. Source and
+  Destination render at equal height (276px measured).
+
+**Cloud icon report.** No code change was needed. The served bundles
+contain no lucide cloud icon, and the form's Source heading renders
+`SharePointLogo`. The screenshot came from a tab loaded before the server
+was restarted with the new build; a refresh loads it.
+
+### 2026-09-26 · SharePoint mark used wherever a migration source is SharePoint
+
+**What.** `SharePointLogo` replaces the generic cloud icon in the two
+remaining places it stood for SharePoint Online:
+- the Source section of the SharePoint migration form
+  (`new-migration-page.tsx`);
+- the Source section of the Migration details sheet for a SharePoint job
+  (`migration-details-sheet.tsx`).
+
+Supporting changes:
+- `DirectionSection` (`migration-shared.tsx`) accepts any SVG component as
+  its icon, not only a lucide icon.
+- The now-unused `sharePointOnline: Cloud` entry and the `Cloud` import were
+  removed from `lib/icons.ts`, so "SharePoint" has one icon.
+- Migration history shows no type icons, so it is unchanged. No other cloud
+  icon exists in the UI.
+
+**Why.** At the user's request, one icon per concept, consistent with the
+landing card.
+
+### 2026-09-26 · SharePoint product mark on the SharePoint migration card
+
+**What.** A new `components/shared/sharepoint-logo.tsx` holds an inline SVG
+in the style of Microsoft's SharePoint icon: a letter tile over three
+overlapping circles.
+- It replaces the generic cloud icon on the **SharePoint** card of the New
+  migration landing page only.
+- The File Share and On-Premises cards, the form's Source section and the
+  details sheet keep their icons.
+- Card text, layout and behaviour are unchanged. `MigrationTypeOption.icon`
+  now accepts any SVG component instead of only a lucide icon.
+
+**Why.** The user wanted the recognisable SharePoint mark on that card.
+
+**Rejected.**
+- Adding `@fluentui/react-icons`: it is a new dependency, and Fluent's UI
+  icons don't include product logos.
+- Microsoft's exact brand hex colours: the design system allows only theme
+  tokens. The shades are mixed from the existing `teal` token, which is
+  close to SharePoint's teal but less saturated.
+
+**Follow-ups, if wanted:**
+- Use the official SVG from Microsoft's icon download, with a design-system
+  exception for product-brand colours.
+- Use the same mark in the form's Source section and the details sheet for
+  consistency.
+
+### 2026-09-26 · Sidebar: "Workspace Governance" under the name; REN-IT attribution in the footer
+
+**What.** In `components/app-shell/app-sidebar.tsx`:
+- The header reads "PolarisX / Workspace Governance" with the existing star.
+- "by REN-IT" and "Create. Govern. Protect." moved to the sidebar footer,
+  below the account menu.
+  - They are separated from the menu by a thin border, in small muted text
+    (`text-xs`, 45% sidebar foreground).
+  - They are hidden when the sidebar is collapsed to icons.
+- The account menu (signed-in user) is unchanged in content, position and
+  behaviour.
+
+**Why.** At the user's request, the product descriptor sits with the name
+and the vendor attribution is secondary.
+
+**Rejected:** putting the attribution above the account menu. It would sit
+between navigation and account and blur the line between them.
+
+### 2026-09-26 · File Share destination default restored to "another file share"
+
+**What.** In `new-migration-page.tsx`, a file share migration's destination
+defaults to another Azure file share again (`fsDestKind` `'azureFiles'`), as
+it did in the original `migrations-panel.tsx`. The tabs are back in their
+original order, file share first. "Governed workspace" remains available as
+the second tab.
+
+**Why.** The user decided this phase changes no application behaviour,
+including defaults discussed earlier. The redesign only presents the
+choices more clearly.
+
+**Checked.** Every other form default matches the original: source library
+`Documents`, conflict `skip`, transfer method `auto`, require approval on,
+dry run off, start now. Only `open` and `kind` are gone; the type picker
+replaces them.
+
+### 2026-09-26 · Branding scope is UI only; backend PolarisX messages reverted
+
+**What.**
+- Restored eight files to `HEAD`. Their only changes were the Polaris →
+  PolarisX wording from the previous step:
+  - API: `api/routes/workspaces.py`, `domain/specs.py`,
+    `domain/workspace_access.py`, `providers/workspace_access.py`,
+    `services/migration_service.py`, `services/workspace_service.py`;
+  - migration engine: `adapters/azure_files/writer.py`,
+    `adapters/sharepoint/writer.py`.
+- Kept:
+  - the front-end branding (PolarisX / by REN-IT, and the tagline on the
+    sign-in page and in the metadata);
+  - the Migrations UI redesign;
+  - the On-Premises "Coming soon" state;
+  - the cross-platform `scripts/check-design.mjs` fix.
+
+**Why.** The user set the scope of this phase to UI and branding only.
+Backend, migration-engine, Graph, Microsoft 365 naming, Azure, database,
+API and governance behaviour stay exactly as they were. Anything outside
+the front end needs the user's approval first.
+
+**Consequence.** Messages that come from the API or the engine still say
+"Polaris" when the UI shows them. So do the provisioning step "Granting
+Polaris access to the site", the audit actor and detail, and the migration
+failure details.
+
+### 2026-09-26 · PolarisX in backend messages; On-Premises connector state; cross-platform design check
+
+> **Backend part reverted the same day** (see "Branding scope is UI only"
+> above). The On-Premises state and the design-check fix stand.
+
+**What.**
+- **Backend messages the UI shows** now say "PolarisX". Microsoft 365 names
+  are untouched.
+  - API:
+    - the audit detail "confirmed applied outside PolarisX" (`routes/workspaces.py`);
+    - the provisioning step "Granting PolarisX access to the site" (`domain/specs.py`);
+    - "…through anything PolarisX manages." (`domain/workspace_access.py`);
+    - "…showing PolarisX's record." (`providers/workspace_access.py`);
+    - "…isn't governed by PolarisX…" (`services/migration_service.py`);
+    - the fallback audit actor "PolarisX" (`services/workspace_service.py`).
+  - Migration engine: "PolarisX won't change permissions on a
+    directory/folder it didn't create" and "A directory/folder PolarisX
+    didn't create…", in the `azure_files` and `sharepoint` writers.
+- **SharePoint On-Premises** no longer shows a disabled form. The card and
+  the page show "Coming soon" and "SharePoint On-Premises migration requires
+  the PolarisX On-Premises Connector."
+  - Any migration type with `unavailable` set renders `ConnectorRequired`.
+  - Adding the connector means removing that field and adding a form.
+- **Retry and logs:** unchanged. There is no action for either, and the
+  details sheet says they aren't available.
+- **`scripts/check-design.mjs`** resolves its root with `fileURLToPath`.
+  `URL.pathname` gave `/C:/…` on Windows. Linux behaviour is unchanged.
+
+**Why.** The user asked for consistent PolarisX wording in user-facing
+backend messages. The user also asked that naming of Microsoft 365 objects
+be decided separately.
+
+**Not changed, reported for a decision.** These names and descriptions are
+written into Microsoft 365 when PolarisX creates objects:
+- Microsoft 365 group description: "… governed by Polaris (request …)"
+  (`providers/graph.py`).
+- Access security group description: "Polaris access group for …"
+  (`providers/graph.py`).
+- Site permission grant display name: `APP_DISPLAY_NAME` "Polaris Workspace
+  Governance" (`providers/graph.py`).
+- Exception group display name: "Polaris exception · …"
+  (`migration-manager/compiler/lower_spo.py`).
+- Exception group description: "Created by Polaris migration …"
+  (`migration-manager/adapters/entra/groups.py`).
+- Certificate subject: "CN=Polaris Exchange labels"
+  (`infra/setup-exchange-labels.sh`).
+
+Groups are looked up by `mailNickname`, never by display name or
+description, so renaming any of these later wouldn't break matching. It
+would only leave old and new wording side by side.
+
+**Stored values.** These new wordings apply to new records only:
+- Provisioning step labels are copied onto each request, so existing
+  requests keep "Granting Polaris access…".
+- Existing audit records keep "Polaris" as actor and detail.
+
+**Rejected:** renaming the API's OpenAPI title ("Polaris API") and startup
+log line. They are for developers and operators, not users.
+
+### 2026-09-26 · PolarisX by REN-IT branding; Migrations becomes a guided flow with its own history page
+
+**What.**
+- **Branding (UI only).** The product is shown as "PolarisX" with "by REN-IT"
+  in the sidebar, instead of "Polaris / Workspace Governance".
+  - The browser title is "PolarisX by REN-IT", and the metadata description
+    leads with the tagline "Create. Govern. Protect.".
+  - The tagline appears on screen only on the sign-in page.
+  - User-visible "Polaris" copy became "PolarisX": the diagnostics page,
+    version footer, error messages, certification and access text, and the
+    "PolarisX access group" source label.
+- **Navigation.** Migrations has two sub-pages, **New Migration** and
+  **Migration History**, via optional `children` on nav items. The sub-pages
+  show only while the section is open. In icon-only mode the section item
+  carries the selection.
+- **New migration** (`new-migration-page.tsx`) opens on three type cards.
+  Choosing one opens a Source → Destination form.
+  - **SharePoint** and **File Share** send exactly the request bodies the
+    old form sent. The field names, form label and "Start migration" button
+    are unchanged.
+  - A file share's destination now defaults to a governed workspace.
+  - **SharePoint On-Premises** is a disabled preview, marked "Requires
+    backend work". Nothing is sent.
+- **Migration history** (`migration-history-page.tsx`) holds the old table.
+  - "Updated" became "Started"; the last update is shown on hover.
+  - A **Details** action opens `migration-details-sheet.tsx`.
+  - Plan review, cancel and the exception groups card are unchanged.
+  - After a successful start, the app goes to Migration history, marks the
+    new row and shows a "Migration started" confirmation with its live
+    status. Navigating away clears the mark.
+- **Details sheet.** It shows only fields `MigrationJob` already has:
+  status, progress, error, source and destination, requested by, created,
+  started, finished, duration, files, bytes, failed files and the migration
+  ID.
+  - Stages are derived from the status order and labelled as such.
+  - For a stopped job, it says the stage it reached isn't recorded.
+- **Colour.** A new `migration-source` token (amber) marks the source, and
+  the existing `teal` token marks the destination. This is documented in
+  `docs/design-system.md` as the one non-status use of colour, through
+  `DirectionSection` only.
+- `migrations-panel.tsx` was split, with its code moved verbatim, into:
+  - `migration-shared.tsx`
+  - `new-migration-page.tsx`
+  - `migration-history-page.tsx`
+  - `migration-details-sheet.tsx`
+- `e2e/tests/migration.spec.ts` follows the new path (type card → form →
+  history) and checks the highlight.
+
+**Why.** The user asked for PolarisX by REN-IT branding, a guided migration
+flow, and a history that doesn't dominate the creation page. The user also
+asked that the product stay tenant-agnostic. The sidebar footer still shows
+the signed-in user from `useCurrentUser`, so no tenant name is hard-coded.
+"Cloud Aventa" appears only in the mock tenant data.
+
+**Not changed, on purpose.**
+- Internal identifiers: `PolarisMark`, `X-Polaris-User`,
+  `NEXT_PUBLIC_POLARIS_*`, `Polaris.Migration.*` events, package names and
+  Azure resources.
+- Real tenant site names ("Polaris Migration POC Source/Destination") in the
+  mock data.
+- **Backend strings.** API messages shown in the UI still say "Polaris", for
+  example:
+  - "showing Polaris's record";
+  - "isn't governed by Polaris";
+  - the provisioning step "Granting Polaris access to the site";
+  - "A folder Polaris didn't create".
+
+  Names written into Microsoft 365 also still say "Polaris": group
+  descriptions, "Polaris exception · …" group names and the site-permission
+  app display name. Changing the messages needs an API and migration-engine
+  redeploy. Renaming Microsoft 365 objects would leave the tenant with a mix
+  of old and new names. Both are left for an explicit decision.
+
+**Rejected.**
+- Reusing `warning` and `success` for source and destination: they would
+  read as statuses.
+- A Retry button or a log viewer: there is no endpoint for either. The
+  details sheet says so.
+- A working on-premises form: there is no SharePoint Server connector.
+
+**Follow-ups.**
+- Backend and Microsoft 365 naming, as above.
+- Retry and log endpoints, if wanted.
+- A SharePoint Server connector.
+- `scripts/check-design.mjs` fails on Windows: `URL.pathname` gives
+  `/C:/…`. CI runs on Linux and is unaffected.
+
 ### 2026-09-26 · SharePoint REST certificate on the deployed API; one retry on 401
 
 **What.**
@@ -952,6 +1350,319 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-26 — Display normalisation of legacy "Polaris" text
+
+- Found every front-end place that renders service-provided text (grep for
+  `.error`, `.message`, `.detail`, `.reason`, `.note`, `.label` and
+  `ApiError`).
+- Added `lib/branding.ts` and applied `displayText` in 2 `lib/` files and
+  10 components (see Decisions).
+- **Unit-checked the helper** with Node type stripping (outside the repo):
+  25 cases, all passed. They cover the real backend and engine messages,
+  identifiers, URLs, quoted values, Microsoft 365 object names and
+  "PolarisX". The source string stays unchanged.
+- **Swept the front end** for remaining standalone "Polaris". The only hits
+  are the tenant site names "Polaris Migration POC Source/Destination" in
+  the sample data, which were kept.
+- `tsc` clean; `pnpm build` passed; `pnpm check:design` passed.
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- **Browser check with a mocked API:** 7/7.
+  - The API response on the wire still reads "Polaris won't change
+    permissions…". The table and the Details panel show "PolarisX won't
+    change permissions…".
+  - The quoted path is unchanged.
+  - The exception group name "Polaris exception · …" is unchanged.
+  - An API error banner shows PolarisX.
+  - No "PolarisXX" anywhere on the page.
+- Existing checks: status 8/8, mocked start flow 9/9, e2e migration spec
+  skipped (it needs a live tenant).
+- Restarted the server on port 3000 and the sample-data review window.
+- No `services/`, `migration-manager/`, configuration, Microsoft 365 or
+  Azure changes. No commits, no deployment.
+
+### 2026-09-26 — User approved the Migration history layout
+
+- The user reviewed and approved the width fix. No further changes.
+- Still uncommitted and not deployed.
+- The local server (`pnpm start -p 3000`) and the sample-data review window
+  are still running.
+
+### 2026-09-26 — Migration history width fix
+
+- Measured the page and column widths at 1280, 1366 and 1440px with the
+  sample records. The page scrolled at 1280 and 1366px, and the content
+  area stayed 1132px wide.
+- Edited `app-shell.tsx`, `migration-history-page.tsx` and
+  `migration-shared.tsx` (layout classes only).
+- Rebuilt twice; the second time for the dry-run tag wrapping. Each time,
+  `pnpm build` passed and `pnpm check:design` passed.
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- Re-measured: no page scroll at any width tested.
+- Status checks 8/8; mocked start flow 9/9.
+- Reopened the sample-data review window.
+- No commits, no deployment.
+
+### 2026-09-26 — Migration history status column
+
+- Edited `components/operations/migration-history-page.tsx` (UI state and
+  markup only).
+- Stopped the review window and the server on port 3000. Rebuilt 3 times:
+  - after the change;
+  - after renaming the toggle's hidden text, because a name-based "Details"
+    lookup matched two buttons;
+  - after replacing the animated chevron rotation with an up/down swap.
+- Each time, `pnpm build` passed and `pnpm check:design` passed.
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- **Checks against the sample records, API mocked in the browser:** 8/8.
+  - No error text is visible by default.
+  - Plain badges on succeeded, cancelled, copying and dry-run rows.
+  - The toggle expands and collapses the errors; the file-share failure
+    expands too.
+  - Test hooks are intact, and the Details sheet still shows the error.
+  - The mocked start flow still passes 9/9.
+- `e2e/tests/migration.spec.ts`: 1 skipped. It needs a live API and
+  tenant, as before.
+- Reopened the sample-data review window.
+- No commits, no deployment.
+
+### 2026-09-26 — Sample-data review window for Migration History (no code change)
+
+- The app has no sample-data mode for migrations, deliberately (see
+  `hooks/use-section-data.ts`). Nothing was added to it.
+- A throwaway Playwright script outside the repo (session scratchpad)
+  opens a visible Chromium window on the local build at
+  `http://localhost:3000`. In that window only:
+  - it answers `GET /api/v1/migrations`, `/workspaces`, `/exception-groups`
+    and `/migrations/{id}/loss-report` with 7 sample records;
+  - the records are shaped exactly like `MigrationJob`, with `contoso`
+    sample URLs, real engine message wording, and the statuses Copying,
+    dry-run Succeeded, SharePoint Failed, file-share Failed, Succeeded,
+    file-share Succeeded with an approved plan, and Cancelled;
+  - it answers every other API write (POST, PUT, PATCH, DELETE) with 503,
+    "Visual review: actions are not simulated", so no request can reach
+    a real API.
+- Checked headless first: 7 rows render. Details opens for the succeeded,
+  failed and in-progress records, and the Plan sheet opens for a
+  file-share record.
+- No code, configuration, backend, Microsoft 365 or Azure changes. No
+  commits, no deployment.
+
+### 2026-09-26 — Migration form lower-section polish
+
+- Edited `components/operations/new-migration-page.tsx` (markup and classes
+  only).
+- Stopped the server on port 3000. `pnpm build` passed and
+  `pnpm check:design` passed.
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- Restarted `pnpm start -p 3000`.
+- **Verified:**
+  - the mocked start flow's POST body is identical to the original form's;
+    the flow passed 9/9;
+  - the defaults read Skip it / empty Start / dry run off, and Start
+    migration is disabled on an empty form;
+  - the checkbox and select centres align;
+  - desktop and 390px-wide screenshots look right.
+- No commits, no deployment.
+
+### 2026-09-26 — SharePoint form spacing and direction indicator
+
+- Checked the cloud-icon report: searched `.next/static/chunks` for a
+  lucide cloud icon (none), and the page has 0 cloud icons and 1
+  SharePoint logo.
+- Edited `components/operations/new-migration-page.tsx` and
+  `components/operations/migration-shared.tsx` (UI only).
+- Stopped the server on port 3000. `pnpm build` passed and
+  `pnpm check:design` passed.
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- Restarted `pnpm start -p 3000`.
+- Measured in the browser, with the workspace list mocked: the gap is 16px
+  and both cards are 276px tall.
+- No commits, no deployment.
+
+### 2026-09-26 — SharePoint icon consistency
+
+- Searched `app/`, `components/`, `lib/` and `hooks/` for the cloud icon.
+  It had two SharePoint uses; the other "Cloud" hits were "Cloud Aventa"
+  data and a comment.
+- Edited:
+  - `migration-shared.tsx` (icon prop type);
+  - `new-migration-page.tsx` (form Source section);
+  - `migration-details-sheet.tsx` (details Source section);
+  - `lib/icons.ts` (removed the unused entry).
+- Stopped the server on port 3000. `pnpm build` passed and
+  `pnpm check:design` passed.
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- Restarted `pnpm start -p 3000`.
+- Screenshotted the form and details Source sections with a mocked API.
+  The mocked start/history/details run passed 9/9.
+- No commits, no deployment.
+
+### 2026-09-26 — SharePoint card icon
+
+- Checked the installed packages. There is no Fluent icon package, and
+  lucide has no SharePoint mark.
+- Added `components/shared/sharepoint-logo.tsx` and edited
+  `components/operations/new-migration-page.tsx`, for the card icon only.
+- Stopped the server on port 3000. `pnpm build` passed and
+  `pnpm check:design` passed.
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- Restarted `pnpm start -p 3000` and screenshotted the cards, including the
+  hover state.
+- No commits, no deployment.
+
+### 2026-09-26 — Sidebar branding adjustment
+
+- Edited `components/app-shell/app-sidebar.tsx` (UI only).
+- Stopped the local server on port 3000, then ran `pnpm build` (passed) and
+  `pnpm check:design` (passed).
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- Restarted `pnpm start -p 3000` for review.
+- Took screenshots to confirm the new layout, and that the attribution
+  hides when the sidebar is collapsed to icons.
+- No commits, no deployment.
+
+### 2026-09-26 — Started the frontend locally for visual review
+
+- Served the existing production build with `pnpm start -p 3000`. It runs
+  in the background in the Claude Code session.
+- `next dev` was not used, because it rewrites tracked files.
+- Checked that `http://localhost:3000` returns 200 with the title "PolarisX
+  by REN-IT".
+- The API URL comes from `.env.local` (`NEXT_PUBLIC_POLARIS_API_URL`). In
+  earlier smoke runs that API was unreachable from this machine, so the UI
+  showed "Service unreachable" and no live data.
+- No code changes, no commits, no deployment.
+
+### 2026-09-26 — Restored the original File Share default
+
+- Edited `components/operations/new-migration-page.tsx`: the default
+  destination and the tab order.
+- Compared every `useState` default with `migrations-panel.tsx` at `HEAD`.
+  They are identical apart from the replaced `open` and `kind` state.
+- `pnpm build`: passed. `pnpm check:design`: passed.
+- Browser check against `next start`:
+  - File Share opens with "Another file share" selected and the storage
+    account fields shown.
+  - "Governed workspace" can still be selected.
+  - The mocked start/history/details run: 9/9.
+  - Stopped the server afterwards.
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- There are no diffs under `services/`, `migration-manager/`, `.github/` or
+  deployment config.
+- Not deployed. No Azure or Microsoft 365 changes. No commits.
+
+### 2026-09-26 — Reverted out-of-scope backend branding
+
+- Checked the diffs first. The eight backend and migration-engine files held
+  only the ten one-line Polaris → PolarisX edits from this session.
+  - `HEAD` had moved from `418c2b8` to `c958883` in the meantime.
+  - The four new commits touch only `docs/development-log.md`, so `HEAD`'s
+    copies of those files are their pre-change state.
+- `git checkout --` on the eight files. `git diff HEAD -- services
+  migration-manager` is now empty.
+- Confirmed the remaining changes in `lib/api/client.ts`, `hooks/use-api.ts`,
+  `lib/api/diagnostics.ts` and `components/shared/data-source.tsx` are
+  message text only.
+- Left the dev packages installed earlier in `services/api/.venv`. It is a
+  gitignored local environment, so the repo is unaffected.
+- Not deployed. No Azure or Microsoft 365 changes. No commits.
+
+### 2026-09-26 — Backend PolarisX messages, On-Premises state, Windows design check
+
+- **Code:** see the Decisions entry of the same date.
+  - Six API files and two migration-engine writer files.
+  - `new-migration-page.tsx`.
+  - `scripts/check-design.mjs`.
+- **Probe:** checked that the design script flags violations on Windows. A
+  temporary file with a known violation was flagged; a copy in
+  `components/ui` was skipped. Both files were deleted.
+- **Environment:**
+  - Installed the API's `requirements.txt` and `requirements-dev.txt` into
+    `services/api/.venv`. pytest was missing.
+  - Created a throwaway venv outside the repo, in the session scratchpad,
+    for the migration engine.
+- **Results:**
+  - `pnpm build`: passed.
+  - `pnpm check:design`: passed.
+  - API pytest: 223 passed, 22 skipped.
+  - Migration-engine pytest: 189 passed.
+  - Browser smoke test against `next start`: 16 read-only checks and 9
+    checks with a mocked API, all passed. The server was stopped afterwards.
+- Reverted the build-generated changes to `next-env.d.ts` and
+  `tsconfig.tsbuildinfo`.
+- Not deployed. No Azure or Microsoft 365 changes. No commits.
+
+### 2026-09-26 — Implemented PolarisX branding and the guided migrations UI
+
+- **Approved decisions:**
+  - Keep tenant data dynamic.
+  - Default a file share's destination to a governed workspace.
+  - After a start, go to Migration history and mark the new migration.
+  - Backend strings were not addressed, so they were left unchanged (see
+    Decisions).
+- **Code (front end only):** see the Decisions entry of the same date. The
+  commands below were run in this session.
+  - Deleted `components/operations/migrations-panel.tsx` (`git rm`) and
+    added four files in its place.
+  - Edited the sidebar, nav config, app shell, layout, sign-in page and
+    diagnostics page, plus branding copy in 12 files.
+  - Also edited `app/globals.css`, `lib/icons.ts`, `docs/design-system.md`
+    and `e2e/tests/migration.spec.ts`.
+- **Environment:**
+  - `pnpm install --frozen-lockfile`: `@azure/msal-*` was missing locally.
+    The lockfile is unchanged.
+  - `npm ci` in `e2e/`.
+  - `npx playwright install chromium`.
+- **Checks:**
+  - `tsc --noEmit`: clean.
+  - `pnpm build`: passed.
+  - Design check: passed. It was run from a copy with a Windows-safe root
+    path, because the script can't resolve paths on Windows.
+  - `playwright test --list`: 7 tests parse.
+  - The migration spec wasn't run. It needs `MIGRATION_SOURCE_URL` /
+    `MIGRATION_WORKSPACE_ID` and a live tenant.
+- **Smoke test** against `next start` on port 3100, with throwaway scripts
+  outside the repo:
+  - 16 read-only checks. The local API was unreachable, so no data loaded.
+  - 9 checks with the API mocked in the browser: the POST body matches the
+    old form's, plus redirect, highlight, details and clearing the mark.
+    All passed.
+  - Stopped the local servers afterwards. One was orphaned from the first
+    run.
+- **Mishap, recovered:**
+  - A `git stash` to compare type errors on a clean tree failed to pop:
+    `tsc` had rewritten the tracked `tsconfig.tsbuildinfo`. Restored that
+    file, popped the stash and checked every change was back.
+  - Reverted the build-generated changes to `next-env.d.ts` and
+    `tsconfig.tsbuildinfo`.
+- No Azure or Microsoft 365 changes. No commits.
+
+### 2026-09-26 — PolarisX branding and migrations UI: inspection and proposal (no code changed)
+
+- **Superseded prompt (interrupted):** a request to standardise branding on
+  "Polaris" and remove "PolarisX". Searched the repo, ignored files and
+  `.env` files for `PolarisX` / `Polaris X` and found none. Stopped when the
+  user replaced it with the prompt below.
+- **Current prompt:** rebrand the UI as "PolarisX by REN-IT" (tagline
+  "Create. Govern. Protect."), turn Migrations into a guided type picker
+  with "New migration" and "Migration history" in the sidebar, and add a
+  SharePoint On-Premises option.
+- **Read-only inspection:**
+  - the app shell, sidebar, nav config and Home intents;
+  - `migrations-panel.tsx`, the migration API client, types and routes;
+  - `e2e/tests/*.spec.ts` selectors;
+  - `docs/design-system.md` and `scripts/check-design.mjs`;
+  - every "Polaris" string on the front end and back end.
+- **Findings that shape the plan:**
+  - No SharePoint On-Premises backend exists.
+  - There is no retry endpoint, log store or separate correlation ID. The
+    migration ID is the reference.
+  - The sidebar primitive already has `SidebarMenuSub`.
+  - The design system forbids all-caps labels and icon tiles, and uses
+    status colours only to mean status.
+- **Result:** a proposal sent to the user. Waiting for approval. No code,
+  Azure or Microsoft 365 changes, and no commits.
 
 ### 2026-09-26 — Configured SharePoint REST for the deployed API
 

@@ -18,6 +18,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { displayText } from '@/lib/branding'
 
 /**
  * Plan review for a file-share migration (design doc §8.6, §9.1).
@@ -56,13 +57,13 @@ function Entry({ entry }: { entry: LossEntry }) {
       {entry.path != null && (
         <span className="break-all text-sm font-medium text-foreground">{entry.path || '/'}</span>
       )}
-      <p className="text-sm text-muted-foreground">{entry.detail}</p>
+      <p className="text-sm text-muted-foreground">{displayText(entry.detail)}</p>
       {entry.affectedPrincipals.length > 0 && (
         <p className="break-all text-xs text-muted-foreground">
           Affects {entry.affectedPrincipals.join(', ')}
         </p>
       )}
-      {entry.remediation && <p className="text-xs text-foreground">{entry.remediation}</p>}
+      {entry.remediation && <p className="text-xs text-foreground">{displayText(entry.remediation)}</p>}
     </li>
   )
 }
@@ -166,7 +167,7 @@ export function PlanReviewSheet({
                       <li key={`${f.path}-${f.code}`} className="flex flex-col gap-1 px-3 py-2.5">
                         <span className="font-mono text-xs text-muted-foreground">{f.code}</span>
                         <span className="break-all text-sm font-medium text-foreground">{f.path || '/'}</span>
-                        <p className="text-sm text-muted-foreground">{f.detail}</p>
+                        <p className="text-sm text-muted-foreground">{displayText(f.detail)}</p>
                       </li>
                     ))}
                   </ul>

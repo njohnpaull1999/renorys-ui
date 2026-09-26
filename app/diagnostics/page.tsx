@@ -4,9 +4,9 @@ import { ArrowLeft } from 'lucide-react'
 import { ConnectivityPanel } from '@/components/diagnostics/connectivity-panel'
 
 export const metadata = {
-  title: 'Connectivity · Polaris',
+  title: 'Connectivity · PolarisX',
   description:
-    'Check whether this Polaris deployment can reach its governance service.',
+    'Check whether this PolarisX deployment can reach its governance service.',
 }
 
 export default function DiagnosticsPage() {
@@ -19,13 +19,13 @@ export default function DiagnosticsPage() {
             className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="size-3.5" />
-            Back to Polaris
+            Back to PolarisX
           </Link>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Connectivity
           </h1>
           <p className="max-w-xl text-sm text-muted-foreground">
-            Whether this deployment can reach the Polaris governance service, and
+            Whether this deployment can reach the PolarisX governance service, and
             what is wrong if it cannot.
           </p>
         </div>

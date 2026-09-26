@@ -1,8 +1,8 @@
 import { expect, test, type Page, type Request } from '@playwright/test'
 
 /**
- * Starts a real migration from the Migrations page and waits for the engine
- * to finish it.
+ * Starts a real SharePoint migration from the Migrations page and waits, on
+ * Migration history, for the engine to finish it.
  *
  * This writes real content into a real SharePoint site, so it only runs when
  * told exactly what to copy where:
@@ -45,7 +45,8 @@ test.describe('migrations', () => {
     await page.getByRole('button', { name: 'Migrations', exact: true }).first().click()
     await expect(page.getByRole('heading', { name: 'Migrations' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'New migration' }).click()
+    // Migrations opens on a choice of migration type; the form comes after.
+    await page.getByTestId('migration-type-sharepoint').click()
     const form = page.getByRole('form', { name: 'New migration' })
     await form.locator('input[name="displayName"]').fill(displayName)
     await form.locator('input[name="sourceSiteUrl"]').fill(SOURCE_URL!)
@@ -58,11 +59,15 @@ test.describe('migrations', () => {
     await page.screenshot({ path: 'test-results/migration-form.png', fullPage: true })
     await form.getByRole('button', { name: 'Start migration' }).click()
 
+    // A successful start moves to Migration history and marks the new row.
     await expect(form).toHaveCount(0)
     expect(calls).toContain('POST /api/v1/migrations')
+    await expect(page.getByRole('heading', { name: 'Migration history' })).toBeVisible()
+    await expect(page.getByTestId('migration-started')).toContainText(displayName)
 
     const row = page.getByTestId('migration-row').filter({ hasText: displayName })
     await expect(row).toHaveCount(1)
+    await expect(row).toHaveAttribute('data-highlighted', 'true')
     const status = row.getByTestId('migration-status')
 
     // The panel polls on its own while anything is in flight; no reloads.

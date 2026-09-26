@@ -17,6 +17,7 @@
  */
 
 import { isAuthConfigured } from '@/lib/auth/msal-config'
+import { displayText } from '@/lib/branding'
 import type {
   AccessRole,
   ApiWorkspace,
@@ -81,13 +82,18 @@ export function setActingUser(upn: string): void {
   ACTING_USER = upn
 }
 
+/**
+ * An API failure. `message` is what the UI shows, with the legacy product
+ * name normalised for display (`displayText`); `detail` keeps the service's
+ * own text exactly as it was returned.
+ */
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
     readonly detail?: string,
   ) {
-    super(message)
+    super(displayText(message))
     this.name = 'ApiError'
   }
 }
@@ -101,7 +107,7 @@ interface RequestOptions {
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (!isApiConfigured) {
     throw new ApiError(
-      'No API is configured. Set NEXT_PUBLIC_POLARIS_API_URL to the Polaris API origin.',
+      'No API is configured. Set NEXT_PUBLIC_POLARIS_API_URL to the PolarisX API origin.',
       0,
     )
   }
@@ -126,7 +132,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     // browser blocked the response because the origin is not in the service's
     // CORS allow-list. Say both rather than reporting a bare "failed to fetch".
     throw new ApiError(
-      `Could not reach the Polaris API at ${API_BASE_URL}. It may be unreachable, ` +
+      `Could not reach the PolarisX API at ${API_BASE_URL}. It may be unreachable, ` +
         'or this origin may not be in its CORS_ORIGINS allow-list.',
       0,
       cause instanceof Error ? cause.message : undefined,
@@ -142,7 +148,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       // Error bodies are not always JSON; the status alone still tells us enough.
     }
     throw new ApiError(
-      detail ?? `The Polaris API returned ${response.status} for ${path}.`,
+      detail ?? `The PolarisX API returned ${response.status} for ${path}.`,
       response.status,
       detail,
     )
