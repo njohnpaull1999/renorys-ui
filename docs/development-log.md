@@ -23,6 +23,43 @@ Testing 3
 
 ## Decisions
 
+### 2026-09-26 · Interrupted provisioning runs are closed, and deploys wait for runs
+
+**Why "provisioning templates takes too long":** it didn't; the run died.
+GA-templatetest001-CONF started at 20:27:33 UTC. Its `apply_template` step
+began at 20:28:18. The API's Python worker was killed three times (exit
+code 143) at 20:27:48, 20:28:05 and 20:28:37 as the user's deployment of
+`e3c9b16` rolled out (web-site config updates 20:20–20:27). SharePoint
+finished the template (13 of 13 actions succeeded; the task was gone), but
+the asyncio task running the step was killed. Nothing ever finished the
+request, so it showed "Provisioning" forever.
+
+**A normal run** (end-to-end test, IT-TemplateE2E01-INT) takes about 50
+seconds in total, of which `apply_template` is 24 seconds. Most of that is
+SharePoint's own site template queue.
+
+**What changed:**
+- `workspace_service.reconcile_interrupted` closes any Provisioning request
+  with no progress for 20 minutes (longer than any step can legitimately
+  take: `apply_template` allows up to 150s to start and 600s to finish).
+  - Its running step is marked "Interrupted".
+  - The request is marked Failed, with an error listing what already
+    exists in Microsoft 365, and audited.
+  - It runs from a Functions timer every 5 minutes (`function_app.py`),
+    and from a lifespan loop under uvicorn.
+- `infra/deploy.sh` waits up to 10 minutes for in-flight runs before
+  switching images, then aborts unless `FORCE_DEPLOY=1`.
+
+**Rejected, for now:**
+- *Resuming interrupted runs:* the provisioning context (group, site and
+  access-group IDs) isn't persisted, and re-running a creation step isn't
+  idempotent. A half-built container is reconciled by a person, as the
+  runner's design says.
+- *The real fix:* running provisioning in a durable workflow (Durable
+  Functions, like the migration engine's orchestrator) so it survives
+  restarts. The runner's docstring already calls this out. It's an
+  architecture change for the product owner to schedule.
+
 ### 2026-09-26 · Administration → Templates reads the real templates
 
 **What.** The Templates page was a static mock. It now shows the
@@ -1508,6 +1545,46 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-26 — Template provisioning "too long"; end-to-end templated site
+
+- **Investigated, read-only:**
+  - The deployed API runs `e3c9b16`.
+  - `GET /requests` step timings: GA-templatetest001-CONF was stuck at
+    `apply_template` (started 20:28:18); earlier steps took at most 17s.
+  - SharePoint `GetSiteDesignRun` and `GetSiteDesignRunStatus` for
+    gatemplatetest001conf: 1 run of "Polaris · GADD Deal Site", all 13
+    actions succeeded, the task was gone, and the lists existed. The
+    Documents folders were never created (Polaris' part was killed).
+  - Application Insights: python exited with code 143 at 20:27:48,
+    20:28:05 and 20:28:37.
+  - Activity log: web-site config updates 20:20–20:27 (the deployment).
+- **End-to-end test on the deployed API** (tenant changes):
+  - Submitted "TemplateE2E01" (SharePoint Site, IT, Internal; owners
+    nithish.rajkrish and daniel.okoro) as nithish.rajkrish:
+    request `req-1c74c527de10`.
+  - Completed in about 50 seconds, creating workspace `ws-bab32b71b1a0`,
+    Microsoft 365 group `1ebaa270-…` and site
+    https://cloudaventa.sharepoint.com/sites/ittemplatee2e01int.
+  - `apply_template` took 24s: "Applied Document Hub v2: 9 of 9 actions,
+    3 folders".
+  - Verified on the site: Documents has its description, 3 Polaris columns
+    and the Working, Published and Archive folders; Policies and Procedures
+    has 3 columns; locale 2057, 24-hour clock.
+  - The workspace's gaps are `apply_label` and `bind_policies` only (both
+    known, unrelated).
+- **Code:**
+  - `app/services/workspace_service.py` (`reconcile_interrupted`);
+  - `function_app.py` (5-minute timer);
+  - `app/main.py` (uvicorn loop);
+  - `infra/deploy.sh` (in-flight guard; the endpoint's parameter is
+    `status_filter`);
+  - 2 tests in `tests/test_provisioning.py`. Full suite: 240 pass; the 2
+    `.env` failures are known.
+- **Reconciler run locally against the shared database:** the first run at
+  about 20:42 UTC closed nothing, correctly (GA-templatetest001-CONF had
+  been idle 13.6 minutes, under 20).
+- Not deployed; not committed.
 
 ### 2026-09-26 — Real Templates admin page
 
