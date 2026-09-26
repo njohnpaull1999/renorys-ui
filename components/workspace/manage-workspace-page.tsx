@@ -1,19 +1,32 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { ExternalLink, Info, Search, TriangleAlert, Wrench } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ExternalLink, Info, Loader2, Search, TriangleAlert, Wrench } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
 import { useCurrentUser } from '@/hooks/use-current-user'
-import { ApiError, getWorkspace, listWorkspaces, resolveControlGap } from '@/lib/api/client'
-import type { ApiWorkspace } from '@/lib/api/types'
+import {
+  ApiError,
+  getWorkspace,
+  isApiConfigured,
+  listPermissionScans,
+  listWorkspaces,
+  resolveControlGap,
+  scanAllPermissions,
+} from '@/lib/api/client'
+import type { ApiWorkspace, PermissionScanSummary } from '@/lib/api/types'
+import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { SectionHeader } from '@/components/shared/section-header'
 import { DataSourceBanner } from '@/components/shared/data-source'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { ToneBadge } from '@/components/shared/status'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SensitivityBadge, StatusBadge } from '@/components/shared/status-badge'
+import { UniquePermissions, formatScanTime } from '@/components/workspace/unique-permissions'
 import { WorkspaceAccessPanel } from '@/components/workspace/workspace-access-panel'
 
 /**
@@ -22,6 +35,11 @@ import { WorkspaceAccessPanel } from '@/components/workspace/workspace-access-pa
  * detail screen (an Overview of who owns it, what it's classified as, and
  * where it lives), built against exactly the fields the service actually
  * returns.
+ *
+ * The list filters on unique-permission scans (`/permission-scans`): which
+ * workspaces have libraries, folders or files that break inheritance, and
+ * which haven't been scanned. The detail pane shows where and how
+ * (`UniquePermissions`).
  *
  * Access is live: owners add people (Microsoft 365 group owners or members)
  * and groups (Edit or Read on the document library) and revoke them, through
@@ -37,6 +55,8 @@ export function ManageWorkspacePage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
+  const [filter, setFilter] = useState<Filter>('all')
+  const { scans, setScan, scanAll, scanningAll, scanError } = usePermissionScans()
 
   const { items: workspaces, loading } = useSectionData<ApiWorkspace, ApiWorkspace>(
     listWorkspaces,
@@ -51,14 +71,26 @@ export function ManageWorkspacePage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return merged
-    return merged.filter(
-      (w) =>
+    return merged.filter((w) => {
+      const scan = scans[w.id]
+      if (filter === 'unique' && !(scan && scan.uniqueCount > 0)) return false
+      if (filter === 'unscanned' && scan && scan.status !== 'failed') return false
+      return (
+        !q ||
         w.displayName.toLowerCase().includes(q) ||
         w.name.toLowerCase().includes(q) ||
-        w.divisionCode.toLowerCase().includes(q),
-    )
-  }, [merged, query])
+        w.divisionCode.toLowerCase().includes(q)
+      )
+    })
+  }, [merged, query, filter, scans])
+
+  const uniqueTotal = merged.filter((w) => (scans[w.id]?.uniqueCount ?? 0) > 0).length
+  const running = Object.values(scans).filter((s) => s.status === 'running').length
+  const lastScanned = Object.values(scans)
+    .map((s) => s.finishedAt)
+    .filter(Boolean)
+    .sort()
+    .pop()
 
   const selected = filtered.find((w) => w.id === selectedId) ?? filtered[0] ?? null
 
@@ -82,6 +114,35 @@ export function ManageWorkspacePage() {
             />
           </div>
 
+          <ToggleGroup
+            variant="outline"
+            size="sm"
+            value={[filter]}
+            onValueChange={(v: string[]) => v[0] && setFilter(v[0] as Filter)}
+            aria-label="Filter workspaces"
+            className="w-full"
+          >
+            <ToggleGroupItem value="all" className="flex-1">All</ToggleGroupItem>
+            <ToggleGroupItem value="unique" className="flex-1" title="Libraries, folders or files that break inheritance">
+              Unique perms{uniqueTotal > 0 && ` · ${uniqueTotal}`}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="unscanned" className="flex-1">Not scanned</ToggleGroupItem>
+          </ToggleGroup>
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="text-xs text-muted-foreground">
+              {running > 0
+                ? `Scanning ${running}…`
+                : lastScanned
+                  ? `Last scan ${formatScanTime(lastScanned)}`
+                  : 'Permissions not scanned yet'}
+            </span>
+            <Button size="sm" variant="ghost" onClick={scanAll} disabled={scanningAll || running > 0 || !isApiConfigured}>
+              {scanningAll || running > 0 ? <Loader2 className="animate-spin" aria-hidden /> : <ConceptIcon.scan aria-hidden />}
+              Scan all
+            </Button>
+          </div>
+          {scanError && <p className="px-1 text-xs text-destructive">{scanError}</p>}
+
           <div className="flex flex-col gap-1">
             {loading &&
               [0, 1, 2, 3].map((i) => (
@@ -89,7 +150,11 @@ export function ManageWorkspacePage() {
               ))}
             {!loading && filtered.length === 0 && (
               <p className="px-2 py-6 text-center text-sm text-muted-foreground">
-                No workspaces match.
+                {filter === 'unique'
+                  ? 'No scanned workspace has unique permissions.'
+                  : filter === 'unscanned'
+                    ? 'Every workspace has been scanned.'
+                    : 'No workspaces match.'}
               </p>
             )}
             {filtered.map((w) => (
@@ -105,8 +170,13 @@ export function ManageWorkspacePage() {
                 )}
               >
                 <span className="text-sm font-medium">{w.displayName}</span>
-                <span className="text-xs">
-                  {w.divisionCode} · {w.type}
+                <span className="flex w-full items-center justify-between gap-2 text-xs">
+                  <span>
+                    {w.divisionCode} · {w.type}
+                  </span>
+                  {(scans[w.id]?.uniqueCount ?? 0) > 0 && (
+                    <ToneBadge tone="warning">{scans[w.id]!.uniqueCount} unique</ToneBadge>
+                  )}
                 </span>
               </button>
             ))}
@@ -121,6 +191,8 @@ export function ManageWorkspacePage() {
           ) : (
             <WorkspaceDetail
               workspace={selected}
+              scan={scans[selected.id]}
+              onScan={setScan}
               onWorkspaceUpdated={(updated) =>
                 setOverrides((prev) => ({ ...prev, [updated.id]: updated }))
               }
@@ -134,11 +206,16 @@ export function ManageWorkspacePage() {
 
 function WorkspaceDetail({
   workspace,
+  scan,
+  onScan,
   onWorkspaceUpdated,
 }: {
   workspace: ApiWorkspace
+  scan?: PermissionScanSummary
+  onScan: (summary: PermissionScanSummary) => void
   onWorkspaceUpdated: (updated: ApiWorkspace) => void
 }) {
+  const BrokenIcon = ConceptIcon.brokenInheritance
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -205,6 +282,22 @@ function WorkspaceDetail({
         />
       </div>
 
+      <div className="flex flex-col gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-medium text-foreground">
+          <BrokenIcon className="size-4" aria-hidden />
+          Unique permissions
+        </h3>
+        <p className="text-xs text-muted-foreground">
+          Libraries, folders and files that don’t inherit the site’s permissions, and how they differ.
+        </p>
+        <UniquePermissions
+          workspaceId={workspace.id}
+          hasSite={!!workspace.siteUrl}
+          summary={scan}
+          onSummary={onScan}
+        />
+      </div>
+
       <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
         <Info className="mt-0.5 size-4 shrink-0" />
         <span>
@@ -215,6 +308,67 @@ function WorkspaceDetail({
       </div>
     </div>
   )
+}
+
+type Filter = 'all' | 'unique' | 'unscanned'
+
+/** The latest permission scan of every workspace, refreshed while any are running. */
+function usePermissionScans() {
+  const [scans, setScans] = useState<Record<string, PermissionScanSummary>>({})
+  const [scanningAll, setScanningAll] = useState(false)
+  const [scanError, setScanError] = useState<string | null>(null)
+
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    if (!isApiConfigured) return
+    try {
+      const list = await listPermissionScans(signal)
+      setScans(Object.fromEntries(list.map((s) => [s.workspaceId, s])))
+    } catch {
+      // The list still works without scan data; the detail pane reports errors.
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void refresh(controller.signal)
+    return () => controller.abort()
+  }, [refresh])
+
+  const anyRunning = Object.values(scans).some((s) => s.status === 'running')
+  useEffect(() => {
+    if (!anyRunning) return
+    const timer = setInterval(() => void refresh(), 4000)
+    return () => clearInterval(timer)
+  }, [anyRunning, refresh])
+
+  const setScan = useCallback((summary: PermissionScanSummary) => {
+    setScans((prev) => {
+      const current = prev[summary.workspaceId]
+      if (
+        current &&
+        current.status === summary.status &&
+        current.finishedAt === summary.finishedAt &&
+        current.uniqueCount === summary.uniqueCount
+      )
+        return prev
+      return { ...prev, [summary.workspaceId]: summary }
+    })
+  }, [])
+
+  const scanAll = useCallback(async () => {
+    setScanningAll(true)
+    setScanError(null)
+    try {
+      await scanAllPermissions()
+      await refresh()
+    } catch (cause) {
+      setScanError(cause instanceof ApiError ? cause.message : 'Could not start the scans.')
+    } finally {
+      setScanningAll(false)
+    }
+  }, [refresh])
+
+  return { scans, setScan, scanAll, scanningAll, scanError }
 }
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {

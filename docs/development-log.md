@@ -22,6 +22,102 @@ IDs that are not secrets are recorded so they can be found again.
 
 ## Decisions
 
+### 2026-09-26 · Group members and unique-permission scans in Manage Workspace
+
+**What.** Two additions to **Manage Workspace**:
+- **Group members.** Every group in "People and groups", and every group in
+  a scan, opens a dialog showing who is in it. Where allowed, you can add
+  and remove members there.
+- **Unique permissions.** A scan finds the libraries, folders and files
+  that break inheritance. The workspace list gains a filter (All / Unique
+  perms / Not scanned), a "Scan all" button and an "N unique" badge per
+  workspace. The detail pane shows a compact tree with a side sheet per item:
+  - what differs from the scope it would otherwise inherit from (added,
+    removed, changed role);
+  - everyone with access there.
+
+The group dialog also appears in Recertify & Renew, through the shared access
+panel.
+
+**API routes:**
+- `GET`, `POST` and `DELETE /workspaces/{id}/groups/{ref}[/members[/{memberId}]]`;
+- `GET` and `POST /permission-scans`;
+- `GET` and `POST /workspaces/{id}/permission-scan`.
+
+**Code:**
+- domain: `app/domain/{group_members,permission_scan}.py`;
+- providers: `app/providers/{sharepoint_rest,sharepoint_permissions,demo_permissions}.py`;
+- services: `app/services/{group_service,permission_scan_service}.py`;
+- routes: `app/api/routes/permissions.py`;
+- migration `0010_permission_scans`;
+- UI: `components/workspace/{group-members-dialog,unique-permissions,principal-picker}.tsx`
+  and `components/ui/dialog.tsx`.
+
+**Why SharePoint REST, and a certificate.**
+- Checked on the tenant: Graph's driveItem permissions return the full set
+  on every item and never set `inheritedFrom`, so Graph can't tell which
+  items break inheritance.
+- Graph also has no API for SharePoint group membership.
+- SharePoint REST has both: `HasUniqueRoleAssignments` comes back with each
+  item in a paged `items` query (one call per 5,000 items), and there are
+  `roleassignments` and `sitegroups`.
+- SharePoint refuses app-only tokens from client secrets. The API signs a
+  client assertion with the certificate already on its app registration
+  (from the Exchange setup; its key is in `.secrets/exchange/`), and needs
+  the **SharePoint** `Sites.FullControl.All` permission
+  (`infra/setup-sharepoint-rest.sh`). Graph's permission of the same name
+  doesn't cover REST.
+- Without the certificate:
+  - on seed data, demo stand-ins run;
+  - against the real tenant, the features answer 503 and say what's missing.
+
+**Rules for editing groups:**
+- *SharePoint groups* belong to one site, so the workspace's owners edit
+  them. The workspace's own Microsoft 365 group appears inside them as a
+  claim. That claim is locked: removing it would cut off every owner or
+  member at once, and people are managed in People and groups instead.
+- *Entra groups* are tenant-wide. Adding someone would give them everything
+  the group can reach, which would let a workspace owner widen their own
+  access elsewhere. So they're editable only when:
+  - the caller owns the group in Entra ID, or
+  - it's this workspace's own `sg-<workspace>-…` group.
+
+  Otherwise the dialog shows the members and says who manages the group.
+  Dynamic, on-premises-synced and mail-enabled security groups are never
+  editable here.
+- An Entra group must appear in the workspace's access or its latest scan.
+  Otherwise any workspace owner could address any group in the tenant.
+- No guests where external sharing is disabled. Microsoft 365 groups take
+  people only. Every change is audited.
+
+**How scans work:**
+- They run in the background, two workspaces at a time for "Scan all", and
+  are stored as the latest per workspace.
+- A scan still "running" after 30 minutes reads as interrupted.
+- Up to 500 unique items are detailed, shallowest first, and the count stays
+  exact.
+- Each item is compared with its nearest unique ancestor, else the library,
+  else the site.
+- "Limited Access" bindings are ignored: SharePoint adds them to parents
+  automatically, and they grant nothing on their own.
+
+**Rejected:**
+- *Graph-only scan:* can't tell unique from inherited, and needs one call
+  per item.
+- *Letting workspace owners edit any Entra group that grants access:* a
+  privilege escalation, as above. None of the tenant's `sg-*` groups have
+  Entra owners (checked), so only Polaris' own groups and groups the caller
+  owns are editable. Can be relaxed if an administrator role is added.
+- *Full folder tree:* too cluttered. Only the paths leading to unique items
+  are shown, collapsed for large results.
+
+**Follow-ups:**
+- run `infra/setup-sharepoint-rest.sh` (Global Admin);
+- confirm on the tenant that `POST web/sitegroups(id)/users` with a claim
+  login works as written;
+- deploy (`alembic upgrade head` creates `permission_scans`);
+- a scheduled "scan all" if you want the filter kept fresh.
+
 ### 2026-09-26 · Live workspace access: add and revoke people and groups
 
 **What.** Owners can now see who has access to a workspace, add people and
@@ -833,6 +929,61 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-26 — Group-member editing and unique-permission scans
+
+- **Tenant, read-only:**
+  - The API app (`5247dfcc-…`) holds Graph `Group.ReadWrite.All`,
+    `User.Read.All`, `Sites.FullControl.All` and Exchange `ManageAsApp`. It
+    has **no SharePoint application permission**. It has one certificate,
+    valid until 2027-09-24.
+  - None of the `sg-*` security groups have Entra owners; all are static,
+    cloud-only and not mail-enabled.
+  - Graph permissions on `itazuremigrationtarget2246int` items never set
+    `inheritedFrom`. The probe was capped at about 25 items after an
+    unbounded first attempt ran over 2 minutes and was stopped.
+  - The Azure CLI token is refused by SharePoint REST (`invalid_request`).
+  - The API's certificate-signed token was issued by Entra ID. SharePoint
+    answered 401 because the grant is missing, as expected.
+- **Tenant changes: none.** The SharePoint permission grant is left for the
+  user: `services/api/infra/setup-sharepoint-rest.sh`. Earlier grants were
+  blocked for the agent.
+- **Local config:** appended `SHAREPOINT_CERT_PATH` and `SHAREPOINT_KEY_PATH`
+  (paths only) to `services/api/.env`.
+- **API:**
+  - added `app/providers/{sharepoint_rest,sharepoint_permissions,demo_permissions}.py`,
+    `app/domain/{group_members,permission_scan}.py`,
+    `app/services/{group_service,permission_scan_service}.py`,
+    `app/api/routes/permissions.py`,
+    `alembic/versions/0010_permission_scans.py`,
+    `scripts/check_sharepoint_rest.py` and `infra/setup-sharepoint-rest.sh`;
+  - changed `config.py`, `deps.py`, `schemas.py`, `main.py`,
+    `db/repositories.py`, `store/memory.py`, `providers/workspace_access.py`
+    (Entra group membership), `requirements.txt` (`cryptography`), and
+    `infra/{main.bicep,deploy.sh}` (the certificate as secret settings
+    `SHAREPOINT_CERT_PEM` and `SHAREPOINT_KEY_PEM`).
+  - Tests: `tests/test_permissions.py` (29 tests). Full suite: 220 pass; the
+    2 `test_api` failures depend on `.env` and predate this.
+- **Frontend:**
+  - added `components/ui/dialog.tsx` and
+    `components/workspace/{principal-picker,group-members-dialog,unique-permissions}.tsx`;
+  - changed `workspace-access-panel.tsx` (shared picker, Members button),
+    `manage-workspace-page.tsx` (filter, Scan all, badges, section),
+    `lib/api/{types,client}.ts` and `lib/icons.ts` (new concept icons).
+  - `tsc` and `check:design` pass.
+- **Browser check:**
+  - Stopped the agent's :3000 dev server, then ran an in-memory API on
+    :8010 (Graph, database, certificate and migration-queue settings
+    blanked, so it couldn't touch the tenant or the shared queue) and a
+    dev UI on :3001.
+  - Drove it with Playwright: scan all, filter, tree, item sheet,
+    SharePoint group add, read-only directory group, and Members from
+    People and groups.
+  - Fixed a mid-word wrap in the sheet's path.
+  - Stopped both and restarted :3000 against the Azure API.
+- **Commits and deployment:** the user committed part of this mid-task
+  (`a74326e`, `c65e9e0`). Still uncommitted: `unique-permissions.tsx`,
+  `manage-workspace-page.tsx` and the `infra/` changes. No deployment.
 
 ### 2026-09-26 — Workspace access management; Graph 403 on compile
 
