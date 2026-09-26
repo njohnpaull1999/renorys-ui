@@ -22,6 +22,39 @@ IDs that are not secrets are recorded so they can be found again.
 
 ## Decisions
 
+### 2026-09-26 · A share root without permissions uses Azure Files' documented default
+
+**Symptom.** `mx_enumerate_activity` failed with
+`KeyError: 'x-ms-file-permission-key'` when a job migrated a whole share
+(source path empty).
+
+**Cause, reproduced against `polmigsrcqhcnxibi/hr-share`.** A share root that
+nobody has set permissions on returns no `x-ms-file-permission-key` from Get
+Directory Properties. Subdirectories and files do return one. The reader
+assumed every directory has a key. A second bug: the service names the file
+ID header `x-ms-file-id`, not `x-ms-file-file-id`.
+
+**Fix.**
+- `adapters/azure_files/reader.py`: when the job's root is the share root and
+  reports no key, use `DEFAULT_ROOT_SDDL`: the root ACL Microsoft Learn
+  documents for Azure Files ("Configure directory and file-level
+  permissions", checked 2026-09-26). The owner and group are Administrators
+  and SYSTEM, which the doc doesn't state; Azure Files' Administrators group
+  is always empty.
+- The item is marked, and the compiler reports it as
+  `SEC_DEFAULT_ROOT_PERMISSIONS` (info). Any other directory without a key
+  still fails, loudly.
+- `rest.py`: reads `x-ms-file-id`, and tolerates a missing key on the root.
+- The fake can model a share root without permissions.
+- Tests: reader (default root; only the root may lack a key), compiler (the
+  plan uses the documented descriptor; the verdict stays ready). 173 passed.
+- Verified by walking the real source share from its root as the user.
+
+**Alternatives rejected.**
+- Blocking whole-share migrations: this is the common case for new shares.
+- An empty or guessed root descriptor: it would silently change who can list
+  the root.
+
 ### 2026-09-26 · Multiplex migration P2: Azure Files → SharePoint, allow-only rewrite and exception groups
 
 **What.** Azure Files → SharePoint: from request to verified result. It runs in
@@ -681,6 +714,27 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-26 — Enumeration failure on a share root
+
+- Reproduced as the user against `polmigsrcqhcnxibi/hr-share`, read-only:
+  HEAD and GET on the root return no permission key and `x-ms-file-id: 0`;
+  a subdirectory and a file return keys.
+- Checked Microsoft Learn for the documented default root ACL.
+- Changed `reader.py`, `rest.py`, `compile.py`, `report.py`, the fake and
+  the tests; regenerated the schemas. `pytest`: 173 passed.
+- Walked the real share root with the fixed reader: 6 items, the default
+  root marked, the salaries Deny present.
+- Not deployed and not committed: pushing to master deploys the fix.
+
+### 2026-09-26 — Connection strings for the test file shares
+
+- Read-only: listed the `polmig*` storage accounts. `polmigsrcqhcnxibi` and
+  `polmigdstqhcnxibi` in `rg-polaris-migration` exist; shared key access is
+  disabled on both, as `infra/azure-files-test.bicep` intends.
+- Gave keyless, endpoint-only connection strings (no secret) and Entra
+  sign-in options. No account keys were read or printed, and none were
+  enabled.
 
 ### 2026-09-26 — Multiplex migration P2
 
