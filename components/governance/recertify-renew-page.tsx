@@ -7,11 +7,15 @@
  * due or whose lease is ending, and for the selected site, the attestation an
  * owner would give (recertification) and the decision on its future
  * (renewal). Before recertifying, the owner reviews who has access and can
- * stage removals (`site-access.tsx`). Sites and access are real; history is
- * illustrative; nothing is submitted. Data: `lib/mock/site-lifecycle.ts`.
+ * change it. When the site is a Polaris workspace (matched on its site URL),
+ * access is live: owners add and revoke people and groups through
+ * `WorkspaceAccessPanel`, and the change reaches Microsoft 365 at once.
+ * Otherwise removals are only staged (`site-access.tsx`). History is
+ * illustrative and the review itself isn't submitted. Data:
+ * `lib/mock/site-lifecycle.ts`.
  */
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   CalendarPlus,
   ExternalLink,
@@ -21,6 +25,9 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { isApiConfigured, listWorkspaces } from '@/lib/api/client'
+import type { ApiWorkspace } from '@/lib/api/types'
+import { WorkspaceAccessPanel } from '@/components/workspace/workspace-access-panel'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { SectionHeader } from '@/components/shared/section-header'
@@ -97,6 +104,7 @@ export function RecertifyRenewPage() {
   )
   const [selectedId, setSelectedId] = useState(queue[0]?.cert.site.id)
   const selected = queue.find((q) => q.cert.site.id === selectedId) ?? queue[0]
+  const workspaces = useWorkspacesBySiteUrl()
 
   return (
     <div className="flex flex-1 flex-col gap-6 p-6">
@@ -107,9 +115,9 @@ export function RecertifyRenewPage() {
 
       <PreviewNotice>
         Proof of concept. These are real sites from the tenant; which ones are due, and
-        why, is illustrative. People and groups with access are read from the tenant.
-        Removals are only staged on this page — nothing is changed in Microsoft 365 and
-        the review can’t be submitted.
+        why, is illustrative. For sites that are Polaris workspaces, adding and revoking
+        access is live and changes Microsoft 365 straight away. For other sites, removals
+        are only staged. The review itself can’t be submitted yet.
       </PreviewNotice>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
@@ -149,13 +157,39 @@ export function RecertifyRenewPage() {
           </CardContent>
         </Card>
 
-        {selected && <ReviewPanel key={selected.cert.site.id} item={selected} />}
+        {selected && (
+          <ReviewPanel
+            key={selected.cert.site.id}
+            item={selected}
+            workspace={workspaces.get(siteKey(selected.cert.site.url))}
+          />
+        )}
       </div>
     </div>
   )
 }
 
-function ReviewPanel({ item }: { item: QueueItem }) {
+const siteKey = (url: string) => url.trim().replace(/\/+$/, '').toLowerCase()
+
+/** Polaris workspaces by site URL, so a site can use live access management. */
+function useWorkspacesBySiteUrl() {
+  const [byUrl, setByUrl] = useState<Map<string, ApiWorkspace>>(new Map())
+  useEffect(() => {
+    if (!isApiConfigured) return
+    const controller = new AbortController()
+    listWorkspaces(controller.signal)
+      .then((all) =>
+        setByUrl(new Map(all.filter((w) => w.siteUrl).map((w) => [siteKey(w.siteUrl!), w]))),
+      )
+      .catch(() => {
+        // No match means the preview is shown, which is the right fallback.
+      })
+    return () => controller.abort()
+  }, [])
+  return byUrl
+}
+
+function ReviewPanel({ item, workspace }: { item: QueueItem; workspace?: ApiWorkspace }) {
   const { cert, renew } = item
   const site = cert.site
   // Owner answers are held locally so the form can be explored; nothing is sent.
@@ -284,12 +318,17 @@ function ReviewPanel({ item }: { item: QueueItem }) {
         <CardHeader>
           <CardTitle>1 · Review access</CardTitle>
           <CardDescription>
-            Who can reach this site, and through which group. Remove anyone who no longer
-            needs access before you recertify.
+            {workspace
+              ? `Who can reach ${workspace.displayName}. Add anyone who needs access and revoke anyone who no longer does before you recertify. Changes apply straight away.`
+              : 'Who can reach this site, and through which group. Remove anyone who no longer needs access before you recertify.'}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <AccessReview site={site} staged={staged} onStage={stage} onUnstage={unstage} />
+          {workspace ? (
+            <WorkspaceAccessPanel workspaceId={workspace.id} />
+          ) : (
+            <AccessReview site={site} staged={staged} onStage={stage} onUnstage={unstage} />
+          )}
         </CardContent>
       </Card>
 

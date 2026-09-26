@@ -6,7 +6,7 @@ import { ExternalLink, Info, Search, TriangleAlert, Wrench } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
 import { useCurrentUser } from '@/hooks/use-current-user'
-import { ApiError, listWorkspaces, resolveControlGap } from '@/lib/api/client'
+import { ApiError, getWorkspace, listWorkspaces, resolveControlGap } from '@/lib/api/client'
 import type { ApiWorkspace } from '@/lib/api/types'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { SectionHeader } from '@/components/shared/section-header'
@@ -14,6 +14,7 @@ import { DataSourceBanner } from '@/components/shared/data-source'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SensitivityBadge, StatusBadge } from '@/components/shared/status-badge'
+import { WorkspaceAccessPanel } from '@/components/workspace/workspace-access-panel'
 
 /**
  * Per-workspace management: a catalog to pick from, a detail pane for the
@@ -22,12 +23,11 @@ import { SensitivityBadge, StatusBadge } from '@/components/shared/status-badge'
  * where it lives), built against exactly the fields the service actually
  * returns.
  *
- * There is no edit form here on purpose. `CreateFlow`'s "manage" intent
- * already says this plainly for the AI-panel entry point: membership,
- * ownership and reclassification changes have no service endpoint yet. A
- * page that let you *appear* to submit those changes anyway — with nothing
- * underneath to receive them — would be worse than one that shows real data
- * and says, in the same view, what it cannot yet do.
+ * Access is live: owners add people (Microsoft 365 group owners or members)
+ * and groups (Edit or Read on the document library) and revoke them, through
+ * `WorkspaceAccessPanel`. Reclassification and lifecycle actions still have
+ * no service endpoint, so the page says so instead of offering a form with
+ * nothing underneath it.
  */
 
 const identity = <T,>(x: T) => x
@@ -196,32 +196,21 @@ function WorkspaceDetail({
       </dl>
 
       <div className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium text-foreground">
-          Owners
-        </h3>
-        <div className="flex flex-wrap gap-2">
-          {workspace.owners.length === 0 && (
-            <span className="text-sm text-muted-foreground">
-              No owners recorded.
-            </span>
-          )}
-          {workspace.owners.map((owner) => (
-            <span
-              key={owner}
-              className="rounded-full border border-border bg-muted px-2.5 py-1 text-xs text-foreground"
-            >
-              {owner}
-            </span>
-          ))}
-        </div>
+        <h3 className="text-sm font-medium text-foreground">People and groups</h3>
+        <WorkspaceAccessPanel
+          workspaceId={workspace.id}
+          onChanged={() => {
+            getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
+          }}
+        />
       </div>
 
       <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
         <Info className="mt-0.5 size-4 shrink-0" />
         <span>
-          This is read-only. Membership changes, reclassification and
-          lifecycle actions (archive, extend, retire) have no service endpoint
-          yet, so there is nothing here that could honestly submit them.
+          Reclassification and lifecycle actions (archive, extend, retire) have
+          no service endpoint yet, so there is nothing here that could honestly
+          submit them.
         </span>
       </div>
     </div>

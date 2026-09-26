@@ -410,3 +410,42 @@ export interface MigrationJob {
   createdAt: string
   updatedAt: string
 }
+
+// --- workspace access -------------------------------------------------------
+
+export type PrincipalKind = 'user' | 'group'
+/** People are owners or members of the workspace's Microsoft 365 group;
+ *  groups get Edit or Read on its document library. */
+export type AccessRole = 'Owner' | 'Member' | 'Edit' | 'Read'
+
+export interface DirectoryPrincipal {
+  id: string
+  kind: PrincipalKind
+  displayName: string
+  email: string | null
+  guest: boolean
+  /** Groups: "Security", "Microsoft 365" or "SharePoint". */
+  groupType: string | null
+  jobTitle: string | null
+}
+
+export interface AccessEntry {
+  principal: DirectoryPrincipal
+  role: AccessRole
+  source: string
+  /** False for SharePoint site groups, which are managed in SharePoint. */
+  revocable: boolean
+}
+
+export interface WorkspaceAccess {
+  workspaceId: string
+  entries: AccessEntry[]
+  /** The caller is an owner and Microsoft 365 is readable and writable. */
+  canManage: boolean
+  /** False when Microsoft 365 couldn't be read; `note` says why. */
+  live: boolean
+  note: string | null
+  minimumOwners: number
+  roles: Record<PrincipalKind, AccessRole[]>
+  externalSharing: ExternalSharing
+}

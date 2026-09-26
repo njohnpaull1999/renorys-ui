@@ -18,8 +18,10 @@
 
 import { isAuthConfigured } from '@/lib/auth/msal-config'
 import type {
+  AccessRole,
   ApiWorkspace,
   AuditEvent,
+  DirectoryPrincipal,
   Division,
   Health,
   Metric,
@@ -33,6 +35,8 @@ import type {
   PolicyEvaluation,
   Principal,
   ProvisioningRequest,
+  PrincipalKind,
+  WorkspaceAccess,
   WorkspaceRequestBody,
   WorkspaceTypeSpec,
 } from '@/lib/api/types'
@@ -86,7 +90,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'DELETE'
   body?: unknown
   signal?: AbortSignal
 }
@@ -243,6 +247,41 @@ export const resolveControlGap = (workspaceId: string, stepKey: string, signal?:
     method: 'POST',
     signal,
   })
+
+// --- workspace access ----------------------------------------------------
+
+/** Who can reach a workspace: Microsoft 365 group owners and members, and
+ *  groups with access to its document library. */
+export const getWorkspaceAccess = (workspaceId: string, signal?: AbortSignal) =>
+  request<WorkspaceAccess>(v1(`/workspaces/${encodeURIComponent(workspaceId)}/access`), { signal })
+
+/** Users and groups the access picker can offer. */
+export const searchPrincipals = (query: string, signal?: AbortSignal) =>
+  request<DirectoryPrincipal[]>(
+    v1(`/directory/principals${query ? `?q=${encodeURIComponent(query)}` : ''}`),
+    { signal },
+  )
+
+/** Owner-only. Checked against POL-003 and the sharing policy server-side. */
+export const grantWorkspaceAccess = (
+  workspaceId: string,
+  principalId: string,
+  kind: PrincipalKind,
+  role: AccessRole,
+  signal?: AbortSignal,
+) =>
+  request<WorkspaceAccess>(v1(`/workspaces/${encodeURIComponent(workspaceId)}/access`), {
+    method: 'POST',
+    body: { principalId, kind, role },
+    signal,
+  })
+
+/** Removes everything this principal has through Polaris-managed access. */
+export const revokeWorkspaceAccess = (workspaceId: string, principalId: string, signal?: AbortSignal) =>
+  request<WorkspaceAccess>(
+    v1(`/workspaces/${encodeURIComponent(workspaceId)}/access/${encodeURIComponent(principalId)}`),
+    { method: 'DELETE', signal },
+  )
 
 /** Workspaces the acting user actually has a relationship to — owner,
  *  secondary owner, member or reviewer — resolved server-side from the

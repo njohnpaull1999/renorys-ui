@@ -771,6 +771,22 @@ does not guarantee order). Schema migration `0007`.
 
 ## Audit log
 
+### 2026-09-26 — Re-verified Migration API deprecation status
+
+- User asked why P3 uses the SharePoint Migration API given deprecation
+  concerns. Re-fetched `migration-api-overview` (Microsoft Learn,
+  live check, not the subagent's cached copy) to get the current wording.
+- Confirmed: only the **legacy status queue** ("Provisioning Azure Queues
+  for migration job status tracking") is deprecating, second half of 2026;
+  the page tells callers to use `GetMigrationJobProgress` instead, which is
+  what `adapters/sharepoint/migration_api/client.py` already uses — P3
+  never provisions or reads that queue. No deprecation notice exists on
+  `CreateMigrationJob(Encrypted)`, `GetMigrationJobProgress`, or the
+  Migration API itself; the page's "What's new" log runs to December 2024
+  and it's the API SPMT (Microsoft's own tool) is built on.
+- No code changes; this confirms the P3 design decision. Answered the user
+  directly.
+
 ### 2026-09-26 — Multiplex migration P3
 
 - A research subagent downloaded and checked Microsoft Learn's Migration API
