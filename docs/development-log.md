@@ -23,6 +23,134 @@ Testing 3
 
 ## Decisions
 
+### 2026-09-26 · Basic site templates, hidden in SharePoint, applied by Polaris
+
+**What:**
+- **Templates:** one per workspace type in `services/api/app/site_templates/<id>/`,
+  each a `site-script.json` and a `manifest.json` (see the folder's README):
+  - Document Hub: owner, review date and status on Documents; a Policies
+    and Procedures library; Working, Published and Archive folders.
+  - Collaboration Team: Actions and Decisions lists; meeting and project
+    folders.
+  - External Collaboration: "Shared with Partners" and "Received from
+    Partners" libraries.
+  - GADD Deal Site: a Data Room library, Deal Team and Key Dates lists, and
+    deal-stage folders.
+  - Five Arrows Deal Site: IC Approvals and Portfolio Reporting; investment
+    stage folders.
+
+  All set UK regional settings.
+- **Code:**
+  - loader and resolver: `app/domain/site_templates.py`;
+  - publish and apply: `app/providers/site_templates.py`;
+  - `scripts/publish_site_templates.py`;
+  - `GET /catalog/templates` (each template with its publish status);
+  - `GraphProvisioner.apply_template` now applies the template;
+  - the workspace types' `templateName` comes from the repository
+    (e.g. "GADD Deal Site v2").
+
+**Only Polaris applies them:**
+- Published templates get View rights only for `SITE_TEMPLATE_VIEWERS` (the
+  tenant admin), so SharePoint hides them from everyone else's template
+  gallery.
+- Verified: Polaris applies them app-only even so.
+- An app can't hold View rights itself, so one named account has to.
+
+**Repository is the source of truth:**
+- Published copies carry `[polaris:<id> v<n>]` in their description.
+- Provisioning applies a template only when the tenant's version matches the
+  repository's; otherwise it records a "not published" control gap.
+- Failed actions and a still-running template are control gaps, not run
+  failures, because the site already exists.
+
+**Found on the tenant:**
+- `SiteDesignCreationInfo` has no `Version` field.
+- `GrantSiteDesignRights` needs `grantedRights` as a string (`"1"`).
+- `createSPList` on an existing list (a group site's Documents) reports
+  "already exists" at the list level but applies its subactions. That row
+  is treated as an update, not a failure.
+- `setDescription` fails when re-applied. The list-level `description` is
+  used instead, which moved every template to v2.
+
+**Rejected:**
+- *Visible templates that site owners could apply themselves:* the user
+  asked for Polaris only, and self-service would bypass governance.
+- *Storing the published IDs in the database:* the marker makes the tenant
+  self-describing, with no migration.
+
+**Follow-ups:**
+- make the Administration → Templates page real (`/catalog/templates`);
+- page and web-part templates;
+- `SHAREPOINT_HOST` in `services/api/.env` is an email address, not a URL.
+  The publish script takes `--tenant`, and applying derives the tenant from
+  the site URL.
+
+### 2026-09-26 · Site templates: investigation and proposal
+
+**What.** Added `docs/design/site-templates.md`: the options for creating,
+discovering and applying workspace templates, what was verified on the
+tenant, and a recommendation. No product code changed.
+
+**Recommendation:**
+- The template itself is a SharePoint site template (site design and site
+  script), with Polaris steps for what site scripts can't express (folders,
+  unique permissions, pages).
+- Its source lives in git under `templates/<id>/`, published to the tenant
+  by Polaris.
+- Polaris discovers templates with `GetSiteDesigns`, joined to its own
+  registry.
+- Provisioning applies them with `AddSiteDesignTask`, polls the run, and
+  records each action's outcome.
+
+**Why:**
+- Verified on the tenant: the API's certificate app can list, capture,
+  create and **apply** site templates app-only. That was the unknown; the
+  only prior evidence was a 2018 report of a 401.
+- It runs server-side with no new runtime, SharePoint admins can see the
+  templates, and git gives the version history SharePoint lacks.
+
+**Rejected:**
+- *PnP provisioning templates:* they need a PowerShell 7 Function next to
+  the Python services. Keep them as a later option for designed pages.
+- *A Polaris-only engine:* it would rebuild what SharePoint already does
+  server-side, and templates wouldn't exist in SharePoint.
+
+**Follow-ups:**
+- decide what each template contains;
+- fix `GrantSiteDesignRights` (probably a 64-bit number sent as a string);
+- build it in phases: registry and discovery, then publish, then apply.
+
+### 2026-09-26 · Test tenant staff directory (`scripts/seed_tenant_users.py`)
+
+**What.** A rerunnable script that gives the tenant a realistic staff
+directory: 20 fictional people across the seven Polaris divisions, with
+job titles, a manager chain (division head → manager → staff), London /
+GB, and a Microsoft 365 Business Premium (`SPB`) licence each. It also
+licenses the two sign-in accounts (nithish.rajkrish and revathi.johnpaul),
+which own workspaces but had no licence (needed to use SharePoint). Two
+licences are kept spare.
+
+**Why this shape:**
+- `department` is the exact Polaris division name. `GraphDirectory`
+  resolves it to a division code, so pickers and naming get real divisions
+  instead of blanks.
+- Managers give later access reviews and approvals a hierarchy to use.
+- It runs as the signed-in Azure CLI admin through their delegated token.
+  The API's app registration can't create users, and shouldn't be able to.
+- Rerunnable: existing users are updated, never recreated, and their
+  passwords are never touched.
+- New users get random passwords they must change at first sign-in. The
+  passwords are written only to `services/api/.secrets/tenant-users/passwords.csv`
+  (gitignored, mode 0600) and never printed.
+
+**Rejected:**
+- *Licensing the three `migrationtest*` accounts:* they're migration test
+  fixtures, set to US, and don't need SharePoint access as themselves.
+- *Using all 24 free licences:* two spare means a new need doesn't force
+  removing someone.
+- *Department security groups:* not asked for. They're the natural next
+  step for testing group access.
+
 ### 2026-09-26 · Display-only normalisation of "Polaris" in service-provided text
 
 **What.**
@@ -1350,6 +1478,102 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-26 — Created and published site templates; applied to a test site
+
+- **Code:**
+  - added `app/site_templates/` (5 templates plus a README),
+    `app/domain/site_templates.py`, `app/providers/site_templates.py`,
+    `scripts/publish_site_templates.py` and `tests/test_site_templates.py`
+    (16 tests);
+  - changed `providers/graph.py` (`apply_template`), `providers/mock.py`,
+    `api/deps.py`, `api/schemas.py`, `api/routes/catalog.py`, `config.py`
+    (`SITE_TEMPLATE_VIEWERS`), `domain/specs.py` (template IDs `tpl-*`
+    without versions; old versioned IDs still resolve) and
+    `tests/test_provisioning.py`.
+  - Full suite: 237 pass; the 2 `test_api` failures depend on `.env` and
+    predate this.
+- **Local config:** appended `SITE_TEMPLATE_VIEWERS=CloudAventa@CloudAventa.onmicrosoft.com`
+  to `services/api/.env`.
+- **Tenant changes, as the API app:**
+  - Published 5 site scripts and 5 site templates ("Polaris · …", WebTemplate
+    64), each visible only to CloudAventa@: Collaboration Team
+    `9426c6ff-…`, Document Hub `42270293-…`, External Collaboration
+    `3ee8c25f-…`, Five Arrows Deal Site `38995642-…`, GADD Deal Site
+    `7b272112-…`.
+  - The first publish failed on `Version` after creating the Collaboration
+    Team script. The rerun found and reused it, so there's no duplicate
+    (5 scripts, 5 templates).
+  - Republished as v2 after the description change.
+- **Applied to IT-test15-INT** (`ittest15int`) through
+  `GraphProvisioner.apply_template`, four times:
+  1. v1: 10 of 11 actions and 3 folders. Documents was reported "already
+     exists", but its columns and description applied.
+  2. v1: 9 of 11 (setDescription failed on re-apply).
+  3. v2: 9 of 9 in 52 seconds.
+  4. v2: 9 of 9 in 21 seconds.
+- **The site now has:** Document Owner, Review Date and Document Status on
+  Documents; a Policies and Procedures library; Working, Published and
+  Archive folders; UK regional settings (2057, 24-hour). No duplicate
+  columns.
+- Not deployed; not committed.
+
+### 2026-09-26 — Site templates investigation
+
+- **Read code:** templates are hard-coded IDs in `app/domain/specs.py`;
+  `GraphProvisioner.apply_template` raises `ControlUnavailable`; the
+  Templates admin page is a static mock.
+- **Research:** a subagent read Microsoft Learn and PnP documentation on
+  site designs and scripts, the script schema, PnP provisioning, Graph
+  site-structure APIs and org templates. Read-only.
+- **Tenant, read-only, as the API app (certificate):**
+  - `GetSiteDesigns` and `GetSiteScripts` on the root and `-admin` hosts:
+    0 of the tenant's own; 30 from Microsoft (`store: 1`).
+  - `GetSiteScriptFromWeb` on FA-test17-CONF returned a script
+    (createSPList for Documents, branding, sharing, regional settings).
+- **Tenant, write test, reversible and cleaned up, as the API app:**
+  - created site script `ff06b851-…` and site template `d98fe206-…`
+    ("Polaris check - delete me", WebTemplate 64);
+  - `GrantSiteDesignRights` failed with 400 (Edm.Int64 conversion), so the
+    template was visible in the gallery for about 40 seconds;
+  - `AddSiteDesignTask` on FA-test17-CONF (task `b8e4e3c0-…`) completed in
+    about 30 seconds with outcome 0, and created the list "Polaris template
+    check".
+  - Cleanup: the list was recycled (it's in FA-test17-CONF's recycle bin),
+    and the template and script were deleted. The tenant is back to 0
+    templates and 0 scripts.
+- **Added** `docs/design/site-templates.md`. No product code changed; not
+  committed.
+
+### 2026-09-26 — Populated the tenant with staff users
+
+- **Read-only checks:**
+  - Licences: `SPB` (Microsoft 365 Business Premium) had 25 enabled and 1
+    used (the admin account).
+  - Existing users: the admin; `migrationtest1-3` (US, unlicensed);
+    nithish.rajkrish and revathi.johnpaul (unlicensed); two guests.
+  - Domain `CloudAventa.onmicrosoft.com`.
+- **Added** `services/api/scripts/seed_tenant_users.py`. A dry run showed
+  22 of 24 free licences needed.
+- **Tenant changes**, made as CloudAventa@ through the Azure CLI:
+  - created 20 users: daniel.okoro, mei.chen, tomasz.nowak, charlotte.ashby,
+    rahul.mehta, isabelle.fournier, kwame.mensah, victoria.lang,
+    omar.haddad, sophie.brennan, marcus.webb, aisha.rahman, luca.romano,
+    helen.carter, arjun.patel, grace.oneill, natalie.brooks,
+    samuel.adeyemi, fiona.macleod and yusuf.ali (all
+    `@CloudAventa.onmicrosoft.com`);
+  - set their managers;
+  - assigned `SPB` to all 20 plus nithish.rajkrish and revathi.johnpaul,
+    after setting those two accounts' usage location to GB (required for
+    licensing).
+  - `SPB` is now 23 of 25 used.
+- **Initial passwords:** in `services/api/.secrets/tenant-users/passwords.csv`
+  (0600, directory 0700, gitignored), 20 rows. Not printed, not logged.
+- **Verified:**
+  - Polaris' `GraphDirectory` search returns the new people with division
+    codes (e.g. Charlotte Ashby → GA, Grace O'Neill → FIN, Yusuf Ali →
+    COMP).
+  - Kwame Mensah's manager reads back as Rahul Mehta.
 
 ### 2026-09-26 — Display normalisation of legacy "Polaris" text
 
