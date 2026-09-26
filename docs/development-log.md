@@ -22,6 +22,69 @@ IDs that are not secrets are recorded so they can be found again.
 
 ## Decisions
 
+### 2026-09-26 · Live workspace access: add and revoke people and groups
+
+**What.** Owners can now see who has access to a workspace, add people and
+groups from a searchable dropdown, and revoke access, in **Manage Workspace**
+and **Recertify & Renew**. Changes go straight to Microsoft 365.
+- API:
+  - `GET /workspaces/{id}/access` and `GET /directory/principals?q=`;
+  - `POST /workspaces/{id}/access` `{principalId, kind, role}`;
+  - `DELETE /workspaces/{id}/access/{principalId}`.
+- Code:
+  - rules in `app/domain/workspace_access.py`;
+  - Graph and in-memory providers in `app/providers/workspace_access.py`;
+  - `app/services/access_service.py` and `app/api/routes/access.py`;
+  - UI: `components/workspace/workspace-access-panel.tsx`.
+
+**How access is modelled.** A workspace is a group-connected site:
+- **People** become owners or members of its Microsoft 365 group. That's
+  what SharePoint honours for a group site, and it keeps Teams and Planner
+  consistent.
+- **Groups** get **Edit** or **Read** as a Graph permission on the document
+  library root (`/drives/{id}/root/invite` with the group's `objectId`,
+  `requireSignIn`, no email). Microsoft 365 groups can't contain other
+  groups, so a group can't be an owner or member.
+
+**Rules, enforced server-side before Graph is called:**
+- only owners (primary or secondary) change access;
+- POL-003: Confidential and above keep ≥2 owners, everything else ≥1;
+- no guests on a workspace whose external sharing is disabled;
+- no duplicate grants (revoke first to change a role);
+- no changes when Microsoft 365 couldn't be read (the snapshot falls back
+  to Polaris's record, marked not live).
+
+A grant or revoke also updates `Workspace.owners`/`members` (which decides
+who may manage) and writes an audit event.
+
+**Not revocable here:**
+- SharePoint's own site groups: shown, and managed in SharePoint;
+- the workspace's **own Microsoft 365 group**, which appears on the library
+  root as the "<name> Owners" claim. Found on the tenant: before it was
+  excluded, the snapshot offered it as a revocable group, and revoking it
+  would have locked every owner out of the library.
+
+**Recertify & Renew.** A site is matched to a workspace by site URL. Matched
+sites get the live panel; others keep the staged-removal preview.
+
+**Rejected:**
+- *Using the `sg-<name>-Owners/-Members` security groups:* they aren't
+  wired to site permissions, so changing them wouldn't change access.
+- *Staging revocations until "Submit review":* the review submission doesn't
+  exist yet, and staged-but-never-applied removals would give a false sense
+  of remediation.
+- *Adding groups to site groups through SharePoint REST:* it needs a
+  SharePoint-scoped token (certificate). The Graph permission works with
+  the API's existing app-only secret.
+
+**Permissions.** No new ones. The API app already has Graph
+`Group.ReadWrite.All`, `User.Read.All` and `Sites.FullControl.All`. Reads
+need Graph credentials; writes also need `GRAPH_ENABLED`.
+
+**Follow-ups:**
+- deploy the API so the Azure-hosted instance serves the new routes;
+- extend to per-folder access if owners ask for it.
+
 ### 2026-09-26 · Multiplex migration P3: SharePoint Migration API writer (content only, security first)
 
 **What.** A second SharePoint writer: bulk import through the Migration API,
@@ -770,6 +833,46 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-26 — Workspace access management; Graph 403 on compile
+
+- **Graph 403 in `mx_compile_activity`:**
+  - App Insights traced it to `/directoryObjects/getByIds`.
+  - `Directory.Read.All` had been granted to the migration MI before the
+    failure, so this was a stale cached MI token.
+  - Restarted Function App `func-polmig-hx6pkce7wovkc`. If it recurs, the
+    token cache can last up to 24h.
+- **Workspace access (see Decisions):**
+  - API: added `app/domain/workspace_access.py`,
+    `app/providers/workspace_access.py`, `app/services/access_service.py`
+    and `app/api/routes/access.py`; changed `app/api/schemas.py`,
+    `app/api/deps.py` (`build_access`, closed on shutdown) and `app/main.py`
+    (router registered with the API key dependency).
+  - Tests: added `tests/test_workspace_access.py` (26 tests). Full suite:
+    191 pass. The 2 `test_api` failures depend on `.env` and predate this.
+    With `.env`'s `MIGRATION_EVENTS_TOPIC_ENDPOINT` set, 2 `test_migrations`
+    "no engine" tests also fail; they pass with it blank.
+  - Frontend: added `components/workspace/workspace-access-panel.tsx` (Base
+    UI Combobox with server-side search). Changed
+    `lib/api/{types,client}.ts`, `components/workspace/manage-workspace-page.tsx`
+    and `components/governance/recertify-renew-page.tsx`. `tsc` and
+    `check:design` pass.
+- **Tenant verification (cloudaventa), workspace HR-test10-INT, group
+  `46f90636-1497-4117-9799-404cb736c747`:**
+  - Ran a local API on port 8765 and read access and principal search
+    through it. It also started the migration status consumer against the
+    shared queue, so it was stopped after the reads.
+  - Called the provider directly:
+    - granted Read on the library to `sg-FIN-test05-INT-Members`, read it
+      back, and revoked it;
+    - added `migrationtest1` as a group member, read it back, and removed
+      them.
+  - Both round trips succeeded, so the tenant is unchanged.
+  - Found and fixed: the workspace's own Microsoft 365 group was being
+    offered for revocation.
+- No deployment. The user committed the work so far as `ed16ca9`, before
+  the fix for the workspace's own group; that fix, its test and this entry
+  are uncommitted.
 
 ### 2026-09-26 — Re-verified Migration API deprecation status
 
