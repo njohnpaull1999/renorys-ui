@@ -22,6 +22,62 @@ IDs that are not secrets are recorded so they can be found again.
 
 ## Decisions
 
+### 2026-09-26 · Multiplex migration P3: SharePoint Migration API writer (content only, security first)
+
+**What.** A second SharePoint writer: bulk import through the Migration API,
+for throughput and timestamp fidelity.
+- `adapters/sharepoint/migration_api/`:
+  - `package.py`: the manifest XML, files only;
+  - `crypto.py`: AES-256-CBC;
+  - `storage.py`: SAS blob upload with a snapshot, and the legacy queue;
+  - `client.py`: REST provision, create job, progress, targets;
+  - `writer.py`: import per batch.
+- Chosen per job: `options.sharepointWriter` is auto (the Migration API at
+  500 files or 2 GiB), graph, or migrationApi. It becomes the plan's commit
+  protocol and is part of the plan hash.
+- The API accepts `sharepointWriter`; the UI shows a "Transfer method"
+  select for workspace destinations. `cryptography` was added to the
+  engine's requirements.
+
+**Why this shape.** A research subagent checked Microsoft Learn's Migration
+API and content-migration schema pages. They **don't document** that an
+imported item gets its role assignments atomically. The package's
+permission semantics are also mostly undocumented: `ObjectType` values,
+built-in role IDs, and the Entra group login format. So:
+- **Packages carry no role assignments.**
+- **Files land only where permissions are already right.** Inheriting files
+  go into their final folder; unique ones go into the no-grant staging
+  folder, then get REST permissions and move, as in P2.
+
+That keeps "no exposure window" without trusting undocumented behaviour.
+
+**Documented requirements it follows:**
+- SharePoint-provided containers with **mandatory** encryption, using their
+  key;
+- a unique IV per blob, including the manifests;
+- **a snapshot on every blob**;
+- the mandatory `SourceType`;
+- polling `GetMigrationJobProgress`, since the queue is being deprecated.
+
+**Idempotency:**
+- File IDs are UUID5 of the idempotency key, so a re-import replaces the
+  file (the documented resubmission behaviour).
+- Pending markers before a job is created let a retry after a crash
+  confirm what landed instead of re-importing.
+
+**Still to confirm on the tenant** (design §9.5):
+- the REST form and response of `ProvisionMigrationContainers`;
+- `UserGroup.xml` versus `UserGroupMap.xml` (both are written);
+- `FileValue` naming the blob;
+- whether a File needs a companion ListItem;
+- managed-identity app-only acceptance.
+
+**Alternatives rejected.**
+- Role assignments in the package: atomicity is undocumented.
+- Our own storage containers: that needs a storage account and SAS
+  generation. SharePoint-provided containers need neither.
+- The legacy queue: its deprecation is announced.
+
 ### 2026-09-26 · A share root without permissions uses Azure Files' documented default
 
 **Symptom.** `mx_enumerate_activity` failed with
@@ -714,6 +770,33 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-26 — Multiplex migration P3
+
+- A research subagent downloaded and checked Microsoft Learn's Migration API
+  and schema pages. Its notes and local copies are in the session
+  scratchpad (`spmig/`), not the repo.
+- Engine:
+  - added `adapters/sharepoint/migration_api/{package,crypto,storage,client,writer}.py`;
+  - `models.py` (`sharepointWriter`), `compile.py` (`commit_protocol`, in
+    the plan hash), `multiplex.py` (writer choice and batch dispatch),
+    `context.py`;
+  - `adapters/sharepoint/{client,rest,writer}.py`: `library_url`, and the
+    shared helpers renamed to public names;
+  - `requirements.txt` gains `cryptography`.
+- Engine tests: `fake_migration_api.py`, `test_migration_api_storage.py`,
+  `test_migration_api_client.py`, `test_multiplex_spo_api.py` (§10.6 via
+  the API, no exposure window, encryption, rerun, crash resume, auto
+  choice, manifest shape). `pytest` 189 passed; `ruff` clean.
+- API: `sharepointWriter` on `FileShareMigrationBody`, passed into the event
+  options. Tests: 165 passed in memory; the same 2 `.env`-dependent
+  failures as before.
+- UI: a "Transfer method" select. tsc and the design check are clean.
+- Docs: design §9.3 Migration API row, new §9.5 (confirmed versus not),
+  §11, §15 P3; README.
+- No tenant, Azure or deployment changes. Nothing committed. The P2 grant
+  script already covers the permission the Migration API needs
+  (SharePoint `Sites.FullControl.All`).
 
 ### 2026-09-26 — Enumeration failure on a share root
 

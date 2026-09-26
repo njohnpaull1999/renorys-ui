@@ -689,7 +689,7 @@ migration_orchestrator (one per job)
 | **Azure Files** | Directories are created parents first with their final descriptor and the key marker. The destination root must be new: Polaris never changes permissions on a directory it didn't create.<br>For each file:<br>1. `Create File` at `~polaris-<key>.tmp` next to the target, with the final descriptor (inline, or a permission key if over 8 KiB), `x-ms-file-property-semantics: Restore` (x-ms-version 2026-02-06+) so it's applied exactly, and the key marker in metadata.<br>2. Stream the content: `Get File` ranges → `Put Range`, 4 MiB each, with a per-range MD5. Server-side `Copy File` isn't used, because it authorises its source only with a key or SAS and migrations run keyless; `Put Range From URL` with an OAuth source is the server-side option still to evaluate.<br>3. Verify the length and MD5.<br>4. Rename to the final name (replace per conflict policy).<br>5. Set attributes, timestamps and `Content-MD5` last. Set File Properties clears the MD5 unless it's resent.<br>Directory timestamps are set after all files, deepest first. | None: the object never exists without its final ACL. A crash leaves only the temp file, which the retry replaces. |
 | **SMB (on-prem, deferred)** | SMB2 CREATE with a security-descriptor create context on a temp name, write, set basic info, rename. | None |
 | **SharePoint (Graph + REST)**, built in P2 | 1. The job root is created and given its planned permissions before anything goes in. The root must be new.<br>2. Exception groups are created (idempotent by `mailNickname`) before any folder.<br>3. A `_polaris-staging` folder under the root gets unique permissions with **no grants**.<br>4. An item whose grants equal its parent's is created in place: it inherits exactly the plan.<br>5. An item with its own permissions is uploaded or created in staging, given them through SharePoint REST (`breakroleinheritance(copyRoleAssignments=false)`, then `addroleassignment`), then moved into place. Unique permissions travel with a moved item.<br>6. Committed items are recorded in the job store's commit log. A marker column would change the library's schema.<br>7. Staging is deleted at the end. | None: nothing is ever reachable through a parent with more access than planned. Staging is visible only to site administrators, who can see everything anyway. |
-| **SharePoint (Migration API)** | Package per batch with role assignments in the manifest. | None |
+| **SharePoint (Migration API)**, built in P3 | Folders, exception groups and the staging folder are created as for Graph.<br>Per batch, a package imports **files only, with no role assignments**:<br>- a file that inherits lands in its final folder, whose permissions already are the plan's;<br>- a file with its own permissions lands in the no-grant staging folder, then gets its permissions through REST and moves into place.<br>The package uses SharePoint-provided containers with mandatory AES-256-CBC (their key, a fresh IV per blob in `IV` metadata) and a snapshot on every blob. The job is polled with `GetMigrationJobProgress`. File IDs are UUID5 of the idempotency key, so a re-import replaces rather than duplicates. Pending markers let a retry confirm what already landed instead of re-importing. | None. It doesn't rely on package role assignments, whose atomicity Microsoft doesn't document. |
 | **Blob** | Put blocks, then commit the block list with metadata. | Container scope only, which is the destination's whole security model |
 | **ADLS Gen2** | Create in a staging directory whose ACLs are migration-only, set the ACL, then rename (or set the ACL on create — verify). | None |
 
@@ -713,6 +713,36 @@ Any mismatch is a job-level finding. A widening mismatch marks the job
 `PartiallySucceeded` with a security finding, however many files copied.
 
 ---
+
+### 9.5 SharePoint Migration API: what's confirmed and what isn't (P3)
+
+Checked against Microsoft Learn's migration API and content-migration schema
+pages on 2026-09-26.
+
+**Documented, and relied on:**
+- `CreateMigrationJobEncrypted` (REST body with `options.AES256CBCKey`) and
+  `GetMigrationJobProgress` (poll about once a minute).
+- Encryption is mandatory with SharePoint-provided containers: AES-CBC-256,
+  a unique IV per blob, including the manifests.
+- Every blob needs a snapshot.
+- `SourceType` is mandatory in ExportSettings.
+- Resubmitting a file replaces it and all its versions.
+- Packages should stay under 250 MB or 250 items.
+
+**Not documented, so the design doesn't rely on it:**
+- An item imported atomically with its role assignments.
+- The package's permission semantics: `ObjectType` values, built-in role IDs,
+  and the Entra group login. Permissions go through REST instead, and files
+  land only where permissions are already right.
+
+**Unconfirmed, and to verify on the first tenant run:**
+- the REST forms of `ProvisionMigrationContainers` and how its response
+  encodes `EncryptionKey`;
+- whether the user map is read as `UserGroup.xml` or `UserGroupMap.xml`
+  (both are written);
+- that `FileValue` names the content blob;
+- whether a File needs a companion ListItem object;
+- whether managed-identity app-only tokens are accepted.
 
 ## 10. File share → file share (first slice)
 
@@ -871,6 +901,8 @@ migration-manager/
                     graph_directory.py (Directory over Graph, Directory.Read.All)          [P1]
                     lower_spo.py (L2 allow-only rewrite), evaluators/spo.py                [P2]
   drift.py          daily exception-group drift check                                     [P2]
+  adapters/sharepoint/migration_api/  package.py (manifests), crypto.py, storage.py (SAS blobs,
+                    snapshots), client.py (REST), writer.py (import per batch, security first)  [P3]
                     evaluators/{spo,posix,rbac}.py, L2 lowering (P2+)
   store/            job_store.py — manifest, plan and report shards in blob                [P1]
   multiplex.py      activity bodies: enumerate, compile, prepare, copy, finalize, verify    [P1]
@@ -1013,7 +1045,7 @@ binary descriptor codec.
 | **P0** ✅ | Canonical v1, capability schema and declarations, NTFS evaluator, compiler L0 and L3, loss report; fake Azure Files | Property tests green; the §10.5 example compiles to a report with only `FILE_ID_CHANGED`. **Met 2026-09-25.** |
 | **P1** 🟡 | **Azure Files → Azure Files.** Reader and writer (REST, backup intent), streamed content (Copy File needs a key or SAS), temp-then-rename commit, verification, job artefacts in blob; API plan and report endpoints; UI plan review and approval | A tenant share-to-share migration with a Deny descriptor verifies with zero findings. **Built and passing in memory (2026-09-26); the tenant run waits on `infra/setup-azure-files-test.sh`.** |
 | **P2** 🟡 | **Azure Files → SharePoint.** SID → Entra resolution, SharePoint evaluator, L2 allow-only rewrite, exception groups with the `exception_groups` table and drift check, staged Graph writer with unique scopes | The §10.6 example behaves as specified in every row; verification shows J. Smith has no access at the destination. **Met in memory (2026-09-26): `tests/test_lower_spo.py`, `tests/test_multiplex_spo.py`, and property tests with mutation checks. The tenant run waits on the grants in `infra/setup-sharepoint-destination.sh`.** |
-| **P3** | SharePoint Migration API writer (fidelity and throughput) | Same results as P2 on a large share, with no exposure window |
+| **P3** 🟡 | SharePoint Migration API writer (fidelity and throughput) | Same results as P2 on a large share, with no exposure window. **Met in memory (2026-09-26): `tests/test_multiplex_spo_api.py`. The tenant run must first confirm the unconfirmed REST forms and schema details (§9.5).** |
 | **P4** | Blob and ADLS adapters (RBAC-first evaluator for ADLS) | Invariant tests cover the RBAC-overrides-ACL case |
 | Deferred | On-prem SMB reader (§10.3) | — |
 

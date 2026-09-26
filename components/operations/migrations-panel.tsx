@@ -248,6 +248,7 @@ function CreateMigrationForm({
   const [fsDestination, setFsDestination] = useState<FileShareLocation>(emptyLocation)
   /** Where a file share goes: another share, or a governed workspace's site. */
   const [fsDestKind, setFsDestKind] = useState<MigrationLocationKind>('azureFiles')
+  const [spWriter, setSpWriter] = useState<'auto' | 'graph' | 'migrationApi'>('auto')
   const [requireApproval, setRequireApproval] = useState(true)
   const [displayName, setDisplayName] = useState('')
   const [sourceSiteUrl, setSourceSiteUrl] = useState('')
@@ -289,6 +290,7 @@ function CreateMigrationForm({
     setFsSource(emptyLocation)
     setFsDestination(emptyLocation)
     setFsDestKind('azureFiles')
+    setSpWriter('auto')
     setRequireApproval(true)
   }, [])
 
@@ -307,7 +309,7 @@ function CreateMigrationForm({
             source: clean(fsSource),
             ...(fsDestKind === 'azureFiles'
               ? { destination: clean(fsDestination) }
-              : { destinationWorkspaceId, destinationFolder: destinationFolder.trim() }),
+              : { destinationWorkspaceId, destinationFolder: destinationFolder.trim(), sharepointWriter: spWriter }),
             conflictBehavior: conflictBehavior === 'rename' ? 'skip' : conflictBehavior,
             dryRun,
             requireApproval,
@@ -341,6 +343,7 @@ function CreateMigrationForm({
       fsSource,
       fsDestination,
       fsDestKind,
+      spWriter,
       requireApproval,
       displayName,
       sourceSiteUrl,
@@ -460,6 +463,21 @@ function CreateMigrationForm({
                     onChange={(e) => setDestinationFolder(e.target.value)}
                     placeholder="Imported/HR"
                   />
+                </Field>
+                <Field
+                  label="Transfer method"
+                  hint="The Migration API imports in bulk and is faster for large shares. Permissions are applied the same way either way."
+                >
+                  <select
+                    name="sharepointWriter"
+                    value={spWriter}
+                    onChange={(e) => setSpWriter(e.target.value as typeof spWriter)}
+                    className={selectClass}
+                  >
+                    <option value="auto">Automatic (by size)</option>
+                    <option value="graph">Microsoft Graph</option>
+                    <option value="migrationApi">SharePoint Migration API</option>
+                  </select>
                 </Field>
               </>
             )}

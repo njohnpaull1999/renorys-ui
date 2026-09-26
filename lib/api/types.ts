@@ -249,6 +249,8 @@ export interface FileShareMigrationBody {
   /** …a governed workspace's site, into a new folder of its library. */
   destinationWorkspaceId?: string | null
   destinationFolder?: string
+  /** SharePoint only: Graph, the Migration API (bulk import), or auto. */
+  sharepointWriter?: 'auto' | 'graph' | 'migrationApi'
   conflictBehavior?: ConflictBehavior
   dryRun?: boolean
   requireApproval?: boolean
