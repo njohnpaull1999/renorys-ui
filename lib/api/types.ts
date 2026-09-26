@@ -217,11 +217,91 @@ export interface Health {
 export type MigrationStatus =
   | 'Queued'
   | 'Enumerating'
+  | 'Compiling'
+  | 'AwaitingApproval'
   | 'Copying'
+  | 'Verifying'
   | 'Succeeded'
   | 'PartiallySucceeded'
   | 'Failed'
   | 'Cancelled'
+  | 'PolicyBlocked'
+
+export type MigrationLocationKind = 'sharepoint' | 'azureFiles'
+
+/** A directory in an Azure file share. */
+export interface FileShareLocation {
+  account: string
+  share: string
+  path: string
+}
+
+/**
+ * An Azure Files → Azure Files migration. The engine compiles a plan and a
+ * loss report before anything moves: blocking losses stop the job, degraded
+ * ones wait for a second person when `requireApproval` is set.
+ */
+export interface FileShareMigrationBody {
+  displayName: string
+  source: FileShareLocation
+  destination: FileShareLocation
+  conflictBehavior?: ConflictBehavior
+  dryRun?: boolean
+  requireApproval?: boolean
+  scheduledAt?: string | null
+}
+
+export interface LossSummary {
+  blocking: number
+  degraded: number
+  info: number
+}
+
+export type LossSeverity = 'blocking' | 'degraded' | 'info'
+
+/** One entry of the compiler's loss report (design doc §8.6). */
+export interface LossEntry {
+  id: string
+  itemId: string | null
+  path: string | null
+  category: string
+  code: string
+  severity: LossSeverity
+  detail: string
+  affectedPrincipals: string[]
+  decision: string
+  remediation: string | null
+  count: number | null
+}
+
+/** Something verification found at the destination the plan didn't expect. */
+export interface VerificationFinding {
+  path: string
+  code: string
+  detail: string
+  widening: boolean
+}
+
+export interface PlanDecision {
+  approved: boolean
+  decidedBy: string
+  decidedAt: string
+  note: string | null
+  planHash: string
+}
+
+export interface LossReport {
+  migrationId: string
+  planHash: string | null
+  verdict: 'ready' | 'needsApproval' | 'blocked' | null
+  summary: LossSummary | null
+  entries: LossEntry[]
+  entriesTotal: number
+  truncated: boolean
+  findings: VerificationFinding[]
+  findingsTotal: number
+  decision: PlanDecision | null
+}
 
 export type ConflictBehavior = 'skip' | 'overwrite' | 'rename'
 
@@ -256,8 +336,18 @@ export interface MigrationJob {
   sourceSiteUrl: string
   sourceLibrary: string
   sourceFolder: string
-  destinationWorkspaceId: string
+  /** Null for a file-share destination (see `destinationLocation`). */
+  destinationWorkspaceId: string | null
   destinationFolder: string
+  sourceKind: MigrationLocationKind
+  destinationKind: MigrationLocationKind
+  sourceLocation: FileShareLocation | null
+  destinationLocation: FileShareLocation | null
+  planHash: string | null
+  verdict: LossReport['verdict']
+  lossSummary: LossSummary | null
+  findingsTotal: number
+  decision: PlanDecision | null
   conflictBehavior: ConflictBehavior
   dryRun: boolean
   status: MigrationStatus

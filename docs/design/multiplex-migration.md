@@ -598,6 +598,30 @@ is broader than the source's. The compiler handles this in two steps.
 A destination that is *narrower* is reported as `SEC_SCOPE_NARROWER`
 (degraded), because people lose access they had.
 
+**Roles that bypass file ACLs** (found while building P1):
+- **Which roles:**
+  - *Storage File Data SMB Admin* and *SMB MI Admin* carry backup
+    semantics over SMB.
+  - The *Privileged Reader* and *Privileged Contributor* roles read and write
+    any file over REST.
+  - *SMB Take Ownership* lets its holder take ownership of any file.
+- **How they're modelled:** as scope `overrides`, so effective rights are
+  `(item ∩ entries) ∪ overrides`. Treating them as intersecting would
+  understate what the destination allows.
+- **Checks:** the same membership-independent check runs separately on
+  overrides.
+- **Unknown or conditioned roles fail closed:**
+  - an unrecognised role whose definition carries file data actions, such
+    as a custom role, raises;
+  - so does an assignment with an ABAC condition, because ignoring the
+    condition would overstate the *source*.
+
+**The migration identity is left out of the comparison.** It needs
+Privileged Reader on the source and Privileged Contributor on the
+destination, which would otherwise count as a widening on every item. Its
+grants are removed from both scopes before comparing (`SEC_MIGRATION_IDENTITY`,
+info), and the report asks for them to be removed after the job.
+
 ---
 
 ## 9. Orchestration
@@ -645,7 +669,7 @@ migration_orchestrator (one per job)
 
 | Adapter | Protocol | Exposure window |
 |---|---|---|
-| **Azure Files** | 1. `Create File` at `~polaris-<key>.tmp` in the target directory: hidden, final security descriptor (inline, or permission key if over 8 KiB), `x-ms-file-property-semantics: Restore` so it's applied exactly.<br>2. `Put Range`, or server-side `Copy File` with `x-ms-file-permission-copy-mode: override`.<br>3. Verify length and MD5.<br>4. Set timestamps (last, because writes move last-write time).<br>5. Rename to the final name (replace per conflict policy) and set the key marker. | None: the object never exists without its final ACL. A crash leaves only the temp file, which the retry overwrites. |
+| **Azure Files** | Directories are created parents first with their final descriptor and the key marker. The destination root must be new: Polaris never changes permissions on a directory it didn't create.<br>For each file:<br>1. `Create File` at `~polaris-<key>.tmp` next to the target, with the final descriptor (inline, or a permission key if over 8 KiB), `x-ms-file-property-semantics: Restore` (x-ms-version 2026-02-06+) so it's applied exactly, and the key marker in metadata.<br>2. Stream the content: `Get File` ranges → `Put Range`, 4 MiB each, with a per-range MD5. Server-side `Copy File` isn't used, because it authorises its source only with a key or SAS and migrations run keyless; `Put Range From URL` with an OAuth source is the server-side option still to evaluate.<br>3. Verify the length and MD5.<br>4. Rename to the final name (replace per conflict policy).<br>5. Set attributes, timestamps and `Content-MD5` last. Set File Properties clears the MD5 unless it's resent.<br>Directory timestamps are set after all files, deepest first. | None: the object never exists without its final ACL. A crash leaves only the temp file, which the retry replaces. |
 | **SMB (on-prem, deferred)** | SMB2 CREATE with a security-descriptor create context on a temp name, write, set basic info, rename. | None |
 | **SharePoint (Graph)** | Upload into a staging folder with unique, migration-only permissions. Apply the item's permissions, then move into place. | None, if staged; otherwise reported as an exposure window and not allowed for Confidential or above |
 | **SharePoint (Migration API)** | Package per batch with role assignments in the manifest. | None |
@@ -772,9 +796,9 @@ D:AI(D;;FRFW;;;S-1-12-1-…(J.Smith))         explicit Deny    J. Smith    read+
 
 **Lowering.**
 - **Strategy:** L0. Same tenant, so the identity map is the identity.
-- **Applied:** server-side `Copy File` to the temp name with
-  `x-ms-file-permission-copy-mode: override` and the *planned* descriptor,
-  then rename. The planned descriptor is what was proved; it drops the SACL
+- **Applied:** the temp file is created with the *planned* descriptor
+  (`Restore` semantics), the content is streamed in, and the file is renamed
+  into place. The planned descriptor is what was proved; it drops the SACL
   and any other difference the plan introduces.
 - **Proof:** the destination evaluator (NTFS) returns identical rights for
   every atom. The invariant holds with equality.
@@ -813,13 +837,17 @@ migration-manager/
   dialects/         ntfs.py: descriptors, SDDL parse and emit, canonical view               [P0]
   adapters/
     azure_files/    reader.py: walk over a ShareClient protocol, share-level scope         [P0]
-                    rest.py (ShareClient over REST), writer.py (P1)
+                    client.py (protocols), rest.py (REST, OAuth + backup intent),
+                    writer.py (commit protocol), verify.py, arm.py (share scope)          [P1]
     sharepoint/     today's clients/sharepoint_client.py + engine copy path, behind the protocols
     blob/  adls/    (P4); smb/ (deferred)
   compiler/         identity.py, atoms.py, evaluators/ntfs.py, compile.py, plan.py, report.py [P0]
+                    graph_directory.py (Directory over Graph, Directory.Read.All)          [P1]
                     evaluators/{spo,posix,rbac}.py, L2 lowering (P2+)
-  store/            job_store.py — manifest, plan and report shards in blob (P1)
-  function_app.py   job orchestrator, shard sub-orchestrator, verify sub-orchestrator (P1)
+  store/            job_store.py — manifest, plan and report shards in blob                [P1]
+  multiplex.py      activity bodies: enumerate, compile, prepare, copy, finalize, verify    [P1]
+  function_app.py   multiplex_orchestrator (approval gate, waves); shard sub-orchestrators
+                    when a job outgrows one orchestration's history (later)                [P1]
 ```
 
 The NTFS descriptor code lives in `dialects/`, not under an adapter, because
@@ -837,11 +865,22 @@ binary descriptor codec.
   as the SharePoint adapter pair with `security.mode: inheritDestination`,
   which is today's behaviour.
 - **Polaris API:**
-  - `MigrationJobBody` gains typed source and destination locations.
-  - New endpoints: `GET /migrations/{id}/plan`, `GET /migrations/{id}/loss-report`,
-    and `POST /migrations/{id}/decision` (approve or reject, second person).
-  - Alembic migration `0008` adds plan summary, loss counts and approval
-    fields, and the `exception_groups` table (§8.7).
+  - **Built in P1:**
+    - `POST /migrations/file-share` (a separate body, so the SharePoint
+      request is unchanged);
+    - `GET /migrations/{id}/loss-report`: plan hash, verdict, summary, the
+      first entries, and verification findings;
+    - `POST /migrations/{id}/decision`: approve or reject. It's refused for
+      the requester, and it names the plan hash;
+    - both accounts must be in `MIGRATION_AZURE_FILES_ACCOUNTS`.
+  - **Alembic `0008` (built):**
+    - source and destination kinds and locations;
+    - `destination_workspace_id` becomes nullable;
+    - plan hash, verdict, loss summary and entries;
+    - findings;
+    - decision;
+    - the four new statuses.
+  - **P2:** the `exception_groups` table (§8.7) comes with exception groups.
 - **UI:**
   - Source and destination type pickers in the migration form.
   - A plan review screen: the loss report grouped by severity, blocking first,
@@ -944,7 +983,7 @@ binary descriptor codec.
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | **P0** ✅ | Canonical v1, capability schema and declarations, NTFS evaluator, compiler L0 and L3, loss report; fake Azure Files | Property tests green; the §10.5 example compiles to a report with only `FILE_ID_CHANGED`. **Met 2026-09-25.** |
-| **P1** | **Azure Files → Azure Files.** Reader and writer (REST, backup intent), server-side copy, temp-then-rename commit, verification, job artefacts in blob; API plan and report endpoints; UI plan review and approval | A tenant share-to-share migration with a Deny descriptor verifies with zero findings |
+| **P1** 🟡 | **Azure Files → Azure Files.** Reader and writer (REST, backup intent), streamed content (Copy File needs a key or SAS), temp-then-rename commit, verification, job artefacts in blob; API plan and report endpoints; UI plan review and approval | A tenant share-to-share migration with a Deny descriptor verifies with zero findings. **Built and passing in memory (2026-09-26); the tenant run waits on `infra/setup-azure-files-test.sh`.** |
 | **P2** | **Azure Files → SharePoint.** SID → Entra resolution, SharePoint evaluator, L2 allow-only rewrite, exception groups with the `exception_groups` table and drift check, staged Graph writer with unique scopes | The §10.6 example behaves as specified in every row; verification shows J. Smith has no access at the destination |
 | **P3** | SharePoint Migration API writer (fidelity and throughput) | Same results as P2 on a large share, with no exposure window |
 | **P4** | Blob and ADLS adapters (RBAC-first evaluator for ADLS) | Invariant tests cover the RBAC-overrides-ACL case |

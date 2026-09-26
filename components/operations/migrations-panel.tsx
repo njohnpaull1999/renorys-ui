@@ -3,12 +3,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeftRight, ArrowRight, Loader2, RefreshCcw, TriangleAlert, X } from 'lucide-react'
 
+import { PlanReviewSheet } from '@/components/operations/plan-review-sheet'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+
 import { cn } from '@/lib/utils'
 import { Progress as ProgressBar } from '@/components/ui/progress'
 import { ToneBadge, type Tone } from '@/components/shared/status'
 import { useSectionData } from '@/hooks/use-section-data'
 import {
   cancelMigration,
+  createFileShareMigration,
   createMigration,
   listMigrations,
   listWorkspaces,
@@ -17,7 +21,9 @@ import { ApiError, isApiConfigured } from '@/lib/api/client'
 import type {
   ApiWorkspace,
   ConflictBehavior,
+  FileShareLocation,
   MigrationJob,
+  MigrationLocationKind,
   MigrationStatus,
 } from '@/lib/api/types'
 import { SectionHeader } from '@/components/shared/section-header'
@@ -35,7 +41,12 @@ import {
 
 /**
  * Migrations: copy a SharePoint library (or a folder in it) into a governed
- * workspace's site.
+ * workspace's site, or an Azure file share directory into another share.
+ *
+ * File-share migrations keep their permissions exactly, Deny included. The
+ * engine compiles a plan and a loss report before anything moves; a plan
+ * with blocking losses fails, and one with degraded losses waits for a
+ * second person (`PlanReviewSheet`).
  *
  * The service hands each migration to the migration engine (an Event Grid–
  * triggered Durable Functions app, `migration-manager/`) the moment it is
@@ -50,11 +61,64 @@ const POLL_MS = 5_000
 const statusView: Record<MigrationStatus, { tone: Tone; label: string }> = {
   Queued: { tone: 'neutral', label: 'Queued' },
   Enumerating: { tone: 'info', label: 'Scanning source' },
+  Compiling: { tone: 'info', label: 'Checking permissions' },
+  AwaitingApproval: { tone: 'warning', label: 'Awaiting approval' },
   Copying: { tone: 'info', label: 'Copying' },
+  Verifying: { tone: 'info', label: 'Verifying' },
   Succeeded: { tone: 'success', label: 'Succeeded' },
   PartiallySucceeded: { tone: 'warning', label: 'Partially succeeded' },
   Failed: { tone: 'danger', label: 'Failed' },
   Cancelled: { tone: 'neutral', label: 'Cancelled' },
+  PolicyBlocked: { tone: 'danger', label: 'Blocked by policy' },
+}
+
+function describeLocation(location: FileShareLocation | null): string {
+  if (!location) return '—'
+  return [location.account, location.share, location.path].filter(Boolean).join(' / ')
+}
+
+const emptyLocation: FileShareLocation = { account: '', share: '', path: '' }
+
+/** Account, share and directory inputs for one side of a file-share migration. */
+function FileShareFields({
+  side,
+  value,
+  onChange,
+  pathHint,
+}: {
+  side: 'source' | 'destination'
+  value: FileShareLocation
+  onChange: (next: FileShareLocation) => void
+  pathHint: string
+}) {
+  return (
+    <>
+      <Field label="Storage account">
+        <Input
+          name={`${side}Account`}
+          value={value.account}
+          onChange={(e) => onChange({ ...value, account: e.target.value.trim().toLowerCase() })}
+          placeholder={side === 'source' ? 'polmigsrc' : 'polmigdst'}
+        />
+      </Field>
+      <Field label="Share">
+        <Input
+          name={`${side}Share`}
+          value={value.share}
+          onChange={(e) => onChange({ ...value, share: e.target.value.trim().toLowerCase() })}
+          placeholder="hr-share"
+        />
+      </Field>
+      <Field label={side === 'source' ? 'Directory (optional)' : 'New directory'} hint={pathHint}>
+        <Input
+          name={`${side}Path`}
+          value={value.path}
+          onChange={(e) => onChange({ ...value, path: e.target.value })}
+          placeholder={side === 'source' ? 'Finance/2024' : 'Imported/Finance'}
+        />
+      </Field>
+    </>
+  )
 }
 
 function MigrationStatusBadge({ status }: { status: MigrationStatus }) {
@@ -97,6 +161,22 @@ function Progress({ job }: { job: MigrationJob }) {
     return (
       <span className="block max-w-[18rem] whitespace-normal text-xs text-muted-foreground">
         {job.message ?? 'Dry run'}
+      </span>
+    )
+  }
+  if (job.status === 'AwaitingApproval' || job.status === 'Compiling') {
+    return (
+      <span className="block max-w-[18rem] whitespace-normal text-xs text-muted-foreground">
+        {job.status === 'Compiling'
+          ? 'Building the plan before anything moves…'
+          : `${job.lossSummary?.degraded ?? 0} degraded loss(es) to review`}
+      </span>
+    )
+  }
+  if (job.status === 'PolicyBlocked') {
+    return (
+      <span className="block max-w-[18rem] whitespace-normal text-xs text-muted-foreground">
+        {job.lossSummary?.blocking ?? 0} blocking loss(es). Nothing moved.
       </span>
     )
   }
@@ -162,6 +242,10 @@ function CreateMigrationForm({
   onError: (message: string | null) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [kind, setKind] = useState<MigrationLocationKind>('sharepoint')
+  const [fsSource, setFsSource] = useState<FileShareLocation>(emptyLocation)
+  const [fsDestination, setFsDestination] = useState<FileShareLocation>(emptyLocation)
+  const [requireApproval, setRequireApproval] = useState(true)
   const [displayName, setDisplayName] = useState('')
   const [sourceSiteUrl, setSourceSiteUrl] = useState('')
   const [sourceLibrary, setSourceLibrary] = useState('Documents')
@@ -177,10 +261,13 @@ function CreateMigrationForm({
   const destinations = useMemo(() => workspaces.filter((w) => w.siteUrl), [workspaces])
   const destination = destinations.find((w) => w.id === destinationWorkspaceId)
 
+  const fileShare = kind === 'azureFiles'
   const canSubmit =
     displayName.trim().length > 0 &&
-    sourceSiteUrl.trim().length > 0 &&
-    destinationWorkspaceId.length > 0 &&
+    (fileShare
+      ? Boolean(fsSource.account && fsSource.share && fsDestination.account && fsDestination.share &&
+          fsDestination.path.trim())
+      : sourceSiteUrl.trim().length > 0 && destinationWorkspaceId.length > 0) &&
     !submitting
 
   const reset = useCallback(() => {
@@ -193,6 +280,10 @@ function CreateMigrationForm({
     setConflictBehavior('skip')
     setDryRun(false)
     setScheduledAt('')
+    setKind('sharepoint')
+    setFsSource(emptyLocation)
+    setFsDestination(emptyLocation)
+    setRequireApproval(true)
   }, [])
 
   const submit = useCallback(
@@ -201,18 +292,32 @@ function CreateMigrationForm({
       if (!canSubmit) return
       setSubmitting(true)
       onError(null)
+      const startAt = scheduledAt ? new Date(scheduledAt).toISOString() : null
       try {
-        await createMigration({
-          displayName: displayName.trim(),
-          sourceSiteUrl: sourceSiteUrl.trim(),
-          sourceLibrary: sourceLibrary.trim() || 'Documents',
-          sourceFolder: sourceFolder.trim(),
-          destinationWorkspaceId,
-          destinationFolder: destinationFolder.trim(),
-          conflictBehavior,
-          dryRun,
-          scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null,
-        })
+        if (fileShare) {
+          const clean = (l: FileShareLocation) => ({ ...l, path: l.path.trim().replace(/^\/+|\/+$/g, '') })
+          await createFileShareMigration({
+            displayName: displayName.trim(),
+            source: clean(fsSource),
+            destination: clean(fsDestination),
+            conflictBehavior: conflictBehavior === 'rename' ? 'skip' : conflictBehavior,
+            dryRun,
+            requireApproval,
+            scheduledAt: startAt,
+          })
+        } else {
+          await createMigration({
+            displayName: displayName.trim(),
+            sourceSiteUrl: sourceSiteUrl.trim(),
+            sourceLibrary: sourceLibrary.trim() || 'Documents',
+            sourceFolder: sourceFolder.trim(),
+            destinationWorkspaceId,
+            destinationFolder: destinationFolder.trim(),
+            conflictBehavior,
+            dryRun,
+            scheduledAt: startAt,
+          })
+        }
         reset()
         setOpen(false)
         onCreated()
@@ -224,6 +329,10 @@ function CreateMigrationForm({
     },
     [
       canSubmit,
+      fileShare,
+      fsSource,
+      fsDestination,
+      requireApproval,
       displayName,
       sourceSiteUrl,
       sourceLibrary,
@@ -270,6 +379,13 @@ function CreateMigrationForm({
         </Button>
       </div>
 
+      <Tabs value={kind} onValueChange={(v) => setKind(v as MigrationLocationKind)}>
+        <TabsList aria-label="What to migrate">
+          <TabsTrigger value="sharepoint">SharePoint library</TabsTrigger>
+          <TabsTrigger value="azureFiles">Azure file share</TabsTrigger>
+        </TabsList>
+      </Tabs>
+
       <Field label="Display name">
         <Input
           name="displayName"
@@ -279,7 +395,30 @@ function CreateMigrationForm({
         />
       </Field>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      {fileShare && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <fieldset className="flex flex-col gap-3 rounded-lg border border-border p-3">
+            <legend className="px-1 text-xs font-semibold text-foreground">Source</legend>
+            <FileShareFields
+              side="source"
+              value={fsSource}
+              onChange={setFsSource}
+              pathHint="Leave empty to migrate the whole share."
+            />
+          </fieldset>
+          <fieldset className="flex flex-col gap-3 rounded-lg border border-border p-3">
+            <legend className="px-1 text-xs font-semibold text-foreground">Destination</legend>
+            <FileShareFields
+              side="destination"
+              value={fsDestination}
+              onChange={setFsDestination}
+              pathHint="Must not exist yet. Its parent must."
+            />
+          </fieldset>
+        </div>
+      )}
+
+      <div className={cn('grid gap-4 md:grid-cols-2', fileShare && 'hidden')}>
         <fieldset className="flex flex-col gap-3 rounded-lg border border-border p-3">
           <legend className="px-1 text-xs font-semibold text-foreground">Source</legend>
           <Field label="SharePoint site URL">
@@ -351,7 +490,7 @@ function CreateMigrationForm({
           >
             <option value="skip">Skip it</option>
             <option value="overwrite">Overwrite it</option>
-            <option value="rename">Keep both (rename)</option>
+            {!fileShare && <option value="rename">Keep both (rename)</option>}
           </select>
         </Field>
         <Field label="Start" hint="Leave empty to start now.">
@@ -370,14 +509,31 @@ function CreateMigrationForm({
             onChange={(e) => setDryRun(e.target.checked)}
             className="size-4 rounded border-input"
           />
-          Dry run — report what would be copied
+          {fileShare ? 'Dry run — build the plan and report only' : 'Dry run — report what would be copied'}
         </label>
       </div>
 
+      {fileShare && (
+        <label className="flex items-center gap-2 text-sm text-foreground">
+          <input
+            name="requireApproval"
+            type="checkbox"
+            checked={requireApproval}
+            onChange={(e) => setRequireApproval(e.target.checked)}
+            className="size-4 rounded border-input"
+          />
+          Plans that lose access for anyone wait for a second person to approve
+        </label>
+      )}
+
       <p className="text-xs text-muted-foreground">
-        Files, folders and created/modified dates are copied, and every file is checked against the
-        source afterwards. Version history, authorship and item permissions are not — the
-        destination keeps its own governed access.
+        {fileShare
+          ? 'Every file and folder keeps its permissions exactly, Deny entries included, and access ' +
+            'is never widened: anything that would widen it stops the whole job before a file ' +
+            'moves. The destination is re-read afterwards and checked against the plan.'
+          : 'Files, folders and created/modified dates are copied, and every file is checked ' +
+            'against the source afterwards. Version history, authorship and item permissions are ' +
+            'not — the destination keeps its own governed access.'}
       </p>
 
       <div className="flex items-center justify-end gap-2">
@@ -403,6 +559,7 @@ function CreateMigrationForm({
 export function MigrationsPanel() {
   const [banner, setBanner] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<Set<string>>(new Set())
+  const [reviewing, setReviewing] = useState<string | null>(null)
   const { items, loading, refresh } = useSectionData(
     // `listMigrations` takes an optional status filter before the abort
     // signal; `useSectionData` always calls its fetcher with just the signal,
@@ -429,6 +586,8 @@ export function MigrationsPanel() {
       ),
     [items],
   )
+
+  const reviewedJob = sorted.find((m) => m.id === reviewing) ?? null
 
   // Keep refreshing while the engine is still working on anything.
   const anyActive = sorted.some((m) => !m.isTerminal)
@@ -464,7 +623,7 @@ export function MigrationsPanel() {
     <div className="flex flex-col gap-6 px-6 py-6">
       <SectionHeader
         title="Migrations"
-        description="Copy a SharePoint library into a governed workspace. Runs as soon as it is started."
+        description="Copy a SharePoint library into a governed workspace, or a file share with its permissions intact."
         action={
           <Button variant="outline" size="sm" onClick={refresh}>
             <RefreshCcw className={cn('mr-1.5 size-3.5', loading && 'animate-spin')} />
@@ -541,20 +700,31 @@ export function MigrationsPanel() {
                   </div>
                 </TableCell>
                 <TableCell className="hidden max-w-[22rem] align-top md:table-cell">
-                  <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-                    <span className="truncate whitespace-normal" title={m.sourceSiteUrl}>
-                      {m.sourceSiteUrl.replace(/^https:\/\//, '')}
-                      <span className="text-foreground/60">
-                        {' '}/ {m.sourceLibrary}
-                        {m.sourceFolder && ` / ${m.sourceFolder}`}
+                  {m.sourceKind === 'azureFiles' ? (
+                    <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                      <span className="truncate whitespace-normal">{describeLocation(m.sourceLocation)}</span>
+                      <span className="flex items-center gap-1 truncate">
+                        <ArrowRight className="size-3.5 shrink-0" />
+                        {describeLocation(m.destinationLocation)}
                       </span>
-                    </span>
-                    <span className="flex items-center gap-1 truncate">
-                      <ArrowRight className="size-3.5 shrink-0" />
-                      {workspaceNames.get(m.destinationWorkspaceId) ?? m.destinationWorkspaceId}
-                      {m.destinationFolder && <span className="text-foreground/60"> / {m.destinationFolder}</span>}
-                    </span>
-                  </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                      <span className="truncate whitespace-normal" title={m.sourceSiteUrl}>
+                        {m.sourceSiteUrl.replace(/^https:\/\//, '')}
+                        <span className="text-foreground/60">
+                          {' '}/ {m.sourceLibrary}
+                          {m.sourceFolder && ` / ${m.sourceFolder}`}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-1 truncate">
+                        <ArrowRight className="size-3.5 shrink-0" />
+                        {(m.destinationWorkspaceId && workspaceNames.get(m.destinationWorkspaceId)) ??
+                          m.destinationWorkspaceId}
+                        {m.destinationFolder && <span className="text-foreground/60"> / {m.destinationFolder}</span>}
+                      </span>
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell className="align-top">
                   <div className="flex flex-col gap-1">
@@ -593,7 +763,16 @@ export function MigrationsPanel() {
                   {relativeTime(m.updatedAt)}
                 </TableCell>
                 <TableCell className="pr-4 text-right align-top">
-                  {!m.isTerminal &&
+                  {m.sourceKind === 'azureFiles' && m.planHash && (
+                    <Button
+                      variant={m.status === 'AwaitingApproval' ? 'default' : 'ghost'}
+                      size="sm"
+                      onClick={() => setReviewing(m.id)}
+                    >
+                      {m.status === 'AwaitingApproval' ? 'Review plan' : 'Plan'}
+                    </Button>
+                  )}
+                  {!m.isTerminal && m.status !== 'AwaitingApproval' &&
                     (cancelling.has(m.id) ? (
                       <span className="text-xs text-muted-foreground">Cancelling…</span>
                     ) : (
@@ -607,6 +786,15 @@ export function MigrationsPanel() {
           </TableBody>
         </Table>
       </div>
+
+      {reviewedJob && (
+        <PlanReviewSheet
+          job={reviewedJob}
+          open
+          onOpenChange={(next) => !next && setReviewing(null)}
+          onDecided={refresh}
+        />
+      )}
     </div>
   )
 }

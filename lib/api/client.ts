@@ -23,6 +23,8 @@ import type {
   Division,
   Health,
   Metric,
+  FileShareMigrationBody,
+  LossReport,
   MigrationJob,
   MigrationJobBody,
   NamePreview,
@@ -266,6 +268,28 @@ export const createMigration = (body: MigrationJobBody, signal?: AbortSignal) =>
   request<MigrationJob>(v1('/migrations'), {
     method: 'POST',
     body,
+    signal,
+  })
+
+/** Start an Azure Files → Azure Files migration. The engine compiles a plan
+ *  first; see `getLossReport` and `decidePlan`. */
+export const createFileShareMigration = (body: FileShareMigrationBody, signal?: AbortSignal) =>
+  request<MigrationJob>(v1('/migrations/file-share'), {
+    method: 'POST',
+    body,
+    signal,
+  })
+
+/** The plan's loss report and verification findings, as last reported. */
+export const getLossReport = (id: string, signal?: AbortSignal) =>
+  request<LossReport>(v1(`/migrations/${id}/loss-report`), { signal })
+
+/** Approve or reject a plan awaiting approval. 403 for the requester (they
+ *  can't approve their own plan); 409 if it's no longer awaiting a decision. */
+export const decidePlan = (id: string, approved: boolean, note?: string, signal?: AbortSignal) =>
+  request<MigrationJob>(v1(`/migrations/${id}/decision`), {
+    method: 'POST',
+    body: { approved, note: note || null },
     signal,
   })
 

@@ -22,6 +22,109 @@ IDs that are not secrets are recorded so they can be found again.
 
 ## Decisions
 
+### 2026-09-26 · Multiplex migration P1: Azure Files → Azure Files, end to end
+
+**What.** The first working pair, from request to verified result. It runs
+in memory; the tenant run is still to do.
+
+- **Engine** (`migration-manager/`):
+  - **Requests:** `models.py` gains a location union (`sharepoint` |
+    `azureFiles`). A missing `kind` still means SharePoint, so old requests
+    validate. It also gains security options, the `PlanDecided` event, four
+    statuses and plan/loss/finding fields on status updates.
+  - **REST client** (`adapters/azure_files/rest.py`): OAuth with
+    `x-ms-file-request-intent: backup`, `x-ms-version` 2026-04-06,
+    `x-ms-file-property-semantics: Restore`, and throttling retries.
+  - **Writer** (`writer.py`): creates each file at a temp name with its
+    final descriptor and the key marker, streams 4 MiB ranges with per-range
+    MD5, verifies, renames, and sets attributes, timestamps and MD5 last.
+    Directories are created parents first with their final descriptor, and
+    their timestamps are set last.
+  - **Verifier** (`verify.py`): re-reads each item. A descriptor difference is
+    a finding, marked widening when the actual descriptor grants anyone more
+    than the planned one.
+  - **ARM scope reader** (`arm.py`).
+  - **Graph `Directory`** (`compiler/graph_directory.py`).
+  - **Job store** (`store/job_store.py`).
+  - **Pipeline** (`multiplex.py`).
+  - **Orchestrator:** `multiplex_orchestrator` / `run_multiplex` in
+    `function_app.py`, with seven `mx_*` activities and the approval gate.
+    It ignores decisions on another plan hash and decisions by the
+    requester, and times out after 7 days.
+  - **Infra:** `infra/main.bicep` (jobs container and role, settings, event
+    filter), `infra/azure-files-test.bicep` (two keyless accounts with
+    `hr-share` and least-privilege roles), `infra/setup-azure-files-test.sh`.
+  - **Live check:** `scripts/e2e_azure_files.py`.
+- **API** (`services/api/`):
+  - `POST /migrations/file-share`, `GET /migrations/{id}/loss-report` and
+    `POST /migrations/{id}/decision`, which is refused for the requester (403).
+  - `MIGRATION_AZURE_FILES_ACCOUNTS` allowlist: unset means file-share
+    migrations are refused.
+  - Alembic `0008`: kinds and locations, nullable `destination_workspace_id`
+    with a check that SharePoint jobs still name one, plan, loss and finding
+    fields, the decision, and the new statuses. It's backward compatible
+    with the running API.
+- **UI:**
+  - Migrations form: a "SharePoint library / Azure file share" tab switch
+    and file-share fields.
+  - `PlanReviewSheet`: severity counts, entries blocking first, verification
+    findings, and Approve/Reject with a note.
+  - New status labels, and a "Review plan" action.
+- **Tests:** engine 143 (P0 had 114); API 30 in the migration suites.
+  tsc and the design check are clean.
+
+**Why, and what the platform research changed** (REST facts verified against
+Microsoft Learn on 2026-09-25):
+- **No server-side Copy File.** It authorises its source only with a key or
+  SAS. Migrations are keyless (OAuth only), so content streams through the
+  Function, and the capability now declares `oauthSource: false`.
+  `Put Range From URL` accepts an OAuth source and is the server-side option
+  to evaluate.
+- **`Restore` semantics are essential.** The default `New` semantics may
+  alter the descriptor. `Restore` needs 2026-02-06 or later, so the version
+  is pinned.
+- **Set File Properties clears `Content-MD5` unless it's resent.** The writer
+  resends it.
+- **Some share-level roles bypass file ACLs:** SMB Admin, SMB MI Admin,
+  Privileged Reader and Contributor, and Take Ownership.
+  - They're now scope `overrides`: rights are `(item ∩ entries) ∪ overrides`.
+    Modelling them as intersecting would have understated the destination.
+  - The membership-independent check covers overrides too.
+  - Custom roles with file data actions, and conditioned assignments, fail
+    closed.
+- **The migration identity is excluded from the scope comparison**
+  (`SEC_MIGRATION_IDENTITY`, info). It needs Privileged roles on both ends,
+  which would otherwise block every item.
+- **The destination root must be new.** Polaris never changes permissions on
+  a directory it didn't create, and the engine rejects a share-root
+  destination.
+- **Alternate data streams are declared unsupported**, per the Azure Files
+  FAQ. Conditional ACE enforcement stays `verify`, which means fail closed.
+
+**Found by tests while building:**
+- **A harness bug, caught by the property tests after overrides were
+  added.** The test's identity table didn't include the root's SIDs. The
+  compiler was right. Fixed the harness, and made `IdentityTable.key`
+  recognise well-known SIDs missing from the table.
+- **Mutation check:** removing the override comparison makes the invariant
+  test fail (a user gains `0x1f01ff` over `0x0`). Restored.
+- **Folder results were counted as copied files.** `summarise` now counts
+  directories only when they fail.
+
+**Alternatives rejected.**
+- Redeploying `main.bicep` from the setup script: it replaces the app's
+  whole settings list. The script uses targeted `az` commands instead.
+- Typed locations on the existing `MigrationJobBody`: a separate endpoint
+  keeps the SharePoint contract untouched.
+- Trusting `Copy File` with `source` permission mode: it would apply the
+  source's descriptor, SACL included, rather than the proved plan.
+
+**Not done yet.**
+- Tenant setup, deploy and the live e2e: waiting on the user (below).
+- The reader doesn't carry `x-ms-meta` metadata; it's invisible over SMB.
+- Shard sub-orchestrations, for jobs too big for one orchestration's
+  history.
+
 ### 2026-09-25 · Multiplex migration P0: canonical model, capabilities, NTFS evaluator, compiler (L0/L3)
 
 **What.** The compiler core from `docs/design/multiplex-migration.md` phase
@@ -476,6 +579,51 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-26 — Multiplex migration P1
+
+- A research subagent checked the Azure Files REST details against Microsoft
+  Learn: OAuth and backup intent, List/Get/Create Permission, Create
+  File/Directory, `Restore` semantics, Put Range, Copy File source auth,
+  Rename, Set File Properties, share roles and GUIDs, ARM `atScope()`, and
+  the versions.
+- Engine work:
+  - `models.py`;
+  - `adapters/azure_files/{client,rest,writer,verify,arm}.py`;
+  - `compiler/graph_directory.py`, with `compiler/compile.py` changes
+    (migration identity, transfer choice, plan items with attributes,
+    timestamps and hashes);
+  - canonical scope `overrides`, the evaluator and capability changes, and
+    the regenerated schemas;
+  - `store/`, `multiplex.py`, `function_app.py` and `context.py`;
+  - infra and scripts as listed in Decisions;
+  - `.gitignore` gains `.hypothesis/`.
+- Engine tests: rewrote `tests/fake_azure_files.py` as async and added
+  `tests/fake_job_store.py`, `test_azure_files_rest.py`, `test_multiplex.py`
+  and `test_multiplex_orchestrator.py`. `ruff` is clean; `pytest` 143 passed.
+- API work: enums, models, config, service, schemas, routes, repositories,
+  `alembic/versions/0008_file_share_migrations.py`, and
+  `tests/test_file_share_migrations.py`. Updated `test_migrations.py` for the
+  new terminal status.
+- API test results:
+  - Against the in-memory store (`DATABASE_URL=` and engine settings unset):
+    153 passed, 3 failed. The 3 were `test_is_terminal_set`, since fixed,
+    and two `test_api` checks that depend on `.env` values (operator token,
+    provisioner). After the fix, the migration suites pass: 30.
+  - With `.env` the route tests hit the shared Neon database, which doesn't
+    have `0008` yet. That was expected; nothing was applied to Neon.
+- A mistake: I ran `git stash` / `git stash pop` on the whole working tree
+  to get a lint baseline. It restored cleanly; I won't do it again.
+- UI work: `lib/api/{types,client}.ts`,
+  `components/operations/migrations-panel.tsx`, and the new
+  `components/operations/plan-review-sheet.tsx`. tsc and the design check
+  are clean. Screenshot of the file-share form taken against the local dev
+  server.
+- Validated both bicep files with `az bicep build`, and the setup script
+  with `bash -n`.
+- No tenant, Azure, database or deployment changes. The setup script (roles,
+  Graph `Directory.Read.All`, API setting) is for the user to run. Nothing
+  committed.
 
 ### 2026-09-25 — Multiplex migration P0
 
