@@ -244,7 +244,11 @@ export interface FileShareLocation {
 export interface FileShareMigrationBody {
   displayName: string
   source: FileShareLocation
-  destination: FileShareLocation
+  /** Another Azure file share, or… */
+  destination?: FileShareLocation | null
+  /** …a governed workspace's site, into a new folder of its library. */
+  destinationWorkspaceId?: string | null
+  destinationFolder?: string
   conflictBehavior?: ConflictBehavior
   dryRun?: boolean
   requireApproval?: boolean
@@ -290,6 +294,41 @@ export interface PlanDecision {
   planHash: string
 }
 
+/** An exception group as a plan names it (design doc §8.7). */
+export interface PlannedExceptionGroup {
+  key: string
+  displayName: string
+  mailNickname: string
+  baseGroup: string
+  baseDisplay: string | null
+  excluded: string[]
+  memberCount: number
+  items: number
+  /** Set once the engine has created it. */
+  objectId?: string | null
+}
+
+/** A created exception group and its latest drift check. */
+export interface ExceptionGroup {
+  key: string
+  objectId: string | null
+  displayName: string
+  mailNickname: string
+  baseGroup: string
+  baseDisplay: string | null
+  excluded: string[]
+  memberCount: number
+  items: number
+  migrationId: string
+  createdAt: string
+  /** In the group, but out of the base group or now denied: the certifier removes them. */
+  shouldRemove: string[]
+  /** New base-group members the snapshot lacks (narrower, so safe). */
+  missing: string[]
+  driftCheckedAt: string | null
+  drifted: boolean
+}
+
 export interface LossReport {
   migrationId: string
   planHash: string | null
@@ -301,6 +340,7 @@ export interface LossReport {
   findings: VerificationFinding[]
   findingsTotal: number
   decision: PlanDecision | null
+  exceptionGroups: PlannedExceptionGroup[]
 }
 
 export type ConflictBehavior = 'skip' | 'overwrite' | 'rename'
@@ -348,6 +388,7 @@ export interface MigrationJob {
   lossSummary: LossSummary | null
   findingsTotal: number
   decision: PlanDecision | null
+  exceptionGroups: PlannedExceptionGroup[]
   conflictBehavior: ConflictBehavior
   dryRun: boolean
   status: MigrationStatus

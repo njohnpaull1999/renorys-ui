@@ -458,6 +458,20 @@ functional loss, reported as `degraded`.
 The guarantee holds for the membership snapshot taken at compile time. The
 verification pass (§9.4) re-evaluates against the destination after transfer.
 
+**Which hypothetical people are covered** (settled while building P2):
+- **Covered:** someone listed nowhere, and a newcomer to any group the
+  item's *source* security references (its descriptor or the source's share
+  roles).
+- **Not proved:** a newcomer to a group that appears only at the
+  destination, such as a site's owners or a destination share role.
+  - Who joins those later is a decision about the destination, not
+    something the migration causes.
+  - Proving it would block every migration into a normal group site,
+    because a future site owner always gets Full Control.
+  - Where a destination scope is broader than the source's, the job says so
+    as `SEC_MEMBERSHIP_SNAPSHOT` (degraded), so a person approves it.
+- The property tests use exactly this definition of who's covered.
+
 ### 8.6 Loss report
 
 ```json
@@ -561,9 +575,12 @@ one, because Deny passes through natively (L0).
 **Drift and lifecycle.**
 - **Visibility:** exception groups appear in the site access dashboard as
   "Created by migration", with a link to the job and its loss report.
-- **Daily drift check:** compares each group with the *current*
-  `members(G) − members(D)` in Entra, and surfaces both directions in
-  recertification:
+- **Daily drift check** (built in P2: the `exception_group_drift` timer in the
+  engine, reading a registry of created groups from the job store): compares
+  each group with the *current* `members(G) − members(D)` in Entra. *D* is
+  the principals the source denied, recorded in the plan. Both directions
+  go out as a `Polaris.Migration.ExceptionGroupDrift` event, which the API
+  stores against its `exception_groups` row and shows in the UI:
   - someone added to *D* who is still in the exception group should lose
     access, and the certifier removes them;
   - someone added to *G* who is missing narrows access, which is safe; the
@@ -671,7 +688,7 @@ migration_orchestrator (one per job)
 |---|---|---|
 | **Azure Files** | Directories are created parents first with their final descriptor and the key marker. The destination root must be new: Polaris never changes permissions on a directory it didn't create.<br>For each file:<br>1. `Create File` at `~polaris-<key>.tmp` next to the target, with the final descriptor (inline, or a permission key if over 8 KiB), `x-ms-file-property-semantics: Restore` (x-ms-version 2026-02-06+) so it's applied exactly, and the key marker in metadata.<br>2. Stream the content: `Get File` ranges → `Put Range`, 4 MiB each, with a per-range MD5. Server-side `Copy File` isn't used, because it authorises its source only with a key or SAS and migrations run keyless; `Put Range From URL` with an OAuth source is the server-side option still to evaluate.<br>3. Verify the length and MD5.<br>4. Rename to the final name (replace per conflict policy).<br>5. Set attributes, timestamps and `Content-MD5` last. Set File Properties clears the MD5 unless it's resent.<br>Directory timestamps are set after all files, deepest first. | None: the object never exists without its final ACL. A crash leaves only the temp file, which the retry replaces. |
 | **SMB (on-prem, deferred)** | SMB2 CREATE with a security-descriptor create context on a temp name, write, set basic info, rename. | None |
-| **SharePoint (Graph)** | Upload into a staging folder with unique, migration-only permissions. Apply the item's permissions, then move into place. | None, if staged; otherwise reported as an exposure window and not allowed for Confidential or above |
+| **SharePoint (Graph + REST)**, built in P2 | 1. The job root is created and given its planned permissions before anything goes in. The root must be new.<br>2. Exception groups are created (idempotent by `mailNickname`) before any folder.<br>3. A `_polaris-staging` folder under the root gets unique permissions with **no grants**.<br>4. An item whose grants equal its parent's is created in place: it inherits exactly the plan.<br>5. An item with its own permissions is uploaded or created in staging, given them through SharePoint REST (`breakroleinheritance(copyRoleAssignments=false)`, then `addroleassignment`), then moved into place. Unique permissions travel with a moved item.<br>6. Committed items are recorded in the job store's commit log. A marker column would change the library's schema.<br>7. Staging is deleted at the end. | None: nothing is ever reachable through a parent with more access than planned. Staging is visible only to site administrators, who can see everything anyway. |
 | **SharePoint (Migration API)** | Package per batch with role assignments in the manifest. | None |
 | **Blob** | Put blocks, then commit the block list with metadata. | Container scope only, which is the destination's whole security model |
 | **ADLS Gen2** | Create in a staging directory whose ACLs are migration-only, set the ACL, then rename (or set the ACL on create — verify). | None |
@@ -811,9 +828,16 @@ J. Smith's delete right is preserved too. That matters: a tool that
 
 SharePoint has no Deny, so this goes through L2. The declared bundles:
 - **Contribute** = Read ∪ {writeData, appendData, delete, writeAttributes}, which is ⊆ Modify.
-- **Read** = the Read bundle.
+- **Read** = readData, attributes, extended attributes, synchronise. It
+  deliberately leaves out NTFS *execute*: SharePoint doesn't execute files,
+  and with execute in it, a plain NTFS Read (`FR`) would map to no role at
+  all, so people would lose read access.
 - **Every SharePoint role includes view and open**, so none is ⊆
   `{delete, execute}`.
+
+As built, carve-outs are made only for members who would *gain* from one.
+So someone who already gets the larger role through their own grant doesn't
+cause a redundant group.
 
 | Attempt | Result |
 |---|---|
@@ -839,10 +863,14 @@ migration-manager/
     azure_files/    reader.py: walk over a ShareClient protocol, share-level scope         [P0]
                     client.py (protocols), rest.py (REST, OAuth + backup intent),
                     writer.py (commit protocol), verify.py, arm.py (share scope)          [P1]
-    sharepoint/     today's clients/sharepoint_client.py + engine copy path, behind the protocols
+    sharepoint/     client.py (protocol), writer.py (staged, security first), rest.py (Graph
+                    content + SharePoint REST roles, site administrators)                  [P2]
+    entra/          groups.py: exception groups over Graph (Group.Create, GroupMember.ReadWrite.All) [P2]
     blob/  adls/    (P4); smb/ (deferred)
   compiler/         identity.py, atoms.py, evaluators/ntfs.py, compile.py, plan.py, report.py [P0]
                     graph_directory.py (Directory over Graph, Directory.Read.All)          [P1]
+                    lower_spo.py (L2 allow-only rewrite), evaluators/spo.py                [P2]
+  drift.py          daily exception-group drift check                                     [P2]
                     evaluators/{spo,posix,rbac}.py, L2 lowering (P2+)
   store/            job_store.py — manifest, plan and report shards in blob                [P1]
   multiplex.py      activity bodies: enumerate, compile, prepare, copy, finalize, verify    [P1]
@@ -984,7 +1012,7 @@ binary descriptor codec.
 |---|---|---|
 | **P0** ✅ | Canonical v1, capability schema and declarations, NTFS evaluator, compiler L0 and L3, loss report; fake Azure Files | Property tests green; the §10.5 example compiles to a report with only `FILE_ID_CHANGED`. **Met 2026-09-25.** |
 | **P1** 🟡 | **Azure Files → Azure Files.** Reader and writer (REST, backup intent), streamed content (Copy File needs a key or SAS), temp-then-rename commit, verification, job artefacts in blob; API plan and report endpoints; UI plan review and approval | A tenant share-to-share migration with a Deny descriptor verifies with zero findings. **Built and passing in memory (2026-09-26); the tenant run waits on `infra/setup-azure-files-test.sh`.** |
-| **P2** | **Azure Files → SharePoint.** SID → Entra resolution, SharePoint evaluator, L2 allow-only rewrite, exception groups with the `exception_groups` table and drift check, staged Graph writer with unique scopes | The §10.6 example behaves as specified in every row; verification shows J. Smith has no access at the destination |
+| **P2** 🟡 | **Azure Files → SharePoint.** SID → Entra resolution, SharePoint evaluator, L2 allow-only rewrite, exception groups with the `exception_groups` table and drift check, staged Graph writer with unique scopes | The §10.6 example behaves as specified in every row; verification shows J. Smith has no access at the destination. **Met in memory (2026-09-26): `tests/test_lower_spo.py`, `tests/test_multiplex_spo.py`, and property tests with mutation checks. The tenant run waits on the grants in `infra/setup-sharepoint-destination.sh`.** |
 | **P3** | SharePoint Migration API writer (fidelity and throughput) | Same results as P2 on a large share, with no exposure window |
 | **P4** | Blob and ADLS adapters (RBAC-first evaluator for ADLS) | Invariant tests cover the RBAC-overrides-ACL case |
 | Deferred | On-prem SMB reader (§10.3) | — |

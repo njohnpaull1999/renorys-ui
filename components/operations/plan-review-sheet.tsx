@@ -181,6 +181,29 @@ export function PlanReviewSheet({
                 </Alert>
               )}
 
+              {report.exceptionGroups.length > 0 && (
+                <section className="flex flex-col gap-2">
+                  <h4 className="text-sm font-medium text-foreground">Exception groups</h4>
+                  <p className="text-xs text-muted-foreground">
+                    SharePoint has no Deny. These security groups give a group&apos;s access to everyone
+                    in it except the people the source denies. Their membership is fixed at approval;
+                    drift is reported for recertification.
+                  </p>
+                  <ul className="divide-y divide-border rounded-lg border border-border">
+                    {report.exceptionGroups.map((g) => (
+                      <li key={g.key} className="flex flex-col gap-0.5 px-3 py-2.5">
+                        <span className="text-sm font-medium text-foreground">{g.displayName}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {g.memberCount} members from {g.baseDisplay ?? g.baseGroup}, {g.excluded.length} left
+                          out · used on {g.items} item(s)
+                          {g.objectId ? ' · created' : ' · created when the plan runs'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
               {ORDER.map((severity) => {
                 const entries = report.entries.filter((e) => e.severity === severity)
                 if (entries.length === 0) return null

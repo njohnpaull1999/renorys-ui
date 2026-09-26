@@ -23,6 +23,7 @@ import type {
   Division,
   Health,
   Metric,
+  ExceptionGroup,
   FileShareMigrationBody,
   LossReport,
   MigrationJob,
@@ -292,6 +293,10 @@ export const decidePlan = (id: string, approved: boolean, note?: string, signal?
     body: { approved, note: note || null },
     signal,
   })
+
+/** Groups migrations created for Deny carve-outs, with their drift. */
+export const listExceptionGroups = (signal?: AbortSignal) =>
+  request<ExceptionGroup[]>(v1('/exception-groups'), { signal })
 
 export const listMigrations = (statusFilter?: string, signal?: AbortSignal) =>
   request<MigrationJob[]>(

@@ -22,6 +22,108 @@ IDs that are not secrets are recorded so they can be found again.
 
 ## Decisions
 
+### 2026-09-26 · Multiplex migration P2: Azure Files → SharePoint, allow-only rewrite and exception groups
+
+**What.** Azure Files → SharePoint: from request to verified result. It runs in
+memory; the tenant run waits on grants.
+
+- **Compiler, L2** (`compiler/lower_spo.py`, `compiler/evaluators/spo.py`):
+  1. Each principal an Allow entry names gets the largest SharePoint role
+     that fits every person it covers, rounded down.
+  2. Where a Deny held a group back, the members who'd gain get the larger
+     role: per-user grants up to `perUserExpansionLimit` (5), otherwise an
+     exception group.
+  3. Everything is proved per person, real or hypothetical, with site
+     collection administrators as overrides.
+  4. An item whose grants equal its parent's inherits (fewer unique scopes).
+  5. Unique-scope limits are checked.
+  6. Users get their UPN from the directory.
+  7. Unresolved on-prem SID Denies block; Denies on deleted Entra SIDs are
+     moot.
+  - New loss codes: `SEC_RIGHTS_NORMALISED`, `SEC_WELL_KNOWN_DROPPED`.
+- **Plan:** `PlannedSecurity` gains SharePoint grants and `inherit`;
+  `ExceptionGroupPlan` (members snapshot, excluded, denied); plan-level
+  `exception_groups`.
+- **Writer** (`adapters/sharepoint/writer.py`):
+  - the root is created with its permissions first;
+  - a `_polaris-staging` folder has no grants;
+  - inheriting items are created in place;
+  - unique items are staged, given permissions, then moved into place;
+  - a commit log in the job store records what's committed (SharePoint has
+    no marker without a schema change);
+  - verification diffs effective assignments. An unknown role counts as
+    everything, so it can only flag a widening.
+- **Clients:**
+  - `adapters/sharepoint/rest.py`: Graph for content; SharePoint REST for
+    `breakroleinheritance(copyRoleAssignments=false)`, `ensureuser` and
+    `addroleassignment`, and site administrators as scope. Unmappable
+    administrators fail closed.
+  - `adapters/entra/groups.py`: exception groups, idempotent by
+    `mailNickname`.
+  - `drift.py`, plus a daily `exception_group_drift` timer that publishes
+    `Polaris.Migration.ExceptionGroupDrift`. It reports and never repairs
+    (D6).
+- **API:**
+  - `POST /migrations/file-share` accepts a governed workspace plus a new
+    folder as the destination.
+  - Exception groups are recorded from status events once created; drift
+    events are applied.
+  - `GET /exception-groups`.
+  - Alembic `0009`: the `exception_groups` table, and
+    `migration_jobs.exception_groups`.
+- **UI:**
+  - the file-share form's destination is "File share | Workspace";
+  - plan review lists the exception groups;
+  - an Exception groups card shows drift ("N to remove", "N missing",
+    "In sync").
+- **Infra:** `infra/setup-sharepoint-destination.sh` grants Graph
+  `Group.Create` and `GroupMember.ReadWrite.All`, and SharePoint
+  `Sites.FullControl.All`.
+
+**Decisions made while building:**
+- **Hypothetical newcomers are proved only for groups the item's source
+  references.** A newcomer to a destination-only group, such as a site's
+  owners or a destination share role, is a destination governance decision.
+  Proving it would block every migration into a normal group site, because
+  a future owner always gets Full Control. It's reported as degraded
+  `SEC_MEMBERSHIP_SNAPSHOT` for approval. This also relaxes P1's L0 proof in
+  the same way, and the property tests now state exactly this guarantee
+  (design §8.5).
+- **SharePoint roles don't include NTFS execute.** Otherwise a plain NTFS
+  Read (`FR`) maps to no role and people lose read access.
+- **SharePoint destinations compare only overrides at scope level.**
+  Nothing intersects a unique-permission item; losses show per item as
+  rounding.
+- **Carve-outs are made only where someone would gain.** No redundant
+  groups when a person already has the role through their own grant.
+
+**Found by tests:**
+- **Site administrators widened access.** The §10.6 test data had a file
+  that didn't grant FileAdmins, so the site's administrator would have
+  gained. The compiler blocked it correctly, and the test data was fixed.
+- **A property-test harness bug.** It scoped "source references" per job,
+  not per item. Fixed in both property tests.
+- **Mutation checks:**
+  - including denied members in carve-outs is caught by the new
+    completeness property (no `SEC_SCOPE_WIDER` without site admins);
+  - skipping the per-person proof is caught by the invariant.
+  - Both restored.
+
+**Alternatives rejected.**
+- Graph `invite` for permissions: it can't break inheritance without
+  copying, or assign exact role definitions.
+- A marker column for idempotency: it would change the destination
+  library's schema.
+- Proving destination-only newcomers: it blocks every group site.
+- Automatic drift repair: D6.
+
+**Open:**
+- the tenant run of §10.6 (after grants and deploy);
+- confirming on a real tenant that a moved item keeps unique permissions;
+- exception-group deletion when nothing grants a group any more, which is
+  specified but not built;
+- surfacing drift in the recertification pages, which use mock data today.
+
 ### 2026-09-26 · Multiplex migration P1: Azure Files → Azure Files, end to end
 
 **What.** The first working pair, from request to verified result. It runs
@@ -579,6 +681,63 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-26 — Multiplex migration P2
+
+- Noticed the user committed P1 as `bcc44e6` (not pushed).
+- Engine changes:
+  - `compiler/{lower_spo.py, evaluators/spo.py}`;
+  - changes to `compile.py`, `plan.py`, `atoms.py` (newcomer groups),
+    `identity.py` (UPN, `owners:` keys), `graph_directory.py` and
+    `report.py`;
+  - `capabilities/sharepoint-online.yaml` (no execute in Read or
+    Contribute);
+  - `adapters/sharepoint/{client,writer,rest}.py`,
+    `adapters/entra/groups.py`, `drift.py`;
+  - changes to `multiplex.py`, `function_app.py` (drift timer, prepare
+    shape, root in copy payload), `context.py`, `status.py`, `models.py`,
+    `store/job_store.py` (list, commit log, not-found).
+- Engine tests:
+  - fakes: `fake_spo_library.py`, `fake_groups.py`, and fake directory
+    owners and UPNs;
+  - new: `test_lower_spo.py`, `test_multiplex_spo.py`,
+    `test_invariant_spo.py`, `test_sharepoint_rest.py`, `test_drift.py`;
+  - updated: the P1 tests for the new shapes.
+  - `ruff` is clean; `pytest` 170 passed, three times with a fresh
+    Hypothesis database.
+- Mutation checks:
+  - carve-out including denied members: caught once the completeness
+    property was added;
+  - per-person proof removed: caught.
+  - Both restored from scratch backups.
+- API: provider (event type, drift events), service (record groups, apply
+  drift, SharePoint destination for file shares), deps, `function_app.py`
+  queue trigger, domain `ExceptionGroup`, memory and Postgres repositories,
+  schemas, `GET /exception-groups`, `alembic/versions/0009_exception_groups.py`.
+- API tests: migration suites 32 passed plus the new exception-group test.
+  Against the in-memory store the full suite is 164 passed; the same 2
+  `.env`-dependent `test_api` failures as before.
+- UI: `lib/api/{types,client}.ts`, `migrations-panel.tsx` (destination
+  File share | Workspace), `plan-review-sheet.tsx` (exception groups),
+  new `exception-groups-card.tsx`. tsc and the design check are clean;
+  screenshot of the form taken.
+- Infra: `infra/setup-sharepoint-destination.sh`, checked with `bash -n`.
+- Docs: design doc §8.5 (who's covered), §8.7 drift as built, §9.3
+  SharePoint row, §10.6 bundles, §11 layout, §15 P2; README.
+- A permission-classifier timeout on one edit; retried after checking
+  nothing had applied.
+- No tenant, Azure, database or deployment changes. Nothing committed.
+
+### 2026-09-26 — Test identities for the Azure Files e2e
+
+- Read-only Graph lookups as `CloudAventa@CloudAventa.onmicrosoft.com`: the
+  user `nithish.rajkrish@cloudaventa.onmicrosoft.com` (object ID
+  `48c1ba13-ebab-4658-bd59-0dd233bbcf32`) and the security groups they
+  belong to, transitively, with each group's members.
+- Recommended `sg-HR-test10-INT-Owners` (`789038cd-3913-4a22-bebe-eb8888ab8562`;
+  members: nithish.rajkrish and revathi.johnpaul) as the staff group, with
+  nithish.rajkrish as the denied user.
+- No changes to the tenant or code.
 
 ### 2026-09-26 — Multiplex migration P1
 

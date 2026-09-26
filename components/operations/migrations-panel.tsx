@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeftRight, ArrowRight, Loader2, RefreshCcw, TriangleAlert, X } from 'lucide-react'
 
+import { ExceptionGroupsCard } from '@/components/operations/exception-groups-card'
 import { PlanReviewSheet } from '@/components/operations/plan-review-sheet'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
@@ -245,6 +246,8 @@ function CreateMigrationForm({
   const [kind, setKind] = useState<MigrationLocationKind>('sharepoint')
   const [fsSource, setFsSource] = useState<FileShareLocation>(emptyLocation)
   const [fsDestination, setFsDestination] = useState<FileShareLocation>(emptyLocation)
+  /** Where a file share goes: another share, or a governed workspace's site. */
+  const [fsDestKind, setFsDestKind] = useState<MigrationLocationKind>('azureFiles')
   const [requireApproval, setRequireApproval] = useState(true)
   const [displayName, setDisplayName] = useState('')
   const [sourceSiteUrl, setSourceSiteUrl] = useState('')
@@ -265,8 +268,10 @@ function CreateMigrationForm({
   const canSubmit =
     displayName.trim().length > 0 &&
     (fileShare
-      ? Boolean(fsSource.account && fsSource.share && fsDestination.account && fsDestination.share &&
-          fsDestination.path.trim())
+      ? Boolean(fsSource.account && fsSource.share) &&
+        (fsDestKind === 'azureFiles'
+          ? Boolean(fsDestination.account && fsDestination.share && fsDestination.path.trim())
+          : destinationWorkspaceId.length > 0 && destinationFolder.trim().length > 0)
       : sourceSiteUrl.trim().length > 0 && destinationWorkspaceId.length > 0) &&
     !submitting
 
@@ -283,6 +288,7 @@ function CreateMigrationForm({
     setKind('sharepoint')
     setFsSource(emptyLocation)
     setFsDestination(emptyLocation)
+    setFsDestKind('azureFiles')
     setRequireApproval(true)
   }, [])
 
@@ -299,7 +305,9 @@ function CreateMigrationForm({
           await createFileShareMigration({
             displayName: displayName.trim(),
             source: clean(fsSource),
-            destination: clean(fsDestination),
+            ...(fsDestKind === 'azureFiles'
+              ? { destination: clean(fsDestination) }
+              : { destinationWorkspaceId, destinationFolder: destinationFolder.trim() }),
             conflictBehavior: conflictBehavior === 'rename' ? 'skip' : conflictBehavior,
             dryRun,
             requireApproval,
@@ -332,6 +340,7 @@ function CreateMigrationForm({
       fileShare,
       fsSource,
       fsDestination,
+      fsDestKind,
       requireApproval,
       displayName,
       sourceSiteUrl,
@@ -408,12 +417,52 @@ function CreateMigrationForm({
           </fieldset>
           <fieldset className="flex flex-col gap-3 rounded-lg border border-border p-3">
             <legend className="px-1 text-xs font-semibold text-foreground">Destination</legend>
-            <FileShareFields
-              side="destination"
-              value={fsDestination}
-              onChange={setFsDestination}
-              pathHint="Must not exist yet. Its parent must."
-            />
+            <Tabs value={fsDestKind} onValueChange={(v) => setFsDestKind(v as MigrationLocationKind)}>
+              <TabsList aria-label="Destination type">
+                <TabsTrigger value="azureFiles">File share</TabsTrigger>
+                <TabsTrigger value="sharepoint">Workspace</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            {fsDestKind === 'azureFiles' ? (
+              <FileShareFields
+                side="destination"
+                value={fsDestination}
+                onChange={setFsDestination}
+                pathHint="Must not exist yet. Its parent must."
+              />
+            ) : (
+              <>
+                <Field
+                  label="Workspace"
+                  hint={destination?.siteUrl ?? 'Only workspaces whose site has been provisioned are listed.'}
+                >
+                  <select
+                    name="fsDestinationWorkspaceId"
+                    value={destinationWorkspaceId}
+                    onChange={(e) => setDestinationWorkspaceId(e.target.value)}
+                    disabled={workspacesLoading}
+                    className={selectClass}
+                  >
+                    <option value="">
+                      {workspacesLoading ? 'Loading workspaces…' : 'Select a workspace'}
+                    </option>
+                    {destinations.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="New folder" hint="Must not exist yet. Created in the site's Documents library.">
+                  <Input
+                    name="fsDestinationFolder"
+                    value={destinationFolder}
+                    onChange={(e) => setDestinationFolder(e.target.value)}
+                    placeholder="Imported/HR"
+                  />
+                </Field>
+              </>
+            )}
           </fieldset>
         </div>
       )}
@@ -527,7 +576,12 @@ function CreateMigrationForm({
       )}
 
       <p className="text-xs text-muted-foreground">
-        {fileShare
+        {fileShare && fsDestKind === 'sharepoint'
+          ? 'SharePoint has no Deny, so permissions are rewritten: people get at most what they have ' +
+            'at the source, and where a Deny carves someone out of a group, the rest of the group ' +
+            'gets access through a new security group Polaris creates. Anything that would widen ' +
+            'access stops the whole job before a file moves.'
+          : fileShare
           ? 'Every file and folder keeps its permissions exactly, Deny entries included, and access ' +
             'is never widened: anything that would widen it stops the whole job before a file ' +
             'moves. The destination is re-read afterwards and checked against the plan.'
@@ -705,7 +759,9 @@ export function MigrationsPanel() {
                       <span className="truncate whitespace-normal">{describeLocation(m.sourceLocation)}</span>
                       <span className="flex items-center gap-1 truncate">
                         <ArrowRight className="size-3.5 shrink-0" />
-                        {describeLocation(m.destinationLocation)}
+                        {m.destinationKind === 'sharepoint'
+                          ? `${(m.destinationWorkspaceId && workspaceNames.get(m.destinationWorkspaceId)) ?? m.destinationWorkspaceId} / ${m.destinationFolder}`
+                          : describeLocation(m.destinationLocation)}
                       </span>
                     </div>
                   ) : (
@@ -786,6 +842,8 @@ export function MigrationsPanel() {
           </TableBody>
         </Table>
       </div>
+
+      {isApiConfigured && <ExceptionGroupsCard />}
 
       {reviewedJob && (
         <PlanReviewSheet
