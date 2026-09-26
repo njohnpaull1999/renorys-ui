@@ -22,6 +22,28 @@ IDs that are not secrets are recorded so they can be found again.
 
 ## Decisions
 
+### 2026-09-26 · SharePoint REST certificate on the deployed API; one retry on 401
+
+**What.**
+- The deployed API (`func-polapi-perrm346wmhua`) now has the app
+  certificate as app settings `SHAREPOINT_CERT_PEM` and `SHAREPOINT_KEY_PEM`
+  (base64 of the PEM files in `services/api/.secrets/exchange/`). Scans and
+  SharePoint group editing work there.
+- Locally, `SHAREPOINT_CERT_PATH` and `SHAREPOINT_KEY_PATH` in
+  `services/api/.env` already pointed at the files. `infra/deploy.sh` sets
+  the same two settings from them on every deploy, so they won't be lost.
+- `SharePointRest.call` retries a 401 once with a fresh token.
+
+**Why the retry.** Right after the permission was granted, identical calls
+alternated between 200 and 401 for several minutes: SharePoint's front ends
+pick up a grant at different times. A single retry stops that stray 401
+from failing a whole scan. A persistent 401 still fails.
+
+**Rejected:** a Key Vault reference for the key. That would be better at
+rest, but the API has no Key Vault today. The existing secrets
+(`AZURE_CLIENT_SECRET` and others) are app settings too, so this follows
+them. Worth moving all of them together later.
+
 ### 2026-09-26 · Group members and unique-permission scans in Manage Workspace
 
 **What.** Two additions to **Manage Workspace**:
@@ -929,6 +951,38 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-26 — Configured SharePoint REST for the deployed API
+
+- **Checked:**
+  - The SharePoint `Sites.FullControl.All` grant on the API app exists
+    (added 12:51 UTC).
+  - The certificate token carries the role.
+  - REST calls to `fatest17conf` (`web`, `sitegroups`, `roleassignments`,
+    `lists`) return 200. During propagation some calls were 401, including 1
+    of 3 runs of `scripts/check_sharepoint_rest.py`.
+- **Azure change:** set app settings `SHAREPOINT_CERT_PEM` and
+  `SHAREPOINT_KEY_PEM` on `func-polapi-perrm346wmhua` (`rg-polaris-api`).
+  - Values went through a private temporary file with output suppressed,
+    and the file was deleted. Values were never printed.
+  - `az` reported "This is currently not supported" after writing (a
+    follow-up step unsupported on Container Apps hosting). Both settings
+    were present, and a check of lengths and PEM headers only confirmed
+    their contents.
+- **Verified on the deployed API:**
+  - Started a scan of FA-test17-CONF (`ws-11adb87a7fd7`) as
+    nithish.rajkrish. It completed: 6 items in 4 libraries, 1 unique
+    scope. The Documents library grants `sg-IT-AzureMigrationTarget2246-INT-Owners`
+    Read on top of the site's groups.
+  - This is the side effect of granting a group through the access panel:
+    the invite on the library root breaks the library's inheritance.
+- **SharePoint group round trip on the tenant:** added `migrationtest1` to
+  FA-test17-CONF Visitors (group 4) through `SharePointSiteGroups`, read it
+  back, and removed it. Visitors is back to empty. This confirms that
+  `POST web/sitegroups(id)/users` with a claim login works.
+- **Code:** `app/providers/sharepoint_rest.py` (retry a 401 once with a
+  fresh token) and a test in `tests/test_permissions.py` (30 pass). Not
+  deployed; the running image works without it.
 
 ### 2026-09-26 — Group-member editing and unique-permission scans
 
