@@ -35,6 +35,7 @@ import type {
   NamePreview,
   PermissionScan,
   PermissionScanSummary,
+  SiteTemplate,
   PendingActionCard,
   PolicyEvaluation,
   Principal,
@@ -167,6 +168,10 @@ export const getHealth = (signal?: AbortSignal) =>
 
 export const getWorkspaceTypes = (signal?: AbortSignal) =>
   request<WorkspaceTypeSpec[]>(v1('/catalog/workspace-types'), { signal })
+
+/** Repository site templates and whether each is published to the tenant. */
+export const getSiteTemplates = (signal?: AbortSignal) =>
+  request<SiteTemplate[]>(v1('/catalog/templates'), { signal })
 
 export const getDivisions = (signal?: AbortSignal) =>
   request<Division[]>(v1('/divisions'), { signal })
