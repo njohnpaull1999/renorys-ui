@@ -23,6 +23,423 @@ Testing 3
 
 ## Decisions
 
+### 2026-09-27 · Archive & Restore UI: Blob restore marked Coming soon; Azure File Share restore shown separately
+
+**What.**
+- **The landing page has two sections:**
+  - **"Archive approaches"**: two cards, Microsoft 365 Archive and PolarisX
+    Blob Archive. Each card has one *Coming soon* status in its title, a
+    "Where content goes" band and its action rows. Blob **Restore files**
+    is now Coming soon, with its Preview button disabled, because Blob
+    restore doesn't exist.
+  - **"Available today"**: a single, quieter row, **Restore from Azure File
+    Share**, marked *Available*. It opens the existing working Restore form.
+- **Removed** "Today, files are restored from an Azure file share." The
+  separate row makes the distinction.
+- **The Restore form title** is now "Restore from Azure File Share". It is
+  the same `CreateMigrationForm` with the same props, so the API call,
+  payload, engine, destination and Migration history are unchanged.
+- **Badges:** one per approach, instead of one per row, so there are three
+  on the page instead of four.
+- **The "No API is configured" notice** shows only on the landing page and
+  the Restore form, not on the archive previews, which send nothing anyway.
+- **Consistency across the forms:**
+  - the same preview-notice wording;
+  - a Display name field on the site preview too;
+  - submit labels that match the action (Archive files, Archive site,
+    Archive files);
+  - shorter Blob destination text, with the admin-controlled storage and
+    retention as a hint.
+- **Responsive layout:**
+  - `DirectionLayout` (`migration-shared.tsx`) puts source and destination
+    side by side from `lg` instead of `md`. From 768 to 1023px the sidebar
+    left about 540px, and the panels truncated their labels. This also
+    applies to the Migration forms, which had the same squeeze at those
+    widths, and is unchanged at 1024px and above.
+  - The archive option grids go to 2 columns at `sm` and 3 at `lg`.
+
+**Why.** Blob restore isn't implemented, so it mustn't look available. The
+working capability restores from Azure Files and belongs to neither archive
+approach.
+
+**Rejected.**
+- A third card for the Azure File Share restore: it would compete with the
+  two archive choices, which should be primary.
+- A Coming soon badge on every row: that is too many badges.
+- A local breakpoint override for the archive forms only: the Restore form
+  is the shared migration form, so the shared layout needed the fix anyway.
+
+### 2026-09-27 · Archive & Restore UI shows the two archive approaches (UI only)
+
+**What.** `components/operations/archive-restore-page.tsx` only.
+- **The landing page** now has two cards:
+  - **Microsoft 365 Archive**: "Content stays in Microsoft 365". Two rows,
+    *Archive files* and *Archive site*, each marked Coming soon with a
+    Preview button.
+  - **PolarisX Blob Archive**: "Content is archived to Azure storage". Two
+    rows: *Archive files* (Coming soon) and *Restore files* (Available).
+  - Each card states where the content goes, in the same place, so the
+    difference reads at a glance.
+- **New preview forms**, which send nothing and make no API calls:
+  - *Microsoft 365 Archive: files*: site, library and folder; everything or
+    "not modified for N days". It states that the content stays in
+    Microsoft 365, and that archiving files doesn't reduce the site's
+    storage usage or quota.
+  - *Microsoft 365 Archive: site*: the site URL only. It says "The site
+    remains within your Microsoft 365 tenant and can be reactivated when
+    required", and that people can't open the content while it is archived.
+- **The Blob archive form is unchanged in fields and options.**
+  - It is retitled *PolarisX Blob Archive: files*, and "Content is archived
+    to Azure storage" was added to the destination.
+  - Start archive is still disabled.
+  - The old `complete` check was dropped, because the button is disabled
+    while `blobArchiveAvailable` is false. It is re-added when the form is
+    wired.
+- **Restore:**
+  - the title is now *Restore from PolarisX Blob Archive*;
+  - the same `CreateMigrationForm` is used with the same props (`azureFiles`
+    kind, fixed `sharepoint` destination, `createFileShareMigration`), so
+    the API call, payload, engine and Migration history behaviour are
+    unchanged;
+  - the landing row says "Today, files are restored from an Azure file
+    share", because the form's source is still an Azure file share.
+- **Shared pieces inside the file:** `ApproachCard`, `ActionRow`,
+  `PreviewNotice`, `FormFooterNote`, `FormActions`, `SelectionFields` and
+  `SharePointLocationFields`.
+
+**Why.** The owner asked for the UI to show the two-target product
+direction, with nothing connected to any backend.
+
+**Rejected.**
+- Four equal cards: they hide the grouping by approach.
+- A comparison table: the product has four actions, not a list to compare.
+- Separate site-level fields such as pre-checks and approvals: they aren't
+  designed or approved yet (A19–A21).
+
+**Follow-up for review.** The Restore title says "Blob Archive", but the
+form's source is an Azure file share. The owner should decide whether that
+wording stays until Blob restore exists.
+
+### 2026-09-27 · Two-target archive scope (S1); WP1a Q1–Q8 outcomes and topology findings
+
+**What.**
+- **Scope decision S1 (the product owner's).** PolarisX has two archive
+  targets:
+  - **Microsoft 365 Archive:** file and site level, archive and reactivation.
+    The content stays in Microsoft 365, and PolarisX orchestrates, tracks,
+    reports and governs.
+  - **PolarisX Blob Archive:** file level, archive and restore, with the
+    originals kept.
+  - **Phase 2:** Blob whole-site capture, stubs, source deletion and storage
+    optimisation, ROT scanning and AI recommendations. Their interfaces are
+    designed now.
+- **New `docs/design/m365-archive-capability.md`.** A sourced record of
+  Microsoft 365 Archive as of 2026-09-27: file and site capability, states,
+  reactivation, PowerShell, Graph (beta only), permissions, supported
+  scenarios, billing and limitations. Unverified points are marked.
+- **`archive-architecture.md` revised:**
+  - the S1 block and the wording rule;
+  - the target-neutral catalogue (`archive_targets`, `archive_sites`,
+    `target`, `level`, `origin`, `restore_jobs.kind`);
+  - roles and permissions per target;
+  - costs;
+  - scope;
+  - risks R14–R19;
+  - new §21 (the Microsoft 365 Archive target) and §22 (the target adapter
+    interface, the neutral state model, recommendation producers, and how
+    each Phase 2 item plugs in);
+  - draft decisions A17–A25.
+- **`archive-implementation-plan.md` revised:** new **WP13** (the Microsoft
+  365 Archive target), §3a (the S1 changes to WP2–WP12), a second critical
+  path, and new §5 asks, including enabling Microsoft 365 Archive in the test
+  tenant, which is **billable**.
+- **`wp1a-entra-authentication.md` updated:**
+  - Q1 and Q3–Q7 recorded as approved;
+  - Q2 answered (§11.1);
+  - the current Entra topology (§11.2) and the proposed topology (§11.3);
+  - the exact app roles (§11.4);
+  - the Graph permissions corrected (§12);
+  - the environments discovered (§17);
+  - new questions Q9–Q12.
+
+**Key findings.**
+- **`NEXT_PUBLIC_AZURE_CLIENT_ID` is `5247dfcc-…` "Polaris Workspace API".**
+  That is the same confidential app (a secret, a certificate,
+  `Sites.FullControl.All` and other application permissions) that the API
+  uses for app-only Graph.
+- **Unexplained registrations.** "Polaris Workspace SPA" (`829418fc-…`)
+  appears unused. `polaris` (`a53ab39e-…`) has a secret and
+  `Sites.FullControl.All`, and its purpose is unknown.
+- **One live environment.** It is the Vercel frontend with the Azure API
+  (`func-polapi-perrm346wmhua`, labelled `staging`) and the engine. Fly.io
+  didn't respond, and no Render service was found. `production-check.yml`
+  still points at Fly.
+- **A correction.** The earlier WP1a draft wrongly assumed that
+  `Directory.Read.All` was consented on the daemon.
+
+**Why.** The owner chose Option 2, updated to match what Microsoft 365
+Archive can actually do. Microsoft states that file-level archive doesn't
+reduce site storage, so the design separates "archived in Microsoft 365"
+from storage reduction, which remains the Blob path. The owner asked for Q2
+and Q8 to be answered from evidence, not guessed.
+
+**Rejected.**
+- Describing file-level Microsoft 365 Archive as storage optimisation:
+  Microsoft states it isn't.
+- PowerShell in the engine for Microsoft 365 Archive: it needs an admin
+  account, and app-only use is unverified. Graph beta is used behind an
+  adapter (A17).
+- Separate catalogues per target: that would duplicate search, audit and
+  reporting. One target-neutral catalogue is used instead.
+- One merged web-and-API registration: it is workable, but the audience
+  check and the Assignment required gate are cleaner with a resource no
+  browser signs in as.
+- Reusing "Polaris Workspace SPA": its history and redirect URI are
+  unclear, so a clean new registration is proposed instead.
+
+**Follow-ups.**
+- The owner's review of: the revised architecture and plan; A17–A25; the
+  WP1a topology in §11.3; Q9–Q12; and the Entra changes E1–E6 (not
+  requested yet).
+- Approval of the WP13 test-tenant changes, including billing, before the
+  WP13 spike.
+- A later clean-up: correct the app name in `services/api/README.md`; point
+  `production-check.yml` at the live API; retire the Fly and Render
+  configurations (Q10).
+
+### 2026-09-27 · Planning decisions P1–P5 recorded; WP1a draft; archive scope question raised
+
+**What.**
+- **Planning decisions P1–P5.** The product owner approved them, and they are
+  recorded in `docs/design/archive-implementation-plan.md` §4, with a summary
+  in `archive-architecture.md`:
+  - **P1:** the API is the only writer to the catalogue; engines hold no
+    database credentials.
+  - **P2:** extraction libraries are chosen in WP5, after review; no
+    dependency is added before then.
+  - **P3:** mocks come first; DEV resources are created only when needed;
+    STAGING comes later; nothing is created without explicit approval.
+  - **P4:** the targets are internal engineering targets, never shown to
+    customers.
+  - **P5:** Entra token validation is used in every deployed environment,
+    and they fail securely; `X-Polaris-User` is for local use only.
+- **WP1a draft.** Added `docs/design/wp1a-entra-authentication.md`, the
+  15-point design for Entra token validation and roles (draft, not yet
+  reviewed). The session was interrupted just after it was written.
+- **Scope question raised.** The product owner asked whether the build covers:
+  - two archive targets: Microsoft 365 Archive (native) and Blob;
+  - both file-level and site-level archiving;
+  - restoring from Blob with stub files, or restoring whole sites;
+  - scanning for redundant, obsolete and trivial (ROT) content in future.
+  The approved design covers only part of this (see the audit entry). No
+  design change has been made yet, pending the owner's direction.
+
+**Why.** Approved decisions have to be recorded where the design lives.
+Recording the scope gap before any WP2+ work starts avoids building a
+catalogue and an engine for only one target.
+
+**Follow-ups.**
+- A decision on the revised archive scope, and then a revision of the design
+  and plan.
+- WP1a approval: questions Q1–Q8 in its §16.
+
+### 2026-09-27 · Archive MVP implementation plan (documentation only)
+
+**What.** Added `docs/design/archive-implementation-plan.md`. It splits the
+approved archive design into 12 work packages:
+- WP1–WP11 are the MVP, and WP12 is Phase 2 storage optimisation.
+- Each package covers: purpose, components reused, new components, files
+  affected, dependencies, security, tests, acceptance criteria, whether it can
+  be built and tested locally, the Azure and test-tenant needs, and a
+  complexity estimate.
+- The plan also gives a sequence in five waves, showing which packages can run
+  in parallel.
+- `archive-architecture.md` now links to the plan.
+
+**Key planning choices:**
+- **Critical path:** WP3 (SharePoint reader) → WP6 (orchestration) → WP8
+  (restore) → WP11 (production readiness).
+- **WP1a is a hard gate.** Entra token validation must be live before archive
+  search or Blob restore is enabled in any shared environment. They may still
+  be built in parallel.
+- **WP1 has two parts.** 1a (identity) and 1b (Key Vault) can run in parallel.
+- **Early interfaces.** The first wave fixes these so packages can be built in
+  parallel: the `archive_stores` row shape, the canonical archive item, the
+  `meta.json` v1 schema, and the Blob writer protocol.
+
+**New decisions raised, for approval (plan §4):**
+- **P1, who writes the catalogue.** The recommendation is that the API stays
+  the only database writer, with one hand-off per shard from the engine.
+- **P2:** which text extraction libraries to use.
+- **P3:** when to create the dev and staging Azure resources.
+- **P4:** scale, latency and RPO/RTO targets.
+- **P5:** how to switch over to strict authentication.
+
+**Why.** The product owner asked for a plan broken into work packages before
+any implementation starts.
+
+**Rejected.**
+- Sequencing strictly one package after another: it would delay the largest
+  item, the SharePoint reader.
+- Giving the engine direct database access by default: it adds a credential,
+  and a second place where RLS has to hold. It is kept as option P1(b).
+
+**Follow-ups.** The plan needs the product owner's review. The P1–P5
+decisions need answers. The Azure and test-tenant changes listed in §5 of
+the plan will each be asked for separately.
+
+### 2026-09-27 · Archive MVP design approved (A1–A16)
+
+**What.** The product owner approved every recommendation in §20 of
+`docs/design/archive-architecture.md`. The doc's status now reads "Approved
+design", and the §20 table has a new Outcome column:
+- **A1, A2, A4–A10, A12, A13, A15, A16:** approved as recommended.
+- **A3 (catalogue residency):** approved as a deferral. It will be decided
+  before the first multi-geo customer, and the MVP runs in a single region.
+- **A11 (stub format and ordering):** approved as a deferral to the Phase 2
+  design.
+- **A14 (Graph/SharePoint permission set):** approved in principle. Final
+  sign-off comes after it is confirmed in a test tenant.
+
+**Why.** The owner's sign-off is needed before implementation planning can
+start.
+
+**Not done.** Nothing has been built or provisioned. This approval does not
+grant any permission, create any resource or change any code. The following
+will each be done, and confirmed separately, when implementation starts:
+- Entra token validation (A12)
+- Key Vault (A13)
+- storage accounts (A1, A2, A5)
+- Graph permissions (A14)
+
+### 2026-09-27 · Archive MVP technical design (documentation only)
+
+**What.** `docs/design/archive-architecture.md` has been rewritten from a
+short direction note into a full MVP technical design, built on the product
+owner's decisions D1–D5:
+- **Storage:** PolarisX-hosted, with a path to customer-owned storage.
+- **Versions:** the current version plus version-history metadata.
+- **Source after archive:** Keep, Stub and Delete are all first-class modes;
+  Keep is the default.
+- **Search:** PolarisX search in the MVP, with ingestion that is ready for
+  future search.
+- **Retention:** tenant-level first, then label-aware.
+
+It covers the Azure and component architecture, the archive and restore
+workflows, the catalogue schema, blob layout, tenant isolation, security,
+permissions, metadata, search, retention, failure and rollback, audit, cost,
+MVP and Phase 2 scope, risks, 16 decisions for approval, and which existing
+components are reused.
+
+**Key design choices:**
+- **Engine.** An archive is a SharePoint → Blob migration plus a catalogue
+  write, on the existing Durable Functions engine.
+- **Storage.** One storage account per tenant per geo. Blobs are named by
+  `archiveId`, and `meta.json` sits beside each object so the catalogue can
+  be rebuilt.
+- **Search readiness.** Text and metadata sidecars never go to the Archive
+  tier, so they stay readable.
+- **Source actions.** The Stub/Delete saga depends on the site recycle bin as
+  a safety net.
+
+**Why.** The product owner asked for a full design before any implementation.
+
+**Rejected.**
+- A shared account with a container per tenant: weaker isolation.
+- ADLS Gen2: there is no need for per-object ACLs.
+- Rehydrating in place on restore: it pays tier-change costs and removes the
+  item from the cheap tier.
+- Blob names that mirror SharePoint paths: paths are unstable.
+
+**Prerequisites the design surfaced, not yet approved:**
+- Entra token validation in the API, which today trusts `X-Polaris-User`
+  (R1).
+- Key Vault, because secrets are plain app settings today (R2).
+- A new SharePoint reader for the multiplex pipeline (R3).
+
+### 2026-09-27 · Archive UI no longer implies Azure Files; Blob-based archive design note
+
+**What.**
+- **Archive preview (`archive-restore-page.tsx`).**
+  - The destination is described generically as "Azure archive storage". The
+    storage account, share and directory fields are removed, because they
+    tied the archive to Azure Files.
+  - The card badge now says "Coming soon".
+  - "Replace with an archive reference" and "Delete the originals" are marked
+    "(future)". Their hints say "Future capability, not implemented".
+  - The notice says that nothing is sent and SharePoint isn't changed.
+  - Start archive stays disabled, and the form still makes no API call.
+- **Restore wording.** The source label and card text now say "Azure file
+  share", which is what Restore reads today, instead of "Azure archive (file
+  share)". The form, the API call and the engine are unchanged.
+- **Export reverted.** `FileShareFields` is no longer exported from
+  `new-migration-page.tsx`, because nothing outside that file uses it any
+  more.
+- **Design note.** Added `docs/design/archive-architecture.md`: SharePoint
+  Online → PolarisX archive service → Azure Blob Storage.
+
+**Why.**
+- The user clarified that the archive's target store is Azure Blob Storage
+  with tiering, not Azure Files.
+- The UI shouldn't commit the product to the wrong store, or suggest that
+  destructive actions exist.
+
+**Rejected.**
+- A storage-tier picker in the archive form. The note makes tiering a
+  per-tenant policy, not something each user chooses per archive.
+- Blob account or container fields. The storage location belongs to tenant
+  configuration, which isn't designed yet.
+
+**Supersedes.** The Archive destination described in the entry below
+("Archive & Restore page: Restore live, Archive UI only").
+
+### 2026-09-27 · Archive & Restore page: Restore live, Archive UI only
+
+**What.** The "Archive & Restore" nav item now opens a real page
+(`components/operations/archive-restore-page.tsx`) instead of "Coming soon".
+It follows the user's mock-up in layout, adapted to the design system:
+
+- **Overview.** Two cards, *Archive to Azure* and *Restore to Microsoft 365*,
+  each with a status badge and an action button.
+- **Restore (works now).** A file-share migration with the destination fixed to
+  a governed workspace. It uses the existing `createFileShareMigration` call
+  and engine, and the job then opens on Migration history, as a migration
+  does.
+- **Archive (UI only).** A complete form: SharePoint source, Azure file-share
+  destination, what to archive (everything, or files not modified for N days)
+  and what to do with the originals (keep, replace with links, delete). It
+  can't be submitted, shows a notice that the archive engine isn't built yet,
+  and sends nothing. `archiveAvailable` in the page is the switch to flip when
+  the backend exists.
+
+**Supporting changes.** `CreateMigrationForm`, `FileShareFields` and
+`FormTitle` in `new-migration-page.tsx` are exported. The form gains optional
+`fixedDestination`, `title`, `backLabel`, `submitLabel` and `sourceKindLabel`
+props, with defaults that leave New migration exactly as it was. A `restore`
+concept icon (`ArchiveRestore`) was added to `lib/icons.ts`.
+
+**Why.** The user chose "UI now and back end later". This phase is front-end
+only (no backend, engine, M365 or Azure changes). Restore already had an
+engine path (Azure Files → governed workspace), so it is live. Archive has
+none, so it is honest about that rather than simulated.
+
+**Rejected.**
+- The mock-up's hero illustration, icon circles and "Request early access"
+  banner. The design system forbids icon tiles and marketing-style content,
+  and early access doesn't apply once the page is functional.
+- A separate restore form. That would duplicate the file-share form and its
+  permission rules, so the existing form is parameterised instead.
+- Saving archive settings in the browser. They'd be lost or out of step once
+  the real API exists.
+- "OneDrive" as a restore target. The engine restores only into governed
+  workspace sites.
+
+**Follow-ups (backend, needs approval).**
+- Archive engine: SharePoint reader → Azure Files, date filter, stubs and
+  source deletion.
+- An archive API and job type.
+- Then wire `ArchiveForm`'s submit and set `archiveAvailable = true`.
+
 ### 2026-09-26 · Migration history: full source/destination paths move to the Details panel
 
 **What.** In `components/operations/migration-history-page.tsx`:
@@ -1391,6 +1808,351 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-27 — Committed the Archive & Restore UI
+
+- **Request:** "update the UI and commit". The UI changes were already in the
+  working tree, so no further code changes were made.
+- **Committed on branch `simon_white`:**
+  - `components/operations/archive-restore-page.tsx` (new);
+  - `components/app-shell/app-shell.tsx`;
+  - `components/operations/new-migration-page.tsx`;
+  - `components/operations/migration-shared.tsx`;
+  - `lib/icons.ts`;
+  - this log.
+- **Left uncommitted:** the four architecture documents in `docs/design/`
+  (`archive-architecture.md`, `archive-implementation-plan.md`,
+  `m365-archive-capability.md`, `wp1a-entra-authentication.md`). They are
+  design work, not UI, and were not part of this request.
+- **Not done:** no push, no deploy.
+
+### 2026-09-27 — Located the screenshots for the user
+
+- The user asked where the screenshots were. Opened the session scratchpad
+  folder `qa2`, which holds 10 PNGs (the five screens at 1440px and 820px),
+  in File Explorer. No other changes.
+
+### 2026-09-27 — Archive & Restore UI polish and visual QA (frontend only)
+
+- **Request:**
+  - mark Blob restore Coming soon;
+  - show "Restore from Azure File Share" as a separate, available capability;
+  - remove the temporary wording;
+  - polish all five screens and QA them at desktop and narrow widths, fixing
+    issues without stopping.
+  Nothing outside the frontend; no commit or deploy.
+- **Edited:**
+  - `components/operations/archive-restore-page.tsx`;
+  - `components/operations/migration-shared.tsx`: the `DirectionLayout`
+    breakpoint moved from `md` to `lg`, on 3 lines.
+  - Nothing in `services/`, `migration-manager/`, API contracts,
+    configuration, Entra, Azure or Microsoft 365.
+- **Visual QA:**
+  - Screenshots of all five screens at 1440px and 820px, in the session
+    scratchpad (`qa1`, then `qa2`), from the demo-mode dev server on
+    `:3005`.
+  - **First pass:** at 820px the side-by-side source and destination panels
+    truncated their labels, and the 3-column option grids were cramped.
+    Fixed as above.
+  - **Second pass:** clean at both widths.
+  - Blob *Restore files* is confirmed disabled.
+  - There were no requests outside localhost, and nothing was submitted.
+  - Not fixed, because it is outside this page: at 820px the shared top bar
+    truncates the page title and wraps "Demo data".
+- **Checks:** `tsc --noEmit`, `pnpm check:design` and `pnpm build` passed.
+- **Local servers:**
+  - Stopped `next start -p 3000` for the build, then restarted it.
+  - Reverted the build-generated `next-env.d.ts` and
+    `tsconfig.tsbuildinfo`.
+- **Not done:** no commit, no deploy, no backend work.
+
+### 2026-09-27 — Archive & Restore UI redesign (frontend only)
+
+- **Request:** redesign only the Archive & Restore UI to show Microsoft 365
+  Archive (files and site previews) and PolarisX Blob Archive (a files
+  preview, and the existing Restore). Nothing outside the frontend; no
+  commit or deploy.
+- **Read:** `docs/design-system.md`, `scripts/check-design.mjs`,
+  `components/operations/migration-shared.tsx`,
+  `components/shared/status.tsx`, `page-header.tsx`,
+  `components/ui/card.tsx`, `lib/icons.ts`.
+- **Edited:** `components/operations/archive-restore-page.tsx`, and nothing
+  else. There were no changes to `services/`, `migration-manager/`, API
+  contracts, configuration, Entra, Azure or Microsoft 365.
+- **Checks:**
+  - `tsc --noEmit` passed;
+  - `pnpm check:design` passed;
+  - `pnpm build` passed.
+- **Local servers:**
+  - Stopped the earlier `next start -p 3000` (PID 31516), because
+    `pnpm build` rewrites `.next`.
+  - Built, then restarted `next start -p 3000` from the new build. It
+    answers 200.
+  - Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+  - The demo-mode dev server on `:3005` hot-reloaded the change.
+- **Screenshots:** 5, from `:3005` in demo mode, taken with a scratchpad
+  Playwright script: the landing page, Microsoft 365 Archive files and site,
+  Blob archive files, and Restore. There were no requests outside localhost,
+  and nothing was submitted.
+- **Not done:** no commit, no deploy, no backend work.
+
+### 2026-09-27 — Screenshots of the current UI (UI review, no changes)
+
+- **Request:** show the current UI as it stands, locally, using the existing
+  mock mechanism only. No code, backend, Entra, Azure or Microsoft 365
+  changes; no commit or deploy.
+- **Read:** `lib/api/client.ts`, `components/app-shell/app-shell.tsx`,
+  `nav-config.ts`, `components/operations/archive-restore-page.tsx`,
+  `new-migration-page.tsx`, `migration-history-page.tsx`, and the
+  uncommitted UI diff.
+- **Started** `next dev -p 3005` in **demo mode**, the app's built-in mock
+  mechanism. `NEXT_PUBLIC_POLARIS_API_URL` was overridden to empty for that
+  process only, and `NEXT_PUBLIC_POLARIS_DEV_USER` was set to the example
+  user. `.env.local` was not edited.
+  - The existing `pnpm start` server on port 3000 (PID 31516, from an earlier
+    session) was left running and untouched.
+  - The dev build writes to `.next/dev`, so the production build in `.next`
+    was not affected.
+- **Screenshots:** a throwaway Playwright script in the session scratchpad
+  (outside the repo) took 8 full-page screenshots at 1440px wide:
+  - Home;
+  - New migration landing;
+  - the SharePoint form;
+  - the File share form;
+  - Migration history;
+  - the Archive & Restore overview;
+  - the Archive configuration;
+  - Restore.
+  The browser made no requests outside `localhost:3005`, and nothing was
+  submitted.
+- **Not possible in demo mode:** "Migration history with a Failed error
+  expanded" and "Migration details". Demo mode has no migration records: the
+  history page shows "No API is configured" with an empty table. Not worked
+  around, as the owner instructed.
+- **Not done:** no code, configuration, backend, Entra, Azure or Microsoft 365
+  changes; no commit; no deploy.
+
+### 2026-09-27 — Two-target scope, Microsoft 365 Archive research, WP1a Q2/Q8 investigation
+
+- **Request:**
+  - adopt scope Option 2, revised to two targets (Microsoft 365 Archive and
+    PolarisX Blob);
+  - record Microsoft 365 Archive's current capability separately;
+  - record the WP1a outcomes (Q1 and Q3–Q7 approved);
+  - investigate Q2 and Q8 without guessing;
+  - revise the architecture and the plan.
+  Documentation only. Stop for review.
+- **Research:** a subagent read Microsoft Learn, Microsoft Graph beta
+  reference pages and the pay-as-you-go pricing pages, through web search
+  and fetch. One Message Center item (MC1381114) was read on a third-party
+  mirror. This is noted in the record.
+- **Read (repository):**
+  - `lib/auth/msal-config.ts`, `components/auth/auth-provider.tsx`,
+    `.env.local.example`;
+  - `render.yaml`, both `fly.toml` files, `.vercelignore`, `Dockerfile`,
+    `neon.ts`;
+  - the headers of every workflow; `services/api/infra/main.bicep` and
+    `deploy.sh` (parameter names only); `migration-manager/infra/main.bicep`;
+  - `services/api/README.md` (the app registration section), and earlier
+    entries in this log;
+  - the three design documents.
+- **Local environment files:** printed only the **names** of the variables
+  in `.env.local` and `services/api/.env`, and checked whether a client ID
+  or tenant ID was set, without printing any value. Neither is set.
+- **Public endpoints (read only):**
+  - downloaded the public JavaScript bundles of `polaris.renit.co.uk` and
+    `polaris-eight-rust.vercel.app` to the session scratchpad, and extracted
+    the MSAL client ID prefix and the API host;
+  - `GET /health` on the Azure API (200), `polaris-confmq.fly.dev` (no
+    response) and `polaris-api.onrender.com` (404).
+- **Entra (read only):**
+  - `az account show`;
+  - `az ad app show` on `5247dfcc-…` (redirect URIs, identifier URIs,
+    scopes, the credential **count**, requested permissions);
+  - `az ad app list` for apps named `*olaris*`;
+  - `az ad app show` on all three Polaris apps;
+  - `az ad sp show` on the Microsoft Graph and Exchange service principals,
+    to turn permission IDs into names.
+  - No credential values were read, and nothing was changed.
+- **Refused:** a read-only `az group list` / `az resource list` of the
+  Polaris resource groups was **blocked by the permission check as a
+  production read**. It was not retried or worked around. The Azure
+  inventory in WP1a §17 rests on the repository and this log.
+- **Created:** `docs/design/m365-archive-capability.md`.
+- **Edited:**
+  - `docs/design/archive-architecture.md`;
+  - `docs/design/archive-implementation-plan.md`;
+  - `docs/design/wp1a-entra-authentication.md`;
+  - this log.
+- **A failed attempt:** appending to the architecture doc through a shell
+  heredoc failed to parse, and nothing was written. It was done with the
+  editor instead.
+- **Not done:** no application code, Entra, Azure, Microsoft 365, permission,
+  commit or deploy changes. Microsoft 365 Archive was not enabled.
+
+### 2026-09-27 — Resume after accidental interrupt (read only)
+
+- **Request:** "continue" after the product owner pressed Escape by mistake.
+- **Read:** `git status`, this log, `docs/design/wp1a-entra-authentication.md`
+  (outline and §16) and the scope and phasing sections of
+  `docs/design/archive-architecture.md`.
+- **Done:** gave the WP1a summary that had been cut off, and restated the
+  archive-scope answer with the options for the owner to choose from.
+- **Not done:** no design, code, Entra, Microsoft 365, permission, Azure,
+  commit or deploy changes. Waiting for the owner's scope decision and the
+  answers to WP1a Q1–Q8.
+
+### 2026-09-27 — P1–P5 approvals, WP1a preparation, archive scope question
+
+- **Request 1:** record the approval of P1–P5, and prepare WP1a (Entra token
+  validation and roles) as a plan only. No code, Entra, permission, Azure,
+  commit or deploy changes.
+- **Read:**
+  - API: `services/api/app/api/deps.py`, `app/config.py`, `app/main.py`,
+    `app/api/routes/catalog.py`, `routes/workspaces.py`, `routes/admin.py`,
+    `function_app.py`, `requirements.txt`, the README app-registration
+    section;
+  - front end: `lib/api/client.ts`, `lib/auth/msal-config.ts`,
+    `components/auth/auth-provider.tsx`, `components/auth/sign-in-gate.tsx`,
+    `hooks/use-current-user.ts`, `.env.local.example`;
+  - deployment: `render.yaml`, `services/api/fly.toml`,
+    `services/api/infra/main.bicep` and `deploy.sh`, the CI workflows.
+  - Only the names of secret settings were read, never their values.
+- **Edited:**
+  - `docs/design/archive-implementation-plan.md`: status, and §4 rewritten
+    with the P1–P5 outcomes. The file had been reformatted outside this
+    session; the structure was checked and left as it was.
+  - `docs/design/archive-architecture.md`: added a P1–P5 note.
+- **Created:** `docs/design/wp1a-entra-authentication.md` (draft).
+- **Interrupted:** the product owner interrupted before the WP1a summary was
+  given.
+- **Request 2:** the product owner asked whether the build covers Microsoft
+  365 Archive as a target, file- and site-level archive and restore, stub
+  restore from Blob, and ROT scanning. Answered in chat: the approved design
+  covers Blob, file level and Keep mode only. The docs are unchanged until
+  the owner decides.
+- **Not done:** no code, Entra, Microsoft 365, permission, Azure, commit or
+  deploy changes.
+
+### 2026-09-27 — Archive MVP implementation plan (documentation only)
+
+- **Request:** produce the 12-part work-package plan and the implementation
+  sequence. Documentation only: no code, no Azure resources, no Microsoft 365
+  changes, no commit and no deploy.
+- **Read:**
+  - `docs/design/archive-architecture.md`;
+  - the repository layout;
+  - `services/api/app/api/deps.py` (header-based identity);
+  - `migration-manager/multiplex.py` (only Azure Files sources are
+    accepted);
+  - `migration-manager/clients/blob_client.py` (empty);
+  - `lib/api/client.ts`;
+  - `services/api/app/config.py`, where secret settings are named but no
+    values were read;
+  - the CI workflows, the test layout, and the multiplex P4 phase.
+- **Created:** `docs/design/archive-implementation-plan.md`.
+- **Edited:**
+  - `docs/design/archive-architecture.md`: added a link to the plan in the
+    Related line;
+  - `docs/development-log.md`: added this entry and the Decisions entry.
+- **Not done:** no code, Azure, Microsoft 365, permission, commit or deploy
+  changes. The work stops here for the product owner's review.
+
+### 2026-09-27 — Approve archive MVP design decisions A1–A16
+
+- **Request:** "Approve", later confirmed as approving the §20
+  recommendations of the archive design.
+- **First attempt:** recording the approval from the first, bare "Approve"
+  was blocked by the permission check as ambiguous. I asked the user to
+  confirm, and they did.
+- **Edited `docs/design/archive-architecture.md`:**
+  - changed the status to "Approved design";
+  - added an Outcome column to the §20 table. A3 and A11 are recorded as
+    deferrals, and A14 as approved in principle, pending test-tenant
+    confirmation.
+- **Edited `docs/development-log.md`:** added this entry and the Decisions
+  entry.
+- **Not done:** no Azure or Microsoft 365 changes, no permissions, no code
+  changes, no commit and no deploy.
+
+### 2026-09-27 — Archive MVP technical design (documentation only)
+
+- **Request:** record the product decisions D1–D5 and produce the MVP
+  technical design. No implementation, Azure, Microsoft 365, commit or
+  deploy.
+- **Read only:** a subagent surveyed `services/api`, `migration-manager`, the
+  Bicep infra and `docs/design/multiplex-migration.md` to find reusable
+  components.
+- **Docs:** rewrote `docs/design/archive-architecture.md`.
+- **Not changed:** code, current Restore, backend, API, engine, database,
+  Azure, Microsoft 365, Graph permissions, Vercel. No commit, no deploy.
+
+### 2026-09-27 — Archive open questions explained (read only)
+
+- **Request:** show and explain the five open questions in
+  `docs/design/archive-architecture.md` §10, with options and implications.
+  No code changes.
+- **Actions:** answered in chat only. The design note is unchanged.
+- No code, backend, Azure or Microsoft 365 changes. No commit.
+
+### 2026-09-27 — Archive UI review for Blob-based archive; architecture note
+
+- **Request:** check that the Archive UI doesn't assume Azure Files, keep
+  Archive unavailable, keep Restore unchanged, write a future-architecture
+  note, and don't build any backend.
+- **UI review findings:** four places tied the archive to Azure Files:
+  - the destination label "Azure archive (file share)";
+  - the Storage account, Share and Directory fields;
+  - the footer "The archive is an Azure file share";
+  - the Restore source label "Azure archive (file share)".
+- **Branding review:** the only "Polaris" strings left in the front end are
+  Microsoft 365 object and tenant names that `lib/branding.ts` deliberately
+  leaves unchanged. There is no user-visible product "Polaris" to change.
+- **Code (front end only):**
+  - `components/operations/archive-restore-page.tsx`: wording, destination
+    and future options.
+  - `components/operations/new-migration-page.tsx`: `FileShareFields` is no
+    longer exported.
+- **Docs:** added `docs/design/archive-architecture.md`.
+- **Checks:**
+  - `pnpm check:design` passed.
+  - `pnpm build` passed.
+  - Manual check on a local dev server (port 3123, since stopped): the
+    overview and Archive form were screenshotted, and Start archive was
+    confirmed disabled.
+- **Not changed:** backend, API, migration engine, database, Microsoft 365,
+  Azure, Graph permissions, app registrations, Vercel. No commit, no deploy.
+
+### 2026-09-27 — Archive & Restore: UI now, backend later
+
+- **Decision (user):** build the UI now and the backend later.
+- **Code (front end only):**
+  - Added `components/operations/archive-restore-page.tsx`.
+  - Wired it into `components/app-shell/app-shell.tsx`.
+  - Parameterised and exported `CreateMigrationForm`, `FileShareFields` and
+    `FormTitle` in `components/operations/new-migration-page.tsx`.
+  - Added a `restore` icon to `lib/icons.ts`.
+- **Checks:** `tsc --noEmit` passed, `check:design` passed and `next build`
+  passed.
+- **Manual check:** screenshots of the overview, Archive and Restore views
+  from a local dev server on port 3123, driven by a throwaway Playwright
+  script in the scratchpad. The server was stopped afterwards.
+- **Not changed:** backend, migration engine, Microsoft 365, Azure, Vercel. No
+  commits.
+
+### 2026-09-27 — Archive & Restore requested as a working feature: scoping (read only)
+
+- **Request:** an Archive & Restore page like the user's mock-up (branding
+  ignored), working rather than "Coming soon".
+- **Checked (read only):** the engine adapters and capabilities.
+  - Restore (Azure Files → governed workspace) already exists (multiplex
+    P2).
+  - Archive (SharePoint → Azure) has no SharePoint reader into Azure
+    storage, and nothing for stubs or deleting the source.
+- Asked the user to approve backend and engine work and to decide storage,
+  post-archive behaviour and scope, as the UI-only rule for this phase
+  requires.
+- No changes.
 
 ### 2026-09-27 — How the frontend deploys (read only)
 

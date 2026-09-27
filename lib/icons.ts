@@ -7,6 +7,7 @@
  */
 import {
   Archive,
+  ArchiveRestore,
   ArrowLeftRight,
   BadgeCheck,
   CircleAlert,
@@ -50,6 +51,8 @@ export const ConceptIcon = {
   approval: ClipboardCheck,
   migration: ArrowLeftRight,
   archive: Archive,
+  /** Bringing archived content back into Microsoft 365. */
+  restore: ArchiveRestore,
   template: FileStack,
   policy: ScrollText,
   accessGovernance: KeyRound,

@@ -10,6 +10,7 @@ import { TopBar } from '@/components/app-shell/top-bar'
 import { allNavPages } from '@/components/app-shell/nav-config'
 import { NewMigrationPage } from '@/components/operations/new-migration-page'
 import { MigrationHistoryPage } from '@/components/operations/migration-history-page'
+import { ArchiveRestorePage } from '@/components/operations/archive-restore-page'
 import { isApiConfigured } from '@/lib/api/client'
 import { CreateFlow } from '@/components/workspace/create-flow'
 import { WorkspaceCatalogPage } from '@/components/workspace/workspace-catalog-page'
@@ -79,6 +80,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <MigrationHistoryPage
         highlightId={startedMigrationId}
         onNewMigration={() => navigate('migrations')}
+      />
+    )
+  } else if (activeItem === 'archive-restore') {
+    // A restore is a file-share migration, so its progress is on Migration
+    // history like any other.
+    content = (
+      <ArchiveRestorePage
+        onStarted={(job) => {
+          setStartedMigrationId(job.id)
+          setActiveItem('migration-history')
+        }}
       />
     )
   } else if (activeItem === 'my-workspaces') {

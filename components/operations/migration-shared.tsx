@@ -260,7 +260,7 @@ export function DirectionLayout({
     <div
       className={cn(
         'grid items-stretch gap-3',
-        !stacked && 'md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]',
+        !stacked && 'lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]',
       )}
     >
       {source}
@@ -268,8 +268,8 @@ export function DirectionLayout({
           between the two sides rather than a stray glyph. */}
       <div className="flex items-center justify-center" aria-hidden>
         <span className="flex size-8 items-center justify-center rounded-full border border-border bg-card text-foreground/70 shadow-xs">
-          <ArrowRight className={cn('hidden size-4', !stacked && 'md:block')} />
-          <ArrowDown className={cn('size-4', !stacked && 'md:hidden')} />
+          <ArrowRight className={cn('hidden size-4', !stacked && 'lg:block')} />
+          <ArrowDown className={cn('size-4', !stacked && 'lg:hidden')} />
         </span>
       </div>
       {destination}

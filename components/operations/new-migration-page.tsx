@@ -175,14 +175,22 @@ function MigrationTypePicker({ onSelect }: { onSelect: (type: MigrationType) => 
   )
 }
 
-function FormTitle({ title, onBack }: { title: string; onBack: () => void }) {
+export function FormTitle({
+  title,
+  onBack,
+  backLabel = 'All migration types',
+}: {
+  title: string
+  onBack: () => void
+  backLabel?: string
+}) {
   return (
     // Pulled up a little: the page's gap-6 plus the ghost button's own
     // padding left more space under the page description than needed.
     <div className="-mt-2 flex flex-col items-start gap-1">
       <Button type="button" variant="ghost" size="sm" onClick={onBack} className="-ml-2">
         <ArrowLeft className="mr-1.5 size-4" />
-        All migration types
+        {backLabel}
       </Button>
       <h2 className="text-base font-semibold text-foreground">{title}</h2>
     </div>
@@ -269,13 +277,23 @@ function WorkspaceSelect({
   )
 }
 
-function CreateMigrationForm({
+/**
+ * The SharePoint and file-share migration form. Archive & Restore reuses the
+ * file-share form for Restore, with the destination fixed to a governed
+ * workspace (`fixedDestination`) and its own wording.
+ */
+export function CreateMigrationForm({
   kind,
   workspaces,
   workspacesLoading,
   onBack,
   onCreated,
   onError,
+  fixedDestination,
+  title,
+  backLabel,
+  submitLabel = 'Start migration',
+  sourceKindLabel = 'Azure file share',
 }: {
   kind: MigrationLocationKind
   workspaces: ApiWorkspace[]
@@ -283,11 +301,18 @@ function CreateMigrationForm({
   onBack: () => void
   onCreated: (job: MigrationJob) => void
   onError: (message: string | null) => void
+  /** File shares only: skip the destination choice and always use this one. */
+  fixedDestination?: MigrationLocationKind
+  title?: string
+  backLabel?: string
+  submitLabel?: string
+  /** File shares only: what the source side is called. */
+  sourceKindLabel?: string
 }) {
   const [fsSource, setFsSource] = useState<FileShareLocation>(emptyLocation)
   const [fsDestination, setFsDestination] = useState<FileShareLocation>(emptyLocation)
   /** Where a file share goes: another share, or a governed workspace's site. */
-  const [fsDestKind, setFsDestKind] = useState<MigrationLocationKind>('azureFiles')
+  const [fsDestKind, setFsDestKind] = useState<MigrationLocationKind>(fixedDestination ?? 'azureFiles')
   const [spWriter, setSpWriter] = useState<'auto' | 'graph' | 'migrationApi'>('auto')
   const [requireApproval, setRequireApproval] = useState(true)
   const [displayName, setDisplayName] = useState('')
@@ -381,7 +406,7 @@ function CreateMigrationForm({
   )
 
   const source = fileShare ? (
-    <DirectionSection side="source" icon={I.fileShare} kind="Azure file share">
+    <DirectionSection side="source" icon={I.fileShare} kind={sourceKindLabel}>
       <FileShareFields
         side="source"
         value={fsSource}
@@ -419,12 +444,14 @@ function CreateMigrationForm({
       icon={fsDestKind === 'azureFiles' ? I.fileShare : I.workspaces}
       kind={fsDestKind === 'azureFiles' ? 'Azure file share' : 'Governed workspace'}
     >
-      <Tabs value={fsDestKind} onValueChange={(v) => setFsDestKind(v as MigrationLocationKind)}>
-        <TabsList aria-label="Destination type">
-          <TabsTrigger value="azureFiles">Another file share</TabsTrigger>
-          <TabsTrigger value="sharepoint">Governed workspace</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      {!fixedDestination && (
+        <Tabs value={fsDestKind} onValueChange={(v) => setFsDestKind(v as MigrationLocationKind)}>
+          <TabsList aria-label="Destination type">
+            <TabsTrigger value="azureFiles">Another file share</TabsTrigger>
+            <TabsTrigger value="sharepoint">Governed workspace</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
       {fsDestKind === 'azureFiles' ? (
         <FileShareFields
           side="destination"
@@ -490,8 +517,12 @@ function CreateMigrationForm({
   )
 
   return (
-    <form onSubmit={submit} aria-label="New migration" className="flex w-full flex-col gap-5">
-      <FormTitle title={fileShare ? 'File share migration' : 'SharePoint migration'} onBack={onBack} />
+    <form onSubmit={submit} aria-label={title ?? 'New migration'} className="flex w-full flex-col gap-5">
+      <FormTitle
+        title={title ?? (fileShare ? 'File share migration' : 'SharePoint migration')}
+        onBack={onBack}
+        backLabel={backLabel}
+      />
 
       <div className="max-w-md">
         <Field label="Display name">
@@ -590,7 +621,7 @@ function CreateMigrationForm({
         </Button>
         <Button type="submit" disabled={!canSubmit}>
           {submitting && <Loader2 className="mr-1.5 size-4 animate-spin" />}
-          Start migration
+          {submitLabel}
         </Button>
       </div>
     </form>
