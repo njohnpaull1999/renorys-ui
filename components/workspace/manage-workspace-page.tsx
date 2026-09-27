@@ -26,6 +26,13 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ToneBadge } from '@/components/shared/status'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SensitivityBadge, StatusBadge } from '@/components/shared/status-badge'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { UniquePermissions, formatScanTime } from '@/components/workspace/unique-permissions'
 import { WorkspaceAccessPanel } from '@/components/workspace/workspace-access-panel'
 import { displayText } from '@/lib/branding'
@@ -217,6 +224,7 @@ function WorkspaceDetail({
   onWorkspaceUpdated: (updated: ApiWorkspace) => void
 }) {
   const BrokenIcon = ConceptIcon.brokenInheritance
+  const [gapsOpen, setGapsOpen] = useState(false)
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -230,13 +238,27 @@ function WorkspaceDetail({
         </div>
         <div className="flex items-center gap-2">
           <SensitivityBadge sensitivity={workspace.sensitivity} />
-          <StatusBadge status={workspace.status as WorkspaceStatus} />
+          {workspace.status === 'Policy Violation' && workspace.controlGaps.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setGapsOpen(true)}
+              className="rounded-md focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              aria-haspopup="dialog"
+            >
+              <StatusBadge status={workspace.status as WorkspaceStatus} />
+            </button>
+          ) : (
+            <StatusBadge status={workspace.status as WorkspaceStatus} />
+          )}
         </div>
       </div>
 
-      {workspace.controlGaps.length > 0 && (
-        <ControlGapsPanel workspace={workspace} onWorkspaceUpdated={onWorkspaceUpdated} />
-      )}
+      <PolicyViolationDialog
+        workspace={workspace}
+        open={gapsOpen}
+        onOpenChange={setGapsOpen}
+        onWorkspaceUpdated={onWorkspaceUpdated}
+      />
 
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Type" value={workspace.type} />
@@ -394,12 +416,20 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
  * `Set-UnifiedGroup -Identity <group> -SensitivityLabelId <guid>`, then
  * confirms it here — Polaris tracks the confirmation, it does not perform
  * the write itself.
+ *
+ * Opened from the status badge in the workspace header rather than shown
+ * inline on the page, so a violation doesn't permanently claim page space
+ * for every workspace that has one.
  */
-function ControlGapsPanel({
+function PolicyViolationDialog({
   workspace,
+  open,
+  onOpenChange,
   onWorkspaceUpdated,
 }: {
   workspace: ApiWorkspace
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onWorkspaceUpdated: (updated: ApiWorkspace) => void
 }) {
   const { user } = useCurrentUser()
@@ -427,49 +457,63 @@ function ControlGapsPanel({
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-destructive/20 bg-destructive/5 p-4">
-      <div className="flex items-center gap-2 text-sm font-semibold text-destructive">
-        <TriangleAlert className="size-4" />
-        Policy violation — governance controls not fully applied
-      </div>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg" data-testid="policy-violation-dialog">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-destructive">
+            <TriangleAlert className="size-4" aria-hidden />
+            Policy violation
+          </DialogTitle>
+          <DialogDescription>
+            Governance controls not fully applied on {workspace.displayName}.
+          </DialogDescription>
+        </DialogHeader>
 
-      <ul className="flex flex-col gap-3">
-        {workspace.controlGaps.map((gap) => (
-          <li
-            key={gap.stepKey}
-            className="flex flex-col gap-1.5 rounded-md border border-destructive/20 bg-card p-3"
-          >
-            <span className="text-sm font-medium text-foreground">{gap.label}</span>
-            {gap.reason && (
-              <span className="text-sm text-muted-foreground">{displayText(gap.reason)}</span>
-            )}
-            {gap.remedy && (
-              <span className="flex items-start gap-1.5 text-sm text-foreground">
-                <Wrench className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                {gap.remedy}
-              </span>
-            )}
-            <div className="mt-1 flex items-center gap-2">
-              <button
-                type="button"
-                disabled={!canResolve || resolvingKey === gap.stepKey}
-                onClick={() => markApplied(gap.stepKey)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50"
+        {workspace.controlGaps.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No outstanding policy violations — this can be closed.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {workspace.controlGaps.map((gap) => (
+              <li
+                key={gap.stepKey}
+                className="flex flex-col gap-1.5 rounded-md border border-destructive/20 bg-destructive/5 p-3"
               >
-                {resolvingKey === gap.stepKey ? 'Confirming…' : 'Mark as applied'}
-              </button>
-              {!canResolve && (
-                <span className="text-xs text-muted-foreground">
-                  Only this workspace's owner can confirm this.
-                </span>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
+                <span className="text-sm font-medium text-foreground">{gap.label}</span>
+                {gap.reason && (
+                  <span className="text-sm text-muted-foreground">{displayText(gap.reason)}</span>
+                )}
+                {gap.remedy && (
+                  <span className="flex items-start gap-1.5 text-sm text-foreground">
+                    <Wrench className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                    {gap.remedy}
+                  </span>
+                )}
+                <div className="mt-1 flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!canResolve || resolvingKey === gap.stepKey}
+                    onClick={() => markApplied(gap.stepKey)}
+                  >
+                    {resolvingKey === gap.stepKey && <Loader2 className="animate-spin" aria-hidden />}
+                    Mark as applied
+                  </Button>
+                  {!canResolve && (
+                    <span className="text-xs text-muted-foreground">
+                      Only this workspace's owner can confirm this.
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
 
-      {actionError && <p className="text-sm text-destructive">{actionError}</p>}
-    </div>
+        {actionError && <p className="text-sm text-destructive">{actionError}</p>}
+      </DialogContent>
+    </Dialog>
   )
 }
 

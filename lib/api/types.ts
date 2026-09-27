@@ -533,3 +533,32 @@ export interface PermissionScan extends PermissionScanSummary {
   scopes: UniqueScope[]
   siteGrants: PermissionGrant[]
 }
+
+// --- site templates -----------------------------------------------------------
+
+export interface TemplateList {
+  title: string
+  kind: 'library' | 'list'
+  description: string
+  columns: { name: string; type: string }[]
+  folders: string[]
+}
+
+/** A repository site template (`services/api/app/site_templates/`) and its state in the tenant. */
+export interface SiteTemplate {
+  id: string
+  name: string
+  version: number
+  description: string
+  workspaceTypes: WorkspaceType[]
+  actionCount: number
+  folders: Record<string, string[]>
+  /** published: this version is in SharePoint; outdated: an older one is;
+   *  missing: not published; unknown: the API can't reach SharePoint REST. */
+  status: 'published' | 'outdated' | 'missing' | 'unknown'
+  publishedVersion: number | null
+  siteTemplateId: string | null
+  lists: TemplateList[]
+  settings: string[]
+  inUseBy: number
+}

@@ -23,6 +23,7 @@ Testing 3
 
 ## Decisions
 
+<<<<<<< HEAD
 ### 2026-09-27 · Archive & Restore UI: Blob restore marked Coming soon; Azure File Share restore shown separately
 
 **What.**
@@ -480,6 +481,320 @@ in full.
 **Why.** The deployed site showed Actions cut off at about 1263px of usable
 width (a 1918px screen at 150% zoom, with a scrollbar). The earlier fix was
 exact at 1280px without a scrollbar, so it had no margin.
+=======
+### 2026-09-27 · Policy violations moved from an inline panel to a modal
+
+**What.** Manage Workspace no longer shows a permanent "Policy violation"
+block on the page for every workspace that has one. The workspace header's
+`StatusBadge` (already labelled "Policy Violation") is now the trigger: for
+a workspace in that status with outstanding control gaps, it renders as a
+button that opens a modal (`PolicyViolationDialog`, built on the existing
+`components/ui/dialog.tsx`) listing each gap, its reason, its remedy, and
+the existing "Mark as applied" action — otherwise unchanged in behaviour
+(the confirm-only, owner-gated flow reading/writing
+`Workspace.controlGaps`).
+
+**Why:** the user asked for this directly — the panel was permanently
+claiming page space on every affected workspace, pushing People and groups,
+Unique permissions and everything else down, for something that's an
+exception state, not the normal thing to look at.
+
+**Not changed:** `StatusBadge` itself, since it's shared across the
+dashboard, migrations and the workspace table — the clickable wrapper lives
+only in `manage-workspace-page.tsx`, around this one usage.
+
+**Verified in the browser** against the shared Postgres data (read-only:
+opened the dialog, didn't click "Mark as applied"): IT-TemplateE2E01-INT's
+two real control gaps (the sensitivity label and retention gaps from
+today's work) render correctly, with the exact remedy text including the
+`Set-UnifiedGroup` command. `tsc` and `check:design` pass.
+
+### 2026-09-27 · Retention binding: SharePoint compliance tags, app-only, no new role
+
+**What.** `bind_policies` (previously an unconditional stub) now binds the
+workspace's default "Documents" library to a Purview retention label,
+through SharePoint's compliance-tag REST API
+(`SP.CompliancePolicy.SPPolicyStoreProxy`, `app/providers/retention.py`),
+the same host and app-only certificate as `site_templates.py`'s site
+designs.
+
+**Config:** `RETENTION_LABEL_NAMES` maps retention years to a label's
+**name** (e.g. `7=Retain 7 years,10=Retain 10 years`) — not a GUID; the
+compliance-tag API takes the name. Deliberately absent by default, same
+reasoning as `PURVIEW_LABEL_GUIDS`: a guessed name would silently bind the
+wrong schedule.
+
+**Why this one didn't need a role grant, unlike sensitivity labels.**
+Verified on the tenant: `GetAvailableTagsForSite` and `SetListComplianceTag`
+both work under plain SharePoint `Sites.FullControl.All` (already held).
+Security & Compliance PowerShell's retention cmdlets
+(`New-RetentionCompliancePolicy`, `New-Label`/`Set-Label` for retention
+labels) need Compliance Administrator or a Retention Management role — the
+same wall `Get-Label` hit — so that route was ruled out; the SharePoint
+REST route sidesteps it entirely.
+
+**Verified behaviour:** `SetListComplianceTag` validates the label name
+against Purview *before* writing — an unrecognised name fails cleanly
+("Can not find compliance tag with value: …") with the library's tag
+confirmed unchanged (read back `null` before and after). Mapped to a typed
+`RetentionLabelNotFoundError`, and from there to a `ControlUnavailable`
+whose remedy names the ~7-day publish-to-SharePoint propagation window
+Microsoft documents for retention labels (parallel to the sensitivity
+label ContentType/Workload gap found the same day).
+
+**Current state:** the tenant has no retention labels published to
+SharePoint yet (confirmed: `GetAvailableTagsForSite` returned `[]`), so
+`bind_policies` will keep recording a control gap until the user publishes
+at least one and sets `RETENTION_LABEL_NAMES`. The code and its tests are
+ready; nothing has been proven end-to-end against a real label yet.
+
+**Rejected:**
+- *Security & Compliance PowerShell* (`New-RetentionCompliancePolicy`,
+  container-level, still current per Microsoft Learn) — needs the same
+  missing compliance role as `Get-Label`.
+- *Graph's `driveItem.retentionLabel`* — documented and app-only, but
+  per-item only; no site/library-default equivalent, so it doesn't match
+  "bind the workspace's retention schedule" the way `SetListComplianceTag`
+  does.
+
+### 2026-09-27 · Root cause of the label-assignment failure: no container-scoped labels exist
+
+**What.** The tenant's four Purview sensitivity labels (Internal,
+Confidential, Strictly Confidential, External Limited) are none of them
+published with group/site scope. Fresh `Get-Label` output shows
+`ContentType: File` (Internal) or `File, Email` (the other three) — never
+`Site, UnifiedGroup`. Confirmed by testing all four GUIDs from
+`0004_seed_purview_labels.py` with `Set-UnifiedGroup` against a disposable
+test group: every one rejected as "not a valid id", not a permissions
+error.
+
+**Why this matters.** `apply_label`'s existing error message says Graph
+app-only tokens can't write Purview labels, which is true but was masking
+a bigger problem underneath: even a delegated admin token, or the app-only
+Exchange route investigated this session, would fail the same way right
+now, because none of these labels can be applied to a container at all.
+This isn't a credentials or sync problem; it's that the labels were never
+scoped for it in Purview.
+
+**What changed:** corrected the misleading claims in
+`0004_seed_purview_labels.py`'s docstring and `README.md` step 5 to record
+this finding, so a future reader isn't sent chasing a permissions or sync
+fix for what is actually a label-publishing gap.
+
+**Not changed:** the stored GUIDs themselves (still the only ones on
+record; replacing them needs a corrected `Get-Label` read after an admin
+republishes with group/site scope) and `apply_label`'s runtime behaviour
+(still correctly raises `ControlUnavailable`; its message is accurate as
+far as it goes, just not the whole story).
+
+**Rejected:** guessing at a fix (e.g., assuming a sync delay and waiting)
+without confirming against the tenant — this session's practice throughout
+has been to test rather than assume, and doing so here found a different
+and more fundamental cause than the one first suspected.
+
+**Follow-up, for the tenant owner:** in the Purview compliance portal,
+edit each of the four labels, enable "Groups & sites" scope, and republish.
+Then re-run `Get-Label` and update `0004`'s GUIDs (they may change on
+republish) and rerun `services/api/scripts/test_exchange_label.sh` (or the
+native `pwsh` equivalent, since the published Docker image segfaults under
+QEMU emulation on Apple Silicon) to confirm before wiring it into
+`apply_label`.
+
+### 2026-09-26 · Interrupted provisioning runs are closed, and deploys wait for runs
+
+**Why "provisioning templates takes too long":** it didn't; the run died.
+GA-templatetest001-CONF started at 20:27:33 UTC. Its `apply_template` step
+began at 20:28:18. The API's Python worker was killed three times (exit
+code 143) at 20:27:48, 20:28:05 and 20:28:37 as the user's deployment of
+`e3c9b16` rolled out (web-site config updates 20:20–20:27). SharePoint
+finished the template (13 of 13 actions succeeded; the task was gone), but
+the asyncio task running the step was killed. Nothing ever finished the
+request, so it showed "Provisioning" forever.
+
+**A normal run** (end-to-end test, IT-TemplateE2E01-INT) takes about 50
+seconds in total, of which `apply_template` is 24 seconds. Most of that is
+SharePoint's own site template queue.
+
+**What changed:**
+- `workspace_service.reconcile_interrupted` closes any Provisioning request
+  with no progress for 20 minutes (longer than any step can legitimately
+  take: `apply_template` allows up to 150s to start and 600s to finish).
+  - Its running step is marked "Interrupted".
+  - The request is marked Failed, with an error listing what already
+    exists in Microsoft 365, and audited.
+  - It runs from a Functions timer every 5 minutes (`function_app.py`),
+    and from a lifespan loop under uvicorn.
+- `infra/deploy.sh` waits up to 10 minutes for in-flight runs before
+  switching images, then aborts unless `FORCE_DEPLOY=1`.
+
+**Rejected, for now:**
+- *Resuming interrupted runs:* the provisioning context (group, site and
+  access-group IDs) isn't persisted, and re-running a creation step isn't
+  idempotent. A half-built container is reconciled by a person, as the
+  runner's design says.
+- *The real fix:* running provisioning in a durable workflow (Durable
+  Functions, like the migration engine's orchestrator) so it survives
+  restarts. The runner's docstring already calls this out. It's an
+  architecture change for the product owner to schedule.
+
+### 2026-09-26 · Administration → Templates reads the real templates
+
+**What.** The Templates page was a static mock. It now shows the
+repository's site templates from `GET /catalog/templates`. Each card has:
+- the template's publish status in SharePoint (published, outdated, not
+  published, or unknown when the API can't reach SharePoint REST);
+- the workspace type and its governance (sensitivities, sharing, retention,
+  from `/catalog/workspace-types`);
+- how many workspaces use it;
+- a contents summary.
+
+"View contents" opens a sheet listing each library and list with its
+columns (in SharePoint's own type names), the folders, the site settings,
+and the source (repository path, SharePoint site template ID, action count).
+If a template needs publishing, the page shows the command to run.
+
+**API:** `SiteTemplateOut` gains `lists` (parsed from the site script: title,
+library or list, description, columns, folders), `settings` (regional
+settings in words) and `inUseBy` (workspaces whose template ID resolves to
+the template, including old versioned IDs).
+
+**Why read-only:** templates change in the repository and are published
+from it, so every change is reviewed and versioned. The page's old
+Edit / Duplicate / New template buttons had nothing behind them, so they're
+gone. The page says how templates change instead.
+
+**Rejected:** a "Publish" button. It would need an admin endpoint that
+writes tenant-wide objects, plus `SITE_TEMPLATE_VIEWERS` on the deployed
+API. Publishing stays a deliberate operator step for now.
+
+### 2026-09-26 · Basic site templates, hidden in SharePoint, applied by Polaris
+
+**What:**
+- **Templates:** one per workspace type in `services/api/app/site_templates/<id>/`,
+  each a `site-script.json` and a `manifest.json` (see the folder's README):
+  - Document Hub: owner, review date and status on Documents; a Policies
+    and Procedures library; Working, Published and Archive folders.
+  - Collaboration Team: Actions and Decisions lists; meeting and project
+    folders.
+  - External Collaboration: "Shared with Partners" and "Received from
+    Partners" libraries.
+  - GADD Deal Site: a Data Room library, Deal Team and Key Dates lists, and
+    deal-stage folders.
+  - Five Arrows Deal Site: IC Approvals and Portfolio Reporting; investment
+    stage folders.
+
+  All set UK regional settings.
+- **Code:**
+  - loader and resolver: `app/domain/site_templates.py`;
+  - publish and apply: `app/providers/site_templates.py`;
+  - `scripts/publish_site_templates.py`;
+  - `GET /catalog/templates` (each template with its publish status);
+  - `GraphProvisioner.apply_template` now applies the template;
+  - the workspace types' `templateName` comes from the repository
+    (e.g. "GADD Deal Site v2").
+
+**Only Polaris applies them:**
+- Published templates get View rights only for `SITE_TEMPLATE_VIEWERS` (the
+  tenant admin), so SharePoint hides them from everyone else's template
+  gallery.
+- Verified: Polaris applies them app-only even so.
+- An app can't hold View rights itself, so one named account has to.
+
+**Repository is the source of truth:**
+- Published copies carry `[polaris:<id> v<n>]` in their description.
+- Provisioning applies a template only when the tenant's version matches the
+  repository's; otherwise it records a "not published" control gap.
+- Failed actions and a still-running template are control gaps, not run
+  failures, because the site already exists.
+
+**Found on the tenant:**
+- `SiteDesignCreationInfo` has no `Version` field.
+- `GrantSiteDesignRights` needs `grantedRights` as a string (`"1"`).
+- `createSPList` on an existing list (a group site's Documents) reports
+  "already exists" at the list level but applies its subactions. That row
+  is treated as an update, not a failure.
+- `setDescription` fails when re-applied. The list-level `description` is
+  used instead, which moved every template to v2.
+
+**Rejected:**
+- *Visible templates that site owners could apply themselves:* the user
+  asked for Polaris only, and self-service would bypass governance.
+- *Storing the published IDs in the database:* the marker makes the tenant
+  self-describing, with no migration.
+
+**Follow-ups:**
+- make the Administration → Templates page real (`/catalog/templates`);
+- page and web-part templates;
+- `SHAREPOINT_HOST` in `services/api/.env` was an email address, not a URL.
+  The user has since corrected it. The publish script still accepts
+  `--tenant`.
+
+### 2026-09-26 · Site templates: investigation and proposal
+
+**What.** Added `docs/design/site-templates.md`: the options for creating,
+discovering and applying workspace templates, what was verified on the
+tenant, and a recommendation. No product code changed.
+
+**Recommendation:**
+- The template itself is a SharePoint site template (site design and site
+  script), with Polaris steps for what site scripts can't express (folders,
+  unique permissions, pages).
+- Its source lives in git under `templates/<id>/`, published to the tenant
+  by Polaris.
+- Polaris discovers templates with `GetSiteDesigns`, joined to its own
+  registry.
+- Provisioning applies them with `AddSiteDesignTask`, polls the run, and
+  records each action's outcome.
+
+**Why:**
+- Verified on the tenant: the API's certificate app can list, capture,
+  create and **apply** site templates app-only. That was the unknown; the
+  only prior evidence was a 2018 report of a 401.
+- It runs server-side with no new runtime, SharePoint admins can see the
+  templates, and git gives the version history SharePoint lacks.
+
+**Rejected:**
+- *PnP provisioning templates:* they need a PowerShell 7 Function next to
+  the Python services. Keep them as a later option for designed pages.
+- *A Polaris-only engine:* it would rebuild what SharePoint already does
+  server-side, and templates wouldn't exist in SharePoint.
+
+**Follow-ups:**
+- decide what each template contains;
+- fix `GrantSiteDesignRights` (probably a 64-bit number sent as a string);
+- build it in phases: registry and discovery, then publish, then apply.
+
+### 2026-09-26 · Test tenant staff directory (`scripts/seed_tenant_users.py`)
+
+**What.** A rerunnable script that gives the tenant a realistic staff
+directory: 20 fictional people across the seven Polaris divisions, with
+job titles, a manager chain (division head → manager → staff), London /
+GB, and a Microsoft 365 Business Premium (`SPB`) licence each. It also
+licenses the two sign-in accounts (nithish.rajkrish and revathi.johnpaul),
+which own workspaces but had no licence (needed to use SharePoint). Two
+licences are kept spare.
+
+**Why this shape:**
+- `department` is the exact Polaris division name. `GraphDirectory`
+  resolves it to a division code, so pickers and naming get real divisions
+  instead of blanks.
+- Managers give later access reviews and approvals a hierarchy to use.
+- It runs as the signed-in Azure CLI admin through their delegated token.
+  The API's app registration can't create users, and shouldn't be able to.
+- Rerunnable: existing users are updated, never recreated, and their
+  passwords are never touched.
+- New users get random passwords they must change at first sign-in. The
+  passwords are written only to `services/api/.secrets/tenant-users/passwords.csv`
+  (gitignored, mode 0600) and never printed.
+
+**Rejected:**
+- *Licensing the three `migrationtest*` accounts:* they're migration test
+  fixtures, set to US, and don't need SharePoint access as themselves.
+- *Using all 24 free licences:* two spare means a new need doesn't force
+  removing someone.
+- *Department security groups:* not asked for. They're the natural next
+  step for testing group access.
+>>>>>>> 8440e251f16834d538087d481140e06424c97425
 
 ### 2026-09-26 · Display-only normalisation of "Polaris" in service-provided text
 
@@ -1809,6 +2124,7 @@ does not guarantee order). Schema migration `0007`.
 
 ## Audit log
 
+<<<<<<< HEAD
 ### 2026-09-27 — Committed the Archive & Restore UI
 
 - **Request:** "update the UI and commit". The UI changes were already in the
@@ -2253,6 +2569,380 @@ does not guarantee order). Schema migration `0007`.
 - **Result:** slots can't be created on either app as hosted. Alternatives
   went to the user for a decision.
 - No Azure or code changes. No commits.
+=======
+### 2026-09-27 — Policy violation panel moved into a modal
+
+- Removed the inline `ControlGapsPanel` block from the workspace detail
+  page; renamed it `PolicyViolationDialog` and rebuilt it on
+  `components/ui/dialog.tsx`, opened by clicking the workspace header's
+  "Policy Violation" status badge (wrapped in a local button only where
+  the workspace has outstanding gaps).
+- Verified in the browser: ran a local API against the shared Postgres
+  database (read-only checks only) and a temporary dev UI; screenshotted
+  the workspace detail (no inline panel) and the opened dialog for
+  IT-TemplateE2E01-INT, showing both real control gaps. Did not click
+  "Mark as applied" (that write is real). Stopped both temporary servers
+  and restarted the primary :3000 dev server against the Azure API.
+- `tsc --noEmit` and `check:design` pass. Not committed.
+
+### 2026-09-27 — Implemented retention binding; verified the REST call, no labels published yet
+
+- Researched (Microsoft Learn, subagent) retention mechanisms and role
+  requirements; confirmed Compliance Administrator/Retention Management is
+  needed for the PowerShell route, same wall as sensitivity labels.
+- **Tested against the tenant, read-only then a careful write-and-verify:**
+  - `GetAvailableTagsForSite` on `fatest17conf`: works app-only under
+    existing `Sites.FullControl.All`; returned `[]` (nothing published).
+  - `SetListComplianceTag` on `ittemplatee2e01int`'s Documents library with
+    a deliberately-nonexistent tag name: rejected with "Can not find
+    compliance tag with value: …", not a permission or parameter error —
+    confirms the exact call signature (`listUrl`, `complianceTagValue`,
+    `blockDelete`, `blockEdit`, `syncToItems`) and that it validates before
+    writing. `GetListComplianceTag` confirmed `null` both before and after;
+    nothing was left on the test site.
+- **Code:** added `app/providers/retention.py`
+  (`SharePointRetention`, `RetentionLabelNotFoundError`); changed
+  `app/config.py` (`RETENTION_LABEL_NAMES`), `app/providers/graph.py`
+  (`bind_policies` implementation), `app/api/deps.py` (wiring), and
+  `README.md`. Added `tests/test_retention.py` (12 tests). Full suite:
+  252 pass; the 2 `test_api` failures depend on `.env` and predate this.
+- Not deployed; not committed. Waiting on the user to publish a retention
+  label to SharePoint and set `RETENTION_LABEL_NAMES` before this can be
+  tested end-to-end.
+
+### 2026-09-27 — Retention binding: REST surface confirmed app-only, no labels exist yet
+
+- Researched (Microsoft Learn) the retention mechanisms: retention labels
+  (per-item, need publishing to a policy with SharePoint as a location, up
+  to 7 days to propagate) vs. retention policies (container-level,
+  `New-RetentionCompliancePolicy`, still current) vs. Graph's
+  `driveItem.retentionLabel` (per-item only, no site-default equivalent).
+  Confirmed retention cmdlets (`New-RetentionCompliancePolicy`,
+  `New-Label`/`Set-Label`, `Get-RetentionCompliancePolicy`) need Compliance
+  Administrator or a Retention Management role — same wall as `Get-Label`,
+  Exchange Administrator isn't listed as sufficient anywhere.
+- **Tested against the tenant, read-only:**
+  `SP.CompliancePolicy.SPPolicyStoreProxy.GetAvailableTagsForSite` via
+  SharePoint REST on `fatest17conf`, using the existing certificate and
+  `Sites.FullControl.All` — **no new role needed.** Returned
+  `{"value": []}`: the call works app-only, but the tenant has no
+  retention labels published to SharePoint yet.
+- This means retention binding, unlike sensitivity labelling, has an
+  app-only path that needs no directory-role grant — only content
+  (an actual published retention label) needs to be created by an admin.
+- Asked the user to create and publish at least one retention label
+  (SharePoint as a location) — suggested "Retain 7 years" / "Retain 10
+  years" to match `WorkspaceTypeSpec.retention_years`. Writing the
+  provider code now so it's ready to test once one exists.
+
+### 2026-09-27 — Found the actual gap: Workload hasn't reached Azure AD/Groups yet
+
+- User shared a raw label diagnostic (richer than `Get-Label`'s table
+  view) for all four labels. Key new field: `Workload: "Exchange,
+  SharePoint"` on every one — not `AzureActiveDirectory`.
+- This is distinct from `ContentType` (which correctly shows `File, Email,
+  Site, UnifiedGroup` on all four, confirming the reclassification itself
+  is correct). `Workload` tracks which services the label has actually
+  finished propagating to; `Set-UnifiedGroup`'s validation depends on the
+  Azure AD/Groups workload specifically, which isn't listed yet.
+- This is a fully consistent explanation for every identical rejection so
+  far: the label edit, the policy publish and `Execute-AzureAdLabelSync`
+  were all real and correct, but none of them controls this particular
+  sync — it's on Microsoft's own schedule. `WhenChanged` for all four is
+  2026-09-26T23:31–23:36Z, so this is well within a plausible propagation
+  window.
+- Recommended the user stop retrying for now and recheck the same
+  diagnostic later, watching for `Workload` to include
+  `AzureActiveDirectory`; if it hasn't after another day, that's worth
+  raising with Microsoft support.
+- No further tenant calls made this turn (nothing new to test until
+  `Workload` changes).
+
+### 2026-09-27 — Still rejected after Execute-AzureAdLabelSync; isolating role vs. label
+
+- User ran `Execute-AzureAdLabelSync`. Retested all four GUIDs: identical
+  rejection, fourth time running with no change in the error across the
+  label edit, the policy sync, and this sync.
+- Every check of the label's own readiness now passes (fresh `Get-Label`
+  confirms `Site, UnifiedGroup` scope; policy published; label sync run),
+  which shifts the likely cause from "the label isn't ready" to "the app's
+  Exchange Administrator role isn't sufficient for this specific write" —
+  consistent with `Get-Label` itself needing a compliance-scoped role the
+  app doesn't have.
+- Asked the user to run the identical `Set-UnifiedGroup` call themselves,
+  interactively as their own admin account, against the same disposable
+  group, to isolate identity/rights from label readiness. Not yet run.
+
+### 2026-09-27 — Still rejected after a label policy sync; label sync suspected next
+
+- User reported "the Polaris internal policy has been applied and synced".
+  Retested the same four GUIDs against the disposable test group a third
+  time: identical rejection for all four, unchanged from both earlier
+  attempts.
+- Real time has now passed across three checks with no change, which makes
+  a simple propagation delay less likely to be the sole explanation.
+- Hypothesis proposed to the user: `Execute-AzureAdLabelSync` (run once on
+  24 Sep, before these labels had group/site scope) may need re-running
+  now that they do — it wasn't rerun as part of this reclassification.
+  Needs an interactive signed-in session, so handed to the user rather
+  than attempted here.
+- Test group `IT-TemplateE2E01-INT` confirmed still unlabelled; no tenant
+  data changed.
+
+### 2026-09-27 — Reclassified labels still rejected by Exchange
+
+- User enabled "Groups & sites" scope on all four labels in Purview and
+  republished. Fresh `Get-Label` confirms: same four GUIDs, `ContentType`
+  now `File, Email, Site, UnifiedGroup` for all four (was `File`/`File,
+  Email`).
+- Retested `Set-UnifiedGroup` with the same four GUIDs against the
+  disposable test group twice (immediately after the portal change, and
+  again a short time later): **all four still rejected**, identical
+  "not a valid id" error, unchanged from before the reclassification.
+- Since Purview itself now reports correct scope, the remaining gap is
+  either (a) Exchange Online's own label cache not yet propagated
+  (Microsoft's documented window is up to 24h for a label change to reach
+  all workloads), or (b) the label *policy* — distinct from the label's
+  own content-type scope — not yet republished for the Groups & Sites
+  service location. Can't distinguish between these without the
+  compliance role needed to query policy state, which the app doesn't
+  have. Recommended the user wait and recheck, and separately verify the
+  policy's publish state in the portal.
+- Test group `IT-TemplateE2E01-INT` (`1ebaa270-…`) confirmed still
+  unlabelled throughout; no tenant data changed by these attempts.
+- Not committed.
+
+### 2026-09-27 — Confirmed the tenant's sensitivity labels aren't container-scoped
+
+- User ran `Connect-IPPSSession; Get-Label | Format-Table Name,Guid,ContentType`
+  interactively and shared the output. GUIDs are unchanged from
+  `0004_seed_purview_labels.py`; `ContentType` for all four is `File` or
+  `File, Email` — never `Site, UnifiedGroup`.
+- This confirms the prior turn's guess (a sync-propagation lag) was wrong:
+  the real cause is that these labels were never published as container
+  labels, so `Set-UnifiedGroup` (and equally, Graph's `assignedLabels`
+  under any token type) will reject them regardless of credential.
+- Corrected the docstring in `alembic/versions/0004_seed_purview_labels.py`
+  and `README.md` (step 5, Purview) to record this finding, so the existing
+  "app-only tokens can't write labels" message isn't read as the whole
+  explanation.
+- No tenant changes. No code behaviour changed — `apply_label` still
+  raises `ControlUnavailable` as before. Handed the actual fix (republishing
+  the labels with group/site scope in Purview) to the user, since it's a
+  compliance-portal policy decision.
+- Not committed.
+
+### 2026-09-26 — Verified app-only Exchange labelling works; stored label GUIDs are all invalid
+
+- **Confirmed the app-only Exchange path works.** Connected to Exchange
+  Online as the API app (certificate, `AppId`), with only the Exchange
+  Administrator directory role — no separate account, no delegated/MFA
+  question. `Set-UnifiedGroup` ran with no permission error. This is the
+  fact that mattered for "can this application alone apply the label."
+- Docker's `mcr.microsoft.com/powershell:latest` segfaulted under QEMU
+  emulation on this (Apple Silicon) machine; reran natively with the
+  laptop's own `pwsh` (7.6.6, arm64) instead — same commands, no container.
+- **`Get-Label` / `Get-LabelPolicy` are unavailable app-only**, in both a
+  Security & Compliance (`Connect-IPPSSession`) and a plain Exchange Online
+  session, under the Exchange Administrator role. Reading label definitions
+  needs an actual Purview/compliance role, which the app doesn't have and
+  wasn't granted (a role grant is the user's call, per this session's
+  standing practice).
+- **Tested all four label GUIDs from `alembic/versions/0004_seed_purview_labels.py`**
+  (Internal, Confidential, Strictly Confidential, External Limited) against
+  the disposable test group `IT-TemplateE2E01-INT`
+  (`1ebaa270-4e3d-4753-a06a-fb1faa9b7da5`, created this session, unlabelled).
+  **All four rejected** by `Set-UnifiedGroup`: `SensitivityLabel Id <guid> is
+  not a valid id.` The group's `assignedLabels` is confirmed empty
+  afterwards — nothing was changed on it.
+- Confirmed `EnableMIPLabels=True` on the tenant's `Group.Unified` setting
+  (not the cause).
+- All four failing identically suggests a systemic cause rather than one
+  relabelled definition — most likely Exchange Online's own label list
+  hasn't caught up with Purview (`Execute-AzureAdLabelSync` syncs to Entra
+  ID's group-classification list, a different path than Exchange
+  recognising a GUID for `Set-UnifiedGroup`). Unconfirmed without a fresh
+  `Get-Label` read; asked the user to run it interactively and compare.
+- No tenant data changed (the label-set attempts were all rejected before
+  taking effect). No code changes yet — pending the `Get-Label` comparison.
+
+### 2026-09-26 — Interrupted run closed by the deployed reconciler
+
+- The user committed and deployed the reconciler (`c238d0f`; the Function
+  App image is `polaris-api-func:c238d0f…`).
+- At 20:48:40 UTC the deployed 5-minute timer closed GA-templatetest001-CONF
+  (`req-706e72830bf3`), just after it passed 20 minutes idle. It is now
+  Failed: "Provisioning was interrupted by a service restart (Applying
+  workspace template)", listing what already exists.
+- The agent's scheduled local reconciler run at 20:49 found nothing left to
+  close, as expected.
+- Left for the user: the site gatemplatetest001conf and group `83cb70e3-…`
+  exist with the GADD template's lists but without its folders, and there's
+  no workspace record.
+
+### 2026-09-26 — Template provisioning "too long"; end-to-end templated site
+
+- **Investigated, read-only:**
+  - The deployed API runs `e3c9b16`.
+  - `GET /requests` step timings: GA-templatetest001-CONF was stuck at
+    `apply_template` (started 20:28:18); earlier steps took at most 17s.
+  - SharePoint `GetSiteDesignRun` and `GetSiteDesignRunStatus` for
+    gatemplatetest001conf: 1 run of "Polaris · GADD Deal Site", all 13
+    actions succeeded, the task was gone, and the lists existed. The
+    Documents folders were never created (Polaris' part was killed).
+  - Application Insights: python exited with code 143 at 20:27:48,
+    20:28:05 and 20:28:37.
+  - Activity log: web-site config updates 20:20–20:27 (the deployment).
+- **End-to-end test on the deployed API** (tenant changes):
+  - Submitted "TemplateE2E01" (SharePoint Site, IT, Internal; owners
+    nithish.rajkrish and daniel.okoro) as nithish.rajkrish:
+    request `req-1c74c527de10`.
+  - Completed in about 50 seconds, creating workspace `ws-bab32b71b1a0`,
+    Microsoft 365 group `1ebaa270-…` and site
+    https://cloudaventa.sharepoint.com/sites/ittemplatee2e01int.
+  - `apply_template` took 24s: "Applied Document Hub v2: 9 of 9 actions,
+    3 folders".
+  - Verified on the site: Documents has its description, 3 Polaris columns
+    and the Working, Published and Archive folders; Policies and Procedures
+    has 3 columns; locale 2057, 24-hour clock.
+  - The workspace's gaps are `apply_label` and `bind_policies` only (both
+    known, unrelated).
+- **Code:**
+  - `app/services/workspace_service.py` (`reconcile_interrupted`);
+  - `function_app.py` (5-minute timer);
+  - `app/main.py` (uvicorn loop);
+  - `infra/deploy.sh` (in-flight guard; the endpoint's parameter is
+    `status_filter`);
+  - 2 tests in `tests/test_provisioning.py`. Full suite: 240 pass; the 2
+    `.env` failures are known.
+- **Reconciler run locally against the shared database:** the first run at
+  about 20:42 UTC closed nothing, correctly (GA-templatetest001-CONF had
+  been idle 13.6 minutes, under 20).
+- Not deployed; not committed.
+
+### 2026-09-26 — Real Templates admin page
+
+- **Code:**
+  - API: `app/domain/site_templates.py` (`lists`, `settings`, readable
+    locale and time zone); `app/api/schemas.py` (`TemplateListOut`,
+    `TemplateColumnOut`, new `SiteTemplateOut` fields);
+    `app/api/routes/catalog.py` (`inUseBy`); a test in
+    `tests/test_site_templates.py`. Full suite: 238 pass; the 2 known
+    `.env` failures remain.
+  - Frontend: `components/administration/templates-page.tsx` rewritten;
+    `lib/api/{types,client}.ts` (`SiteTemplate`, `getSiteTemplates`).
+    `tsc` and `check:design` pass.
+- **Browser check:**
+  - Ran an API on :8010 with in-memory data, no Graph secret and no
+    migration queue, but with the SharePoint certificate, so publish status
+    was read from the tenant (read-only). Ran a dev UI on :3001; the
+    agent's :3000 server was stopped for this.
+  - Playwright screenshots of the page and the GADD Deal Site sheet. All
+    five templates showed "Published v2", with seed usage counts. No page
+    errors.
+  - Stopped both and restarted :3000 against the Azure API.
+- **Checked:** the deployed API's `SHAREPOINT_HOST` is
+  `https://cloudaventa.sharepoint.com`. The local `.env` value, previously
+  an email address, has since been corrected by the user.
+- No tenant changes and no deployment. The user committed the work as
+  `e6b9d73` and `e3c9b16`; this log entry is still uncommitted.
+
+### 2026-09-26 — Created and published site templates; applied to a test site
+
+- **Code:**
+  - added `app/site_templates/` (5 templates plus a README),
+    `app/domain/site_templates.py`, `app/providers/site_templates.py`,
+    `scripts/publish_site_templates.py` and `tests/test_site_templates.py`
+    (16 tests);
+  - changed `providers/graph.py` (`apply_template`), `providers/mock.py`,
+    `api/deps.py`, `api/schemas.py`, `api/routes/catalog.py`, `config.py`
+    (`SITE_TEMPLATE_VIEWERS`), `domain/specs.py` (template IDs `tpl-*`
+    without versions; old versioned IDs still resolve) and
+    `tests/test_provisioning.py`.
+  - Full suite: 237 pass; the 2 `test_api` failures depend on `.env` and
+    predate this.
+- **Local config:** appended `SITE_TEMPLATE_VIEWERS=CloudAventa@CloudAventa.onmicrosoft.com`
+  to `services/api/.env`.
+- **Tenant changes, as the API app:**
+  - Published 5 site scripts and 5 site templates ("Polaris · …", WebTemplate
+    64), each visible only to CloudAventa@: Collaboration Team
+    `9426c6ff-…`, Document Hub `42270293-…`, External Collaboration
+    `3ee8c25f-…`, Five Arrows Deal Site `38995642-…`, GADD Deal Site
+    `7b272112-…`.
+  - The first publish failed on `Version` after creating the Collaboration
+    Team script. The rerun found and reused it, so there's no duplicate
+    (5 scripts, 5 templates).
+  - Republished as v2 after the description change.
+- **Applied to IT-test15-INT** (`ittest15int`) through
+  `GraphProvisioner.apply_template`, four times:
+  1. v1: 10 of 11 actions and 3 folders. Documents was reported "already
+     exists", but its columns and description applied.
+  2. v1: 9 of 11 (setDescription failed on re-apply).
+  3. v2: 9 of 9 in 52 seconds.
+  4. v2: 9 of 9 in 21 seconds.
+- **The site now has:** Document Owner, Review Date and Document Status on
+  Documents; a Policies and Procedures library; Working, Published and
+  Archive folders; UK regional settings (2057, 24-hour). No duplicate
+  columns.
+- Not deployed; not committed.
+
+### 2026-09-26 — Site templates investigation
+
+- **Read code:** templates are hard-coded IDs in `app/domain/specs.py`;
+  `GraphProvisioner.apply_template` raises `ControlUnavailable`; the
+  Templates admin page is a static mock.
+- **Research:** a subagent read Microsoft Learn and PnP documentation on
+  site designs and scripts, the script schema, PnP provisioning, Graph
+  site-structure APIs and org templates. Read-only.
+- **Tenant, read-only, as the API app (certificate):**
+  - `GetSiteDesigns` and `GetSiteScripts` on the root and `-admin` hosts:
+    0 of the tenant's own; 30 from Microsoft (`store: 1`).
+  - `GetSiteScriptFromWeb` on FA-test17-CONF returned a script
+    (createSPList for Documents, branding, sharing, regional settings).
+- **Tenant, write test, reversible and cleaned up, as the API app:**
+  - created site script `ff06b851-…` and site template `d98fe206-…`
+    ("Polaris check - delete me", WebTemplate 64);
+  - `GrantSiteDesignRights` failed with 400 (Edm.Int64 conversion), so the
+    template was visible in the gallery for about 40 seconds;
+  - `AddSiteDesignTask` on FA-test17-CONF (task `b8e4e3c0-…`) completed in
+    about 30 seconds with outcome 0, and created the list "Polaris template
+    check".
+  - Cleanup: the list was recycled (it's in FA-test17-CONF's recycle bin),
+    and the template and script were deleted. The tenant is back to 0
+    templates and 0 scripts.
+- **Added** `docs/design/site-templates.md`. No product code changed; not
+  committed.
+
+### 2026-09-26 — Populated the tenant with staff users
+
+- **Read-only checks:**
+  - Licences: `SPB` (Microsoft 365 Business Premium) had 25 enabled and 1
+    used (the admin account).
+  - Existing users: the admin; `migrationtest1-3` (US, unlicensed);
+    nithish.rajkrish and revathi.johnpaul (unlicensed); two guests.
+  - Domain `CloudAventa.onmicrosoft.com`.
+- **Added** `services/api/scripts/seed_tenant_users.py`. A dry run showed
+  22 of 24 free licences needed.
+- **Tenant changes**, made as CloudAventa@ through the Azure CLI:
+  - created 20 users: daniel.okoro, mei.chen, tomasz.nowak, charlotte.ashby,
+    rahul.mehta, isabelle.fournier, kwame.mensah, victoria.lang,
+    omar.haddad, sophie.brennan, marcus.webb, aisha.rahman, luca.romano,
+    helen.carter, arjun.patel, grace.oneill, natalie.brooks,
+    samuel.adeyemi, fiona.macleod and yusuf.ali (all
+    `@CloudAventa.onmicrosoft.com`);
+  - set their managers;
+  - assigned `SPB` to all 20 plus nithish.rajkrish and revathi.johnpaul,
+    after setting those two accounts' usage location to GB (required for
+    licensing).
+  - `SPB` is now 23 of 25 used.
+- **Initial passwords:** in `services/api/.secrets/tenant-users/passwords.csv`
+  (0600, directory 0700, gitignored), 20 rows. Not printed, not logged.
+- **Verified:**
+  - Polaris' `GraphDirectory` search returns the new people with division
+    codes (e.g. Charlotte Ashby → GA, Grace O'Neill → FIN, Yusuf Ali →
+    COMP).
+  - Kwame Mensah's manager reads back as Rahul Mehta.
+>>>>>>> 8440e251f16834d538087d481140e06424c97425
 
 ### 2026-09-26 — Display normalisation of legacy "Polaris" text
 
