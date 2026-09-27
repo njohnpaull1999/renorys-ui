@@ -23,6 +23,97 @@ Testing 3
 
 ## Decisions
 
+### 2026-09-27 · Retention binding: SharePoint compliance tags, app-only, no new role
+
+**What.** `bind_policies` (previously an unconditional stub) now binds the
+workspace's default "Documents" library to a Purview retention label,
+through SharePoint's compliance-tag REST API
+(`SP.CompliancePolicy.SPPolicyStoreProxy`, `app/providers/retention.py`),
+the same host and app-only certificate as `site_templates.py`'s site
+designs.
+
+**Config:** `RETENTION_LABEL_NAMES` maps retention years to a label's
+**name** (e.g. `7=Retain 7 years,10=Retain 10 years`) — not a GUID; the
+compliance-tag API takes the name. Deliberately absent by default, same
+reasoning as `PURVIEW_LABEL_GUIDS`: a guessed name would silently bind the
+wrong schedule.
+
+**Why this one didn't need a role grant, unlike sensitivity labels.**
+Verified on the tenant: `GetAvailableTagsForSite` and `SetListComplianceTag`
+both work under plain SharePoint `Sites.FullControl.All` (already held).
+Security & Compliance PowerShell's retention cmdlets
+(`New-RetentionCompliancePolicy`, `New-Label`/`Set-Label` for retention
+labels) need Compliance Administrator or a Retention Management role — the
+same wall `Get-Label` hit — so that route was ruled out; the SharePoint
+REST route sidesteps it entirely.
+
+**Verified behaviour:** `SetListComplianceTag` validates the label name
+against Purview *before* writing — an unrecognised name fails cleanly
+("Can not find compliance tag with value: …") with the library's tag
+confirmed unchanged (read back `null` before and after). Mapped to a typed
+`RetentionLabelNotFoundError`, and from there to a `ControlUnavailable`
+whose remedy names the ~7-day publish-to-SharePoint propagation window
+Microsoft documents for retention labels (parallel to the sensitivity
+label ContentType/Workload gap found the same day).
+
+**Current state:** the tenant has no retention labels published to
+SharePoint yet (confirmed: `GetAvailableTagsForSite` returned `[]`), so
+`bind_policies` will keep recording a control gap until the user publishes
+at least one and sets `RETENTION_LABEL_NAMES`. The code and its tests are
+ready; nothing has been proven end-to-end against a real label yet.
+
+**Rejected:**
+- *Security & Compliance PowerShell* (`New-RetentionCompliancePolicy`,
+  container-level, still current per Microsoft Learn) — needs the same
+  missing compliance role as `Get-Label`.
+- *Graph's `driveItem.retentionLabel`* — documented and app-only, but
+  per-item only; no site/library-default equivalent, so it doesn't match
+  "bind the workspace's retention schedule" the way `SetListComplianceTag`
+  does.
+
+### 2026-09-27 · Root cause of the label-assignment failure: no container-scoped labels exist
+
+**What.** The tenant's four Purview sensitivity labels (Internal,
+Confidential, Strictly Confidential, External Limited) are none of them
+published with group/site scope. Fresh `Get-Label` output shows
+`ContentType: File` (Internal) or `File, Email` (the other three) — never
+`Site, UnifiedGroup`. Confirmed by testing all four GUIDs from
+`0004_seed_purview_labels.py` with `Set-UnifiedGroup` against a disposable
+test group: every one rejected as "not a valid id", not a permissions
+error.
+
+**Why this matters.** `apply_label`'s existing error message says Graph
+app-only tokens can't write Purview labels, which is true but was masking
+a bigger problem underneath: even a delegated admin token, or the app-only
+Exchange route investigated this session, would fail the same way right
+now, because none of these labels can be applied to a container at all.
+This isn't a credentials or sync problem; it's that the labels were never
+scoped for it in Purview.
+
+**What changed:** corrected the misleading claims in
+`0004_seed_purview_labels.py`'s docstring and `README.md` step 5 to record
+this finding, so a future reader isn't sent chasing a permissions or sync
+fix for what is actually a label-publishing gap.
+
+**Not changed:** the stored GUIDs themselves (still the only ones on
+record; replacing them needs a corrected `Get-Label` read after an admin
+republishes with group/site scope) and `apply_label`'s runtime behaviour
+(still correctly raises `ControlUnavailable`; its message is accurate as
+far as it goes, just not the whole story).
+
+**Rejected:** guessing at a fix (e.g., assuming a sync delay and waiting)
+without confirming against the tenant — this session's practice throughout
+has been to test rather than assume, and doing so here found a different
+and more fundamental cause than the one first suspected.
+
+**Follow-up, for the tenant owner:** in the Purview compliance portal,
+edit each of the four labels, enable "Groups & sites" scope, and republish.
+Then re-run `Get-Label` and update `0004`'s GUIDs (they may change on
+republish) and rerun `services/api/scripts/test_exchange_label.sh` (or the
+native `pwsh` equivalent, since the published Docker image segfaults under
+QEMU emulation on Apple Silicon) to confirm before wiring it into
+`apply_label`.
+
 ### 2026-09-26 · Interrupted provisioning runs are closed, and deploys wait for runs
 
 **Why "provisioning templates takes too long":** it didn't; the run died.
@@ -1545,6 +1636,201 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-27 — Implemented retention binding; verified the REST call, no labels published yet
+
+- Researched (Microsoft Learn, subagent) retention mechanisms and role
+  requirements; confirmed Compliance Administrator/Retention Management is
+  needed for the PowerShell route, same wall as sensitivity labels.
+- **Tested against the tenant, read-only then a careful write-and-verify:**
+  - `GetAvailableTagsForSite` on `fatest17conf`: works app-only under
+    existing `Sites.FullControl.All`; returned `[]` (nothing published).
+  - `SetListComplianceTag` on `ittemplatee2e01int`'s Documents library with
+    a deliberately-nonexistent tag name: rejected with "Can not find
+    compliance tag with value: …", not a permission or parameter error —
+    confirms the exact call signature (`listUrl`, `complianceTagValue`,
+    `blockDelete`, `blockEdit`, `syncToItems`) and that it validates before
+    writing. `GetListComplianceTag` confirmed `null` both before and after;
+    nothing was left on the test site.
+- **Code:** added `app/providers/retention.py`
+  (`SharePointRetention`, `RetentionLabelNotFoundError`); changed
+  `app/config.py` (`RETENTION_LABEL_NAMES`), `app/providers/graph.py`
+  (`bind_policies` implementation), `app/api/deps.py` (wiring), and
+  `README.md`. Added `tests/test_retention.py` (12 tests). Full suite:
+  252 pass; the 2 `test_api` failures depend on `.env` and predate this.
+- Not deployed; not committed. Waiting on the user to publish a retention
+  label to SharePoint and set `RETENTION_LABEL_NAMES` before this can be
+  tested end-to-end.
+
+### 2026-09-27 — Retention binding: REST surface confirmed app-only, no labels exist yet
+
+- Researched (Microsoft Learn) the retention mechanisms: retention labels
+  (per-item, need publishing to a policy with SharePoint as a location, up
+  to 7 days to propagate) vs. retention policies (container-level,
+  `New-RetentionCompliancePolicy`, still current) vs. Graph's
+  `driveItem.retentionLabel` (per-item only, no site-default equivalent).
+  Confirmed retention cmdlets (`New-RetentionCompliancePolicy`,
+  `New-Label`/`Set-Label`, `Get-RetentionCompliancePolicy`) need Compliance
+  Administrator or a Retention Management role — same wall as `Get-Label`,
+  Exchange Administrator isn't listed as sufficient anywhere.
+- **Tested against the tenant, read-only:**
+  `SP.CompliancePolicy.SPPolicyStoreProxy.GetAvailableTagsForSite` via
+  SharePoint REST on `fatest17conf`, using the existing certificate and
+  `Sites.FullControl.All` — **no new role needed.** Returned
+  `{"value": []}`: the call works app-only, but the tenant has no
+  retention labels published to SharePoint yet.
+- This means retention binding, unlike sensitivity labelling, has an
+  app-only path that needs no directory-role grant — only content
+  (an actual published retention label) needs to be created by an admin.
+- Asked the user to create and publish at least one retention label
+  (SharePoint as a location) — suggested "Retain 7 years" / "Retain 10
+  years" to match `WorkspaceTypeSpec.retention_years`. Writing the
+  provider code now so it's ready to test once one exists.
+
+### 2026-09-27 — Found the actual gap: Workload hasn't reached Azure AD/Groups yet
+
+- User shared a raw label diagnostic (richer than `Get-Label`'s table
+  view) for all four labels. Key new field: `Workload: "Exchange,
+  SharePoint"` on every one — not `AzureActiveDirectory`.
+- This is distinct from `ContentType` (which correctly shows `File, Email,
+  Site, UnifiedGroup` on all four, confirming the reclassification itself
+  is correct). `Workload` tracks which services the label has actually
+  finished propagating to; `Set-UnifiedGroup`'s validation depends on the
+  Azure AD/Groups workload specifically, which isn't listed yet.
+- This is a fully consistent explanation for every identical rejection so
+  far: the label edit, the policy publish and `Execute-AzureAdLabelSync`
+  were all real and correct, but none of them controls this particular
+  sync — it's on Microsoft's own schedule. `WhenChanged` for all four is
+  2026-09-26T23:31–23:36Z, so this is well within a plausible propagation
+  window.
+- Recommended the user stop retrying for now and recheck the same
+  diagnostic later, watching for `Workload` to include
+  `AzureActiveDirectory`; if it hasn't after another day, that's worth
+  raising with Microsoft support.
+- No further tenant calls made this turn (nothing new to test until
+  `Workload` changes).
+
+### 2026-09-27 — Still rejected after Execute-AzureAdLabelSync; isolating role vs. label
+
+- User ran `Execute-AzureAdLabelSync`. Retested all four GUIDs: identical
+  rejection, fourth time running with no change in the error across the
+  label edit, the policy sync, and this sync.
+- Every check of the label's own readiness now passes (fresh `Get-Label`
+  confirms `Site, UnifiedGroup` scope; policy published; label sync run),
+  which shifts the likely cause from "the label isn't ready" to "the app's
+  Exchange Administrator role isn't sufficient for this specific write" —
+  consistent with `Get-Label` itself needing a compliance-scoped role the
+  app doesn't have.
+- Asked the user to run the identical `Set-UnifiedGroup` call themselves,
+  interactively as their own admin account, against the same disposable
+  group, to isolate identity/rights from label readiness. Not yet run.
+
+### 2026-09-27 — Still rejected after a label policy sync; label sync suspected next
+
+- User reported "the Polaris internal policy has been applied and synced".
+  Retested the same four GUIDs against the disposable test group a third
+  time: identical rejection for all four, unchanged from both earlier
+  attempts.
+- Real time has now passed across three checks with no change, which makes
+  a simple propagation delay less likely to be the sole explanation.
+- Hypothesis proposed to the user: `Execute-AzureAdLabelSync` (run once on
+  24 Sep, before these labels had group/site scope) may need re-running
+  now that they do — it wasn't rerun as part of this reclassification.
+  Needs an interactive signed-in session, so handed to the user rather
+  than attempted here.
+- Test group `IT-TemplateE2E01-INT` confirmed still unlabelled; no tenant
+  data changed.
+
+### 2026-09-27 — Reclassified labels still rejected by Exchange
+
+- User enabled "Groups & sites" scope on all four labels in Purview and
+  republished. Fresh `Get-Label` confirms: same four GUIDs, `ContentType`
+  now `File, Email, Site, UnifiedGroup` for all four (was `File`/`File,
+  Email`).
+- Retested `Set-UnifiedGroup` with the same four GUIDs against the
+  disposable test group twice (immediately after the portal change, and
+  again a short time later): **all four still rejected**, identical
+  "not a valid id" error, unchanged from before the reclassification.
+- Since Purview itself now reports correct scope, the remaining gap is
+  either (a) Exchange Online's own label cache not yet propagated
+  (Microsoft's documented window is up to 24h for a label change to reach
+  all workloads), or (b) the label *policy* — distinct from the label's
+  own content-type scope — not yet republished for the Groups & Sites
+  service location. Can't distinguish between these without the
+  compliance role needed to query policy state, which the app doesn't
+  have. Recommended the user wait and recheck, and separately verify the
+  policy's publish state in the portal.
+- Test group `IT-TemplateE2E01-INT` (`1ebaa270-…`) confirmed still
+  unlabelled throughout; no tenant data changed by these attempts.
+- Not committed.
+
+### 2026-09-27 — Confirmed the tenant's sensitivity labels aren't container-scoped
+
+- User ran `Connect-IPPSSession; Get-Label | Format-Table Name,Guid,ContentType`
+  interactively and shared the output. GUIDs are unchanged from
+  `0004_seed_purview_labels.py`; `ContentType` for all four is `File` or
+  `File, Email` — never `Site, UnifiedGroup`.
+- This confirms the prior turn's guess (a sync-propagation lag) was wrong:
+  the real cause is that these labels were never published as container
+  labels, so `Set-UnifiedGroup` (and equally, Graph's `assignedLabels`
+  under any token type) will reject them regardless of credential.
+- Corrected the docstring in `alembic/versions/0004_seed_purview_labels.py`
+  and `README.md` (step 5, Purview) to record this finding, so the existing
+  "app-only tokens can't write labels" message isn't read as the whole
+  explanation.
+- No tenant changes. No code behaviour changed — `apply_label` still
+  raises `ControlUnavailable` as before. Handed the actual fix (republishing
+  the labels with group/site scope in Purview) to the user, since it's a
+  compliance-portal policy decision.
+- Not committed.
+
+### 2026-09-26 — Verified app-only Exchange labelling works; stored label GUIDs are all invalid
+
+- **Confirmed the app-only Exchange path works.** Connected to Exchange
+  Online as the API app (certificate, `AppId`), with only the Exchange
+  Administrator directory role — no separate account, no delegated/MFA
+  question. `Set-UnifiedGroup` ran with no permission error. This is the
+  fact that mattered for "can this application alone apply the label."
+- Docker's `mcr.microsoft.com/powershell:latest` segfaulted under QEMU
+  emulation on this (Apple Silicon) machine; reran natively with the
+  laptop's own `pwsh` (7.6.6, arm64) instead — same commands, no container.
+- **`Get-Label` / `Get-LabelPolicy` are unavailable app-only**, in both a
+  Security & Compliance (`Connect-IPPSSession`) and a plain Exchange Online
+  session, under the Exchange Administrator role. Reading label definitions
+  needs an actual Purview/compliance role, which the app doesn't have and
+  wasn't granted (a role grant is the user's call, per this session's
+  standing practice).
+- **Tested all four label GUIDs from `alembic/versions/0004_seed_purview_labels.py`**
+  (Internal, Confidential, Strictly Confidential, External Limited) against
+  the disposable test group `IT-TemplateE2E01-INT`
+  (`1ebaa270-4e3d-4753-a06a-fb1faa9b7da5`, created this session, unlabelled).
+  **All four rejected** by `Set-UnifiedGroup`: `SensitivityLabel Id <guid> is
+  not a valid id.` The group's `assignedLabels` is confirmed empty
+  afterwards — nothing was changed on it.
+- Confirmed `EnableMIPLabels=True` on the tenant's `Group.Unified` setting
+  (not the cause).
+- All four failing identically suggests a systemic cause rather than one
+  relabelled definition — most likely Exchange Online's own label list
+  hasn't caught up with Purview (`Execute-AzureAdLabelSync` syncs to Entra
+  ID's group-classification list, a different path than Exchange
+  recognising a GUID for `Set-UnifiedGroup`). Unconfirmed without a fresh
+  `Get-Label` read; asked the user to run it interactively and compare.
+- No tenant data changed (the label-set attempts were all rejected before
+  taking effect). No code changes yet — pending the `Get-Label` comparison.
+
+### 2026-09-26 — Interrupted run closed by the deployed reconciler
+
+- The user committed and deployed the reconciler (`c238d0f`; the Function
+  App image is `polaris-api-func:c238d0f…`).
+- At 20:48:40 UTC the deployed 5-minute timer closed GA-templatetest001-CONF
+  (`req-706e72830bf3`), just after it passed 20 minutes idle. It is now
+  Failed: "Provisioning was interrupted by a service restart (Applying
+  workspace template)", listing what already exists.
+- The agent's scheduled local reconciler run at 20:49 found nothing left to
+  close, as expected.
+- Left for the user: the site gatemplatetest001conf and group `83cb70e3-…`
+  exist with the GADD template's lists but without its folders, and there's
+  no workspace record.
 
 ### 2026-09-26 — Template provisioning "too long"; end-to-end templated site
 
