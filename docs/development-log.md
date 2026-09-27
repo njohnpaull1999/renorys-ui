@@ -2139,6 +2139,24 @@ does not guarantee order). Schema migration `0007`.
   one from the UI.
 - Removed the `sync_migration_status` timer from `services/api/function_app.py`
   and corrected its docstring (uncommitted; needs commit + deploy).
+- **Confirmed fixed end to end:** the user's `mig-3eddb9a428c5` ("AFS Test
+  Again", 22:21) went Enumerating → Compiling → AwaitingApproval →
+  approved → Copying → Verifying → **Succeeded**, 24/24 files, 64,248 bytes,
+  0 failed/skipped, every status applied by the Functions queue trigger
+  alone.
+- Removed the temporary diagnostics: reverted `services/api/host.json`
+  listener logging (uncommitted; needs commit + deploy) and deleted the
+  `queue-access-debug` diagnostic setting (none remain on the queue
+  service).
+- Two small bugs seen on that run, not fixed:
+  - `startedAt` is `null` on a finished job. Likely a lost update: the
+    queue trigger processes a batch concurrently, each invocation loads the
+    row, applies one event and saves the whole row, so a later event whose
+    load predates the `Copying` save writes `started_at` back to null (the
+    sequence guard only stops *older* events, not stale reads).
+  - During `Verifying` the list shows `0/24` files: the `Verifying` status
+    event carries `filesCopied: 0` (the model default) and `apply_status`
+    copies it over the real count; the final `Succeeded` event restores it.
 
 ### 2026-09-27 — Submitted a migration for nithish.rajkrish to approve; found `mig-22aba8206a37` stuck in `Enumerating`
 
