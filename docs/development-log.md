@@ -110,16 +110,60 @@ matching the queue trigger and timer. `services/api/app/api/deps.py`.
 environment-dependent failures as before this change (confirmed unrelated
 earlier in the session).
 
-**Not yet confirmed**: whether this alone fully explains `migration_status`
-never firing even during the long *stable* (non-crashing) windows this
-session observed, or whether the crash loop itself needs a separate fix
-(e.g. why `http_app_func` throws unhandled exceptions in a way that gets the
-whole worker process killed, rather than just returning a 500). Needs a
-fresh, redeployed observation to confirm.
+**Confirmed after deploy**: submitted a fresh migration (`mig-9502243ab59d`)
+against the redeployed fix — `Queued → AwaitingApproval` in under 8 seconds,
+correctly carrying `planHash`/`verdict`/`lossSummary`. `migration_status`
+is processing every event for a job now, not just the first. This is the
+actual resolution of the multi-day "stuck in Enumerating" symptom;
+everything else this session (the audit-log poison-queue fix, the various
+telemetry archaeology) was real but secondary to this one race.
 
 **Alternatives rejected.** Making `list_migrations` (and every other route)
 defensively check `container is not None` — treats the symptom at every
 call site instead of the one shared dependency that's actually racy.
+
+### 2026-09-27 — `mig-ea6c7f467148` ("Manual Test"): correctly `PolicyBlocked`, not a bug
+
+- Engine finished this job cleanly (`multiplex_orchestrator` completed,
+  verdict `blocked`, 36 blocking losses) — confirmed by reading
+  `jobs/mig-ea6c7f467148/loss-report.json` (the user downloaded it directly,
+  since I lack blob read RBAC). Every blocking entry is `SEC_SCOPE_WIDER`
+  for principal `f79cc47a-2847-452f-b221-d0d989509302` — resolved via
+  `az ad user show` to **`revathi.johnpaul@cloudaventa.onmicrosoft.com`**,
+  destination workspace `ws-9d746dbcf336`'s site collection admin.
+- This is the design working as intended: she isn't covered by a matching
+  RBAC role on the source (`polmigsrcqhcnxibi`), the same gap that
+  `ws-bab32b71b1a0`'s admins (`nithish.rajkrish`, `daniel.okoro`) had until
+  granted `Storage File Data Privileged Contributor` earlier in this
+  session. Remediation is the same: grant her that role at the source, or
+  pick a destination whose admins are already covered. Not done — needs the
+  user's confirmation before changing RBAC.
+- Ruled out my own size-limit theory for why the API never showed this
+  status: the real payload is well within Storage Queue limits. The
+  underlying "queue listener goes idle and doesn't resume" issue (separate
+  from the `get_container` fix, not yet root-caused) is still what hid this
+  correct, by-design result from the UI — worth keeping open as a follow-up
+  even though this specific job's substantive question is answered.
+
+### 2026-09-27 · RBAC grant for `ws-9d746dbcf336`, and a UI staleness warning
+
+- Granted `revathi.johnpaul@cloudaventa.onmicrosoft.com` (site collection
+  admin of `ws-9d746dbcf336`) `Storage File Data Privileged Contributor` on
+  `polmigsrcqhcnxibi`, matching what `ws-bab32b71b1a0`'s admins already had —
+  resolves the `SEC_SCOPE_WIDER` block on `mig-ea6c7f467148`. Not re-tested
+  (the job itself is done; a fresh submission would be needed to confirm).
+- Added a staleness warning to the migration list/detail UI
+  (`components/operations/migration-shared.tsx`): a non-terminal job with no
+  status update in 5+ minutes now shows "No update in ~N — this may be
+  stuck" instead of an indefinite, silent "Waiting for the engine…". This
+  doesn't fix the underlying queue-listener reliability issue from earlier
+  today, but it means a user hitting it again gets a signal instead of
+  guessing (and possibly cancelling a perfectly healthy job, as happened
+  earlier). Deliberately scoped to the `filesTotal === 0` (Queued/Enumerating)
+  case only — `AwaitingApproval` legitimately waits on a human for up to
+  the configured approval timeout and must not be flagged as stuck.
+  `tsc --noEmit` passes; no existing test asserted the old "Waiting for the
+  engine…" text.
 
 ## Decisions
 

@@ -119,6 +119,20 @@ export function formatDuration(job: MigrationJob): string {
   return job.finishedAt ? text : `${text} so far`
 }
 
+/** How long a non-terminal job can go without a status update before the UI
+ * calls it out as possibly stuck, rather than silently showing "in
+ * progress" forever. The engine normally moves through every stage in
+ * seconds; anything past this is worth a user's attention, not proof of a
+ * bug (a very large enumeration can legitimately take a few minutes). */
+const STALE_AFTER_MS = 5 * 60 * 1000
+
+export function isStale(job: MigrationJob): boolean {
+  if (job.isTerminal) return false
+  const updated = new Date(job.updatedAt).getTime()
+  if (Number.isNaN(updated)) return false
+  return Date.now() - updated > STALE_AFTER_MS
+}
+
 export function Progress({ job }: { job: MigrationJob }) {
   if (job.dryRun && job.isTerminal) {
     return (
@@ -144,6 +158,14 @@ export function Progress({ job }: { job: MigrationJob }) {
     )
   }
   if (job.filesTotal === 0) {
+    if (!job.isTerminal && isStale(job)) {
+      return (
+        <span className="block max-w-[18rem] whitespace-normal text-xs text-warning">
+          No update in {relativeTime(job.updatedAt)} — this may be stuck. If it doesn&apos;t resolve, try
+          cancelling and resubmitting, or contact support.
+        </span>
+      )
+    }
     return (
       <span className="text-xs text-muted-foreground">
         {job.isTerminal ? '—' : 'Waiting for the engine…'}
