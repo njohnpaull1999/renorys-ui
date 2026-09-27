@@ -169,7 +169,60 @@ call site instead of the one shared dependency that's actually racy.
   `tsc --noEmit` passes; no existing test asserted the old "Waiting for the
   engine…" text.
 
-### 2026-09-27 · The `get_container` fix wasn't the whole story: the native queue trigger is just unreliable
+### 2026-09-27 · ROOT CAUSE: a stale local container was eating the status queue
+
+**What.** Every file-share migration stuck at `Enumerating` today (and
+before) had the same cause: a Docker container on the developer's Mac,
+`polaris-api-local` (image `polaris-api:migration-engine`, built and
+started 2026-09-22), running the API with `MIGRATION_STATUS_QUEUE_URL`
+pointed at the **production** `api-migration-status` queue (via a SAS) and
+`DATABASE_URL` pointed at the **production** Neon database. Its
+`consume_forever` loop polled the queue every 5 s. Its code predates
+`bcc44e6` (2026-09-26), so its `MigrationStatus` has only `Queued,
+Enumerating, Copying, Succeeded, PartiallySucceeded, Failed, Cancelled`. It
+applied `Enumerating` to the shared database, silently ignored `Compiling`,
+`AwaitingApproval`, `Verifying` and `PolicyBlocked` (`apply_status` returns
+`False` on an unknown status), and `sync_status` deleted every message it
+read either way.
+
+**How it was found.** Turned on diagnostic logging for the queue service
+(`queue-access-debug`). Two readers appeared: the Functions host
+(`azsdk-net-Storage.Queues`, account key, polling once a minute when idle)
+and `python-httpx/0.28.1` with a SAS polling every ~5 s from `82.4.47.141`,
+the same public IP as the agent's own `curl` calls. `docker ps` then showed
+the container; its logs showed `received: 3, applied: 1, ignored: 2` at
+22:00:49 for test job `mig-24961392d183`.
+
+**Why every earlier theory looked plausible.** The native trigger won the
+race only when polling fast (right after a restart, 100 ms backoff), which
+made it look "flaky"; the stale reader's `Enumerating` updates made the
+first event always work; and nothing logged *why* an event was ignored.
+
+**Fix.** `docker stop polaris-api-local` (stopped, not removed; restart
+with `docker start` only after pointing it at a separate queue/database or
+unsetting `MIGRATION_STATUS_QUEUE_URL`). Removed the fallback timer
+`sync_migration_status` added in `0c5ed4a` — a second reader of this
+queue is exactly the failure mode; `function_app.py`'s docstring now says
+the queue must have exactly one reader and why.
+
+**Consequences / follow-ups.**
+- Jobs whose later events were eaten stay at `Enumerating` in the database
+  while their orchestrations wait on `PlanDecision` (e.g. `mig-19f6fd85e545`,
+  `mig-24961392d183`, `mig-704ac638dfd2`, `mig-6babb3d399a3`). The events
+  are gone; cancel and resubmit.
+- Several earlier entries today are wrong about the cause (the
+  `get_container` "fix", "the native trigger is unreliable"); they're kept
+  for the record and marked below. The audit-log try/except, the
+  `get_container` change and the UI staleness warning are still correct on
+  their own merits.
+- Worth doing: log *why* `apply_status` ignored an event (stale sequence,
+  terminal job, unknown status) — this would have been a one-minute
+  diagnosis.
+- Revert the temporary `host.json` listener logging and delete the
+  `queue-access-debug` diagnostic setting once a fresh migration is
+  confirmed end to end.
+
+### 2026-09-27 · (Superseded — wrong cause) The `get_container` fix wasn't the whole story: the native queue trigger is just unreliable
 
 **What.** Submitted `mig-19f6fd85e545` (a clean retest, same destination as
 the RBAC fix above) to verify the `get_container` fix from earlier today.
@@ -2055,6 +2108,37 @@ does not guarantee order). Schema migration `0007`.
   listener makes is recorded. Temporary: revert both once the cause is
   found. Not deployed; gave the user the role-grant commands (not yet run —
   a peek as the agent's identity still fails).
+- After the user deployed (revision `--0000080`, 21:56) and granted
+  `Storage Queue Data Contributor`/`Storage Blob Data Reader` to
+  `CloudAventa@CloudAventa.onmicrosoft.com`, and `MIGRATION_STATUS_QUEUE_URL`
+  was removed: the new listener logging shows the native trigger **is**
+  polling `api-migration-status` normally (backoff 100 ms → 60 s cap).
+- Live test `mig-24961392d183` (22:00:45): engine published three statuses
+  at 22:00:46.5 / 46.8 / 48.6; queue total (visible + in-flight, from the
+  queue's own approximate count) was already 0 at 22:00:58 and stayed 0;
+  the listener was in its 60 s backoff at the time. Earlier,
+  `mig-19f6fd85e545`'s `Enumerating` was applied ~300 ms after publish with
+  no `migration_status` invocation. So something else reads this queue.
+- Working hypothesis: a stale API instance outside this subscription/repo
+  (same queue, same database) running code from before `bcc44e6`
+  (2026-09-26), which added `Compiling`/`AwaitingApproval`/`PolicyBlocked`.
+  Old `apply_status` would apply `Enumerating`, silently ignore the new
+  statuses (`except ValueError: return False`) and `sync_status` deletes
+  every message it reads regardless — exactly the observed pattern.
+- Enabled diagnostic setting `queue-access-debug` on
+  `stpolmighx6pkce7wovkc/queueServices/default` (StorageRead/Write/Delete →
+  `log-polmig-hx6pkce7wovkc`) to capture caller IP, user agent and auth type
+  of every queue read. Temporary; delete once the reader is identified.
+- Queue logs identified a second reader (`python-httpx`, SAS, every 5 s,
+  from this machine's public IP). `docker ps` → `polaris-api-local`
+  (built 2026-09-22) configured against the production queue and database;
+  its logs matched the lost events exactly. Ran `docker stop
+  polaris-api-local` (not removed). Tried to submit a verification
+  migration straight after; refused by the permission classifier
+  (`[Interfere With Workloads]`) — not retried; asked the user to submit
+  one from the UI.
+- Removed the `sync_migration_status` timer from `services/api/function_app.py`
+  and corrected its docstring (uncommitted; needs commit + deploy).
 
 ### 2026-09-27 — Submitted a migration for nithish.rajkrish to approve; found `mig-22aba8206a37` stuck in `Enumerating`
 
