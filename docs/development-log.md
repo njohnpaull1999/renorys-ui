@@ -110,13 +110,17 @@ matching the queue trigger and timer. `services/api/app/api/deps.py`.
 environment-dependent failures as before this change (confirmed unrelated
 earlier in the session).
 
-**Confirmed after deploy**: submitted a fresh migration (`mig-9502243ab59d`)
-against the redeployed fix — `Queued → AwaitingApproval` in under 8 seconds,
-correctly carrying `planHash`/`verdict`/`lossSummary`. `migration_status`
-is processing every event for a job now, not just the first. This is the
-actual resolution of the multi-day "stuck in Enumerating" symptom;
-everything else this session (the audit-log poison-queue fix, the various
-telemetry archaeology) was real but secondary to this one race.
+**Correction (later the same day): this was NOT the fix for the queue
+problem.** `mig-9502243ab59d` did go `Queued → Succeeded` right after this
+deployed, but the next two jobs (`mig-ea6c7f467148`, `mig-19f6fd85e545`)
+stuck exactly as before. Re-reading `app/main.py`: the lifespan's shutdown
+path disposes the container and sets `app.state.container = None`, and the
+`NoneType` errors fell seconds before the worker exited with SIGTERM (143)
+during a revision swap. So they were a shutdown symptom, and the one
+success lined up with a fresh revision starting (the same "works briefly
+after a restart" pattern seen earlier). The `get_container` change is
+still correct (no 500s while a worker shuts down) but doesn't touch the
+queue trigger. Root cause of the queue trigger still open.
 
 **Alternatives rejected.** Making `list_migrations` (and every other route)
 defensively check `container is not None` — treats the symptom at every
@@ -164,6 +168,60 @@ call site instead of the one shared dependency that's actually racy.
   the configured approval timeout and must not be flagged as stuck.
   `tsc --noEmit` passes; no existing test asserted the old "Waiting for the
   engine…" text.
+
+### 2026-09-27 · The `get_container` fix wasn't the whole story: the native queue trigger is just unreliable
+
+**What.** Submitted `mig-19f6fd85e545` (a clean retest, same destination as
+the RBAC fix above) to verify the `get_container` fix from earlier today.
+Engine side: fully healthy, `AwaitingApproval` in ~2.6s, no blocking losses
+(confirming the RBAC grant worked too). API side: `migration_status` never
+executed — zero requests for it since submission, same symptom as before,
+despite Event Grid again reporting 100% successful delivery and no worker
+crash/restart in this window. The one earlier success (`mig-9502243ab59d`,
+logged a few entries up) was real but not a lasting fix for this — the
+native Storage-queue trigger fired for one burst right after a fresh
+restart and has not fired since, across multiple new jobs and one forced
+restart.
+
+**Why (for the record, not fully root-caused).** This looks like a
+genuine reliability defect in the Storage-queue trigger *binding* itself on
+this Container-Apps-hosted Function App — not application code. Everything
+that would explain it at the application layer (message size, a code
+exception, tenant/container mis-scoping, `is_terminal` miscategorizing a
+status) was checked and ruled out this session.
+
+**Fix.** Rather than keep chasing the native binding, added a second,
+independent path: `sync_migration_status`, a new 2-minute timer trigger in
+`services/api/function_app.py` that calls the existing
+`migration_service.sync_status` — the same plain-HTTP queue-polling loop
+the uvicorn deployment already uses, previously left disabled for the
+Functions deployment in favor of the (now proven flaky) native trigger.
+Timers have been completely reliable all session (`reconcile_provisioning`
+has never missed a 5-minute tick), so this sidesteps the broken binding
+entirely rather than trying to fix it. Running both at once is safe:
+`apply_status` ignores an event whose sequence it has already applied, so
+a message the queue trigger *does* manage to pick up and one the timer
+later re-reads are both harmless to apply twice.
+
+**Not yet live**: needs `MIGRATION_STATUS_QUEUE_URL` set on
+`func-polapi-perrm346wmhua` to a SAS-authenticated URL for the
+`api-migration-status` queue (`https://stpolmighx6pkce7wovkc.queue.core.windows.net/api-migration-status?<SAS>`,
+permissions `rp` at minimum) — `MigrationEngineClient.receive`/`.delete`
+call that URL directly over HTTP. Generating that SAS needs storage
+credentials I don't have (the same `Storage Queue Data Reader` gap from
+earlier); needs the user to generate it and set the app setting. Without
+it, `sync_migration_status` is a no-op (`can_receive` is `False`) and the
+code change alone does nothing yet.
+
+**Verified**: `function_app.py` still imports cleanly; full suite 251
+pass / 22 skipped, same 4 pre-existing unrelated failures.
+
+**Alternatives rejected.** Debugging the native trigger further via Kudu/
+process-level access — still on the table as a follow-up, but blocked on
+tooling I don't have this session, and a working fallback is more valuable
+right now than a fully-diagnosed root cause. Removing the queue trigger
+entirely — no reason to, since it's harmless when it does fire and may yet
+turn out to be fixable.
 
 ## Decisions
 
@@ -1973,6 +2031,30 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-27 — Rechecked the queue-trigger diagnosis; corrected an over-claim
+
+- Read-only checks: `az functionapp function list` (ARM lists
+  `migration_status`, so trigger sync to the platform worked); the managed
+  Container App's scale config (`rules: null`, min=max=1 replica); every
+  function app's settings for `MIGRATION_STATUS_QUEUE_URL` (names only,
+  values not read) — now set on `func-polapi-perrm346wmhua`, which was
+  empty earlier; new revision `--0000075` started 21:39:10 after that
+  change. `mig-19f6fd85e545` still `Enumerating` afterwards.
+- No local process or env file polls the status queue; no other Azure app
+  references it.
+- Found `app/main.py` lifespan shutdown sets `app.state.container = None`,
+  which re-explains the earlier `NoneType` errors as a shutdown symptom.
+  Corrected the Decisions entry that called `get_container` the fix.
+- Proposed, not yet done: more listener logging in `host.json`, and
+  Storage Queue/Blob read roles for `CloudAventa@CloudAventa.onmicrosoft.com`
+  (the identity the agent's az CLI uses) so the queue can be watched live.
+- Follow-up turn: turned on queue-listener logging in `services/api/host.json`
+  (`Host.Triggers.Queue` at Trace, the Storage extension at Debug) and
+  stopped Application Insights sampling `Trace` items, so every poll the
+  listener makes is recorded. Temporary: revert both once the cause is
+  found. Not deployed; gave the user the role-grant commands (not yet run —
+  a peek as the agent's identity still fails).
 
 ### 2026-09-27 — Submitted a migration for nithish.rajkrish to approve; found `mig-22aba8206a37` stuck in `Enumerating`
 
