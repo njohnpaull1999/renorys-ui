@@ -80,6 +80,47 @@ fix.
   6-hour window) — worth a follow-up on why Python exceptions in this
   isolated-worker queue trigger aren't reaching App Insights at all.
 
+### 2026-09-27 · The real reason `migration_status` never ran: a startup race in `get_container`, not the queue
+
+**What.** Chased "the migration_status queue trigger has never executed, ever"
+through exhaustive telemetry (Event Grid delivery metrics, App Insights
+inventories, KQL the user ran directly against the correct resource) without
+finding a reason — until the user pulled the actual Python traceback behind
+a cluster of `http_app_func` failures: `AttributeError: 'NoneType' object
+has no attribute 'migrations'` at `app/api/routes/migrations.py:155`. The
+container itself was `None`.
+
+**Why.** `get_container` in `app/api/deps.py` read `request.app.state.container`
+directly. Under Azure Functions, the FastAPI ASGI lifespan that sets it only
+runs on the first HTTP request — so any request racing that startup (a
+redeploy, a worker restart, or just a burst of concurrent traffic) can see
+`None`. The queue trigger and timer already avoid exactly this by going
+through `started_container()` (a lock-guarded, lazy-init helper) instead of
+touching `app.state.container` directly; only the HTTP dependency skipped it.
+Every occurrence lines up with a worker restart in the traces (`python
+exited with code 143` right after each burst of these errors) — and each
+restart also tears down and rebuilds the `migration_status` `QueueListener`,
+which never got a clean, uninterrupted window to actually attach while this
+was repeatedly crash-looping.
+
+**Fix.** `get_container` now awaits `started_container(request.app)`,
+matching the queue trigger and timer. `services/api/app/api/deps.py`.
+
+**Verified.** Full suite: 251 pass, 22 skipped, same 4 pre-existing
+environment-dependent failures as before this change (confirmed unrelated
+earlier in the session).
+
+**Not yet confirmed**: whether this alone fully explains `migration_status`
+never firing even during the long *stable* (non-crashing) windows this
+session observed, or whether the crash loop itself needs a separate fix
+(e.g. why `http_app_func` throws unhandled exceptions in a way that gets the
+whole worker process killed, rather than just returning a 500). Needs a
+fresh, redeployed observation to confirm.
+
+**Alternatives rejected.** Making `list_migrations` (and every other route)
+defensively check `container is not None` — treats the symptom at every
+call site instead of the one shared dependency that's actually racy.
+
 ## Decisions
 
 ### 2026-09-27 · Found the real bug: `PlanDecision` external events were never valid — a genuine code fix, not hosting
