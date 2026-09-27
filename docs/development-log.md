@@ -23,6 +23,33 @@ Testing 3
 
 ## Decisions
 
+### 2026-09-27 · Policy violations moved from an inline panel to a modal
+
+**What.** Manage Workspace no longer shows a permanent "Policy violation"
+block on the page for every workspace that has one. The workspace header's
+`StatusBadge` (already labelled "Policy Violation") is now the trigger: for
+a workspace in that status with outstanding control gaps, it renders as a
+button that opens a modal (`PolicyViolationDialog`, built on the existing
+`components/ui/dialog.tsx`) listing each gap, its reason, its remedy, and
+the existing "Mark as applied" action — otherwise unchanged in behaviour
+(the confirm-only, owner-gated flow reading/writing
+`Workspace.controlGaps`).
+
+**Why:** the user asked for this directly — the panel was permanently
+claiming page space on every affected workspace, pushing People and groups,
+Unique permissions and everything else down, for something that's an
+exception state, not the normal thing to look at.
+
+**Not changed:** `StatusBadge` itself, since it's shared across the
+dashboard, migrations and the workspace table — the clickable wrapper lives
+only in `manage-workspace-page.tsx`, around this one usage.
+
+**Verified in the browser** against the shared Postgres data (read-only:
+opened the dialog, didn't click "Mark as applied"): IT-TemplateE2E01-INT's
+two real control gaps (the sensitivity label and retention gaps from
+today's work) render correctly, with the exact remedy text including the
+`Set-UnifiedGroup` command. `tsc` and `check:design` pass.
+
 ### 2026-09-27 · Retention binding: SharePoint compliance tags, app-only, no new role
 
 **What.** `bind_policies` (previously an unconditional stub) now binds the
@@ -1636,6 +1663,21 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-27 — Policy violation panel moved into a modal
+
+- Removed the inline `ControlGapsPanel` block from the workspace detail
+  page; renamed it `PolicyViolationDialog` and rebuilt it on
+  `components/ui/dialog.tsx`, opened by clicking the workspace header's
+  "Policy Violation" status badge (wrapped in a local button only where
+  the workspace has outstanding gaps).
+- Verified in the browser: ran a local API against the shared Postgres
+  database (read-only checks only) and a temporary dev UI; screenshotted
+  the workspace detail (no inline panel) and the opened dialog for
+  IT-TemplateE2E01-INT, showing both real control gaps. Did not click
+  "Mark as applied" (that write is real). Stopped both temporary servers
+  and restarted the primary :3000 dev server against the Azure API.
+- `tsc --noEmit` and `check:design` pass. Not committed.
 
 ### 2026-09-27 — Implemented retention binding; verified the REST call, no labels published yet
 
