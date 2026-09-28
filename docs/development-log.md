@@ -23,7 +23,29 @@ Testing 3
 
 ## Decisions
 
-<<<<<<< HEAD
+### 2026-09-27 · Create flow shows the provisioned site's URL in the conversation panel
+
+**What.** `components/workspace/live-create-flow.tsx` only.
+- When a run completes, the flow reads the new workspace (`getWorkspace`)
+  and takes its `siteUrl`.
+- It then:
+  - shows the URL as a link, which opens in a new tab, under "Workspace
+    provisioned" in the left panel's footer;
+  - adds an assistant message: "The SharePoint site is ready at <url>".
+- This is best effort: if the read fails, the flow completes as before,
+  just without the link.
+- The URL is cleared on "Start over".
+
+**Why.** The user wanted the site address in the left panel, not only in
+the Live summary's step detail.
+
+**Rejected.** Using the name preview's `siteUrl`: it is a prediction made
+before creation, and SharePoint may adjust the address. The workspace record
+holds the real one.
+
+**Not verified in a live run:** demo mode never reaches "provisioned".
+`tsc`, `pnpm check:design` and `pnpm build` passed.
+
 ### 2026-09-27 · Archive & Restore UI: Blob restore marked Coming soon; Azure File Share restore shown separately
 
 **What.**
@@ -481,7 +503,6 @@ in full.
 **Why.** The deployed site showed Actions cut off at about 1263px of usable
 width (a 1918px screen at 150% zoom, with a scrollbar). The earlier fix was
 exact at 1280px without a scrollbar, so it had no margin.
-=======
 ### 2026-09-27 · Policy violations moved from an inline panel to a modal
 
 **What.** Manage Workspace no longer shows a permanent "Policy violation"
@@ -794,7 +815,6 @@ licences are kept spare.
   removing someone.
 - *Department security groups:* not asked for. They're the natural next
   step for testing group access.
->>>>>>> 8440e251f16834d538087d481140e06424c97425
 
 ### 2026-09-26 · Display-only normalisation of "Polaris" in service-provided text
 
@@ -2124,7 +2144,50 @@ does not guarantee order). Schema migration `0007`.
 
 ## Audit log
 
-<<<<<<< HEAD
+### 2026-09-27 — Exchange Online label route inspected (read only); merge clean-up found
+
+- **Request:** report exactly what exists for applying sensitivity labels
+  through Exchange Online. Change nothing.
+- **Read:**
+  - `services/api/app/providers/graph.py` (`apply_label`,
+    `_apply_label_write`);
+  - `app/services/runner.py`, `app/domain/specs.py` (step order),
+    `app/domain/enums.py`;
+  - `app/api/routes/workspaces.py` (control-gap resolve), `app/api/deps.py`
+    (label GUID wiring);
+  - `alembic/versions/0004_seed_purview_labels.py`;
+  - `infra/setup-exchange-labels.sh`, `scripts/test_exchange_label.sh`;
+  - the earlier log entries on the Exchange route and label readiness.
+- **Searched** the API runtime (`app/`, the Dockerfiles, requirements,
+  `function_app.py`) for Exchange Online or PowerShell code. There is none.
+- **Found while logging:** the user's merge of `master` into `simon_white`
+  (`3178fd7`, "development log update", pushed) committed **unresolved
+  conflict markers** in this file: 2 conflicts, 6 marker lines.
+  - A search of the whole commit found markers **only here**, none in code.
+  - **Resolved** by deleting the 6 marker lines and keeping both sides,
+    since both are log entries. `git diff` shows exactly those 6 deletions.
+- **Also found:** the four uncommitted archive design docs (`docs/design/`
+  `archive-architecture.md`, `archive-implementation-plan.md`,
+  `m365-archive-capability.md`, `wp1a-entra-authentication.md`) are no longer
+  in the working tree.
+  - They are intact in `stash@{0}` ("WIP on simon_white: c8b6c8c"), created
+    by the pull.
+  - **Not restored:** left for the user to decide.
+- **Not done:** no code, Entra, Exchange, Graph, Microsoft 365 or deployment
+  changes; no commit.
+
+### 2026-09-27 — Site URL in the create flow's left panel; label error explained
+
+- **Request:** show the provisioned site's URL in the left panel of "Create a
+  workspace", and explain what is needed to fix the sensitivity-label error.
+- **Edited:** `components/workspace/live-create-flow.tsx`, and nothing
+  else.
+- **Checks:** `tsc --noEmit`, `pnpm check:design` and `pnpm build` passed.
+- **Local servers:** stopped `next start -p 3000` for the build, then
+  restarted it. Reverted the build-generated `next-env.d.ts` and
+  `tsconfig.tsbuildinfo`.
+- **Not done:** not committed, not deployed.
+
 ### 2026-09-27 — Committed the Archive & Restore UI
 
 - **Request:** "update the UI and commit". The UI changes were already in the
@@ -2569,7 +2632,6 @@ does not guarantee order). Schema migration `0007`.
 - **Result:** slots can't be created on either app as hosted. Alternatives
   went to the user for a decision.
 - No Azure or code changes. No commits.
-=======
 ### 2026-09-27 — Policy violation panel moved into a modal
 
 - Removed the inline `ControlGapsPanel` block from the workspace detail
@@ -2942,7 +3004,6 @@ does not guarantee order). Schema migration `0007`.
     codes (e.g. Charlotte Ashby → GA, Grace O'Neill → FIN, Yusuf Ali →
     COMP).
   - Kwame Mensah's manager reads back as Rahul Mehta.
->>>>>>> 8440e251f16834d538087d481140e06424c97425
 
 ### 2026-09-26 — Display normalisation of legacy "Polaris" text
 

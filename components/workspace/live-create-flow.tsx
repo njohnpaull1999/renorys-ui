@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, TriangleAlert, X } from 'lucide-react'
+import { ArrowUp, Check, ExternalLink, TriangleAlert, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,7 @@ import {
   approveRequest,
   getRequest,
   getUsers,
+  getWorkspace,
   getWorkspaceTypes,
   policyCheck,
   previewName,
@@ -281,6 +282,9 @@ export function LiveCreateFlow({
   const [preview, setPreview] = useState<NamePreview | null>(null)
   const [evaluation, setEvaluation] = useState<PolicyEvaluation | null>(null)
   const [request, setRequest] = useState<ProvisioningRequest | null>(null)
+  // The provisioned site's real URL, read from the workspace once the run
+  // completes. Not the name preview's guess: SharePoint may have adjusted it.
+  const [siteUrl, setSiteUrl] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   // True when the last preview/policy call failed, so `evaluation` describes an
   // older, less complete request than the one on screen.
@@ -385,6 +389,16 @@ export function LiveCreateFlow({
         setRequest(value)
         if (value.status === 'Completed') {
           setPhase('done')
+          if (value.workspaceId) {
+            // Best effort: without it the flow still completes, just without the link.
+            getWorkspace(value.workspaceId)
+              .then((workspace) => {
+                if (!workspace.siteUrl) return
+                setSiteUrl(workspace.siteUrl)
+                say('assistant', `The SharePoint site is ready at ${workspace.siteUrl}`)
+              })
+              .catch(() => undefined)
+          }
           // "Fully governed" is only true when every control applied. Saying it
           // over a workspace with an unapplied sensitivity label would be the
           // most damaging sentence this product could print.
@@ -447,6 +461,7 @@ export function LiveCreateFlow({
     setPreview(null)
     setEvaluation(null)
     setRequest(null)
+    setSiteUrl(null)
     setActionError(null)
     setPolicyStale(false)
     setPhase('collecting')
@@ -710,29 +725,43 @@ export function LiveCreateFlow({
 
               {(phase === 'done' || phase === 'failed') && (
                 <div className="flex items-center justify-between gap-3">
-                  <p
-                    className={cn(
-                      'flex items-center gap-2 text-sm font-medium',
-                      phase === 'done' ? 'text-success' : 'text-destructive',
-                    )}
-                  >
-                    <span
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <p
                       className={cn(
-                        'flex size-5 items-center justify-center rounded-full',
-                        phase === 'done'
-                          ? 'bg-success text-success-foreground'
-                          : 'bg-destructive text-white',
+                        'flex items-center gap-2 text-sm font-medium',
+                        phase === 'done' ? 'text-success' : 'text-destructive',
                       )}
                     >
-                      {phase === 'done' ? (
-                        <Check className="size-3.5" />
-                      ) : (
-                        <X className="size-3.5" />
-                      )}
-                    </span>
-                    {phase === 'done' ? 'Workspace provisioned' : 'Provisioning failed'}
-                  </p>
-                  <Button variant="outline" onClick={onClose}>
+                      <span
+                        className={cn(
+                          'flex size-5 items-center justify-center rounded-full',
+                          phase === 'done'
+                            ? 'bg-success text-success-foreground'
+                            : 'bg-destructive text-white',
+                        )}
+                      >
+                        {phase === 'done' ? (
+                          <Check className="size-3.5" />
+                        ) : (
+                          <X className="size-3.5" />
+                        )}
+                      </span>
+                      {phase === 'done' ? 'Workspace provisioned' : 'Provisioning failed'}
+                    </p>
+                    {phase === 'done' && siteUrl && (
+                      <a
+                        href={siteUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        data-testid="provisioned-site-url"
+                        className="inline-flex min-w-0 items-center gap-1 pl-7 text-sm text-primary hover:underline"
+                      >
+                        <span className="truncate">{siteUrl}</span>
+                        <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+                      </a>
+                    )}
+                  </div>
+                  <Button variant="outline" className="shrink-0" onClick={onClose}>
                     Back to Home
                   </Button>
                 </div>
