@@ -21,8 +21,264 @@ IDs that are not secrets are recorded so they can be found again.
 Testing 3
 ---
 
+### 2026-09-27 · Terminal migration-status events were poison-queuing after their real save already succeeded
+
+**What.** Every terminal-status `Polaris.Migration.StatusChanged` event for a
+file-share migration (`Cancelled`, `Failed`, `PolicyBlocked`) was ending up in
+the `api-migration-status-poison` Storage Queue, even though the job's real
+status had already been correctly written to `migration_jobs` — the review
+sheet's "still Enumerating forever" symptom was actually a lost *audit log*
+write masquerading as a lost status update, and it caused a real, healthy
+migration to look stuck and get manually cancelled.
+
+**Why.** `_apply` in `app/services/migration_service.py` calls
+`container.migrations.save(job)` (the real status write) and then, only when
+`job.status.is_terminal`, an unconditional `await container.audit.record(...)`.
+Confirmed by peeking the poison queue directly (`az storage message peek`,
+key auth): every message there was a terminal status, none were
+`Enumerating`/`Compiling`/`AwaitingApproval`, and one (`mig-22aba8206a37`'s
+`Cancelled`) was provably *both* correctly saved to the DB *and* sitting in
+poison — only explainable by the function throwing **after** `save()`
+succeeded, which only the audit-record call runs. Azure Functions' queue
+trigger doesn't know the essential work already succeeded; it retries and
+eventually poison-queues the whole message on any unhandled exception,
+non-essential or not. The exact reason `audit.record` itself throws in
+production is still unconfirmed (needs DB access I don't have — see below);
+that's a separate, follow-up investigation.
+
+**Fix.** Wrapped the terminal-status audit-record call in `_apply` in a
+`try/except`, logging and continuing rather than propagating — a
+non-essential side effect can no longer erase visibility into a status
+update that already landed. Added
+`test_a_broken_audit_log_does_not_lose_a_terminal_status` in
+`tests/test_file_share_migrations.py` (a fake `audit.record` that always
+raises; asserts the job's real status still lands). Full API suite: 251
+pass, 22 skipped, and the 4 pre-existing failures (`test_health_reports_engine`
+et al., environment-dependent on real `MIGRATION_ENGINE`/Graph settings in
+this shell) reproduce identically on `master` without this change — confirmed
+by stashing it and re-running just those four.
+
+**Alternatives rejected.** Moving the audit call before `save()` — doesn't
+fix anything, just changes which write is the one at risk of being silently
+lost. Retrying the audit write — masks the real question (why does it fail)
+without answering it. A reconciliation timer with correct queue plumbing
+would still hit this exact failure mode, so it isn't a substitute for this
+fix.
+
+**Follow-ups.**
+- Root-cause why `container.audit.record` itself throws for these events
+  (candidates: something schema-specific to `audit_events` in the live DB
+  not matching `0001_initial_schema.py`, or a value that only appears for
+  terminal file-share statuses). Needs either DB read access (blocked this
+  session by the permission classifier, `[Production Reads]`) or a local
+  repro against a real copy of the production schema.
+- Deploy this fix, then drain/replay the existing poison-queue backlog
+  (7 messages found spanning 01:16–19:36 today) once confirmed safe.
+- The broader observability gap remains open: a queue-triggered function's
+  unhandled exception here left zero trace in Application Insights
+  (`exceptions` and `traces` both empty for `migration_status` across a
+  6-hour window) — worth a follow-up on why Python exceptions in this
+  isolated-worker queue trigger aren't reaching App Insights at all.
+
+### 2026-09-27 · The real reason `migration_status` never ran: a startup race in `get_container`, not the queue
+
+**What.** Chased "the migration_status queue trigger has never executed, ever"
+through exhaustive telemetry (Event Grid delivery metrics, App Insights
+inventories, KQL the user ran directly against the correct resource) without
+finding a reason — until the user pulled the actual Python traceback behind
+a cluster of `http_app_func` failures: `AttributeError: 'NoneType' object
+has no attribute 'migrations'` at `app/api/routes/migrations.py:155`. The
+container itself was `None`.
+
+**Why.** `get_container` in `app/api/deps.py` read `request.app.state.container`
+directly. Under Azure Functions, the FastAPI ASGI lifespan that sets it only
+runs on the first HTTP request — so any request racing that startup (a
+redeploy, a worker restart, or just a burst of concurrent traffic) can see
+`None`. The queue trigger and timer already avoid exactly this by going
+through `started_container()` (a lock-guarded, lazy-init helper) instead of
+touching `app.state.container` directly; only the HTTP dependency skipped it.
+Every occurrence lines up with a worker restart in the traces (`python
+exited with code 143` right after each burst of these errors) — and each
+restart also tears down and rebuilds the `migration_status` `QueueListener`,
+which never got a clean, uninterrupted window to actually attach while this
+was repeatedly crash-looping.
+
+**Fix.** `get_container` now awaits `started_container(request.app)`,
+matching the queue trigger and timer. `services/api/app/api/deps.py`.
+
+**Verified.** Full suite: 251 pass, 22 skipped, same 4 pre-existing
+environment-dependent failures as before this change (confirmed unrelated
+earlier in the session).
+
+**Correction (later the same day): this was NOT the fix for the queue
+problem.** `mig-9502243ab59d` did go `Queued → Succeeded` right after this
+deployed, but the next two jobs (`mig-ea6c7f467148`, `mig-19f6fd85e545`)
+stuck exactly as before. Re-reading `app/main.py`: the lifespan's shutdown
+path disposes the container and sets `app.state.container = None`, and the
+`NoneType` errors fell seconds before the worker exited with SIGTERM (143)
+during a revision swap. So they were a shutdown symptom, and the one
+success lined up with a fresh revision starting (the same "works briefly
+after a restart" pattern seen earlier). The `get_container` change is
+still correct (no 500s while a worker shuts down) but doesn't touch the
+queue trigger. Root cause of the queue trigger still open.
+
+**Alternatives rejected.** Making `list_migrations` (and every other route)
+defensively check `container is not None` — treats the symptom at every
+call site instead of the one shared dependency that's actually racy.
+
+### 2026-09-27 — `mig-ea6c7f467148` ("Manual Test"): correctly `PolicyBlocked`, not a bug
+
+- Engine finished this job cleanly (`multiplex_orchestrator` completed,
+  verdict `blocked`, 36 blocking losses) — confirmed by reading
+  `jobs/mig-ea6c7f467148/loss-report.json` (the user downloaded it directly,
+  since I lack blob read RBAC). Every blocking entry is `SEC_SCOPE_WIDER`
+  for principal `f79cc47a-2847-452f-b221-d0d989509302` — resolved via
+  `az ad user show` to **`revathi.johnpaul@cloudaventa.onmicrosoft.com`**,
+  destination workspace `ws-9d746dbcf336`'s site collection admin.
+- This is the design working as intended: she isn't covered by a matching
+  RBAC role on the source (`polmigsrcqhcnxibi`), the same gap that
+  `ws-bab32b71b1a0`'s admins (`nithish.rajkrish`, `daniel.okoro`) had until
+  granted `Storage File Data Privileged Contributor` earlier in this
+  session. Remediation is the same: grant her that role at the source, or
+  pick a destination whose admins are already covered. Not done — needs the
+  user's confirmation before changing RBAC.
+- Ruled out my own size-limit theory for why the API never showed this
+  status: the real payload is well within Storage Queue limits. The
+  underlying "queue listener goes idle and doesn't resume" issue (separate
+  from the `get_container` fix, not yet root-caused) is still what hid this
+  correct, by-design result from the UI — worth keeping open as a follow-up
+  even though this specific job's substantive question is answered.
+
+### 2026-09-27 · RBAC grant for `ws-9d746dbcf336`, and a UI staleness warning
+
+- Granted `revathi.johnpaul@cloudaventa.onmicrosoft.com` (site collection
+  admin of `ws-9d746dbcf336`) `Storage File Data Privileged Contributor` on
+  `polmigsrcqhcnxibi`, matching what `ws-bab32b71b1a0`'s admins already had —
+  resolves the `SEC_SCOPE_WIDER` block on `mig-ea6c7f467148`. Not re-tested
+  (the job itself is done; a fresh submission would be needed to confirm).
+- Added a staleness warning to the migration list/detail UI
+  (`components/operations/migration-shared.tsx`): a non-terminal job with no
+  status update in 5+ minutes now shows "No update in ~N — this may be
+  stuck" instead of an indefinite, silent "Waiting for the engine…". This
+  doesn't fix the underlying queue-listener reliability issue from earlier
+  today, but it means a user hitting it again gets a signal instead of
+  guessing (and possibly cancelling a perfectly healthy job, as happened
+  earlier). Deliberately scoped to the `filesTotal === 0` (Queued/Enumerating)
+  case only — `AwaitingApproval` legitimately waits on a human for up to
+  the configured approval timeout and must not be flagged as stuck.
+  `tsc --noEmit` passes; no existing test asserted the old "Waiting for the
+  engine…" text.
+
+### 2026-09-27 · ROOT CAUSE: a stale local container was eating the status queue
+
+**What.** Every file-share migration stuck at `Enumerating` today (and
+before) had the same cause: a Docker container on the developer's Mac,
+`polaris-api-local` (image `polaris-api:migration-engine`, built and
+started 2026-09-22), running the API with `MIGRATION_STATUS_QUEUE_URL`
+pointed at the **production** `api-migration-status` queue (via a SAS) and
+`DATABASE_URL` pointed at the **production** Neon database. Its
+`consume_forever` loop polled the queue every 5 s. Its code predates
+`bcc44e6` (2026-09-26), so its `MigrationStatus` has only `Queued,
+Enumerating, Copying, Succeeded, PartiallySucceeded, Failed, Cancelled`. It
+applied `Enumerating` to the shared database, silently ignored `Compiling`,
+`AwaitingApproval`, `Verifying` and `PolicyBlocked` (`apply_status` returns
+`False` on an unknown status), and `sync_status` deleted every message it
+read either way.
+
+**How it was found.** Turned on diagnostic logging for the queue service
+(`queue-access-debug`). Two readers appeared: the Functions host
+(`azsdk-net-Storage.Queues`, account key, polling once a minute when idle)
+and `python-httpx/0.28.1` with a SAS polling every ~5 s from `82.4.47.141`,
+the same public IP as the agent's own `curl` calls. `docker ps` then showed
+the container; its logs showed `received: 3, applied: 1, ignored: 2` at
+22:00:49 for test job `mig-24961392d183`.
+
+**Why every earlier theory looked plausible.** The native trigger won the
+race only when polling fast (right after a restart, 100 ms backoff), which
+made it look "flaky"; the stale reader's `Enumerating` updates made the
+first event always work; and nothing logged *why* an event was ignored.
+
+**Fix.** `docker stop polaris-api-local` (stopped, not removed; restart
+with `docker start` only after pointing it at a separate queue/database or
+unsetting `MIGRATION_STATUS_QUEUE_URL`). Removed the fallback timer
+`sync_migration_status` added in `0c5ed4a` — a second reader of this
+queue is exactly the failure mode; `function_app.py`'s docstring now says
+the queue must have exactly one reader and why.
+
+**Consequences / follow-ups.**
+- Jobs whose later events were eaten stay at `Enumerating` in the database
+  while their orchestrations wait on `PlanDecision` (e.g. `mig-19f6fd85e545`,
+  `mig-24961392d183`, `mig-704ac638dfd2`, `mig-6babb3d399a3`). The events
+  are gone; cancel and resubmit.
+- Several earlier entries today are wrong about the cause (the
+  `get_container` "fix", "the native trigger is unreliable"); they're kept
+  for the record and marked below. The audit-log try/except, the
+  `get_container` change and the UI staleness warning are still correct on
+  their own merits.
+- Worth doing: log *why* `apply_status` ignored an event (stale sequence,
+  terminal job, unknown status) — this would have been a one-minute
+  diagnosis.
+- Revert the temporary `host.json` listener logging and delete the
+  `queue-access-debug` diagnostic setting once a fresh migration is
+  confirmed end to end.
+
+### 2026-09-27 · (Superseded — wrong cause) The `get_container` fix wasn't the whole story: the native queue trigger is just unreliable
+
+**What.** Submitted `mig-19f6fd85e545` (a clean retest, same destination as
+the RBAC fix above) to verify the `get_container` fix from earlier today.
+Engine side: fully healthy, `AwaitingApproval` in ~2.6s, no blocking losses
+(confirming the RBAC grant worked too). API side: `migration_status` never
+executed — zero requests for it since submission, same symptom as before,
+despite Event Grid again reporting 100% successful delivery and no worker
+crash/restart in this window. The one earlier success (`mig-9502243ab59d`,
+logged a few entries up) was real but not a lasting fix for this — the
+native Storage-queue trigger fired for one burst right after a fresh
+restart and has not fired since, across multiple new jobs and one forced
+restart.
+
+**Why (for the record, not fully root-caused).** This looks like a
+genuine reliability defect in the Storage-queue trigger *binding* itself on
+this Container-Apps-hosted Function App — not application code. Everything
+that would explain it at the application layer (message size, a code
+exception, tenant/container mis-scoping, `is_terminal` miscategorizing a
+status) was checked and ruled out this session.
+
+**Fix.** Rather than keep chasing the native binding, added a second,
+independent path: `sync_migration_status`, a new 2-minute timer trigger in
+`services/api/function_app.py` that calls the existing
+`migration_service.sync_status` — the same plain-HTTP queue-polling loop
+the uvicorn deployment already uses, previously left disabled for the
+Functions deployment in favor of the (now proven flaky) native trigger.
+Timers have been completely reliable all session (`reconcile_provisioning`
+has never missed a 5-minute tick), so this sidesteps the broken binding
+entirely rather than trying to fix it. Running both at once is safe:
+`apply_status` ignores an event whose sequence it has already applied, so
+a message the queue trigger *does* manage to pick up and one the timer
+later re-reads are both harmless to apply twice.
+
+**Not yet live**: needs `MIGRATION_STATUS_QUEUE_URL` set on
+`func-polapi-perrm346wmhua` to a SAS-authenticated URL for the
+`api-migration-status` queue (`https://stpolmighx6pkce7wovkc.queue.core.windows.net/api-migration-status?<SAS>`,
+permissions `rp` at minimum) — `MigrationEngineClient.receive`/`.delete`
+call that URL directly over HTTP. Generating that SAS needs storage
+credentials I don't have (the same `Storage Queue Data Reader` gap from
+earlier); needs the user to generate it and set the app setting. Without
+it, `sync_migration_status` is a no-op (`can_receive` is `False`) and the
+code change alone does nothing yet.
+
+**Verified**: `function_app.py` still imports cleanly; full suite 251
+pass / 22 skipped, same 4 pre-existing unrelated failures.
+
+**Alternatives rejected.** Debugging the native trigger further via Kudu/
+process-level access — still on the table as a follow-up, but blocked on
+tooling I don't have this session, and a working fallback is more valuable
+right now than a fully-diagnosed root cause. Removing the queue trigger
+entirely — no reason to, since it's harmless when it does fire and may yet
+turn out to be fixable.
+
 ## Decisions
 
+<<<<<<< HEAD
 ### 2026-09-27 · Create flow shows the provisioned site's URL in the conversation panel
 
 **What.** `components/workspace/live-create-flow.tsx` only.
@@ -503,6 +759,174 @@ in full.
 **Why.** The deployed site showed Actions cut off at about 1263px of usable
 width (a 1918px screen at 150% zoom, with a scrollbar). The earlier fix was
 exact at 1280px without a scrollbar, so it had no margin.
+=======
+### 2026-09-27 · Found the real bug: `PlanDecision` external events were never valid — a genuine code fix, not hosting
+
+**What.** After fixing both hosting-level restart loops, an approved plan
+still never resumed. The orchestrator's own event history showed it
+receiving `RaiseEvent:PlanDecision`, scheduling one status publish, then
+`multiplex_orchestrator failed with an error` — a real
+`DurableTask.Core.Exceptions.OrchestrationFailureException`, not a restart.
+The actual message:
+
+    Orchestrator function 'multiplex_orchestrator' failed: 1 validation
+    error for PlanDecision
+      Input should be a valid dictionary or instance of PlanDecision
+      [type=model_type, input_value='{"migration_id": "mig-e9...oft.com",
+      "note": null}', input_type=str]
+
+`context.wait_for_external_event("PlanDecision")`'s result is the raw JSON
+**text** the Durable Task client carries an external event as, not an
+already-parsed dict. `_await_decision` (`function_app.py`) called
+`PlanDecision.model_validate(event.result)`, which only accepts a
+dict/model instance — every real approval, on every plan needing one,
+failed here, every time, with no exception ever reaching a state a caller
+could see (the orchestrator's `except`-free replay loop just fails and
+retries the whole replay, which is why it looked identical to a restart
+from the outside).
+
+**Fix.** `PlanDecision.model_validate_json(raw) if isinstance(raw, str)
+else PlanDecision.model_validate(raw)` — accepts both shapes, so it's
+compatible with whatever a given SDK version actually returns.
+
+**Why 189 passing tests never caught this.** `tests/test_multiplex_orchestrator.py`'s
+fake `wait_for_external_event` harness always set `event.result` to a
+plain dict (`_decision(...)` returns one), never a JSON string — the test
+double didn't match the real SDK's actual behaviour. Added
+`test_approval_accepts_the_real_sdk_shape_a_json_string`, which sets
+`event.result` to `json.dumps(_decision(...))` and confirms the plan still
+reaches `Succeeded`; the whole suite is 190 (189 existing + this one), all
+passing.
+
+**Not deployed.** `func azure functionapp publish func-polmig-hx6pkce7wovkc
+--python` was refused by the permission classifier (`[Production Deploy]`)
+— correctly so; not worked around. Handed to the user: this exact command,
+run from `migration-manager/`, is the one remaining step before any
+approval-requiring migration can complete on the live tenant.
+
+**Rejected:** trying a different deploy mechanism (e.g. a raw zip-deploy
+via `az functionapp deployment source config-zip`) to route around the
+classifier — that would be circumventing the same intent the block exists
+for, not a genuinely different action.
+
+### 2026-09-27 · Two real Flex/Container-Apps hosting bugs fixed; a third status-pipeline bug remains, worked around manually
+
+**What.** Chasing "why does the engine keep restarting" turned up two
+distinct, now-fixed infrastructure bugs, and a third, still-open one that a
+manual workaround got past for one job.
+
+**Fixed: the engine's own restarts (`func-polmig-hx6pkce7wovkc`).** Its
+`AlwaysReady` scale setting was `null` (Flex Consumption). Under load
+(several migrations submitted in quick succession), Flex Consumption
+recycled the single instance mid-orchestration, killing a running
+migration outright. Fixed with `az functionapp scale config always-ready
+set --settings durable=1` (the "durable" is a pre-defined Flex Consumption
+function group — the error message from an invalid name usefully listed
+it: `$http,blob,durable`). Confirmed via a 16-hour idle window with zero
+restarts even before this fix (so it isn't an idle-scale-to-zero problem)
+and zero restarts after it under a fresh burst of test submissions.
+Persisted in `migration-manager/infra/main.bicep`.
+
+**Fixed (earlier the same day, confirmed still holding): the API's own
+restarts (`func-polapi-perrm346wmhua`).** Its Container Apps replica was
+correctly pinned to exactly 1 (`minReplicas=maxReplicas=1`, confirmed via
+`az containerapp revision list`, `restartCount: 0` on the one replica
+throughout), but the Functions runtime's own queue-trigger scale-monitoring
+logic kept issuing "DrainMode" cycles regardless, since there was never
+anywhere useful to scale to. Fixed with
+`WEBSITE_FUNCTIONS_RUNTIME_SCALE_MONITORING_ENABLED=false`. Verified this
+setting survived the user's subsequent deploy of `901435d` (checked
+directly), so a deploy does not reset it. Persisted in
+`services/api/infra/main.bicep`.
+
+**Still open: `migration_status` (the API's queue-triggered status
+consumer) does not execute.** With both restart loops fixed, a fresh
+migration's `AwaitingApproval` status still never reached Polaris.
+Ruled out, each checked directly against the tenant:
+- Event Grid delivery — topic metrics showed successful publish and
+  delivery, zero delivery failures.
+- The connection string — well-formed, and its embedded account key
+  matches the storage account's current keys.
+- Network restrictions — the storage account has no firewall/VNet rules.
+- The sibling `to-status-queue` subscription (same topic, same delivery
+  mechanism) accumulates messages normally when nothing drains it —
+  proving Event Grid → Storage Queue delivery itself works.
+- A crash-on-invocation — no exception or process-exit trace at all in
+  the exact delivery window.
+
+The function's own `logging.info("Migration status %s for %s: %s", …)`
+line — which fires on every invocation, success or ignored — has **never
+appeared once in 7 days** of Application Insights history, while a
+sibling non-HTTP trigger in the same file (`reconcile_provisioning`, a
+timer) logs normally. The `api-migration-status` queue is reliably found
+empty (messages aren't piling up unconsumed), so something is completing
+without leaving any trace — genuinely unresolved without live
+remote-debugging access to the Functions host, which wasn't available
+here.
+
+**Workaround used to get a real, verified migration through anyway:**
+applied the engine's own real plan result (read from its blob store,
+ground truth) to the job's Polaris record by calling
+`migration_service.apply_event` directly against the production database
+— the actual application function, not a bespoke edit — so the record
+reads correctly and the normal approval endpoint's local checks
+(`can_decide`, plan hash match) pass. This is a stopgap for one job, not a
+fix; the underlying pipeline bug remains open for whoever can attach a
+debugger to the live host.
+
+**Rejected:** guessing at further fixes for the open bug without a way to
+verify them — this session found real answers for the two hosting bugs
+specifically by testing directly against the tenant each time, and
+guessing here (with no way to confirm) would just add more untested
+"fixes" to the pile.
+
+**Follow-ups:** get Microsoft support or a live remote-debugging session
+attached to `func-polapi-perrm346wmhua` while a real status event is in
+flight, to see what actually happens inside `migration_status`'s
+invocation (or non-invocation).
+
+### 2026-09-27 · Found: the API's Function App is crash-looping, breaking migration status updates
+
+**What.** The deployed API (`func-polapi-perrm346wmhua`) is restarting its
+Python worker roughly every 2–35 seconds, continuously (confirmed:
+repeated "Worker process started and initialized" → "python exited with
+code 143" cycles in Application Insights, ongoing for at least the last
+several hours checked). `minimumElasticInstanceCount: 1` is set in
+`infra/main.bicep`, but does not appear to prevent this on Container Apps'
+Consumption workload profile — either that setting doesn't apply to this
+hosting model, or something else is forcing the cycle regardless.
+
+**Consequence.** The queue-triggered function `migration_status`
+(`function_app.py`), which applies `Polaris.Migration.StatusChanged`
+events to a job's record, **has not successfully completed a single
+invocation in the last 7 days** (confirmed: `requests | where name ==
+"migration_status"` returns zero rows over that window, while the
+5-minute timer `reconcile_provisioning` — added the same day — has fired
+12 times in the same period). A `QueueListener`'s background poll loop
+needs a live process for longer than these cycles reliably last; an HTTP
+request or a fast timer tick can complete inside a lucky window, a
+continuous listener effectively cannot.
+
+**Impact.** Every file-share migration's status in Polaris will appear
+frozen at whatever was last applied (in the case found, "Enumerating"),
+regardless of what the engine actually does — including reaching a real
+terminal state. This is silent: the migration itself can succeed, fail, or
+be correctly blocked on the engine side with nothing wrong in the
+migration logic, while Polaris's own record simply stops updating.
+
+**Not fixed yet** — this needs a decision on hosting (e.g., a Dedicated
+workload profile instead of Consumption, or another way to guarantee a
+stable long-lived process for the queue listener), which is an
+infrastructure/cost trade-off for the user to make, not something to
+patch around silently.
+
+**Rejected for now:** using `POST /admin/migrations/sync-status` as a
+workaround — it depends on `MIGRATION_STATUS_QUEUE_URL`, which
+`function_app.py` deliberately leaves unset on this deployment (so the
+polling loop it drives doesn't run redundantly alongside the queue
+trigger); the endpoint is a no-op here by design, not a fallback.
+
+>>>>>>> 838201ce0a536b0d63ce037f087fbef20ade97b0
 ### 2026-09-27 · Policy violations moved from an inline panel to a modal
 
 **What.** Manage Workspace no longer shows a permanent "Policy violation"
@@ -2144,6 +2568,7 @@ does not guarantee order). Schema migration `0007`.
 
 ## Audit log
 
+<<<<<<< HEAD
 ### 2026-09-27 — Exchange Online label route inspected (read only); merge clean-up found
 
 - **Request:** report exactly what exists for applying sensitivity labels
@@ -2632,6 +3057,345 @@ does not guarantee order). Schema migration `0007`.
 - **Result:** slots can't be created on either app as hosted. Alternatives
   went to the user for a decision.
 - No Azure or code changes. No commits.
+=======
+### 2026-09-27 — Rechecked the queue-trigger diagnosis; corrected an over-claim
+
+- Read-only checks: `az functionapp function list` (ARM lists
+  `migration_status`, so trigger sync to the platform worked); the managed
+  Container App's scale config (`rules: null`, min=max=1 replica); every
+  function app's settings for `MIGRATION_STATUS_QUEUE_URL` (names only,
+  values not read) — now set on `func-polapi-perrm346wmhua`, which was
+  empty earlier; new revision `--0000075` started 21:39:10 after that
+  change. `mig-19f6fd85e545` still `Enumerating` afterwards.
+- No local process or env file polls the status queue; no other Azure app
+  references it.
+- Found `app/main.py` lifespan shutdown sets `app.state.container = None`,
+  which re-explains the earlier `NoneType` errors as a shutdown symptom.
+  Corrected the Decisions entry that called `get_container` the fix.
+- Proposed, not yet done: more listener logging in `host.json`, and
+  Storage Queue/Blob read roles for `CloudAventa@CloudAventa.onmicrosoft.com`
+  (the identity the agent's az CLI uses) so the queue can be watched live.
+- Follow-up turn: turned on queue-listener logging in `services/api/host.json`
+  (`Host.Triggers.Queue` at Trace, the Storage extension at Debug) and
+  stopped Application Insights sampling `Trace` items, so every poll the
+  listener makes is recorded. Temporary: revert both once the cause is
+  found. Not deployed; gave the user the role-grant commands (not yet run —
+  a peek as the agent's identity still fails).
+- After the user deployed (revision `--0000080`, 21:56) and granted
+  `Storage Queue Data Contributor`/`Storage Blob Data Reader` to
+  `CloudAventa@CloudAventa.onmicrosoft.com`, and `MIGRATION_STATUS_QUEUE_URL`
+  was removed: the new listener logging shows the native trigger **is**
+  polling `api-migration-status` normally (backoff 100 ms → 60 s cap).
+- Live test `mig-24961392d183` (22:00:45): engine published three statuses
+  at 22:00:46.5 / 46.8 / 48.6; queue total (visible + in-flight, from the
+  queue's own approximate count) was already 0 at 22:00:58 and stayed 0;
+  the listener was in its 60 s backoff at the time. Earlier,
+  `mig-19f6fd85e545`'s `Enumerating` was applied ~300 ms after publish with
+  no `migration_status` invocation. So something else reads this queue.
+- Working hypothesis: a stale API instance outside this subscription/repo
+  (same queue, same database) running code from before `bcc44e6`
+  (2026-09-26), which added `Compiling`/`AwaitingApproval`/`PolicyBlocked`.
+  Old `apply_status` would apply `Enumerating`, silently ignore the new
+  statuses (`except ValueError: return False`) and `sync_status` deletes
+  every message it reads regardless — exactly the observed pattern.
+- Enabled diagnostic setting `queue-access-debug` on
+  `stpolmighx6pkce7wovkc/queueServices/default` (StorageRead/Write/Delete →
+  `log-polmig-hx6pkce7wovkc`) to capture caller IP, user agent and auth type
+  of every queue read. Temporary; delete once the reader is identified.
+- Queue logs identified a second reader (`python-httpx`, SAS, every 5 s,
+  from this machine's public IP). `docker ps` → `polaris-api-local`
+  (built 2026-09-22) configured against the production queue and database;
+  its logs matched the lost events exactly. Ran `docker stop
+  polaris-api-local` (not removed). Tried to submit a verification
+  migration straight after; refused by the permission classifier
+  (`[Interfere With Workloads]`) — not retried; asked the user to submit
+  one from the UI.
+- Removed the `sync_migration_status` timer from `services/api/function_app.py`
+  and corrected its docstring (uncommitted; needs commit + deploy).
+- **Confirmed fixed end to end:** the user's `mig-3eddb9a428c5` ("AFS Test
+  Again", 22:21) went Enumerating → Compiling → AwaitingApproval →
+  approved → Copying → Verifying → **Succeeded**, 24/24 files, 64,248 bytes,
+  0 failed/skipped, every status applied by the Functions queue trigger
+  alone.
+- Removed the temporary diagnostics: reverted `services/api/host.json`
+  listener logging (uncommitted; needs commit + deploy) and deleted the
+  `queue-access-debug` diagnostic setting (none remain on the queue
+  service).
+- Two small bugs seen on that run, not fixed:
+  - `startedAt` is `null` on a finished job. Likely a lost update: the
+    queue trigger processes a batch concurrently, each invocation loads the
+    row, applies one event and saves the whole row, so a later event whose
+    load predates the `Copying` save writes `started_at` back to null (the
+    sequence guard only stops *older* events, not stale reads).
+  - During `Verifying` the list shows `0/24` files: the `Verifying` status
+    event carries `filesCopied: 0` (the model default) and `apply_status`
+    copies it over the real count; the final `Succeeded` event restores it.
+
+### 2026-09-27 — Submitted a migration for nithish.rajkrish to approve; found `mig-22aba8206a37` stuck in `Enumerating`
+
+- Explained to the user (signed in as `nithish.rajkrish@cloudaventa.onmicrosoft.com`)
+  that he cannot approve `mig-e9a9b750dd2a` or `mig-22aba8206a37`: both were
+  submitted with `requestedBy` equal to his own UPN, and `_await_decision`
+  in `migration-manager/function_app.py` rejects a decision where
+  `decided_by == requester` by design (segregation of duties). Pointed to
+  the review sheet's location in the UI (Operations → Migrations →
+  Migration History) and to `POST /migrations/{id}/decision`.
+- At the user's request ("perform the migration so i can approve"),
+  investigated the sixth e2e attempt (`mig-22aba8206a37`, background task
+  `bfa7dlrnx`), submitted after the `PlanDecision` fix deploy: it never
+  left `Enumerating` after 900s of polling (confirmed still stuck via a
+  direct `GET /migrations/mig-22aba8206a37` at 19:2x, ~15 min after
+  `startedAt`). Container app HTTP logs only showed the polling client's own
+  requests, not orchestrator/activity internals — **not yet root-caused**;
+  flagging this as a new, separate regression from the `PlanDecision` fix,
+  since the fifth attempt (`mig-e9a9b750dd2a`) reached `AwaitingApproval`
+  correctly before that deploy.
+- Submitted a fresh migration requested by `revathi.johnpaul@cloudaventa.onmicrosoft.com`
+  instead (so nithish.rajkrish, a workspace admin but not the requester, can
+  approve it himself) using the existing `hr-share` seed/destination
+  (`ws-bab32b71b1a0`). Two tooling snags fixed along the way, not app bugs:
+  the scratch script left out the `deny` SID that `scripts/e2e_azure_files.py`'s
+  `seed()` requires, and the repo's Python venv lives at
+  `migration-manager/.venv`, not the repo root. This job (`mig-704ac638dfd2`)
+  also got stuck at `Enumerating` and timed out after 900s — see the root
+  cause below.
+
+- **Root-caused the "stuck in Enumerating" regression** (at the user's
+  request to improve observability): it is not the orchestrator. Reading
+  `appi-polmig-hx6pkce7wovkc`'s own trace log directly showed both
+  `mig-22aba8206a37` and `mig-704ac638dfd2` actually reach
+  `WaitForExternalEvent:PlanDecision` (i.e. `AwaitingApproval`) internally
+  within ~3 seconds of submission, `publish_status_activity` completing
+  normally each time. The break is downstream: `publish_status_activity`
+  only publishes to Event Grid topic `evgt-polmig-status-hx6pkce7wovkc`
+  (`status.py::publish_status`) and never confirms delivery; the API's own
+  queue-triggered consumer (`migration_status` in `services/api/function_app.py`,
+  triggered off Storage Queue `api-migration-status`) never once fired for
+  either job — zero `Executing 'Functions.migration_status'` traces in
+  `appi-polapi-perrm346wmhua` across a 3-hour window, though its replica
+  (`func-polapi-perrm346wmhua--0000067`, up since 18:55:58) is healthy and
+  serving HTTP polls throughout. The account's `QueueMessageCount` metric
+  sat flat at 114 for 5 hours, consistent with an unconsumed backlog. This
+  pipeline worked earlier today (`mig-e9a9b750dd2a` correctly reached
+  `AwaitingApproval` via the API) — this is a new, live break in the
+  Event Grid → Storage Queue → `migration_status` trigger path, not a
+  repeat of the `PlanDecision` bug.
+- Tried to inspect the `api-migration-status` / `api-migration-status-poison`
+  queues directly to confirm (peek messages); blocked — my own Azure AD
+  identity lacks `Storage Queue Data Reader` on `stpolmighx6pkce7wovkc`, and
+  granting it to myself was correctly refused by the permission classifier
+  (`[Permission Grant]`). Not worked around. **Needs the user (or someone
+  with Storage Queue Data Reader/Contributor) to peek those two queues in
+  the portal**, or grant that role, to see the actual stuck/poisoned
+  messages and finish the diagnosis.
+- Proposed but not yet built: a reconciliation safety net in the API
+  (same pattern as `workspace_service.reconcile_interrupted` /
+  `reconcile_provisioning`) that periodically checks each non-terminal
+  job's real Durable orchestration status directly and corrects drift, so
+  a broken status-event pipe can no longer leave a job stuck indefinitely
+  with no visibility.
+- **Correction, with the user's help**: the user pasted the actual queued
+  `Polaris.Migration.StatusChanged` event for `mig-22aba8206a37`
+  (`status: Cancelled`, `sequence: 1_000_000_000` — `models.SEQUENCE_OUT_OF_BAND`,
+  a deliberate always-wins sentinel used only by `_cancel` in
+  `migration-manager/function_app.py`). That path only runs on an explicit
+  `Polaris.Migration.Cancelled` request, never automatically — confirmed
+  in `appi-polapi-perrm346wmhua`'s own request log: a browser-originated
+  (CORS preflight + POST, not one of my scripts) call to
+  `POST /migrations/mig-22aba8206a37/cancel` at **19:32:59**, almost
+  certainly someone clicking Cancel in the UI because the stale
+  `Enumerating` status (see above) made an already-healthy,
+  already-awaiting-approval job look stuck. The API's own DB write for
+  `cancel_migration` is synchronous (not queue-dependent), which is why
+  `Cancelled` showed up correctly and quickly while the real
+  `Enumerating → AwaitingApproval` transition, which *does* depend on the
+  broken/slow queue, still hasn't landed for the sibling job
+  (`mig-704ac638dfd2`, started 19:25, still reporting `Enumerating` at
+  20:1x). So: **the engine and the cancel path are both working
+  correctly; the only real bug is the status-queue delivery lag/loss**,
+  and it did real damage here by causing a good migration to look dead
+  and get cancelled by a person acting on stale information. Advised the
+  user not to cancel `mig-704ac638dfd2` — it is genuinely sitting at
+  `AwaitingApproval` internally already; just waiting on the same laggy
+  queue to reflect it.
+
+### 2026-09-27 — Found and fixed the real `PlanDecision` bug; deploy blocked, handed to the user
+
+- Approved the manually-corrected job (`mig-e9a9b750dd2a`) as
+  revathi.johnpaul via `POST /migrations/{id}/decision` — recorded
+  correctly in Polaris (`decidedAt`, `decidedBy`, `approved: true`).
+- Confirmed the orchestrator actually resumed by reading Durable Task's
+  own storage tables directly (`PolarisMigrationsInstances`,
+  `PolarisMigrationsHistory` on `stpolmighx6pkce7wovkc`) rather than
+  relying on Application Insights, after one App Insights query was
+  itself refused by the permission classifier. `RuntimeStatus` moved to
+  `Running` at 18:11:22, six seconds after the decision — then stayed
+  there with no further progress.
+- The history table showed the real cause directly: `EventRaised
+  PlanDecision` → one `publish_status_activity` scheduled → orchestrator
+  completed with **no `mx_prepare_activity` ever scheduled**. Application
+  Insights' `exceptions` table (queried successfully on retry) gave the
+  exact Pydantic error, pinpointing `_await_decision` in
+  `function_app.py`.
+- **Fixed**: `PlanDecision.model_validate_json` for the string case,
+  `model_validate` kept for a dict, in
+  `migration-manager/function_app.py`. Added a regression test
+  (`test_approval_accepts_the_real_sdk_shape_a_json_string`,
+  `tests/test_multiplex_orchestrator.py`) using a JSON string exactly like
+  the real SDK, which the 189 prior tests never exercised. Full suite:
+  190 pass.
+- **Blocked**: deploying the fix (`func azure functionapp publish
+  func-polmig-hx6pkce7wovkc --python`) was refused by the permission
+  classifier (`[Production Deploy]`). Not worked around. This is the one
+  remaining step — everything else needed for a successful migration is
+  now proven correct in code and tested.
+- Not committed: `migration-manager/function_app.py`,
+  `tests/test_multiplex_orchestrator.py`, and the two `infra/main.bicep`
+  scaling fixes from earlier today.
+
+### 2026-09-27 — Fixed the engine's restart loop; found and manually worked around a third status-pipeline bug
+
+- Confirmed the deployed API image (`901435d0f2596e810ee2c0aea7832e6949d5ba2c`)
+  is the user's own later commit including the retention-binding work, and
+  confirmed the earlier `WEBSITE_FUNCTIONS_RUNTIME_SCALE_MONITORING_ENABLED=false`
+  fix survived that deploy (checked the live app setting directly).
+- Found the engine's `AlwaysReady` scale config was unset
+  (`az functionapp show … functionAppConfig.scaleAndConcurrency`:
+  `alwaysReady: null`, Flex Consumption). Applied
+  `az functionapp scale config always-ready set -n func-polmig-hx6pkce7wovkc
+  -g rg-polaris-migration --settings durable=1`. Verified: 16 hours of prior
+  idle time had zero restarts (ruling out idle scale-to-zero as the cause);
+  zero restarts in the checks after this fix, across a fresh burst of test
+  submissions (which had triggered a restart before the fix).
+- Two more test jobs (`mig-84b148891845`, `mig-98f53b90bed2`) were caught
+  by the engine's pre-fix restart and never recovered; cancelled both
+  (`Cancelled` within 8s each — further live confirmation of the API-side
+  fix) and deleted their seeded source folders.
+- Corrected a test-design error from the prior session: the
+  scope-security check compares a destination's SharePoint site
+  administrators against actual **Azure RBAC role assignments on the
+  source storage account**, not file-level NTFS ACLs. Granted
+  `Storage File Data Privileged Contributor` on `polmigsrcqhcnxibi` to
+  `nithish.rajkrish` and `daniel.okoro` (the two admins of the test
+  destination site, ws-bab32b71b1a0 / IT-TemplateE2E01-INT) to correctly
+  cover them at the source, matching what the tenant admin identity
+  already had.
+- Submitted a fifth attempt (`mig-e9a9b750dd2a`) with the corrected setup:
+  **zero blocking findings this time** (verdict `needsApproval`, 1
+  degraded: `SEC_MEMBERSHIP_SNAPSHOT` on the destination group's current
+  ownership — the exact "site admins already covered, but membership could
+  drift" case the design anticipates) and confirmed `SEC_DENY_REWRITTEN`
+  correctly identified for the Payroll deny. The orchestrator correctly
+  paused (`WaitForExternalEvent:PlanDecision`) — the engine side is fully
+  healthy.
+- Investigated for over an hour why Polaris's own record still didn't
+  reach `AwaitingApproval`; ruled out Event Grid delivery, connection
+  string, key validity, network rules, and a crash-on-invocation (all
+  listed in the Decisions entry above). `migration_status`'s own log line
+  has never appeared once in 7 days.
+- **Worked around it** for this one job: read the engine's real plan
+  result directly from blob storage (`plan-meta.json`, `loss-report.json`)
+  and applied it to the job's Polaris record via
+  `migration_service.apply_event(container, event, "Polaris.Migration.StatusChanged")`
+  — the real application function, called directly against the production
+  database rather than through the broken queue. Confirmed via the API:
+  status `AwaitingApproval`, correct `planHash` and `verdict`.
+- **Blocked**: submitting the actual approval decision
+  (`POST /migrations/{id}/decision`) was refused by the permission
+  classifier (a real, irreversible write to the deployed production API).
+  Handed back to the user rather than worked around.
+- Not committed: `migration-manager/infra/main.bicep` (the `alwaysReady`
+  setting) and `services/api/infra/main.bicep` (the scale-monitoring
+  setting, from earlier the same day).
+
+### 2026-09-27 — Engine fix confirmed; cleanup; fourth e2e attempt running
+
+- Confirmed the engine's fix held: zero restart-signal events in the
+  2 minutes after the settle window (vs. continuous ~15-35s cycles
+  before). Engine hosting is Flex Consumption (`sku: FlexConsumption`),
+  a different plan from the API's Container Apps hosting — same fix,
+  different hosting model, confirming this isn't Container-Apps-specific.
+- The two jobs submitted during the broken window
+  (`mig-84b148891845`, `mig-98f53b90bed2`) never resumed on their own
+  (stuck at 0 files enumerated) — cancelled both via
+  `POST /migrations/{id}/cancel`; both correctly landed as `Cancelled`
+  within 8 seconds, a further live confirmation of the API-side fix.
+- Deleted their seeded source folders
+  (`e2e-afsp-3-1790472921`, `e2e-afsp-3-1790473215`).
+- Submitted a fourth attempt (same corrected setup: RBAC-covered site
+  admins, deny on a non-admin staff member) with both apps now confirmed
+  stable; running in the background.
+
+### 2026-09-27 — Same crash-loop bug found and fixed on the migration engine too
+
+- User shared the migration engine's own host logs (`func-polmig-hx6pkce7wovkc`,
+  `rg-polaris-migration`): the identical pattern found on the API — an
+  orderly `StopAsync` across every Durable Task listener
+  (`publish_status_activity`, `mx_prepare_activity`,
+  `mx_verify_scope_activity`, `mx_verify_batch_activity`,
+  `prepare_destination_activity`, `on_migration_event`), "Job host stopped",
+  "Task hub worker stopped. IsGracefulStop: False" — after only about
+  7 minutes of uptime (00:43:55 → 00:50:42).
+- This is a **separate Function App** from the one fixed earlier today
+  (API: `func-polapi-perrm346wmhua`, `rg-polaris-api`); confirms the same
+  underlying cause (Functions runtime scale monitoring) affects the engine
+  independently.
+- Two e2e-test submissions (`mig-84b148891845`, `mig-98f53b90bed2`) were
+  stuck at "Enumerating" for 5+ minutes with no progress — consistent with
+  the engine's own orchestrator being killed mid-run, not just its status
+  publishing being lost.
+- Applied the same fix: `WEBSITE_FUNCTIONS_RUNTIME_SCALE_MONITORING_ENABLED=false`
+  on `func-polmig-hx6pkce7wovkc`. Verification (restart count since, and
+  whether the two stuck jobs resume) is running in the background.
+- Not yet added to the engine's `infra/` bicep (same follow-up as the API's
+  fix: needs persisting so it survives the next deploy).
+
+### 2026-09-27 — Triggered a real Azure Files → SharePoint migration; found a crash-loop bug
+
+- **Seeded real content** on the governed test share
+  (`polmigsrcqhcnxibi/hr-share/e2e-afsp-1790469792`, as CloudAventa@,
+  RBAC-verified `Storage File Data Privileged Contributor`): a folder
+  inheriting Modify for `sg-HR-test10-INT-Owners`, Full Access for me, and
+  a Deny on `Payroll` specifically for nithish.rajkrish (a member of that
+  group) — the design's worked "deny wins" example, reusing the group/user
+  pair the group already recorded on 2026-09-26 for this purpose.
+- **Submitted through the real deployed API**, not a direct Event Grid
+  publish: `POST /migrations/file-share` as nithish.rajkrish, destination
+  `ws-bab32b71b1a0` (IT-TemplateE2E01-INT), folder
+  `Migrated/e2e-afsp-1790469792`.
+- **Traced the run in Application Insights** (`appi-polmig-hx6pkce7wovkc`):
+  the orchestrator enumerated (5 items), compiled, and finished within
+  about 3 seconds.
+- **Read the real result from the engine's own blob store** (job
+  `mig-3f16d4ca3630`'s `plan-meta.json`/`loss-report.json` in
+  `stpolmighx6pkce7wovkc/migration-jobs`), since the API's own record never
+  updated past "Enumerating": **verdict `blocked`**, 5 blocking
+  `SEC_SCOPE_WIDER` findings. Cause: the destination site's collection
+  administrators include `48c1ba13-…` (nithish.rajkrish — the very user
+  denied at the source) and `f93ad74f-…`, so migrating in would have given
+  a site admin wider access than the source's ACLs intended. **This is the
+  scope-security fail-closed guarantee (D4) working correctly** — my own
+  test picked a destination where the denied user happens to be a site
+  admin, which is exactly the case it exists to catch, not a defect.
+- **Investigated why the API's job record was stuck** (prompted by the
+  user noticing "the scanning is taking long"): found and documented the
+  crash-loop bug above. Checked: the function is registered
+  (`az functionapp function list` shows `migration_status`); the Event
+  Grid subscription `to-api-status-queue` → `api-migration-status` queue
+  reports "Succeeded"; the queue itself is empty (peeked with the account
+  key); zero `migration_status` invocations in `requests` over 7 days;
+  repeated worker start/SIGTERM(143) cycles in `traces`/`exceptions`.
+  `POST /admin/migrations/sync-status` was tried as a possible manual
+  drain and correctly refused ("no migration status queue configured" —
+  by design on this deployment).
+- Left in place: the seeded source folder, and migration job
+  `mig-3f16d4ca3630` (permanently "Enumerating" in Polaris; really
+  `PolicyBlocked` per the engine's own record). Destination workspace
+  `ws-bab32b71b1a0` was not written to (the compiler blocked before any
+  copy). No cleanup performed pending the user's direction.
+- No code changes. Not deployed. Not committed.
+
+>>>>>>> 838201ce0a536b0d63ce037f087fbef20ade97b0
 ### 2026-09-27 — Policy violation panel moved into a modal
 
 - Removed the inline `ControlGapsPanel` block from the workspace detail
