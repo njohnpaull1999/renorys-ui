@@ -5,7 +5,10 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: 'Geist', 'Geist Fallback', ui-sans-serif, system-ui, sans-serif;
+  /* Segoe UI Variable where Windows ships it (the Microsoft 365 admin
+     experience); Geist, bundled by next/font, everywhere else. */
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', var(--font-geist-sans), 'Geist', ui-sans-serif,
+    system-ui, sans-serif;
   --font-mono: 'Geist Mono', 'Geist Mono Fallback', ui-monospace, monospace;
 
   --color-sidebar-ring: var(--sidebar-ring);
@@ -47,6 +50,8 @@
   --color-teal: var(--teal);
   --color-teal-foreground: var(--teal-foreground);
   --color-teal-muted: var(--teal-muted);
+  --color-mark-rose: var(--mark-rose);
+  --color-mark-rose-muted: var(--mark-rose-muted);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-muted: var(--warning-muted);
@@ -54,6 +59,10 @@
   --color-success-foreground: var(--success-foreground);
   --color-success-muted: var(--success-muted);
   --color-migration-source: var(--migration-source);
+  --color-governance: var(--governance);
+  --color-governance-muted: var(--governance-muted);
+  --color-destructive-muted: var(--destructive-muted);
+  --color-canvas: var(--canvas);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -77,9 +86,9 @@
   --popover-foreground: oklch(0.21 0.02 260);
 
   /* Microsoft-style restrained blue */
-  --primary: oklch(0.52 0.13 254);
+  --primary: oklch(0.55 0.19 259);
   --primary-foreground: oklch(0.99 0.005 250);
-  --brand: oklch(0.52 0.13 254);
+  --brand: oklch(0.55 0.19 259);
   --brand-foreground: oklch(0.99 0.005 250);
   --brand-muted: oklch(0.955 0.02 253);
 
@@ -87,6 +96,36 @@
   --teal: oklch(0.55 0.08 200);
   --teal-foreground: oklch(0.99 0.005 200);
   --teal-muted: oklch(0.955 0.02 197);
+
+  /* Product and type marks (components/shared/product-marks.tsx). Brighter
+     than the UI palette on purpose, and the same in dark mode, as logos are. */
+  --mark-teal: oklch(0.6 0.11 192);
+  --mark-teal-deep: oklch(0.43 0.085 200);
+  --mark-sp-dark: oklch(0.47 0.085 199);
+  --mark-sp-mid: oklch(0.63 0.105 200);
+  --mark-sp-light: oklch(0.79 0.105 202);
+  --mark-sp-tile: oklch(0.42 0.08 199);
+  --mark-indigo: oklch(0.58 0.15 278);
+  --mark-indigo-light: oklch(0.74 0.1 280);
+  --mark-indigo-deep: oklch(0.46 0.16 276);
+  --mark-blue: oklch(0.6 0.17 252);
+  --mark-blue-light: oklch(0.77 0.1 245);
+  --mark-orange: oklch(0.74 0.17 58);
+  --mark-orange-deep: oklch(0.62 0.18 45);
+  --mark-amber: oklch(0.85 0.14 85);
+  --mark-amber-deep: oklch(0.74 0.15 72);
+  --mark-navy: oklch(0.3 0.08 262);
+  --mark-rose: oklch(0.6 0.19 355);
+  --mark-rose-light: oklch(0.76 0.12 355);
+  --mark-rose-muted: oklch(0.965 0.025 355);
+  --mark-gold: oklch(0.66 0.13 72);
+  --mark-slate: oklch(0.46 0.03 255);
+  /* The PolarisX logo: sky-blue light facets, royal-blue deep facets, and
+     the bright blue of the wordmark's X. */
+  --mark-star-glow: oklch(0.8 0.12 232);
+  --mark-star: oklch(0.6 0.19 252);
+  --mark-star-deep: oklch(0.46 0.2 262);
+  --mark-star-x: oklch(0.7 0.17 242);
 
   --secondary: oklch(0.968 0.003 247);
   --secondary-foreground: oklch(0.28 0.02 260);
@@ -98,6 +137,19 @@
   /* Risk red */
   --destructive: oklch(0.55 0.2 27);
   --destructive-foreground: oklch(0.99 0.005 27);
+  --destructive-muted: oklch(0.96 0.025 25);
+
+  /* Governance purple: certification and recertification, never a risk */
+  --governance: oklch(0.5 0.15 295);
+  --governance-muted: oklch(0.96 0.025 300);
+
+  /* The page canvas behind panels (slightly cooler than --background) */
+  --canvas: oklch(0.975 0.004 250);
+
+  /* Shell dimensions */
+  --shell-sidebar-width: 14rem;
+  --shell-sidebar-width-icon: 3.25rem;
+  --shell-topbar-height: 3rem;
 
   /* Warning amber */
   --warning: oklch(0.68 0.14 70);
@@ -115,7 +167,7 @@
 
   --border: oklch(0.922 0.004 250);
   --input: oklch(0.922 0.004 250);
-  --ring: oklch(0.52 0.13 254);
+  --ring: oklch(0.55 0.19 259);
 
   --chart-1: oklch(0.52 0.13 254);
   --chart-2: oklch(0.55 0.08 200);
@@ -123,14 +175,14 @@
   --chart-4: oklch(0.55 0.2 27);
   --chart-5: oklch(0.58 0.12 155);
 
-  /* Deep navy navigation */
-  --sidebar: oklch(0.24 0.035 262);
-  --sidebar-foreground: oklch(0.86 0.015 258);
-  --sidebar-primary: oklch(0.62 0.13 254);
+  /* Deep navy (midnight) navigation */
+  --sidebar: oklch(0.215 0.04 262);
+  --sidebar-foreground: oklch(0.84 0.018 258);
+  --sidebar-primary: oklch(0.66 0.13 250);
   --sidebar-primary-foreground: oklch(0.99 0.005 250);
-  --sidebar-accent: oklch(0.31 0.04 262);
+  --sidebar-accent: oklch(0.29 0.05 260);
   --sidebar-accent-foreground: oklch(0.98 0.005 250);
-  --sidebar-border: oklch(0.32 0.035 262);
+  --sidebar-border: oklch(0.3 0.04 262);
   --sidebar-ring: oklch(0.62 0.13 254);
 }
 

@@ -13,72 +13,69 @@ import { EmptySection } from '@/components/shared/data-source'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { LucideIcon } from 'lucide-react'
 
-// Timeline nodes stay neutral; only a violation is coloured, because it is
-// the one entry that is itself a problem.
-const kindMeta: Record<ActivityItem['kind'], { icon: LucideIcon; ring: string }> = {
-  created: { icon: ConceptIcon.create, ring: 'text-muted-foreground' },
-  approved: { icon: Check, ring: 'text-muted-foreground' },
-  reviewed: { icon: ConceptIcon.accessReview, ring: 'text-muted-foreground' },
-  violation: { icon: ConceptIcon.violation, ring: 'border-destructive/30 text-destructive' },
-  migration: { icon: ConceptIcon.migration, ring: 'text-muted-foreground' },
-  archived: { icon: ConceptIcon.archive, ring: 'text-muted-foreground' },
+// Icons stay neutral; only a violation is coloured, because it is the one
+// entry that is itself a problem.
+const kindMeta: Record<ActivityItem['kind'], { icon: LucideIcon; tone: string }> = {
+  created: { icon: ConceptIcon.create, tone: 'text-muted-foreground' },
+  approved: { icon: Check, tone: 'text-muted-foreground' },
+  reviewed: { icon: ConceptIcon.accessReview, tone: 'text-muted-foreground' },
+  violation: { icon: ConceptIcon.violation, tone: 'text-destructive' },
+  migration: { icon: ConceptIcon.migration, tone: 'text-muted-foreground' },
+  archived: { icon: ConceptIcon.archive, tone: 'text-muted-foreground' },
 }
 
+/** What changed recently, from the audit log: one compact line per event. */
 export function RecentActivity({
   onError,
+  limit = 8,
 }: {
   onError?: (message: string | null) => void
+  limit?: number
 } = {}) {
   const { items, loading } = useSectionData(
-    (signal) => getAudit(8, signal),
+    (signal) => getAudit(limit, signal),
     toActivityItem,
     onError,
   )
 
   if (loading) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2 px-4 pb-3">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-10 w-full" />
+          <Skeleton key={i} className="h-6 w-full" />
         ))}
       </div>
     )
   }
 
   if (items.length === 0) {
-    return <EmptySection message="No recorded activity." />
+    return (
+      <div className="px-4 pb-4">
+        <EmptySection message="No recorded activity." />
+      </div>
+    )
   }
 
   return (
-    <ol className="flex flex-col">
-      {items.map((item, i) => {
+    <ol className="border-t border-border/70">
+      {items.map((item) => {
         const m = kindMeta[item.kind] ?? kindMeta.reviewed
         const Icon = m.icon
-        const isLast = i === items.length - 1
         return (
-          <li key={item.id} className="flex gap-3">
-            <div className="flex flex-col items-center">
-              <span
-                className={cn(
-                  'flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-card',
-                  m.ring,
-                )}
-              >
-                <Icon className="size-4" aria-hidden />
-              </span>
-              {!isLast && <span className="w-px flex-1 bg-border" />}
-            </div>
-            <div className={cn('flex flex-col gap-0.5 pb-5', isLast && 'pb-0')}>
-              <p className="text-sm text-foreground">
-                <span className="font-medium">{item.actor}</span>{' '}
-                <span className="text-muted-foreground">{item.action}</span>{' '}
-                <span className="font-medium">{item.target}</span>
-              </p>
-              <p className="text-xs text-muted-foreground">{item.meta}</p>
-              <span className="text-xs text-muted-foreground/60">
-                {item.time}
-              </span>
-            </div>
+          <li
+            key={item.id}
+            title={item.meta || undefined}
+            className="flex items-center gap-2.5 border-b border-border/60 px-4 py-2 last:border-b-0"
+          >
+            <Icon className={cn('size-3.5 shrink-0', m.tone)} aria-hidden />
+            <p className="min-w-0 flex-1 truncate text-[12.5px] text-foreground">
+              <span className="font-medium">{item.actor}</span>{' '}
+              <span className="text-muted-foreground">{item.action}</span>{' '}
+              <span className="font-medium">{item.target}</span>
+            </p>
+            <span className="shrink-0 text-[11px] whitespace-nowrap text-muted-foreground">
+              {item.time}
+            </span>
           </li>
         )
       })}

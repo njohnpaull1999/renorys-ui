@@ -34,7 +34,11 @@ mechanical rules in CI (`web.yml`); the rest is for review.
 
 | Role | Style |
 |---|---|
+| Font | Segoe UI Variable → Segoe UI → Geist → `system-ui` (`app/globals.css`) |
+| Home greeting (`h1`) | 26px semibold |
 | Page title (one per page, `h1`) | `text-xl font-semibold tracking-tight` |
+| Section / panel title | `text-base font-semibold` |
+| Table text | 13px |
 | Page description | `text-sm text-muted-foreground` |
 | Card title | shadcn `CardTitle` |
 | Group label inside a card | `text-sm font-medium text-foreground` |
@@ -56,17 +60,24 @@ for wayfinding and state, not decoration.
 
 | Class | Pixels | Use |
 |---|---|---|
-| `size-4` | 16 | Default: buttons, navigation, inputs, table actions, alerts |
+| `size-4` | 16 | Default: buttons, navigation, inputs, table actions, alerts, metric icons |
 | `size-3.5` | 14 | Inline with `text-xs` metadata and inside badges |
 | `size-5` | 20 | Empty states and the page's single focal icon |
+
+**Icon family.** lucide, kept after assessing Fluent UI icons (see
+`docs/ui-redesign-plan.md` §3): one outline family is already used
+everywhere, and switching would add a dependency without improving
+consistency.
 
 **Rules.**
 1. **Icon + label** for actions. Icon-only is allowed only for universally
    known actions — close, more (⋯), search, settings, collapse sidebar — and
    must have an `aria-label` (and a tooltip where the meaning isn't obvious).
-2. **No decoration.** Don't put an icon on every heading, card or KPI, and
-   never inside a tinted square ("icon tile"). If removing the icon loses no
-   meaning, remove it.
+2. **No decoration.** Don't put an icon on every heading or card, and never
+   inside a tinted square ("icon tile"). If removing the icon loses no
+   meaning, remove it. **The one exception is `MetricTile`:** a KPI's small
+   32px tile, whose colour is the metric's meaning (blue a count, red a risk,
+   amber waiting, purple certification).
 3. **Colour comes from text** (`currentColor`). Icons are coloured only when
    they *are* a status, and a status is never colour alone — it always has a
    word next to it.
@@ -90,13 +101,49 @@ helps scanning.
 | `warning` | `warning` | Needs attention soon: due, expiring |
 | `danger` | `destructive` | Blocked, overdue, violation, failed |
 | `info` | `primary` | In progress, awaiting someone |
+| `governance` | `governance` (purple) | Certification and recertification due |
 | `neutral` | `muted-foreground` | Not applicable, draft, not enrolled |
+
+**Two forms.**
+- `ToneBadge` (bordered) is for headers and detail panels.
+- `StatusIndicator` (a dot and a word, no border) is for table cells and
+  dense lists.
+
+For workspaces, use `WorkspaceStatusIndicator`, whose labels are sentence
+case ("Policy violation", "Pending approval"). Never colour a whole row.
 
 Sensitivity labels are not statuses: they use `SensitivityBadge`, which
 mirrors the Purview label names.
 
 ## Patterns
 
+- **Shell.**
+  - A deep navy navigation, 224px wide, with a 52px icon rail when
+    collapsed; 32px items, 13px text.
+  - A 48px white top bar: search at the left (page context on every page
+    but Home), environment, notifications, help, and the profile menu.
+  - A `canvas` page background with white panels.
+- **Brand.**
+  - `PolarisXMark`, from `public/brand/polarisx-mark.svg`, appears only in
+    the navigation header and the favicon.
+  - The Home header is a shallow band with a pale sky tint towards the
+    right and no artwork. The mountain accent was removed at the owner's
+    request on 2026-09-29; `public/brand/polarisx-mountain.svg` is unused.
+- **Panel** — `Panel`: a titled section with one 1px border, 8px radius and
+  no shadow. Use `flush` when the body is a table or list with its own
+  separators. Never nest panels.
+- **Tables** — `DataTable`:
+  - 44px rows, a 40px sticky header and 13px text;
+  - horizontal separators only;
+  - sortable columns and pagination;
+  - skeleton rows while loading, and a stated empty state.
+  Filters and search sit above the table, inside the panel.
+- **Command bar** — `CommandBar`: one primary action, a few frequent
+  secondary ones, everything specialist under "More actions".
+- **Metrics** — `MetricTile` for page KPIs, and `Stat` for secondary
+  figures. Show a dash, never a guess, when the service has no number.
+- **Progress** — `ProgressBar`: 6px high, toned, with the percentage as text
+  beside it.
 - **Page header** — `PageHeader`: title, one-line description, actions on the
   right. Every page starts with one.
 - **Metrics** — `Stat`: label, value, optional hint. No icon, no tile. Tone

@@ -1,20 +1,11 @@
 'use client'
 
-import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, UserCog } from 'lucide-react'
-import { PolarisMark } from '@/components/shared/polaris-mark'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { getMetrics } from '@/lib/api/client'
+import { useApi } from '@/hooks/use-api'
+import { PolarisXMark, PolarisXWordmark } from '@/components/shared/polaris-mark'
 import {
   Sidebar,
   SidebarContent,
@@ -33,6 +24,11 @@ import {
 } from '@/components/ui/sidebar'
 import { navGroups } from '@/components/app-shell/nav-config'
 
+/**
+ * The PolarisX navigation: deep navy rail, brand at the top, REN-IT
+ * attribution at the bottom. The signed-in account lives in the top bar's
+ * profile menu, not here.
+ */
 export function AppSidebar({
   activeItem,
   onNavigate,
@@ -40,39 +36,34 @@ export function AppSidebar({
   activeItem: string
   onNavigate: (id: string) => void
 }) {
-  const { user } = useCurrentUser()
   const { state } = useSidebar()
-  const name = user?.displayName ?? 'Not signed in'
-  const subtitle = user
-    ? [user.division, user.jobTitle].filter(Boolean).join(' · ')
-    : 'No governance service'
+  // Real counts only: the same numbers as Home's metrics. Nothing when the
+  // service doesn't answer.
+  const { data: metrics } = useApi(getMetrics)
+  const counts = new Map((metrics ?? []).map((m) => [m.id, m.value]))
 
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
-      <SidebarHeader className="p-3">
-        <div className="flex items-center gap-2.5 px-1 py-1">
-          <PolarisMark className="bg-sidebar-primary text-sidebar-primary-foreground" />
-          <div className="grid flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="text-sm font-semibold text-sidebar-accent-foreground">
-              PolarisX
-            </span>
-            <span className="text-xs text-sidebar-foreground/60">
-              Workspace Governance
-            </span>
+      <SidebarHeader className="px-2.5 pt-2 pb-3 group-data-[collapsible=icon]:px-2">
+        <div className="flex items-center gap-2.5 group-data-[collapsible=icon]:justify-center">
+          <PolarisXMark className="size-9" />
+          <div className="grid min-w-0 flex-1 gap-0.5 leading-tight group-data-[collapsible=icon]:hidden">
+            <PolarisXWordmark className="text-xl text-sidebar-accent-foreground" />
+            <span className="truncate text-sm text-sidebar-foreground/60">Workspace Governance</span>
           </div>
         </div>
       </SidebarHeader>
 
-      <SidebarContent className="px-1.5">
+      <SidebarContent className="gap-0 px-2 pb-2">
         {navGroups.map((group) => (
-          <SidebarGroup key={group.id}>
+          <SidebarGroup key={group.id} className="px-0 py-1">
             {group.label && (
-              <SidebarGroupLabel className="text-xs font-medium text-sidebar-foreground/55">
+              <SidebarGroupLabel className="mt-1.5 h-6 px-2.5 text-xs font-medium text-sidebar-foreground/50">
                 {group.label}
               </SidebarGroupLabel>
             )}
             <SidebarGroupContent>
-              <SidebarMenu>
+              <SidebarMenu className="gap-px">
                 {group.items.map((item) => {
                   const Icon = item.icon
                   const children = item.children ?? []
@@ -86,42 +77,46 @@ export function AppSidebar({
                     children.length > 0
                       ? expanded && state === 'collapsed'
                       : activeItem === item.id
+                  const count = item.metricId ? counts.get(item.metricId) : undefined
                   const Chevron = expanded ? ChevronDown : ChevronRight
                   return (
                     <SidebarMenuItem key={item.id}>
                       <SidebarMenuButton
                         isActive={isActive}
                         aria-expanded={children.length > 0 ? expanded : undefined}
+                        aria-current={isActive ? 'page' : undefined}
                         tooltip={item.label}
                         onClick={() => onNavigate(item.id)}
                         className={cn(
-                          'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground',
+                          'h-8 gap-2.5 rounded-md px-2.5 text-[13px] text-sidebar-foreground/80 transition-colors duration-150',
+                          'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+                          'data-active:bg-primary data-active:font-medium data-active:text-primary-foreground data-active:shadow-xs',
                           expanded && 'text-sidebar-accent-foreground',
                         )}
                       >
                         <Icon />
                         <span>{item.label}</span>
-                        {item.badge != null && (
+                        {count != null && count > 0 && (
                           <span
                             className={cn(
-                              'ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-xs font-semibold tabular-nums group-data-[collapsible=icon]:hidden',
+                              'ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10.5px] font-semibold tabular-nums group-data-[collapsible=icon]:hidden',
                               item.risk
-                                ? 'bg-destructive/20 text-destructive'
-                                : 'bg-sidebar-accent text-sidebar-foreground/70',
+                                ? 'bg-destructive text-destructive-foreground'
+                                : 'bg-sidebar-primary/85 text-sidebar-primary-foreground',
                             )}
                           >
-                            {item.badge}
+                            {count}
                           </span>
                         )}
                         {children.length > 0 && (
                           <Chevron
                             aria-hidden
-                            className="ml-auto text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden"
+                            className="ml-auto size-4! text-sidebar-foreground/45 group-data-[collapsible=icon]:hidden"
                           />
                         )}
                       </SidebarMenuButton>
                       {expanded && (
-                        <SidebarMenuSub>
+                        <SidebarMenuSub className="mr-0 border-sidebar-border py-0.5">
                           {children.map((child) => (
                             <SidebarMenuSubItem key={child.id}>
                               <SidebarMenuSubButton
@@ -129,7 +124,7 @@ export function AppSidebar({
                                 isActive={activeItem === child.id}
                                 aria-current={activeItem === child.id ? 'page' : undefined}
                                 onClick={() => onNavigate(child.id)}
-                                className="w-full text-sidebar-foreground/80"
+                                className="h-7 w-full text-[12.5px] text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-active:bg-primary data-active:font-medium data-active:text-primary-foreground"
                               >
                                 <span>{child.label}</span>
                               </SidebarMenuSubButton>
@@ -146,59 +141,12 @@ export function AppSidebar({
         ))}
       </SidebarContent>
 
-      <SidebarFooter className="p-2">
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <button className="flex w-full items-center gap-2.5 rounded-md p-2 text-left transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none" />
-            }
-          >
-            <Avatar className="size-8 rounded-md">
-              <AvatarFallback className="rounded-md bg-sidebar-primary/20 text-xs font-semibold text-sidebar-accent-foreground">
-                {initialsOf(user)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="grid flex-1 leading-tight group-data-[collapsible=icon]:hidden">
-              <span className="truncate text-sm font-medium text-sidebar-accent-foreground">
-                {name}
-              </span>
-              <span className="truncate text-xs text-sidebar-foreground/60">
-                {subtitle}
-              </span>
-            </div>
-            <ChevronsUpDown className="ml-auto size-4 text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            side="top"
-            align="start"
-            className="w-64"
-            sideOffset={8}
-          >
-            <DropdownMenuLabel className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium">{name}</span>
-              <span className="text-xs font-normal text-muted-foreground">
-                {user?.upn ?? '—'}
-              </span>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <UserCog />
-                Account & preferences
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <LogOut />
-                Sign out
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {/* Vendor attribution: kept apart from the account menu above and
-            quieter than it. Hidden when the sidebar is collapsed to icons. */}
-        <div className="border-t border-sidebar-border px-2 pt-2 text-xs leading-snug text-sidebar-foreground/45 group-data-[collapsible=icon]:hidden">
-          <p>by REN-IT</p>
-          <p>Create. Govern. Protect.</p>
-        </div>
+      <SidebarFooter className="px-4 pt-2 pb-4 group-data-[collapsible=icon]:hidden">
+        <p className="text-[11px] leading-snug text-sidebar-foreground/45">
+          by <span className="font-semibold tracking-wide text-sidebar-foreground/70">REN-IT</span>
+          <br />
+          Create. Govern. Protect.
+        </p>
       </SidebarFooter>
     </Sidebar>
   )

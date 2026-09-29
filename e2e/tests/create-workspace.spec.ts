@@ -73,7 +73,10 @@ test.describe('dashboard', () => {
 
     expect(calls.some((c) => c.includes('/api/v1/workspaces'))).toBeTruthy()
     expect(calls.some((c) => c.includes('/api/v1/audit'))).toBeTruthy()
-    expect(calls.some((c) => c.includes('/dashboard/pending-actions'))).toBeTruthy()
+    // "Needs your attention" is derived from the user's workspaces, not from
+    // /dashboard/pending-actions (whose access-review count is hard-coded
+    // server-side), so it must render from the workspaces call above.
+    await expect(page.getByTestId('needs-attention')).toBeVisible()
 
     // Seeded workspaces served by the API. Scoped to the table because the
     // audit timeline also mentions this workspace as "GA · Project Atlas",
@@ -91,7 +94,7 @@ test.describe('create a GADD deal site', () => {
     const calls = recordApiCalls(page)
     await page.goto('/')
 
-    await page.getByRole('button', { name: 'Create a workspace' }).click()
+    await page.getByTestId('command-create-workspace').click()
 
     // The type options come from the service's catalogue.
     await expect(
@@ -128,7 +131,7 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByText('sg-GA-ProjectNorthwind-CONF-Members')).toBeVisible()
 
     // The policy verdict is the service's.
-    await expect(page.getByText('Policy checks')).toBeVisible()
+    await expect(page.getByText('Policy checks', { exact: true })).toBeVisible()
     await expect(page.getByText('Passed', { exact: true })).toBeVisible()
     await page.screenshot({ path: 'screenshots/02-collected.png', fullPage: true })
 
@@ -165,7 +168,7 @@ test.describe('create a GADD deal site', () => {
 
   test('blocks a policy violation before anything is submitted', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: 'Create a workspace' }).click()
+    await page.getByTestId('command-create-workspace').click()
 
     await choose(page, 'GADD Deal Site')
     await answerText(page, 'e.g. Project Northwind', 'Project Halcyon')

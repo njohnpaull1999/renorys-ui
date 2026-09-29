@@ -70,6 +70,13 @@ interface TreeNode {
   count: number
 }
 
+/** Libraries blue, folders amber (filled, as in Explorer), files blue. */
+const NODE_TINT: Record<TreeNode['kind'], string> = {
+  library: 'text-primary',
+  folder: 'fill-warning/25 text-warning',
+  file: 'text-primary',
+}
+
 function buildTree(scopes: UniqueScope[]): TreeNode[] {
   const libraries = new Map<string, TreeNode>()
   for (const scope of scopes) {
@@ -162,7 +169,7 @@ function TreeRow({
             unique ? 'text-foreground' : 'cursor-default text-muted-foreground',
           )}
         >
-          <Icon className="size-4 shrink-0" aria-hidden />
+          <Icon className={cn('size-4 shrink-0', NODE_TINT[node.kind])} aria-hidden />
           <span className="truncate">{node.name}</span>
           {unique && (
             <span className="ml-auto flex shrink-0 items-center gap-2">
@@ -327,9 +334,12 @@ export function UniquePermissions({
   hasSite,
   summary,
   onSummary,
+  heading,
 }: {
   workspaceId: string
   hasSite: boolean
+  /** Shown beside the scan button, with the scan summary moved below it. */
+  heading?: React.ReactNode
   /** From the workspace list; refreshed here as scans run. */
   summary?: PermissionScanSummary
   onSummary: (summary: PermissionScanSummary) => void
@@ -414,24 +424,29 @@ export function UniquePermissions({
 
   const ScanIcon = ConceptIcon.scan
 
+  const summaryLine = (
+    <p className="text-[13px] text-muted-foreground">
+      {!scan && !loading && 'Not scanned yet.'}
+      {running && 'Scanning… this can take a few minutes on a large site.'}
+      {scan?.status === 'failed' && 'The last scan failed.'}
+      {scan?.status === 'complete' &&
+        (scan.uniqueCount === 0
+          ? `Everything inherits. ${scan.itemsScanned} items in ${scan.librariesScanned} ${scan.librariesScanned === 1 ? 'library' : 'libraries'} checked.`
+          : `${scan.uniqueCount} ${scan.uniqueCount === 1 ? 'item has' : 'items have'} their own permissions, out of ${scan.itemsScanned} in ${scan.librariesScanned} ${scan.librariesScanned === 1 ? 'library' : 'libraries'}.`)}
+      {scan?.finishedAt && !running && ` Scanned ${formatScanTime(scan.finishedAt)}.`}
+    </p>
+  )
+
   return (
     <div className="flex flex-col gap-3" data-testid="unique-permissions">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          {!scan && !loading && 'Not scanned yet.'}
-          {running && 'Scanning… this can take a few minutes on a large site.'}
-          {scan?.status === 'failed' && 'The last scan failed.'}
-          {scan?.status === 'complete' &&
-            (scan.uniqueCount === 0
-              ? `Everything inherits. ${scan.itemsScanned} items in ${scan.librariesScanned} ${scan.librariesScanned === 1 ? 'library' : 'libraries'} checked.`
-              : `${scan.uniqueCount} ${scan.uniqueCount === 1 ? 'item has' : 'items have'} their own permissions, out of ${scan.itemsScanned} in ${scan.librariesScanned} ${scan.librariesScanned === 1 ? 'library' : 'libraries'}.`)}
-          {scan?.finishedAt && !running && ` Scanned ${formatScanTime(scan.finishedAt)}.`}
-        </p>
-        <Button size="sm" variant="outline" onClick={start} disabled={!hasSite || starting || running}>
-          {starting || running ? <Loader2 className="animate-spin" aria-hidden /> : <ScanIcon aria-hidden />}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        {heading ?? summaryLine}
+        <Button variant="outline" className="shadow-xs" onClick={start} disabled={!hasSite || starting || running}>
+          {starting || running ? <Loader2 className="animate-spin" aria-hidden /> : <ScanIcon className="text-primary" aria-hidden />}
           {scan ? 'Scan again' : 'Scan'}
         </Button>
       </div>
+      {heading && summaryLine}
 
       {error && (
         <Alert variant="destructive">
@@ -450,7 +465,7 @@ export function UniquePermissions({
 
       {tree.length > 0 && (
         <ul
-          className="max-h-96 overflow-y-auto rounded-lg border border-border p-1"
+          className="max-h-96 overflow-y-auto rounded-lg border border-border/70 bg-card p-1.5"
           aria-label="Items with their own permissions"
         >
           {tree.map((n) => (

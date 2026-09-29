@@ -47,6 +47,14 @@ export interface Workspace {
   status: WorkspaceStatus
   certificationDue: string | null
   controlGaps: ControlGap[]
+  /** The workspace's SharePoint site, once provisioned. */
+  siteUrl?: string | null
+  createdAt?: string
+  /** Owners' UPNs, as the service reports them. */
+  owners?: string[]
+  /** When a person last changed content on the site; null until read. */
+  lastActivityAt?: string | null
+  isFavourite?: boolean
 }
 
 export type PendingActionKind =

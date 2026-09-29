@@ -100,7 +100,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   body?: unknown
   signal?: AbortSignal
 }
@@ -259,6 +259,14 @@ export const getWorkspace = (id: string, signal?: AbortSignal) =>
 export const resolveControlGap = (workspaceId: string, stepKey: string, signal?: AbortSignal) =>
   request<ApiWorkspace>(v1(`/workspaces/${workspaceId}/control-gaps/${stepKey}/resolve`), {
     method: 'POST',
+    signal,
+  })
+
+/** Star or unstar a workspace for the signed-in user. Favourites are saved
+ *  per user by the service, so they follow the user across devices. */
+export const setFavourite = (workspaceId: string, favourite: boolean, signal?: AbortSignal) =>
+  request<void>(v1(`/workspaces/${workspaceId}/favourite`), {
+    method: favourite ? 'PUT' : 'DELETE',
     signal,
   })
 

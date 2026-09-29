@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <!-- PolarisX mark: an eight-point compass star. Four long, slim cardinal
+       points and four short diagonals at lower weight. Same geometry as
+       components/shared/polaris-mark.tsx (PolarisXMark). -->
+  <path fill="#5B9BE6" d="M12 .75 13.5 10.5 23.25 12 13.5 13.5 12 23.25 10.5 13.5.75 12 10.5 10.5Z"/>
+  <path fill="#5B9BE6" fill-opacity=".5" d="M12 10.35 16.6 7.4 13.65 12 16.6 16.6 12 13.65 7.4 16.6 10.35 12 7.4 7.4Z"/>
+</svg>

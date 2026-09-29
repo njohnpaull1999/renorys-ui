@@ -18,7 +18,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Loader2, Lock, ShieldAlert, UserMinus, UserPlus, Users } from 'lucide-react'
+import { Info, Loader2, Lock, MoreHorizontal, Plus, ShieldAlert, UserMinus, Users } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import {
@@ -31,6 +31,12 @@ import type { AccessEntry, AccessRole, DirectoryPrincipal, WorkspaceAccess } fro
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { GroupMembersDialog } from '@/components/workspace/group-members-dialog'
@@ -163,18 +169,22 @@ export function WorkspaceAccessPanel({
         if (entries.length === 0) return null
         return (
           <section key={title} className="flex flex-col gap-2">
-            <h4 className="text-xs font-medium text-muted-foreground">
+            <h4 className="text-[13px] text-muted-foreground">
               {title} · {entries.length}
             </h4>
-            <ul className="divide-y divide-border rounded-lg border border-border">
+            <ul className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border/70 bg-card">
               {entries.map((entry) => {
                 const p = entry.principal
                 const key = `${p.id}-${entry.source}`
                 const blocked = blockedReason(entry)
                 const isBusy = busy === p.id
                 return (
-                  <li key={key} className="flex flex-wrap items-center gap-3 px-3 py-2.5" data-testid="access-entry">
-                    <PrincipalIcon kind={p.kind} />
+                  <li
+                    key={key}
+                    className="flex flex-wrap items-center gap-3 px-3.5 py-2 transition-colors duration-150 hover:bg-muted/30"
+                    data-testid="access-entry"
+                  >
+                    <PrincipalIcon kind={p.kind} name={p.displayName} />
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="flex items-center gap-2 truncate text-sm font-medium text-foreground">
                         {p.displayName}
@@ -186,21 +196,9 @@ export function WorkspaceAccessPanel({
                           .join(' · ')}
                       </span>
                     </div>
-                    {p.kind === 'group' && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setOpenGroup({ ref: p.id, name: p.displayName })}
-                        aria-label={`Members of ${p.displayName}`}
-                      >
-                        <Users aria-hidden />
-                        Members
-                      </Button>
-                    )}
-                    <Badge variant="secondary" title={ROLE_HINT[entry.role]}>
-                      {entry.role}
-                    </Badge>
-                    {access.canManage &&
+                    <RolePill role={entry.role} />
+                    {/* Group members and revoke live in the row's "⋯" menu. */}
+                    {(p.kind === 'group' || access.canManage) &&
                       (confirming === key ? (
                         <span className="flex items-center gap-1">
                           <Button size="sm" variant="destructive" disabled={isBusy} onClick={() => revoke(p)}>
@@ -212,17 +210,46 @@ export function WorkspaceAccessPanel({
                           </Button>
                         </span>
                       ) : (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={blocked !== null || busy !== null}
-                          title={blocked ?? `Remove ${p.displayName}'s access`}
-                          aria-label={`Revoke ${p.displayName}`}
-                          onClick={() => setConfirming(key)}
-                        >
-                          <UserMinus aria-hidden />
-                          Revoke
-                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`Actions for ${p.displayName}`}
+                                className="text-muted-foreground"
+                                disabled={busy !== null}
+                              />
+                            }
+                          >
+                            <MoreHorizontal aria-hidden />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-60">
+                            {p.kind === 'group' && (
+                              <DropdownMenuItem
+                                onClick={() => setOpenGroup({ ref: p.id, name: p.displayName })}
+                                aria-label={`Members of ${p.displayName}`}
+                              >
+                                <Users aria-hidden />
+                                View members
+                              </DropdownMenuItem>
+                            )}
+                            {access.canManage && (
+                              <DropdownMenuItem
+                                variant="destructive"
+                                disabled={blocked !== null}
+                                onClick={() => setConfirming(key)}
+                                aria-label={`Revoke ${p.displayName}`}
+                              >
+                                <UserMinus aria-hidden />
+                                <span className="flex flex-col">
+                                  Revoke access
+                                  {blocked && <span className="text-xs text-muted-foreground">{blocked}</span>}
+                                </span>
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       ))}
                   </li>
                 )
@@ -234,11 +261,14 @@ export function WorkspaceAccessPanel({
       {access.entries.length === 0 && (
         <p className="text-sm text-muted-foreground">Nobody has access through anything PolarisX manages.</p>
       )}
-      <p className="text-xs text-muted-foreground">
-        {access.minimumOwners > 1
-          ? `POL-003: this workspace keeps at least ${access.minimumOwners} owners.`
-          : 'Every workspace keeps at least one owner.'}{' '}
-        Changes apply in Microsoft 365 straight away and are audited.
+      <p className="flex items-start gap-2.5 rounded-lg border border-primary/15 bg-brand-muted/50 px-3.5 py-2.5 text-[13px] text-foreground/80">
+        <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+        <span>
+          {access.minimumOwners > 1
+            ? `POL-003: this workspace keeps at least ${access.minimumOwners} owners.`
+            : 'Every workspace keeps at least one owner.'}{' '}
+          Changes apply in Microsoft 365 straight away and are audited.
+        </span>
       </p>
       <GroupMembersDialog
         workspaceId={access.workspaceId}
@@ -289,13 +319,14 @@ function AddAccess({
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3">
+    <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-        <PrincipalPicker value={selected} onChange={choose} existing={existing} />
+        <div className="min-w-0 flex-1">
+          <PrincipalPicker value={selected} onChange={choose} existing={existing} />
+        </div>
 
         <ToggleGroup
           variant="outline"
-          size="sm"
           value={role ? [role] : []}
           onValueChange={(v: string[]) => v[0] && setRole(v[0] as AccessRole)}
           aria-label="Role"
@@ -308,8 +339,8 @@ function AddAccess({
           ))}
         </ToggleGroup>
 
-        <Button size="sm" onClick={add} disabled={!selected || !role || saving || !!guestBlocked}>
-          {saving ? <Loader2 className="animate-spin" aria-hidden /> : <UserPlus aria-hidden />}
+        <Button onClick={add} disabled={!selected || !role || saving || !!guestBlocked} className="px-4">
+          {saving ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
           Add
         </Button>
       </div>
@@ -323,5 +354,24 @@ function AddAccess({
               : 'Pick a person or a group, then a role.'}
       </p>
     </div>
+  )
+}
+
+/** Each role in its own colour, so a list of grants reads at a glance. */
+const ROLE_TINT: Record<AccessRole, string> = {
+  Owner: 'bg-brand-muted text-primary',
+  Member: 'bg-success-muted text-success',
+  Edit: 'bg-teal-muted text-teal',
+  Read: 'bg-governance-muted text-governance',
+}
+
+function RolePill({ role }: { role: AccessRole }) {
+  return (
+    <span
+      title={ROLE_HINT[role]}
+      className={cn('inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-medium', ROLE_TINT[role])}
+    >
+      {role}
+    </span>
   )
 }

@@ -4,6 +4,9 @@ const require = createRequire(import.meta.url)
 const { version } = require('./package.json')
 
 const nextConfig = {
+  // Development only: keep Next's on-screen indicator off the navigation's
+  // brand footer (it defaults to bottom-left). No effect on builds.
+  devIndicators: { position: 'bottom-right' },
   // Type errors fail the build. The API adapters rely on casts at the wire
   // boundary, so type-checking is the only thing that catches contract drift.
   images: {

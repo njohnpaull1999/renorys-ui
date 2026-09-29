@@ -43,10 +43,12 @@ test.describe('migrations', () => {
 
     await page.goto('/')
     await page.getByRole('button', { name: 'Migrations', exact: true }).first().click()
-    await expect(page.getByRole('heading', { name: 'Migrations' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'New Migration' })).toBeVisible()
 
-    // Migrations opens on a choice of migration type; the form comes after.
+    // Migrations opens on a choice of migration type; the form comes after
+    // Continue.
     await page.getByTestId('migration-type-sharepoint').click()
+    await page.getByTestId('migration-type-continue').click()
     const form = page.getByRole('form', { name: 'New migration' })
     await form.locator('input[name="displayName"]').fill(displayName)
     await form.locator('input[name="sourceSiteUrl"]').fill(SOURCE_URL!)

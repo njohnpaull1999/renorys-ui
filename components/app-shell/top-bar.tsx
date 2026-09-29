@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Bell, CircleHelp, LogOut, Search } from 'lucide-react'
+import { Bell, ChevronDown, CircleHelp, LogOut, Search, Stethoscope } from 'lucide-react'
 import { useMsal } from '@azure/msal-react'
 
 import { cn } from '@/lib/utils'
@@ -11,38 +11,45 @@ import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
 import { isAuthConfigured } from '@/lib/auth/msal-config'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Kbd } from '@/components/ui/kbd'
 import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger } from '@/components/ui/sidebar'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from '@/components/ui/input-group'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 export function TopBar({ title }: { title: string }) {
-  const { user } = useCurrentUser()
-
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card/80 px-4 backdrop-blur-sm">
+    <header className="sticky top-0 z-20 flex h-(--shell-topbar-height) shrink-0 items-center gap-3 border-b border-border bg-card px-3 md:px-4">
       <SidebarTrigger className="text-muted-foreground" />
-      <Separator orientation="vertical" className="h-5" />
 
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="truncate text-sm font-semibold text-foreground">
-          {title}
-        </span>
-      </div>
+      {/* Home's greeting is its context; every other page names itself here. */}
+      {title !== 'Home' && (
+        <>
+          <Separator orientation="vertical" className="h-5" />
+          <nav aria-label="Breadcrumb" className="min-w-0 shrink-0">
+            <span className="truncate text-sm font-semibold text-foreground">{title}</span>
+          </nav>
+        </>
+      )}
 
-      <div className="mx-auto hidden w-full max-w-md md:block">
-        <InputGroup className="h-9 rounded-lg bg-background">
+      <div className="hidden w-full max-w-sm lg:block">
+        <InputGroup className="h-8 rounded-md bg-canvas">
           <InputGroupAddon>
             <Search className="text-muted-foreground" />
           </InputGroupAddon>
           <InputGroupInput
-            placeholder="Search workspaces, groups, policies…"
+            placeholder="Search workspaces, users, policies..."
             aria-label="Global search"
+            className="text-[13px]"
           />
           <InputGroupAddon align="inline-end">
             <Kbd>⌘K</Kbd>
@@ -50,70 +57,98 @@ export function TopBar({ title }: { title: string }) {
         </InputGroup>
       </div>
 
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex items-center gap-1">
         <ConnectionIndicator />
 
         <Tooltip>
           <TooltipTrigger
-            render={
-              <Button variant="ghost" size="icon-sm" aria-label="Notifications" />
-            }
+            render={<Button variant="ghost" size="icon-sm" aria-label="Notifications" />}
           >
-            <span className="relative">
-              <Bell className="size-4 text-muted-foreground" />
-              <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full border border-card bg-destructive" />
-            </span>
+            <Bell className="size-4 text-muted-foreground" />
           </TooltipTrigger>
-          <TooltipContent>Notifications · 4 new</TooltipContent>
+          <TooltipContent>Notifications</TooltipContent>
         </Tooltip>
 
         <Tooltip>
-          <TooltipTrigger
-            render={<Button variant="ghost" size="icon-sm" aria-label="Help" />}
-          >
+          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Help" />}>
             <CircleHelp className="size-4 text-muted-foreground" />
           </TooltipTrigger>
           <TooltipContent>Help &amp; documentation</TooltipContent>
         </Tooltip>
 
-        <Separator orientation="vertical" className="mx-1 h-5" />
+        <Separator orientation="vertical" className="mx-1.5 h-5" />
 
-        <Avatar className="size-8">
-          <AvatarFallback
-            className="bg-muted text-xs font-semibold text-muted-foreground"
-            title={user?.displayName ?? 'Not signed in'}
-          >
-            {initialsOf(user)}
-          </AvatarFallback>
-        </Avatar>
-
-        {isAuthConfigured && <SignOutButton />}
+        <ProfileMenu />
       </div>
     </header>
   )
 }
 
-/** Sign-out control, only rendered once MSAL auth is actually configured. */
-function SignOutButton() {
-  const { instance } = useMsal()
+/**
+ * The signed-in account: who you are, where to check the connection, and
+ * sign-out (only when MSAL sign-in is actually configured).
+ */
+function ProfileMenu() {
+  const { user } = useCurrentUser()
+  const name = user?.displayName ?? 'Not signed in'
+  const detail = user ? [user.division, user.jobTitle].filter(Boolean).join(' · ') : null
+
   return (
-    <Tooltip>
-      <TooltipTrigger
+    <DropdownMenu>
+      <DropdownMenuTrigger
         render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Sign out"
-            onClick={() => {
-              void instance.logoutRedirect()
-            }}
+          <button
+            type="button"
+            aria-label={`Account: ${name}`}
+            className="flex items-center gap-1 rounded-md p-1 transition-colors duration-150 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
           />
         }
       >
-        <LogOut className="size-4 text-muted-foreground" />
-      </TooltipTrigger>
-      <TooltipContent>Sign out</TooltipContent>
-    </Tooltip>
+        <Avatar className="size-7">
+          <AvatarFallback className="bg-brand-muted text-xs font-semibold text-primary">
+            {initialsOf(user)}
+          </AvatarFallback>
+        </Avatar>
+        <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64" sideOffset={6}>
+        {/* Base UI requires a label to sit inside a group. */}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="flex flex-col gap-0.5">
+            <span className="text-sm font-medium text-foreground">{name}</span>
+            <span className="truncate text-xs font-normal text-muted-foreground">
+              {user?.upn ?? 'No governance service'}
+            </span>
+            {detail && (
+              <span className="truncate text-xs font-normal text-muted-foreground">{detail}</span>
+            )}
+          </DropdownMenuLabel>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem render={<Link href="/diagnostics" />}>
+            <Stethoscope />
+            Connectivity checks
+          </DropdownMenuItem>
+          {isAuthConfigured && <SignOutItem />}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** MSAL sign-out; rendered only when MSAL is configured (it needs its provider). */
+function SignOutItem() {
+  const { instance } = useMsal()
+  return (
+    <DropdownMenuItem
+      onClick={() => {
+        void instance.logoutRedirect()
+      }}
+    >
+      <LogOut />
+      Sign out
+    </DropdownMenuItem>
   )
 }
 
@@ -160,7 +195,7 @@ function ConnectionIndicator() {
             data-tone={tone}
             aria-label={`Connection status: ${label}. Open connectivity checks.`}
             className={cn(
-              'mr-1 hidden items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:inline-flex',
+              'mr-1.5 hidden h-7 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-muted sm:inline-flex',
               tone === 'down' && 'text-destructive',
               tone === 'checking' && 'text-muted-foreground',
             )}
@@ -173,7 +208,7 @@ function ConnectionIndicator() {
             tone === 'live' && 'bg-success',
             tone === 'demo' && 'bg-warning',
             tone === 'down' && 'bg-destructive',
-            tone === 'checking' && 'bg-muted-foreground/50 animate-pulse',
+            tone === 'checking' && 'animate-pulse bg-muted-foreground/50',
           )}
           aria-hidden
         />

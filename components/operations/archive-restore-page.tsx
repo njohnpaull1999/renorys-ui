@@ -1,26 +1,42 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronRight, Info, TriangleAlert } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import {
+  Archive,
+  ChevronRight,
+  CircleCheck,
+  Cloud,
+  Database,
+  File,
+  FileText,
+  Folder,
+  Info,
+  Library,
+  Link2,
+  Network,
+  RotateCcw,
+  Server,
+  Settings,
+  TriangleAlert,
+} from 'lucide-react'
 
-import { ConceptIcon as I } from '@/lib/icons'
+import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
 import { isApiConfigured, listWorkspaces } from '@/lib/api/client'
 import type { MigrationJob } from '@/lib/api/types'
-import { PageHeader } from '@/components/shared/page-header'
 import { SharePointLogo } from '@/components/shared/sharepoint-logo'
-import { ToneBadge } from '@/components/shared/status'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { identity } from '@/components/operations/migration-shared'
 import {
-  DirectionLayout,
-  DirectionSection,
-  Field,
-  identity,
-  selectClass,
-} from '@/components/operations/migration-shared'
+  DirectionArrow,
+  FormField,
+  IconInput,
+  SelectBox,
+  SideCard,
+} from '@/components/operations/migration-form-parts'
+import { ArchiveBoxIllustration, BlobIllustration } from '@/components/operations/archive-illustrations'
 import { CreateMigrationForm, FormTitle } from '@/components/operations/new-migration-page'
 
 /**
@@ -48,6 +64,80 @@ type View = 'overview' | 'm365-files' | 'm365-site' | 'blob-archive' | 'restore'
 const m365ArchiveAvailable = false
 const blobArchiveAvailable = false
 
+/** Tinted icon tiles, by meaning (docs/design-system.md → Icons, rule 2). */
+const tile = {
+  blue: 'bg-brand-muted text-primary',
+  purple: 'bg-governance-muted text-governance',
+  teal: 'bg-teal-muted text-teal',
+  green: 'bg-success-muted text-success',
+} as const
+
+function IconTile({
+  icon: Icon,
+  tint,
+  size = 'md',
+  round = false,
+}: {
+  icon: LucideIcon
+  tint: keyof typeof tile
+  size?: 'sm' | 'md' | 'lg'
+  round?: boolean
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'flex shrink-0 items-center justify-center', // design-ok: semantic icon tile, as the reference design
+        size === 'sm' && 'size-10 rounded-lg',
+        size === 'md' && 'size-14 rounded-xl',
+        size === 'lg' && 'size-16 rounded-2xl',
+        round && 'rounded-full',
+        tile[tint],
+      )}
+    >
+      <Icon className={size === 'sm' ? 'size-5' : 'size-7'} /> {/* design-ok: feature icon */}
+    </span>
+  )
+}
+
+/** A soft pill: "Coming soon", "Available", a location. */
+function Pill({
+  tone,
+  dot = false,
+  children,
+  testId,
+}: {
+  tone: 'info' | 'success'
+  dot?: boolean
+  children: React.ReactNode
+  testId?: string
+}) {
+  return (
+    <span
+      data-testid={testId}
+      className={cn(
+        'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium whitespace-nowrap',
+        tone === 'info' ? 'bg-brand-muted text-primary' : 'bg-success-muted text-success',
+      )}
+    >
+      {dot && (
+        <span
+          className={cn('size-2 rounded-full', tone === 'info' ? 'bg-primary' : 'bg-success')}
+          aria-hidden
+        />
+      )}
+      {children}
+    </span>
+  )
+}
+
+const tabs = [
+  { id: 'overview', label: 'Overview', available: true },
+  { id: 'archived', label: 'Archived items', available: false },
+  { id: 'restore-jobs', label: 'Restore jobs', available: false },
+  { id: 'settings', label: 'Settings', available: false },
+] as const
+
 export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJob) => void }) {
   const [view, setView] = useState<View>('overview')
   const [banner, setBanner] = useState<string | null>(null)
@@ -63,46 +153,82 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
   }
 
   return (
-    <div className="flex flex-col gap-6 px-6 py-6">
-      <PageHeader
-        title="Archive & Restore"
-        description="Archive inactive SharePoint content, and restore content when it's needed again."
-      />
+    <div className="flex flex-1 flex-col">
+      <div className="border-b border-border/70 bg-linear-to-r from-card via-brand-muted/40 to-card">
+        <div className="flex items-center gap-5 px-6 pt-6 pb-5">
+          <IconTile icon={Archive} tint="blue" size="lg" />
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="text-[26px] leading-8 font-semibold tracking-tight text-foreground">
+              Archive &amp; Restore
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Archive inactive SharePoint content, and restore content when it&apos;s needed again.
+            </p>
+          </div>
+        </div>
+        <nav aria-label="Archive & Restore sections" className="flex gap-1 px-6">
+          {tabs.map((t) => {
+            const active = t.id === 'overview' && view !== 'restore'
+            return (
+              <button
+                key={t.id}
+                type="button"
+                disabled={!t.available}
+                aria-current={active ? 'page' : undefined}
+                title={t.available ? undefined : 'Coming soon: available once Archive & Restore is enabled'}
+                onClick={() => t.id === 'overview' && back()}
+                className={cn(
+                  'relative px-4 pt-2 pb-3 text-sm font-medium transition-colors duration-150',
+                  active ? 'text-primary' : 'text-foreground/75',
+                  t.available ? 'hover:text-foreground' : 'cursor-not-allowed opacity-60',
+                )}
+              >
+                {t.label}
+                {active && (
+                  <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" aria-hidden />
+                )}
+              </button>
+            )
+          })}
+        </nav>
+      </div>
 
-      {/* Only where a restore can be started: the archive previews send nothing anyway. */}
-      {!isApiConfigured && (view === 'overview' || view === 'restore') && (
-        <Alert>
-          <TriangleAlert aria-hidden />
-          <AlertDescription>No API is configured, so restores can&apos;t be started here.</AlertDescription>
-        </Alert>
-      )}
+      <div className="flex flex-col gap-6 px-6 py-6">
+        {/* Only where a restore can be started: the archive previews send nothing anyway. */}
+        {!isApiConfigured && (view === 'overview' || view === 'restore') && (
+          <Alert>
+            <TriangleAlert aria-hidden />
+            <AlertDescription>No API is configured, so restores can&apos;t be started here.</AlertDescription>
+          </Alert>
+        )}
 
-      {banner && (
-        <Alert variant="destructive" role="alert">
-          <TriangleAlert aria-hidden />
-          <AlertDescription>{banner}</AlertDescription>
-        </Alert>
-      )}
+        {banner && (
+          <Alert variant="destructive" role="alert">
+            <TriangleAlert aria-hidden />
+            <AlertDescription>{banner}</AlertDescription>
+          </Alert>
+        )}
 
-      {view === 'overview' && <Overview onSelect={setView} />}
-      {view === 'm365-files' && <M365FilesForm onBack={back} />}
-      {view === 'm365-site' && <M365SiteForm onBack={back} />}
-      {view === 'blob-archive' && <ArchiveForm onBack={back} />}
-      {view === 'restore' && (
-        <CreateMigrationForm
-          kind="azureFiles"
-          fixedDestination="sharepoint"
-          title="Restore from Azure File Share"
-          backLabel="Archive & Restore"
-          submitLabel="Start restore"
-          sourceKindLabel="Azure file share"
-          workspaces={workspaces}
-          workspacesLoading={workspacesLoading}
-          onBack={back}
-          onCreated={onStarted}
-          onError={setBanner}
-        />
-      )}
+        {view === 'overview' && <Overview onSelect={setView} />}
+        {view === 'm365-files' && <M365FilesForm onBack={back} />}
+        {view === 'm365-site' && <M365SiteForm onBack={back} />}
+        {view === 'blob-archive' && <ArchiveForm onBack={back} />}
+        {view === 'restore' && (
+          <CreateMigrationForm
+            kind="azureFiles"
+            fixedDestination="sharepoint"
+            title="Restore from Azure File Share"
+            backLabel="Archive & Restore"
+            submitLabel="Start restore"
+            sourceKindLabel="Azure file share"
+            workspaces={workspaces}
+            workspacesLoading={workspacesLoading}
+            onBack={back}
+            onCreated={onStarted}
+            onError={setBanner}
+          />
+        )}
+      </div>
     </div>
   )
 }
@@ -111,12 +237,14 @@ function Overview({ onSelect }: { onSelect: (view: View) => void }) {
   return (
     <>
       <section aria-labelledby="archive-approaches" className="flex flex-col gap-3">
-        <h2 id="archive-approaches" className="text-sm font-medium text-foreground">
+        <h2 id="archive-approaches" className="text-xl font-semibold text-foreground">
           Archive approaches
         </h2>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-5 lg:grid-cols-2">
           <ApproachCard
             testId="m365-archive-card"
+            icon={Archive}
+            tint="purple"
             title="Microsoft 365 Archive"
             description="Archive inactive SharePoint content within Microsoft 365."
             location="Content stays in Microsoft 365"
@@ -124,12 +252,14 @@ function Overview({ onSelect }: { onSelect: (view: View) => void }) {
           >
             <ActionRow
               testId="m365-archive-files"
+              icon={File}
               title="Archive files"
               description="Move selected files to Microsoft 365's archive tier. They stay searchable and can be reactivated."
               onClick={() => onSelect('m365-files')}
             />
             <ActionRow
               testId="m365-archive-site"
+              icon={Network}
               title="Archive site"
               description="Archive a whole SharePoint site. It stays in your tenant and can be reactivated when required."
               onClick={() => onSelect('m365-site')}
@@ -138,6 +268,8 @@ function Overview({ onSelect }: { onSelect: (view: View) => void }) {
 
           <ApproachCard
             testId="blob-archive-card"
+            icon={Cloud}
+            tint="teal"
             title="PolarisX Blob Archive"
             description="Move selected SharePoint content to Azure archive storage for long-term storage and future storage optimisation."
             location="Content is archived to Azure storage"
@@ -145,12 +277,14 @@ function Overview({ onSelect }: { onSelect: (view: View) => void }) {
           >
             <ActionRow
               testId="blob-archive-files"
+              icon={File}
               title="Archive files"
               description="Copy selected files to Azure archive storage, with the details needed to find and restore them."
               onClick={() => onSelect('blob-archive')}
             />
             <ActionRow
               testId="blob-restore-files"
+              icon={RotateCcw}
               title="Restore files"
               description="Bring files archived to Azure storage back into SharePoint, with their permissions."
             />
@@ -159,29 +293,43 @@ function Overview({ onSelect }: { onSelect: (view: View) => void }) {
       </section>
 
       <section aria-labelledby="available-today" className="flex flex-col gap-3">
-        <h2 id="available-today" className="text-sm font-medium text-foreground">
+        <h2 id="available-today" className="text-xl font-semibold text-foreground">
           Available today
         </h2>
         <div
           data-testid="azure-files-restore"
-          className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:gap-4"
+          className="flex flex-col gap-4 rounded-xl border border-border/70 bg-card px-5 py-4 shadow-xs sm:flex-row sm:items-center sm:gap-5"
         >
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-sm font-medium text-foreground">Restore from Azure File Share</span>
-            <span className="text-xs text-muted-foreground">
+          <IconTile icon={RotateCcw} tint="green" size="md" round />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-base font-semibold text-foreground">Restore from Azure File Share</span>
+            <span className="text-[13px] text-muted-foreground">
               Restore files, with their permissions, from an Azure file share into a governed
               workspace&apos;s SharePoint site. Progress is shown in Migration history.
             </span>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <ToneBadge tone="success">Available</ToneBadge>
-            <Button type="button" variant="outline" size="sm" onClick={() => onSelect('restore')}>
+          <div className="flex shrink-0 items-center gap-3">
+            <Pill tone="success" dot>
+              Available
+            </Pill>
+            <Button type="button" size="lg" className="px-4" onClick={() => onSelect('restore')}>
               Restore
-              <ChevronRight className="ml-1 size-4" aria-hidden />
+              <ChevronRight data-icon="inline-end" />
             </Button>
           </div>
         </div>
       </section>
+
+      <div className="flex items-start gap-3 rounded-xl border border-primary/20 bg-brand-muted/50 px-5 py-4">
+        <Info className="mt-0.5 size-5 shrink-0 fill-primary text-primary-foreground" aria-hidden />
+        <div className="flex flex-col gap-0.5">
+          <p className="text-[15px] font-semibold text-primary">Note</p>
+          <p className="text-[13px] text-muted-foreground">
+            Archived storage usage and reporting will be available once Archive &amp; Restore is
+            enabled.
+          </p>
+        </div>
+      </div>
     </>
   )
 }
@@ -192,6 +340,8 @@ function Overview({ onSelect }: { onSelect: (view: View) => void }) {
  */
 function ApproachCard({
   testId,
+  icon,
+  tint,
   title,
   description,
   location,
@@ -199,6 +349,8 @@ function ApproachCard({
   children,
 }: {
   testId: string
+  icon: LucideIcon
+  tint: keyof typeof tile
   title: string
   description: string
   /** Where the archived content lives: the one fact that tells the two apart. */
@@ -207,59 +359,69 @@ function ApproachCard({
   children: React.ReactNode
 }) {
   return (
-    <Card data-testid={testId} className="gap-0 py-0">
-      <CardHeader className="gap-1 py-4">
-        <CardTitle className="flex items-center justify-between gap-3">
-          {title}
-          {!available && <ToneBadge tone="neutral">Coming soon</ToneBadge>}
-        </CardTitle>
-        {/* Two lines reserved side by side, so both "where content goes"
-            bands line up whatever the description's length. */}
-        <CardDescription className="lg:min-h-10">{description}</CardDescription>
-      </CardHeader>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-t border-border bg-muted/40 px-4 py-2.5 text-sm">
+    <section
+      data-testid={testId}
+      aria-label={title}
+      className="flex flex-col rounded-xl border border-border/70 bg-card px-5 shadow-xs"
+    >
+      <header className="flex items-start gap-4 pt-5 pb-4">
+        <IconTile icon={icon} tint={tint} size="md" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h3 className="pt-1 text-lg font-semibold text-foreground">{title}</h3>
+            {!available && (
+              <Pill tone="info" dot>
+                Coming soon
+              </Pill>
+            )}
+          </div>
+          {/* Two lines reserved side by side, so both "where content goes"
+              rows line up whatever the description's length. */}
+          <p className="text-[13px] text-muted-foreground lg:min-h-10">{description}</p>
+        </div>
+      </header>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/70 py-3 text-[13px]">
         <span className="text-muted-foreground">Where content goes</span>
-        <span className="font-medium text-foreground" data-testid={`${testId}-location`}>
+        <Pill tone="success" testId={`${testId}-location`}>
           {location}
-        </span>
+        </Pill>
       </div>
-      <ul className="divide-y divide-border border-t border-border">{children}</ul>
-    </Card>
+      <ul className="flex flex-col divide-y divide-border/70 border-t border-border/70">{children}</ul>
+    </section>
   )
 }
 
 /** One capability of an approach. Without `onClick` it has no preview yet and is disabled. */
 function ActionRow({
   testId,
+  icon,
   title,
   description,
   onClick,
 }: {
   testId: string
+  icon: LucideIcon
   title: string
   description: string
   onClick?: () => void
 }) {
   return (
-    <li
-      data-testid={testId}
-      className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4"
-    >
+    <li data-testid={testId} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:gap-4">
+      <IconTile icon={icon} tint="blue" size="sm" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-sm font-medium text-foreground">{title}</span>
-        <span className="text-xs text-muted-foreground">{description}</span>
+        <span className="text-[15px] font-semibold text-foreground">{title}</span>
+        <span className="text-[13px] text-muted-foreground">{description}</span>
       </div>
       <Button
         type="button"
         variant="outline"
-        size="sm"
-        className="self-start sm:self-auto"
+        className="self-start border-border/80 bg-card px-3 shadow-xs sm:self-auto"
         onClick={onClick}
         disabled={!onClick}
         title={onClick ? undefined : 'Coming soon'}
       >
         Preview
-        <ChevronRight className="ml-1 size-4" aria-hidden />
+        <ChevronRight data-icon="inline-end" />
       </Button>
     </li>
   )
@@ -268,29 +430,97 @@ function ActionRow({
 /** The preview notice shared by every archive form that can't run yet. */
 function PreviewNotice({ children }: { children: React.ReactNode }) {
   return (
-    <Alert data-testid="archive-engine-unavailable">
-      <Info aria-hidden />
-      <AlertDescription>{children}</AlertDescription>
-    </Alert>
-  )
-}
-
-function FormFooterNote({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex gap-2 rounded-b-lg border-t border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
-      <Info className="mt-px size-3.5 shrink-0" aria-hidden />
+    <div
+      role="note"
+      data-testid="archive-engine-unavailable"
+      className="flex items-start gap-3 rounded-xl border border-primary/15 bg-brand-muted/50 px-4 py-2.5 text-[13px] text-foreground/80"
+    >
+      <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
       <p>{children}</p>
     </div>
   )
 }
 
+/** A blue information strip inside a card. */
+function InfoStrip({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div
+      className={cn(
+        'flex items-start gap-2.5 rounded-lg border border-primary/15 bg-brand-muted/50 px-3.5 py-2.5 text-[13px] text-foreground/80',
+        className,
+      )}
+    >
+      <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+      <div className="min-w-0">{children}</div>
+    </div>
+  )
+}
+
+/** A green-ticked statement about where the content goes. */
+function Assurance({ children }: { children: React.ReactNode }) {
+  return (
+    <li className="flex items-start gap-2.5 text-[13px] text-foreground/85">
+      <CircleCheck className="mt-px size-5 shrink-0 fill-success text-card" aria-hidden /> {/* design-ok: filled tick */}
+      <span>{children}</span>
+    </li>
+  )
+}
+
+/** A card with a tinted icon tile, a title and a line under it, and a pill on the right. */
+function StepCard({
+  icon: Icon,
+  title,
+  description,
+  pill,
+  children,
+  className,
+}: {
+  icon: LucideIcon
+  title: string
+  description: string
+  pill?: string
+  children: React.ReactNode
+  className?: string
+}) {
+  return (
+    <section aria-label={title} className={cn('flex flex-col gap-4 rounded-xl border border-border/70 bg-card p-5 shadow-xs', className)}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3.5">
+          <span
+            className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-muted text-primary" // design-ok: section icon tile, as in the design
+            aria-hidden
+          >
+            <Icon className="size-5" />
+          </span>
+          <div className="flex flex-col">
+            <h3 className="text-lg font-semibold text-foreground">{title}</h3>
+            <p className="text-[13px] text-muted-foreground">{description}</p>
+          </div>
+        </div>
+        {pill && <SourcePill label={pill} />}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function SourcePill({ label }: { label: string }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-xs">
+      <span className="size-2 rounded-full bg-success" aria-hidden />
+      {label}
+    </span>
+  )
+}
+
 function FormActions({ onBack, label, available }: { onBack: () => void; label: string; available: boolean }) {
   return (
-    <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-      <Button type="button" variant="outline" onClick={onBack}>
+    <div className="flex shrink-0 items-center justify-end gap-2">
+      <Button type="button" variant="outline" size="lg" className="bg-card px-5" onClick={onBack}>
         Cancel
       </Button>
-      <Button type="submit" disabled={!available} title={available ? undefined : 'Coming soon'}>
+      <Button type="submit" size="lg" className="px-5" disabled={!available} title={available ? undefined : 'Coming soon'}>
+        <Archive aria-hidden />
         {label}
       </Button>
     </div>
@@ -313,20 +543,27 @@ function SelectionFields({
 }) {
   return (
     <>
-      <Field label="What to archive">
-        <select
+      <FormField
+        label="What to archive"
+        hint={
+          selection === 'inactive'
+            ? "Only files that haven't been modified within the specified period will be archived."
+            : 'Every file in the location is archived.'
+        }
+      >
+        <SelectBox
+          icon={FileText}
           name="selection"
           value={selection}
           onChange={(e) => onSelection(e.target.value as Selection)}
-          className={selectClass}
         >
           <option value="inactive">Files not modified recently</option>
           <option value="all">Everything in the location</option>
-        </select>
-      </Field>
+        </SelectBox>
+      </FormField>
       {selection === 'inactive' && (
-        <Field label="Not modified for (days)" hint="Measured from each file's last modified date.">
-          <Input
+        <FormField label="Not modified for (days)" required hint="Measured from each file's last modified date.">
+          <IconInput
             name="inactiveDays"
             type="number"
             min={1}
@@ -334,7 +571,7 @@ function SelectionFields({
             onChange={(e) => onInactiveDays(e.target.value)}
             className="tabular-nums"
           />
-        </Field>
+        </FormField>
       )}
     </>
   )
@@ -347,26 +584,73 @@ function SharePointLocationFields({ folderHint }: { folderHint: string }) {
   const [folder, setFolder] = useState('')
   return (
     <>
-      <Field label="SharePoint site URL">
-        <Input
+      <FormField label="SharePoint site URL" required>
+        <IconInput
+          icon={Link2}
           name="sourceSiteUrl"
           value={siteUrl}
           onChange={(e) => setSiteUrl(e.target.value)}
           placeholder="https://contoso.sharepoint.com/sites/finance"
         />
-      </Field>
-      <Field label="Library">
-        <Input name="sourceLibrary" value={library} onChange={(e) => setLibrary(e.target.value)} />
-      </Field>
-      <Field label="Folder (optional)" hint={folderHint}>
-        <Input
-          name="sourceFolder"
-          value={folder}
-          onChange={(e) => setFolder(e.target.value)}
-          placeholder="Finance/2019"
-        />
-      </Field>
+      </FormField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Library" required>
+          <IconInput icon={Library} name="sourceLibrary" value={library} onChange={(e) => setLibrary(e.target.value)} />
+        </FormField>
+        <FormField label="Folder (optional)">
+          <IconInput
+            icon={Folder}
+            name="sourceFolder"
+            value={folder}
+            onChange={(e) => setFolder(e.target.value)}
+            placeholder="Finance/2019"
+          />
+        </FormField>
+      </div>
+      <InfoStrip>{folderHint}</InfoStrip>
     </>
+  )
+}
+
+/** The Microsoft 365 Archive explainer: an illustration, what happens, and what to know. */
+function M365ArchiveExplainer({
+  title,
+  points,
+  notes,
+}: {
+  title: string
+  points: string[]
+  notes: string[]
+}) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-4 rounded-xl border border-border/70 bg-card p-5 shadow-xs">
+      <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+        <ArchiveBoxIllustration className="w-40 shrink-0 sm:w-44" />
+        <div className="flex flex-col gap-2">
+          <h3 className="text-lg font-semibold text-foreground">{title}</h3>
+          <p className="text-sm text-muted-foreground">Content stays in Microsoft 365.</p>
+          <ul className="mt-1 flex flex-col gap-2.5">
+            {points.map((p) => (
+              <Assurance key={p}>{p}</Assurance>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <InfoStrip>
+        {notes.length === 1 ? (
+          notes[0]
+        ) : (
+          <>
+            <p className="font-semibold text-foreground">Good to know</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4">
+              {notes.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          </>
+        )}
+      </InfoStrip>
+    </section>
   )
 }
 
@@ -376,7 +660,6 @@ function SharePointLocationFields({ folderHint }: { folderHint: string }) {
  * Microsoft 365.
  */
 function M365FilesForm({ onBack }: { onBack: () => void }) {
-  const [displayName, setDisplayName] = useState('')
   const [selection, setSelection] = useState<Selection>('inactive')
   const [inactiveDays, setInactiveDays] = useState('365')
 
@@ -384,66 +667,53 @@ function M365FilesForm({ onBack }: { onBack: () => void }) {
     <form
       aria-label="Microsoft 365 Archive: files"
       onSubmit={(e) => e.preventDefault()}
-      className="flex w-full flex-col gap-5"
+      className="flex w-full flex-col gap-4"
     >
       <FormTitle title="Microsoft 365 Archive: files" onBack={onBack} backLabel="Archive & Restore" />
 
       <PreviewNotice>
-        Microsoft 365 Archive is coming soon. This preview shows its settings: nothing is archived or
-        sent, and PolarisX doesn&apos;t connect to Microsoft 365 from this page.
+        Microsoft 365 Archive is coming soon. This preview shows its settings: nothing is archived or sent, and
+        PolarisX doesn&apos;t connect to Microsoft 365 from this page.
       </PreviewNotice>
 
-      <div className="max-w-md">
-        <Field label="Display name">
-          <Input
-            name="displayName"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="e.g. Finance 2019–2021 inactive files"
+      <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <StepCard
+          icon={Archive}
+          title="1. Select source"
+          description="Choose the SharePoint site and the content to archive."
+          pill="SharePoint Online"
+        >
+          <SharePointLocationFields folderHint="Leave the folder empty to archive the entire library." />
+        </StepCard>
+        <M365ArchiveExplainer
+          title="2. Archive to Microsoft 365"
+          points={[
+            "Archived files move to Microsoft 365's archive tier in the same site and tenant.",
+            'They remain searchable in Microsoft 365.',
+            'Permissions and compliance settings are kept and can be reactivated when required.',
+          ]}
+          notes={["Archiving files doesn't reduce the site's storage usage or quota."]}
+        />
+      </div>
+
+      <StepCard icon={Settings} title="3. Archiving options" description="Choose what to archive and for how long files must be inactive.">
+        <div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-2">
+          <SelectionFields
+            selection={selection}
+            onSelection={setSelection}
+            inactiveDays={inactiveDays}
+            onInactiveDays={setInactiveDays}
           />
-        </Field>
-      </div>
-
-      <DirectionLayout
-        source={
-          <DirectionSection side="source" icon={SharePointLogo} kind="SharePoint Online">
-            <SharePointLocationFields folderHint="Leave empty to archive from the whole library." />
-          </DirectionSection>
-        }
-        destination={
-          <DirectionSection side="destination" icon={I.archive} kind="Microsoft 365 Archive">
-            <p className="text-sm font-medium text-foreground">Content stays in Microsoft 365.</p>
-            <p className="text-sm text-muted-foreground">
-              Archived files move to Microsoft 365&apos;s archive tier, in the same site and your
-              tenant. They stay searchable in Microsoft 365, keep their permissions and compliance
-              settings, and can be reactivated when required.
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Archiving files doesn&apos;t reduce the site&apos;s storage usage or quota.
-            </p>
-          </DirectionSection>
-        }
-      />
-
-      <div className="flex flex-col rounded-lg border border-border bg-card">
-        <div className="flex flex-col gap-4 p-4">
-          <h3 className="text-sm font-medium text-foreground">Options</h3>
-          <div className="grid items-start gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-            <SelectionFields
-              selection={selection}
-              onSelection={setSelection}
-              inactiveDays={inactiveDays}
-              onInactiveDays={setInactiveDays}
-            />
-          </div>
         </div>
-        <FormFooterNote>
-          PolarisX will track each archived file, report on it and record who archived it. Until then,
-          nothing in SharePoint is changed from this page.
-        </FormFooterNote>
-      </div>
-
-      <FormActions onBack={onBack} label="Archive files" available={m365ArchiveAvailable} />
+        <div className="flex flex-col gap-3 rounded-lg border border-primary/15 bg-brand-muted/50 p-3 lg:flex-row lg:items-center">
+          <p className="flex flex-1 items-start gap-2.5 text-[13px] text-foreground/80">
+            <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+            PolarisX will track each archived file, report on it and record who archived it. Until then, nothing in
+            SharePoint is changed from this page.
+          </p>
+          <FormActions onBack={onBack} label="Archive files" available={m365ArchiveAvailable} />
+        </div>
+      </StepCard>
     </form>
   )
 }
@@ -460,54 +730,94 @@ function M365SiteForm({ onBack }: { onBack: () => void }) {
     <form
       aria-label="Microsoft 365 Archive: site"
       onSubmit={(e) => e.preventDefault()}
-      className="flex w-full flex-col gap-5"
+      className="flex w-full flex-col gap-4"
     >
       <FormTitle title="Microsoft 365 Archive: site" onBack={onBack} backLabel="Archive & Restore" />
 
       <PreviewNotice>
-        Microsoft 365 Archive is coming soon. This preview shows its settings: no site is archived or
-        sent, and PolarisX doesn&apos;t connect to Microsoft 365 from this page.
+        Microsoft 365 Archive is coming soon. This preview shows its settings: no site is archived or sent, and
+        PolarisX doesn&apos;t connect to Microsoft 365 from this page.
       </PreviewNotice>
 
-      <div className="max-w-md">
-        <Field label="Display name">
-          <Input
-            name="displayName"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="e.g. Project Atlas site, closed 2024"
-          />
-        </Field>
-      </div>
-
-      <DirectionLayout
-        source={
-          <DirectionSection side="source" icon={SharePointLogo} kind="SharePoint Online">
-            <Field label="SharePoint site URL" hint="The whole site is archived: its libraries, lists and pages.">
-              <Input
+      <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <section aria-label="Site to archive" className="flex flex-col gap-6 rounded-xl border border-border/70 bg-card p-5 shadow-xs">
+          <NumberedStep n={1} title="Provide a name (optional)" description="This will help you identify this archive job.">
+            <IconInput
+              name="displayName"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="e.g. Project Atlas site, closed 2024"
+            />
+          </NumberedStep>
+          <NumberedStep
+            n={2}
+            title="Select source site"
+            description="Choose the SharePoint site to archive."
+            pill="SharePoint Online"
+          >
+            <FormField label="SharePoint site URL" required>
+              <IconInput
+                icon={Link2}
                 name="siteUrl"
                 value={siteUrl}
                 onChange={(e) => setSiteUrl(e.target.value)}
                 placeholder="https://contoso.sharepoint.com/sites/project-atlas"
               />
-            </Field>
-          </DirectionSection>
-        }
-        destination={
-          <DirectionSection side="destination" icon={I.archive} kind="Microsoft 365 Archive">
-            <p className="text-sm font-medium text-foreground">Content stays in Microsoft 365.</p>
-            <p className="text-sm text-muted-foreground">
-              The site remains within your Microsoft 365 tenant and can be reactivated when required.
-            </p>
-            <p className="text-xs text-muted-foreground">
-              While the site is archived, people can&apos;t open its content.
-            </p>
-          </DirectionSection>
-        }
-      />
+            </FormField>
+            <InfoStrip>The whole site is archived: its libraries, lists and pages.</InfoStrip>
+          </NumberedStep>
+        </section>
+        <M365ArchiveExplainer
+          title="Archive to Microsoft 365"
+          points={[
+            'The site stays in your Microsoft 365 tenant.',
+            'Permissions and compliance settings are kept.',
+            'It can be reactivated when required.',
+          ]}
+          notes={[
+            "While the site is archived, people can't open its content.",
+            'Reactivating brings the site back as it was.',
+          ]}
+        />
+      </div>
 
-      <FormActions onBack={onBack} label="Archive site" available={m365ArchiveAvailable} />
+      <div className="flex justify-end">
+        <FormActions onBack={onBack} label="Archive site" available={m365ArchiveAvailable} />
+      </div>
     </form>
+  )
+}
+
+/** A numbered step inside a card: a number disc, a title and a line under it, then its fields. */
+function NumberedStep({
+  n,
+  title,
+  description,
+  pill,
+  children,
+}: {
+  n: number
+  title: string
+  description: string
+  pill?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex gap-4">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-muted text-lg font-semibold text-primary" aria-hidden>
+        {n}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-col">
+            <h3 className="text-base font-semibold text-foreground">{title}</h3>
+            <p className="text-[13px] text-muted-foreground">{description}</p>
+          </div>
+          {pill && <SourcePill label={pill} />}
+        </div>
+        {children}
+      </div>
+    </div>
   )
 }
 
@@ -530,96 +840,137 @@ const afterArchiveHint: Record<AfterArchive, string> = {
  * nothing is sent.
  */
 function ArchiveForm({ onBack }: { onBack: () => void }) {
-  const [displayName, setDisplayName] = useState('')
   const [selection, setSelection] = useState<Selection>('inactive')
   const [inactiveDays, setInactiveDays] = useState('365')
   const [afterArchive, setAfterArchive] = useState<AfterArchive>('keep')
+  const [account, setAccount] = useState('')
+  const [container, setContainer] = useState('')
+  const [prefix, setPrefix] = useState('')
 
   return (
     <form
       aria-label="PolarisX Blob Archive: files"
       onSubmit={(e) => e.preventDefault()}
-      className="flex w-full flex-col gap-5"
+      className="flex w-full flex-col gap-4"
     >
-      <FormTitle title="PolarisX Blob Archive: files" onBack={onBack} backLabel="Archive & Restore" />
+      <div className="flex flex-col gap-1">
+        <FormTitle title="PolarisX Blob Archive: files" onBack={onBack} backLabel="Archive & Restore" />
+        <p className="text-sm text-muted-foreground">
+          Archive SharePoint content to Azure Blob storage, with the details needed to find it and restore it later.
+        </p>
+      </div>
 
       <PreviewNotice>
-        PolarisX Blob Archive is coming soon. This preview shows its settings: nothing is archived or
-        sent. Replacing or deleting the originals after archiving is a future capability.
+        PolarisX Blob Archive is coming soon. This preview shows its settings: nothing is archived or sent, and
+        PolarisX doesn&apos;t connect to Azure from this page. Replacing or deleting the originals after archiving
+        is a future capability.
       </PreviewNotice>
 
-      <div className="max-w-md">
-        <Field label="Display name">
-          <Input
-            name="displayName"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="e.g. Finance 2019–2021 to cold storage"
-          />
-        </Field>
-      </div>
-
-      <DirectionLayout
-        source={
-          <DirectionSection side="source" icon={SharePointLogo} kind="SharePoint Online">
-            <SharePointLocationFields folderHint="Leave empty to archive from the whole library." />
-          </DirectionSection>
-        }
-        destination={
-          <DirectionSection side="destination" icon={I.archive} kind="Azure archive storage">
-            <p className="text-sm font-medium text-foreground">Content is archived to Azure storage.</p>
-            <p className="text-sm text-muted-foreground">
-              Files are copied to your organisation&apos;s Azure archive storage, with the details
-              needed to find them and restore them to SharePoint.
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Where archives are stored and how long they are kept are set by your PolarisX
-              administrator.
-            </p>
-          </DirectionSection>
-        }
-      />
-
-      <div className="flex flex-col rounded-lg border border-border bg-card">
-        <div className="flex flex-col gap-4 p-4">
-          <h3 className="text-sm font-medium text-foreground">Options</h3>
-          <div className="grid items-start gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-            <SelectionFields
-              selection={selection}
-              onSelection={setSelection}
-              inactiveDays={inactiveDays}
-              onInactiveDays={setInactiveDays}
-            />
-            <Field
-              label="After archiving"
-              hint={
-                <span className={afterArchive === 'delete' ? 'text-destructive' : undefined}>
-                  {afterArchiveHint[afterArchive]}
-                </span>
-              }
-            >
-              <select
-                name="afterArchive"
-                value={afterArchive}
-                onChange={(e) => setAfterArchive(e.target.value as AfterArchive)}
-                className={selectClass}
+      <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1.3fr)]">
+        <SideCard
+          side="source"
+          tone="sharepoint"
+          mark={<SharePointLogo className="size-7" />} /* design-ok: product mark */
+          title="Source"
+          description="Select the SharePoint site and the content to archive."
+          pill="SharePoint Online"
+        >
+          <SharePointLocationFields folderHint="Leave the folder empty to archive the entire library." />
+        </SideCard>
+        <DirectionArrow />
+        <SideCard
+          side="destination"
+          tone="sharepoint"
+          mark={<Database className="size-6 text-primary" />} /* design-ok: destination mark */
+          title="Destination"
+          description="The Azure Blob container where archived content will be stored."
+          pill="Azure Blob Storage"
+        >
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+            <div className="flex flex-col gap-4">
+              <FormField label="Storage account" hint="Leave empty to use the archive storage your administrator set.">
+                <IconInput
+                  icon={Server}
+                  name="storageAccount"
+                  value={account}
+                  onChange={(e) => setAccount(e.target.value)}
+                  placeholder="polarisxarchive"
+                />
+              </FormField>
+              <FormField label="Container">
+                <IconInput
+                  icon={Database}
+                  name="container"
+                  value={container}
+                  onChange={(e) => setContainer(e.target.value)}
+                  placeholder="sharepoint-archive"
+                />
+              </FormField>
+              <FormField
+                label="Path prefix (optional)"
+                hint={`Files will be stored under ${prefix.trim() || 'sharepoint'}/{site}/{library}/…`}
               >
-                <option value="keep">Keep the originals</option>
-                <option value="stub">Replace with an archive reference (future)</option>
-                <option value="delete">Delete the originals (future)</option>
-              </select>
-            </Field>
+                <IconInput
+                  icon={Folder}
+                  name="pathPrefix"
+                  value={prefix}
+                  onChange={(e) => setPrefix(e.target.value)}
+                  placeholder="sharepoint/finance"
+                />
+              </FormField>
+            </div>
+            <div className="hidden flex-col items-center gap-3 xl:flex">
+              <BlobIllustration className="w-44" />
+              <ul className="flex flex-col gap-2">
+                <Assurance>Content is stored in Azure Blob storage.</Assurance>
+                <Assurance>Archived files can be restored to SharePoint.</Assurance>
+                <Assurance>Their SharePoint location, dates and authors are kept.</Assurance>
+              </ul>
+            </div>
           </div>
-        </div>
-
-        <FormFooterNote>
-          Archiving will keep each file&apos;s SharePoint location, dates, authors and governance
-          details so it can be found and restored later. Until then, nothing in SharePoint is changed
-          from this page.
-        </FormFooterNote>
+        </SideCard>
       </div>
 
-      <FormActions onBack={onBack} label="Archive files" available={blobArchiveAvailable} />
+      <StepCard
+        icon={Settings}
+        title="Archiving options"
+        description="Choose what to archive, how long files must be inactive, and what happens after archiving."
+      >
+        <div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-3">
+          <SelectionFields
+            selection={selection}
+            onSelection={setSelection}
+            inactiveDays={inactiveDays}
+            onInactiveDays={setInactiveDays}
+          />
+          <FormField
+            label="After archiving"
+            hint={
+              <span className={afterArchive === 'delete' ? 'text-destructive' : undefined}>
+                {afterArchiveHint[afterArchive]}
+              </span>
+            }
+          >
+            <SelectBox
+              name="afterArchive"
+              value={afterArchive}
+              onChange={(e) => setAfterArchive(e.target.value as AfterArchive)}
+            >
+              <option value="keep">Keep the originals</option>
+              <option value="stub">Replace with an archive reference (future)</option>
+              <option value="delete">Delete the originals (future)</option>
+            </SelectBox>
+          </FormField>
+        </div>
+        <div className="flex flex-col gap-3 rounded-lg border border-primary/15 bg-brand-muted/50 p-3 lg:flex-row lg:items-center">
+          <p className="flex flex-1 items-start gap-2.5 text-[13px] text-foreground/80">
+            <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+            PolarisX will track each file&apos;s SharePoint location, dates, authors and governance details so it
+            can be found and restored later. Until then, nothing in SharePoint is changed from this page.
+          </p>
+          <FormActions onBack={onBack} label="Archive files" available={blobArchiveAvailable} />
+        </div>
+      </StepCard>
     </form>
   )
 }

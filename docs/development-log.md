@@ -278,6 +278,897 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-09-29 · Ship the redesign on a branch, through a pull request
+
+Everything is committed together (the UI redesign, the Last activity and
+Favourites API with migration 0011, and the tests) on a new branch,
+`ui-redesign`. It is pushed and offered as a pull request into `master`.
+
+**Why a branch:** a push to `master` deploys the API and runs `alembic
+upgrade head` against the deployed database. On a branch or pull request
+the workflows only build and test (`deploy-service-container-api.yaml`
+deploys only when `github.ref == refs/heads/master`). Merging stays the
+user's decision.
+
+**Left out:** the stash (untouched), and the old conflict markers already
+committed in this log (unchanged).
+
+### 2026-09-29 · Archive preview forms redesigned to the supplied mock-ups
+
+All three forms in `components/operations/archive-restore-page.tsx` stay
+previews: nothing is sent, and submit is disabled ("Coming soon") until an
+archive engine exists.
+- **Microsoft 365 Archive, files:**
+  - "1. Select source": site URL, library and folder, with an info strip;
+  - "2. Archive to Microsoft 365": an illustration, green-ticked statements
+    and the storage note;
+  - "3. Archiving options", with the tracking note and the actions inside.
+- **Microsoft 365 Archive, site:** numbered steps (1 name, 2 source site)
+  beside the explainer, with a "Good to know" list. The mock-up's library
+  and folder fields are left out, because a site archive covers the whole
+  site.
+- **PolarisX Blob Archive, files:** Source and Destination side cards, the
+  direction arrow, and destination fields (storage account, container, path
+  prefix) beside a BLOB illustration and ticks. Then the options card with
+  "After archiving", whose future options stay labelled future.
+  - The destination fields are free text with placeholders, and the hint
+    says an empty field uses the administrator's archive storage. The
+    mock-up's dropdowns would have meant inventing accounts and containers.
+- **Components:** these reuse the migration form parts (`FormField`,
+  `IconInput`, `SelectBox`, `SideCard`, `DirectionArrow`). The illustrations
+  are new inline SVGs in `archive-illustrations.tsx`, drawn with theme
+  tokens.
+- **Tabs:** the Overview tab stays underlined while one of its forms is
+  open.
+
+### 2026-09-29 · Brighter, clearer icons and labels (My Workspaces and app-wide)
+
+The user compared My Workspaces with the mock-up: its icons and labels were
+brighter and clearer.
+- **Primary blue:** `--primary`, `--brand` and `--ring` go from
+  `oklch(0.52 0.13 254)` to `oklch(0.55 0.19 259)`, a more vivid blue for
+  every primary button, active nav item and link.
+- **SharePoint logo:** it now uses SharePoint's own palette (new
+  `--mark-sp-dark`, `-mid`, `-light` and `-tile` tokens) instead of teal
+  mixed with white, which looked washed out.
+- **Sensitivity (`SensitivityBadge`):** solid tinted pills instead of
+  outlined badges. Internal is grey; Confidential blue with a shield;
+  Strictly Confidential red with a lock. This applies everywhere the badge
+  appears.
+- **Page icon (`ListPageHeader`):** a 64 px tile with a 32 px icon (it was
+  48/24), as in the mock-up.
+- **My Workspaces:** row marks at 36 px (they were 28), and larger Type chips
+  (28 px tall, 13 px semibold, 16 px mark).
+
+**Kept:** External Collaboration's orange handshake, which the user chose
+earlier, although this mock-up shows a SharePoint logo in that row.
+
+### 2026-09-29 · Recertify & Renew and Certifications redesigned; Policies tightened
+
+**Shared:** `components/shared/list-page.tsx` gains:
+- `SummaryCard`: a tinted figure card that becomes a filter button when
+  given `onClick`;
+- `FilterChips`: pill chips with counts;
+- `SectionCardHeader`: an icon tile, title, description and actions.
+
+The Policies page now uses the shared `SummaryCard`. In
+`components/governance/lifecycle-badges.tsx`, the certification and renewal
+badges are now tinted pills, and `PreviewNotice` is the blue information
+strip.
+
+**Recertify & Renew** (still a proof-of-concept preview):
+- **Header and summaries:** the new header, an Export button (CSV of the
+  queue), the notice, and four summary cards. Needs attention and Due soon
+  filter the queue; Certified and Total sites are information only.
+- **Queue:** "Sites needing attention", with the SharePoint mark, division,
+  a status pill and the first reason.
+- **Site header:** the name linking to the site, the URL, badges, and a "⋯"
+  menu (Site settings, Open site). Below it, a facts strip with icons and
+  owner initials; warnings show in red.
+- **Steps:** tabs for 1. Review access, 2. Recertify and 3. Renew, instead
+  of three stacked cards. The staged-changes panel and the submit bar
+  (disabled, preview-only) are unchanged.
+- **Mock-up divergences:** the mock-up's "Certifying now" card became
+  "Certified", and its History tab became "3. Renew". There is no in-review
+  or history data, so neither was invented.
+
+**Certifications** (still a preview):
+- **Header and summaries:** the header, Launch campaign (disabled, as
+  before), the notice, and five summary cards that filter the Sites table.
+- **Policy and campaigns cards:** redesigned with icon headers.
+- **Sites:** now a `DataTable` (sortable, with SharePoint marks and owner
+  avatars), with pill filter chips, search, and a working CSV export. Row
+  actions stay disabled.
+
+**Policies:** the Order, Rule and Applies-to columns shrink to their
+content on wide screens, so the spare width goes to Description. That
+removes the gaps the user marked; each rule stays on one line, and the page
+fits one screen at 1920×1080.
+
+### 2026-09-29 · Policies page restyled to the supplied mock-up (still a static preview)
+
+`components/administration/policies-page.tsx` is still a static preview. Its
+rules are in the file and the switches are local, not wired to the policy
+engine. It now matches the mock-up:
+- **Header:** `ListPageHeader` with a `FileCheck2` icon.
+- **Summary cards:** three tinted cards (red Blocking, amber Warning, blue
+  Rules defined) with icon tiles and counts. Clicking Blocking or Warning
+  filters the table to that severity; Rules defined clears the filters.
+- **Rules card:**
+  - a Layers tile header, search (by ID, name, scope or description) and a
+    Filter menu (status and applies-to);
+  - a table with a sortable Order, an expand chevron (the full rule shows
+    under the title), the Rule, an Applies-to chip (All types, Deal sites,
+    Confidential, External), a short description, a status pill, the switch,
+    and a "⋯" menu (show the rule, copy the rule ID);
+  - on small screens the description and applies-to columns hide.
+- **Note:** the "static preview" strip stays at the bottom.
+- **Data:** each rule gains a one-line `summary` and a `scope`; the full text
+  stays in `description`.
+
+**Rejected:** the mock-up's drag handles. Rules can't be reordered, so a
+handle would suggest a capability that doesn't exist.
+
+### 2026-09-29 · Templates page redesigned to the supplied mock-up
+
+`components/administration/templates-page.tsx`:
+- **Header:** `ListPageHeader` with a Layers icon, the new description and a
+  primary Refresh button.
+- **Info strip:** a blue strip explains that PolarisX applies templates and
+  that they are admin-hidden in SharePoint. The mock-up's "Learn more" link
+  is omitted: there is no page for it to open.
+- **Filter chips:** by workspace type (All templates, Team, SharePoint,
+  External, Five Arrows, GADD), each with its type mark and real count. Only
+  the types the templates cover are listed.
+- **Cards:**
+  - a header tinted by type: purple Team, teal SharePoint, orange External,
+    blue Five Arrows, rose GADD;
+  - a 56 px mark tile using the workspace-type marks, plus the name,
+    description and a version pill;
+  - sensitivity badges, and icon-labelled facts: workspace type, in use by,
+    external sharing, retention and contents;
+  - a status pill, and "View contents →".
+- **Unchanged:** the "needs publishing" alert and the contents sheet. The
+  "status unknown" explanation is now a quiet note under the grid rather
+  than an alert.
+
+### 2026-09-29 · Workspace-type marks from the Templates mock-up
+
+The user preferred the Templates mock-up's marks for three types.
+`components/shared/product-marks.tsx`, and through `WorkspaceTypeMark` every
+page that shows a workspace type (Create Workspace, My Workspaces, Manage
+Workspace):
+- **External Collaboration:** the orange handshake (`HandshakeMark`).
+- **GADD Deal Site:** the deal team, three rose people (`GaddMark`).
+- **Five Arrows Deal Site:** an investment chart, three blue bars
+  (`FiveArrowsMark`).
+
+**Removed:** the two-people-with-link mark and the GA/FA monograms.
+
+**New tokens:** `--mark-rose`, `--mark-rose-light` and `--mark-rose-muted`,
+plus Tailwind `mark-rose` colours for the GADD chip on My Workspaces.
+
+**Not changed:** the Templates page itself, which doesn't render type marks
+yet. The mock-up only supplied the reference icons.
+
+### 2026-09-29 · Migration History restyled to the second mock-up
+
+`components/operations/migration-history-page.tsx`:
+- **Header:** a `History` icon, and the description "…with its status as
+  reported by the migration engine."
+- **Status chips:** pill buttons, with "All" filled blue, replacing the
+  underline tabs. They are Running, Awaiting approval (only while
+  something awaits), Succeeded, Failed, Cancelled and Queued, each with a
+  dot and its real count. Queued now has its own chip, and Succeeded
+  includes partially succeeded.
+- **Toolbar:** search on the right, plus a settings button whose menu holds
+  the Source filter and "Export as CSV" (`downloadCsv` is now exported from
+  `list-page.tsx`).
+- **Columns:** Migration (source mark, name, ID), Source → Destination,
+  Status, Progress (counts above the bar: new `Progress` prop `labelFirst`),
+  Started, Actions.
+  - Source → Destination shows two stacked endpoints: a mark with the kind,
+    and below it the share, site slug or workspace name. It appears from 2xl;
+    narrower screens show a compact "File Share → Project Cedar" line under
+    the name.
+  - Started is sortable and relative ("2 days ago"), with the exact time on
+    hover.
+  - The Type and Completed columns were dropped.
+- **Actions:** Plan / Review plan, Details, and a visible Cancel button
+  whenever the migration can be cancelled ("Cancelling…" while it is in
+  flight). The "⋯" menu keeps Copy migration ID.
+- **Unchanged:** polling, the started banner and highlight, the error
+  expansion, plan review, the Details sheet, exception groups, and every
+  test id.
+
+**Rejected:** the mock-up's placeholder rows. The real list is shown, and
+the layout was QA'd with a Playwright-only fixture.
+
+### 2026-09-29 · Migration forms (SharePoint, File share; Restore) redesigned to the supplied mock-ups
+
+**New file:** `components/operations/migration-form-parts.tsx`. It holds
+presentation only:
+- `MigrationFormHeader`: the back link, a 64 px mark tile, the title and
+  description, and a four-step indicator (Source, Destination, Options,
+  Review);
+- `SideCard`: a tinted header band with a mark, title, description and kind
+  pill. File share is amber, SharePoint blue and governed destinations teal;
+- `DirectionArrow`;
+- `FormField`: required asterisk, an info tooltip and a hint;
+- `IconInput` and `SelectBox`: 40 px controls with leading icons;
+- `OptionsCard`: a gear tile, the controls, and a blue information strip.
+
+**`CreateMigrationForm`** renders through these parts.
+- **Unchanged:** state, validation, submit, API calls, every input `name`,
+  the form's accessible name, and the "Start migration" / "Start restore"
+  labels.
+- **Step indicator:** it is derived from the real form state. It shows
+  Source until the display name and source are filled in, then Destination,
+  then Review once the destination is complete; options have defaults. It
+  is informational; the form stays a single page.
+- **Page header:** "New Migration" shows only on the type picker; each form
+  has its own header.
+- **Untouched:** the shared `DirectionSection` and `DirectionLayout` in
+  `migration-shared.tsx`, still used by the Archive previews and the
+  Details sheet.
+
+**Rejected:**
+- Dropdowns for storage account, file share and library, as drawn in the
+  mock-ups: no API lists them, so they stay free-text inputs with icons.
+- A true multi-step wizard: it would change the flow and the E2E contract.
+
+### 2026-09-29 · New Migration: bright ticks and clearer icons, to the supplied mock-up
+
+`components/operations/new-migration-page.tsx`:
+- **Header:** the shared `ListPageHeader` (a blue tile with an
+  `ArrowLeftRight` icon), titled "New Migration".
+- **Info banner:** a larger info icon; 16 px title, 14 px text.
+- **Cards:**
+  - source marks at 44 px on 64 px tinted tiles; On-Premises now has a blue
+    tile;
+  - an 18 px bold title and a 14 px description;
+  - bright azure chevrons.
+- **Checklist:** each tick is a solid bright azure dot with a white check
+  (`Tick`, using `--mark-blue`). They were outline ticks in the restrained
+  primary blue, which looked dull.
+- **Kept:** the On-Premises "Coming soon" badge, instead of the mock-up's
+  chevron, because that option still isn't available.
+
+`e2e/tests/migration.spec.ts`: the heading assertion is now "New Migration"
+(it was "Migrations").
+
+### 2026-09-29 · Sidebar logo moved closer to the top
+
+The sidebar header's top padding drops from 16 px to 8 px, so the logo sits
+closer to the top edge and "PolarisX" lines up with the top bar's search
+row. The navigation below moves up by the same 8 px. Nothing else changed.
+
+### 2026-09-29 · Correction: recent Create Workspace icons back; one typeface; earlier sidebar star
+
+The previous entry misread the request. The user wanted the recent Create
+Workspace icons kept, one typeface on the page, and the sidebar logo as it
+was one version earlier.
+
+- **Create Workspace:** the recent design is re-applied. That means the GA
+  and FA monograms, External Collaboration's link badge, the larger rows and
+  the bold heading.
+- **Monograms:** they now use the app's own typeface (`var(--font-sans)`,
+  bold) instead of Georgia, so every font on the page matches.
+- **Sidebar:** the crisp fixed-geometry SVG star is back, at 36 px with a
+  10 px gap, next to the 20 px "PolarisX" and the 14 px "Workspace
+  Governance". The raster star cut from the artwork stays in
+  `public/brand/` and is still used by the favicon.
+
+### 2026-09-29 · Create Workspace restored to the previous version
+
+**Why:** the user found the serif "GA"/"FA" monograms inconsistent with the
+app's type, and the marks and rows less precisely placed than before. They
+asked for the previous version back.
+
+**What was restored:**
+- the handshake and peaks marks for GADD and Five Arrows (everywhere they
+  appear);
+- no link badge on External Collaboration;
+- rows at a 40 px mark, a 15 px semibold title and a 13 px description;
+- the 18 px semibold heading.
+
+`GaddMark`, the monogram component and `--mark-gold` were removed.
+
+**Kept:** the sidebar logo (the real star asset) and its text sizes.
+
+### 2026-09-29 · Sidebar logo from the real artwork; Create Workspace marks to the reference
+
+**Logo.** The redrawn SVG star is replaced by the star cut from the approved
+logo artwork (the supplied PNG):
+- **Assets:** `public/brand/polarisx-star.png` (512 px master) and
+  `-32`, `-64`, `-96` and `-192` variants. The star was cut out in a headless
+  browser canvas: white background removed by flood fill, edge pixels
+  un-matted so there is no white fringe, cropped to its visible bounds
+  (601×599 px), and centred on a square without stretching.
+- **Rendering:** `PolarisXMark` renders it as a 32×32 `<img>` with
+  `object-fit: contain` and a 1×/2×/3× `srcSet`, because `images.unoptimized`
+  means `next/image` wouldn't generate variants.
+- **Lockup:** 12 px from the star to the wordmark. Text sizes are unchanged:
+  "PolarisX" 20 px bold with the X in Polaris blue, "Workspace Governance"
+  14 px.
+- **Favicon:** `app/icon.svg` now embeds the 64 px star on the navigation
+  navy.
+
+**Create Workspace:**
+- GADD shows a gold serif "GA" monogram (`GaddMark`, new `--mark-gold`
+  token) and Five Arrows a navy "FA" monogram. They replace the handshake
+  and peaks marks everywhere these types appear.
+- External Collaboration gains a link badge.
+- Type rows are larger: a 44 px mark, a 17 px bold title and a 14 px
+  description. The heading is 20 px bold.
+
+**Rejected:**
+- Hand-tracing the star into SVG, and keeping the geometric redraw: the
+  request was to use the actual logo asset, unaltered.
+- `next/image`: it adds nothing while images are unoptimised.
+
+### 2026-09-29 · Logo trial, revision 3: brand text sizes
+
+- **Sizes, as in the supplied reference:** "PolarisX" is 20px bold and
+  "Workspace Governance" is 14px; the star is 36px.
+- **Fit:** the header's side padding was trimmed so the full subtitle fits
+  the 14rem sidebar without truncating. It still truncates rather than
+  overflowing if it is ever too long.
+
+**Rejected:** a 15px subtitle, and widening the sidebar. The subtitle ran
+past the sidebar edge, and widening would change every page's layout.
+
+### 2026-09-29 · Logo trial, revision 2: a crisp star and a solid X
+
+The first trial looked distorted at sidebar size, for two reasons:
+- **The star:** its facets were computed, the semi-transparent faces
+  overlapped, and a glow circle sat in the centre. It is now fixed,
+  symmetrical path geometry: four cardinal and four diagonal points, each
+  with one light and one deep solid facet, and no transparency or overlaps.
+- **The "X":** it used gradient text clipping, which renders soft. It is now
+  a solid bright blue (new token `--mark-star-x`).
+
+The star colours were retuned: sky-blue light facets and royal-blue deep
+facets.
+
+### 2026-09-29 · Trial of the new PolarisX logo in the sidebar (frontend only)
+
+- **`PolarisXMark`** is redrawn as a full-colour, faceted eight-point star
+  after the supplied logo artwork:
+  - four long cardinal points, each with a light and a deep facet that
+    brighten towards a sky-blue centre;
+  - four short diagonals.
+  It is an inline SVG, so it stays sharp at every size and in the collapsed
+  rail.
+- **New `PolarisXWordmark`:** "Polaris" in the surface's text colour, with
+  the "X" in the logo's blue gradient. The logo's navy lettering would
+  vanish on the navy sidebar, so it is white there.
+- **New tokens:** `--mark-star-glow`, `--mark-star` and `--mark-star-deep`.
+- **Unchanged:** `PolarisMark` (the assistant tile), which keeps the flat
+  single-colour star, and the favicon (`app/icon.svg`). Both wait until the
+  logo is approved.
+
+**Rejected:** embedding the supplied PNG. It is a raster with a white
+background: blurry when scaled, and wrong on the navy sidebar.
+
+### 2026-09-29 · My Workspaces and Migration History redesigned to the supplied mock-ups (frontend only)
+
+**Shared:**
+- New `components/shared/list-page.tsx`:
+  - `ListPageHeader`: a 48 px tinted icon tile, deliberately smaller than
+    the mock-up;
+  - `CountTabs`: underline tabs with counts, on the shared Tabs component;
+  - `ListSearch`;
+  - `ExportButton`: a client-side CSV of the rows on screen;
+  - `Chip`.
+- `DataTable` gains three optional props: `rowProps` (data attributes and a
+  class per row), `alwaysShowCount` and `countNoun`. Home is unaffected.
+
+**My Workspaces** (`workspace-catalog-page.tsx`, `my-workspaces-table.tsx`):
+- The page header has a Create Workspace button.
+- Tabs with counts: All, Owned by me, Needs attention.
+- A search box matches name, governed name, division, type, role, status,
+  sensitivity and owners.
+- A Status/Sensitivity filter lists only the values present, and Export
+  gives a CSV.
+- The table has sortable columns and a 28 px full-colour type mark per row:
+  - a platform chip (SharePoint, Teams, Deal site), shown from 2xl only,
+    because the type already appears under each name;
+  - the sensitivity badge, a status pill and the control-gap badge;
+  - certification;
+  - Last activity (`lastActivityAt`).
+- The row actions menu is unchanged.
+
+**Migration History:**
+- Tabs with counts by status group: Running, Awaiting approval, Completed,
+  Failed, Cancelled.
+- A search box matches name, ID, requester, source and target.
+- A Source filter (SharePoint or File Share) and a CSV Export.
+- Each row shows:
+  - a 28 px source mark with the name, ID and kind;
+  - a type chip;
+  - source → target chips, with the full paths in the tooltip;
+  - Started and Completed as date and time.
+- Actions: Review plan or Plan, Details, and a "⋯" menu with Copy ID and
+  Cancel, disabled when the migration can't be cancelled.
+- Unchanged: the started banner, the error expansion, plan review, details,
+  cancel, polling and exception groups, and every test id
+  (`migration-row`, `migration-status`, `migration-progress`,
+  `migration-started`, `data-migration-id`).
+- `MigrationStatusBadge` is now a tinted pill with a status icon; it is
+  shared with the details sheet.
+
+**Rejected:**
+- "by R. Kumar" on Last activity: the API returns the time, not who.
+- Teams, Blob Archive and Azure Blob migration types, and the OneDrive
+  platform: none of them exist in the product.
+- Numbered pagination: the existing previous/next pager is kept.
+
+### 2026-09-29 · Manage Workspace: final visual refinement to the approved mock-up (frontend only)
+
+The mock-up is the visual reference; the existing implementation stays the
+functional reference. No handlers, API calls, state, scan or permission logic
+were rewritten.
+
+- **Density:** tighter page and header spacing, a smaller type tile,
+  compact tabs and rows. At 1440×900 the list, detail header, key
+  information, people and groups, and the start of unique permissions are all
+  visible.
+- **People:** blue initials avatars (`PrincipalIcon` takes an optional
+  `name`; callers without one keep the icon). Groups keep the purple icon.
+- **Row menu:** group "View members" moved from its own button into the
+  row's "⋯" menu, beside Revoke, as in the mock-up. The dialog, the
+  `Members of …` accessible name and the Revoke confirmation are unchanged.
+  The menu shows for groups even when the caller can't manage access, so
+  members stay viewable.
+- **Role pills:** Owner blue, Member green, Edit teal, Read purple (UI
+  only).
+- **Search placeholder:** "Search workspaces by name, owner, division…". The
+  permission tree now sits on a card surface.
+- **New E2E:** `e2e/tests/manage-workspace.spec.ts`, with 3 tests:
+  - search by name, owner and division; the filters; selection;
+  - tabs, the site link and the Actions menu, with unsupported actions
+    disabled;
+  - the POL-003 owner-revoke block, then add a member and revoke them with
+    the Cancel and Revoke now confirmation.
+  It changes access, so `playwright.config.ts` excludes it in production
+  mode, like `create-workspace.spec.ts`.
+
+**Rejected:**
+- Member counts on SharePoint groups, and Owner, Member and Visitor labels
+  on groups: the API doesn't return them.
+- A "Role ▼" dropdown in place of the role toggles: the mock-up shows
+  toggles, and they are the existing working control.
+
+### 2026-09-29 · Manage Workspace redesigned to the supplied mock-up (frontend only)
+
+`components/workspace/manage-workspace-page.tsx`:
+- **Header:** "Manage workspaces" with a "Create workspace" button, which
+  goes to the Create Workspace page through `useShellNavigation`.
+- **Workspace list:**
+  - search now also matches the division name and owners;
+  - the filter pills show counts;
+  - rows show the full-colour type mark (`WorkspaceTypeMark`, new in
+    `product-marks.tsx`) and one status pill, in priority order: N unique,
+    Policy violation, Scanning, Scan failed, Scanned, Not scanned;
+  - the selected row has a blue bar.
+- **Detail header:**
+  - the type mark in a tinted tile, with the sensitivity badge;
+  - a red "Policy violation" button that opens the existing dialog;
+  - an **Actions** menu: Open site in SharePoint, Copy site URL and Review
+    policy violation. Reclassify and Archive are shown disabled, with the
+    reason. This replaces the old "no service endpoint" note.
+- **Tabs:**
+  - Overview shows everything;
+  - Members shows only people and groups;
+  - Access shows only unique permissions;
+  - Policies, Activity and Settings are disabled ("Coming soon").
+- **Key information:** a two-column list with a blue icon per field.
+
+`workspace-access-panel.tsx`:
+- the add bar is on one row;
+- roles have colour-coded pills;
+- Revoke moved into a "⋯" menu per entry, with the same inline "Revoke now /
+  Cancel" confirmation and the blocked reason shown in the menu;
+- the owners note is now a blue info banner.
+
+`principal-picker.tsx`: people have blue avatars and groups purple ones.
+
+`unique-permissions.tsx`:
+- a `heading` prop puts the section title beside "Scan again";
+- libraries and files are blue, folders amber.
+
+**Rejected:** member counts per SharePoint group, and the Owner, Member and
+Visitor labels on groups shown in the mock-up. The API returns neither, and
+showing them would mean inventing data. Groups show their real Edit or Read
+role, and "Members" opens the real member list.
+
+### 2026-09-29 · Full-colour type and source marks, as in the mock-ups (frontend only)
+
+- **New:** `components/shared/product-marks.tsx`, with inline SVG marks:
+  - `TeamsLogo`;
+  - `ExternalCollaborationMark` (filled people in blue);
+  - `HandshakeMark` (orange);
+  - `FiveArrowsMark` (navy peaks);
+  - `FileShareMark` (amber folder with a cloud);
+  - `OnPremisesMark` (server rack).
+- **Colours** come from new `--mark-*` tokens in `app/globals.css`. They are
+  brighter than the UI palette and unchanged in dark mode, as logos are.
+- **SharePointLogo** now uses `--mark-teal`, which is brighter; it changes
+  everywhere the logo appears.
+- **Create Workspace:**
+  - the type rows use these marks (size 10);
+  - the Live summary and Policy checks headers have round tinted shield
+    tiles;
+  - each policy rule has an icon, mapped from the service's `ruleId`, with a
+    shield as the fallback.
+- **New Migration:** the source cards use the full-colour marks on soft
+  tinted tiles (teal, warning, muted).
+
+**Rejected:**
+- Adding an icon package: only lucide is installed, and it has no filled or
+  product icons.
+- Raw hex colours: the tokens keep the no-raw-colour rule.
+
+### 2026-09-29 · Archive & Restore overview matched to the supplied design, icons included (frontend only)
+
+`components/operations/archive-restore-page.tsx`: the overview now follows
+the reference image.
+- **Header:** a large blue archive-box tile, the title and subtitle, and the
+  tabs Overview, Archived items, Restore jobs and Settings. Only Overview
+  exists; the other three are shown disabled ("available once Archive &
+  Restore is enabled"). No empty pages were added.
+- **Icons taken from the image** (lucide), in tinted tiles:
+  - Microsoft 365 Archive: `Archive` on purple.
+  - PolarisX Blob Archive: `Cloud` on teal.
+  - Archive files: `File`. Archive site: `Network`. Restore files:
+    `RotateCcw`. All on blue.
+  - Restore from Azure File Share: `RotateCcw` in a round green tile.
+- **Pills:** "● Coming soon" in blue; locations and "● Available" in green.
+- The restore button is now primary ("Restore >"). A Note banner states that
+  archived storage reporting arrives once the feature is enabled.
+
+**Unchanged:** every `data-testid`; the previews; Blob "Restore files" stays
+disabled; the restore form and its API call. There are no new data sources.
+
+**E2E:** `create-workspace.spec.ts` asserted `getByText('Policy checks')`,
+which also matches the committed flow footer "All policy checks passed." once
+the flow is ready, depending on timing. It now uses `{ exact: true }`.
+
+**Rejected:** building the three extra tabs as placeholder pages. There is no
+backend for them, and the no-placeholder-data rule applies.
+
+### 2026-09-29 · New Migration and Create Workspace pages redesigned to the supplied mock-ups (frontend only)
+
+**New Migration** (`components/operations/new-migration-page.tsx`): the type
+picker was rebuilt.
+- An info banner at the top.
+- **Cards** for SharePoint, File Share and SharePoint On-Premises, each with:
+  - a tinted source mark, the description and a divider;
+  - a checklist of what the migration actually does;
+  - a selected state.
+- **Select, then Continue.** Double-click also continues. **Back** returns
+  to Home.
+- **Truthful features, deliberately not the mock-up's.** The mock-up claims
+  "Preserve metadata, permissions and version history" for SharePoint, but
+  the engine copies files, folders and dates, and verifies every file; it
+  does not copy version history, authorship or item permissions. So the
+  cards say only what is delivered. On-Premises stays "Coming soon" (it
+  needs the connector), with greyed items. "On-premises file server" isn't
+  claimed for File Share.
+- **Test:** `e2e/tests/migration.spec.ts` now clicks Continue after choosing
+  the type.
+
+**Create Workspace** (`components/workspace/create-workspace-page.tsx`)
+replaces the empty "Start" page with step 1 of a stepped layout.
+- **The stepper:** Workspace type, Configure, Owners & access, Review.
+- **The workspace types** come from the service (`/catalog/workspace-types`),
+  as selectable rows with a mark (the SharePoint logo, and lucide icons for
+  the others).
+- **Live summary:** only what is known once a type is chosen (type, locked
+  division, primary owner from `/me`, template, retention, certification);
+  everything else shows "Awaiting…", with a real completeness count.
+- **Policy checks:** the service's own rules, from `policyCheck` on the
+  partial request. Pending rules come first, capped at 6 rows, with "and N
+  more checks passed".
+- **Continue** opens the existing guided flow **with the type already
+  chosen**: `LiveCreateFlow`/`CreateFlow` gained `initialType`, applied
+  through a shared `typePatch` (the same patch as answering the type
+  question), so the flow resumes at the name question. Steps 2–4 run there,
+  unchanged.
+- **Wiring:** `AppShell` threads `initialType`. Back returns to Home.
+
+**Rejected.**
+- A full form wizard for steps 2–4: it would duplicate the guided flow's
+  validation and provisioning path. It can follow as a separate change.
+- Copying the mock-up's feature claims verbatim: they aren't all true.
+- Custom product logos for Teams or Five Arrows: no brand assets exist, so
+  lucide marks are used.
+
+### 2026-09-29 · Last activity and per-user favourites (API + UI); storage source documented
+
+**Approved by the owner:** the Last activity API change and server-side
+favourites. The storage source is documented only, with no
+`Reports.Read.All`. Archived storage stays unimplemented.
+
+**Last activity.**
+- **Source:** SharePoint REST `GET <site>/_api/web?$select=LastItemUserModifiedDate`.
+  This is the latest change a *person* made to any item on the site;
+  system jobs are excluded, which is why `LastItemModifiedDate` isn't used.
+  - It uses the existing certificate-authenticated client and SharePoint
+    `Sites.FullControl.All`, so **no new permission** is needed.
+  - SharePoint's "never" sentinel (year 1) is treated as no activity.
+- **Cached on the workspace:** `last_activity_at` and
+  `last_activity_checked_at` (migration **0011**).
+  `activity_service.refresh_activity` reads only readings older than 6
+  hours, oldest first, up to 50 per run.
+  - Awaiting-approval workspaces (no site) are skipped.
+  - A failed read keeps the previous value and moves only the check time.
+  - Without the certificate there is no source: nothing is read and nothing
+    is invented.
+- **Schedule:** every 15 minutes under uvicorn (a loop beside the
+  reconciler), and every 30 minutes as a Functions timer
+  (`refresh_site_activity`).
+- **API:** `WorkspaceOut.lastActivityAt`.
+- **Local seed:** the in-memory demo workspaces carry fixture values, so the
+  column is visible in local development. They are demo data, never
+  production data.
+
+**Favourites.**
+- **Table `workspace_favourites(tenant_id, user_upn, workspace_id,
+  created_at)`**, keyed on all three, with the UPN case-folded and
+  `on delete cascade` from `workspaces`.
+- **Repositories:** in-memory and Postgres.
+- **API:**
+  - `PUT` / `DELETE /api/v1/workspaces/{id}/favourite` (204, idempotent;
+    404 for an unknown workspace on `PUT`);
+  - `WorkspaceOut.isFavourite` computed for the caller.
+- **Not audited:** a favourite is a personal preference, not a governance
+  fact.
+- **CORS:** `PUT` was added to the allowed methods, because without it the
+  browser blocked the call silently. A test covers the preflight.
+
+**UI.**
+- **Home table:** a star column (optimistic, rolls back with a message on
+  failure) and **Last activity** (date; the full time on hover; "—" until
+  read).
+- **Certification due** moved to 2xl widths, beside Issues, so the table
+  fits at 1366 and 1440px as the reference shows.
+- **Data layer:** `setFavourite` in the client, which now allows `PUT`;
+  `lastActivityAt` and `isFavourite` in the types, view model and adapter.
+
+**Storage.** `docs/design/storage-overview-graph.md` documents:
+- the endpoints: Graph `reports/getSharePointSiteUsageStorage` (the tenant
+  total) and `getSharePointSiteUsageDetail` (per site);
+- the permission: `Reports.Read.All`, application, admin consent, with no
+  lesser alternative;
+- the CSV returned through a short-lived pre-authenticated URL;
+- the concealed-names privacy setting, which blocks per-site mapping;
+- the 24–72 hour latency, and a daily snapshot cache served by a future
+  `/dashboard/storage`;
+- a partial alternative with no new permission (`/sites/{id}/drive?$select=quota`).
+
+**Rejected.**
+- **Graph `site.lastModifiedDateTime` or the library root's date:** these
+  don't reliably reflect user content changes across the whole site.
+- **Reading last activity on every list request:** one SharePoint call per
+  site per page load.
+- **Browser-only favourites:** the owner asked for per-user, server-side.
+- **POST/DELETE for favourites to avoid the CORS change:** PUT is the
+  correct idempotent verb.
+
+### 2026-09-29 · Home: "↑ N this month" trend and owner search (frontend only)
+
+**What.**
+- **The Active workspaces KPI** shows "↑ N this month" in green when N > 0.
+  N counts workspaces created in the current calendar month that are not
+  awaiting approval, which is the same definition of "active" as the API's
+  `m-active` metric.
+  - It is computed from `createdAt` over **all** workspaces
+    (`listWorkspaces`), not just the user's, so it counts the same
+    population as the number beside it.
+  - When N = 0 the tile keeps the service's own hint.
+  - `MetricTile` gained `hintTone="success"`.
+- **Owner search in My workspaces:** the `Workspace` view model now carries
+  `owners` (already returned by the API), and search also matches owner
+  UPNs. The placeholder reads "Search by name, owner, division...".
+
+**Why.** The owner approved step 1 of the plan for the reference's missing
+features: the items that need no backend.
+
+**Rejected.** Counting only the user's workspaces for the trend: it would
+compare a personal number with a tenant-wide total.
+
+### 2026-09-29 · Mountain artwork removed from the Home header
+
+**What.** The owner asked to remove the mountain picture.
+- `components/dashboard/home-header.tsx` no longer renders
+  `public/brand/polarisx-mountain.svg`.
+- The shallow header band keeps its pale sky tint and the greeting.
+- The SVG file is left in `public/brand/`, unused, so it can be restored or
+  deleted on request.
+
+**Rejected.** Deleting the asset outright: the owner asked to remove the
+picture from the page, not to discard the file.
+
+### 2026-09-29 · Home revision 3: the approved reference images as the visual authority (frontend only)
+
+**Why.** Revision 2 was not approved. The owner supplied the approved Home
+design (two images: the reference and a 2× copy of the same design). The
+realistic mountain in revision 2 was explicitly rejected; the design calls
+for a small, abstract, geometric one.
+
+**What changed.**
+- **Mountain** (`public/brand/polarisx-mountain.svg`): replaced with a
+  small, abstract, low-poly range. Pale two-tone faces, low contrast,
+  fading in from the left, in a 520×96 viewBox, drawn 84px high at the
+  bottom-right of the header band.
+- **Header:** a shallow band (about 86px) with a left-to-right sky tint
+  from the tokens (`canvas` → `brand-muted` → `primary/15`), with the
+  greeting on the left. The KPIs are no longer inside it.
+- **KPIs:** white tiles with a subtle shadow and a 32px tinted icon, still
+  compact.
+- **Command bar:**
+  - a split **Create workspace**, whose chevron holds the GADD and Five
+    Arrows deal sites;
+  - 36px bordered secondary buttons with blue icons;
+  - "…" at the far right, holding "Describe a task…" (the dialog).
+- **Needs your attention:** rows with 24px tinted icon squares, the type in
+  its colour, "workspace – reason", a coloured status and a date.
+- **Storage overview (new, beside the attention panel):** there is no
+  storage API, so it shows the design's structure (total, bar, Active /
+  Archived / Other) with "Not reported yet" and dashes. No figures are
+  invented.
+- **My workspaces:**
+  - search, Filter and "…" in the header;
+  - pill tabs;
+  - a bordered inner table with a light header;
+  - row checkboxes (the selection count, with Clear);
+  - compact sensitivity chips and tinted status pills.
+  - **Filter** filters by status and sensitivity over the loaded rows,
+    using only the values present.
+  - **"…"** holds Refresh (refetches the Home data) and View all
+    workspaces.
+  - Issues shows from 1536px, so the table fits at 1366px.
+- **Recent activity:** moved below My workspaces, still compact.
+- **Sidebar:** a solid blue selected item; a 28px mark and a 17px wordmark;
+  slightly more legible section labels.
+- **Shared components:** `DataTable` gained optional selection;
+  `StatusIndicator` a `pill` variant; `SensitivityBadge` a `compact`
+  variant; `CommandBar` a split `primaryMenu`, with "More actions" pushed
+  right; `Panel` a subtle shadow and 16px titles.
+
+**Not implemented from the reference, because the data or function doesn't
+exist:**
+- storage figures;
+- "↑ 3 this month";
+- Last activity;
+- the favourite star;
+- an Access review row in "Needs your attention" (no real access-review
+  data exists; the backend count is hard-coded).
+
+### 2026-09-29 · Home revision 2: the target mock-up as the visual authority (frontend only)
+
+**Why.** The owner rejected revision 1. It was a restyle of the old
+dashboard: large KPI cards, a big button row and task field, boxed panels,
+and a geometric mountain strip. The owner asked for the mock-up's
+composition, scale and density, with the app's real data and functions.
+
+**What changed.**
+- **Mountain** (`public/brand/polarisx-mountain.svg`), redrawn as an
+  atmospheric scene:
+  - a cold radial sky;
+  - a faint far range;
+  - a main range with snow-lit west faces and shadowed east faces;
+  - ridge lines, foothills and blurred haze;
+  - a mist that settles into the canvas colour.
+  It is shown in a 220px band behind the greeting (`object-contain`,
+  bottom-right, clipped to the header), with no band or border.
+- **Header:** the greeting and the KPI row share the scene. The KPI tiles
+  are compact: 28px icon, 20px value, about 76px tall, lighter border.
+- **Command bar:** 32px buttons, lighter secondary buttons. "Describe a
+  task" moved into "More actions", where it opens a dialog. `resolveIntent`
+  is unchanged.
+- **Needs your attention:** a one-line action queue (type · workspace –
+  reason · status · date). The whole row opens the flow, with no per-row
+  buttons.
+- **Recent activity:** secondary; one truncated line per event, the detail
+  as a tooltip.
+- **My workspaces:**
+  - title only, with pill tabs and counts;
+  - compact search;
+  - 40px rows and 36px header;
+  - five rows visible above the fold at 1440×900.
+- **Shell:**
+  - navigation 224px, 32px items, 13px text, 16px icons, quieter section
+    labels, smaller brand block, lighter footer;
+  - top bar 48px, with search at the left and no page title on Home (other
+    pages keep theirs).
+- **Panels:** lighter borders; titles 15px; descriptions removed on Home.
+- **`next.config.mjs`:** `devIndicators.position: 'bottom-right'`, so Next's
+  development badge no longer covers the "by REN-IT" footer. It has no
+  effect on builds.
+
+**Unchanged:** data sources, API calls, flows, row actions, test IDs, and
+every page other than Home, apart from the shared shell dimensions.
+
+**Rejected.** Distorting the mountain vector with
+`preserveAspectRatio="none"` to get a wider range: it flattens the peaks.
+Scaling and positioning a correctly proportioned scene instead.
+
+### 2026-09-29 · PolarisX UI redesign, milestone 1: design foundation and the Home command centre (frontend only)
+
+**What.** Plan in `docs/ui-redesign-plan.md`. Only the shell and Home are
+redesigned. Every other page keeps its content and now sits inside the new
+shell. Nothing is committed.
+
+- **Tokens** (`app/globals.css`):
+  - font Segoe UI Variable → Segoe UI → Geist → `system-ui`;
+  - a governance purple and destructive-muted tone;
+  - a `canvas` colour;
+  - a deeper midnight navy for the navigation;
+  - shell sizes: navigation 240px, icon rail 56px, top bar 52px.
+- **Brand:**
+  - `public/brand/polarisx-mark.svg`, a thin eight-point compass star,
+    also inlined as `PolarisXMark`;
+  - `public/brand/polarisx-mountain.svg`, a hand-authored layered polar
+    range in low-intensity ice blue that fades out behind the heading;
+  - `app/icon.svg` redrawn with the mark.
+- **Shared components:**
+  - new `MetricTile`, `StatusIndicator` (in `status.tsx`), `DataTable`,
+    `ProgressBar`, `CommandBar` and `Panel`;
+  - `WorkspaceStatusIndicator`;
+  - a `governance` tone;
+  - `useShellNavigation` (`app-shell.tsx`), so Home can open real pages.
+- **Shell:**
+  - the sidebar has the brand header, sentence-case sections, 18px icons,
+    a clearer active state, and a REN-IT footer;
+  - the account menu moved to the top bar's profile menu;
+  - the top bar has page context, search with the new placeholder, the
+    environment indicator (same logic and test IDs), notifications, help,
+    and a profile menu with connectivity checks and MSAL sign-out.
+- **Home:**
+  - a header with the greeting (the signed-in user's name from `/me`) over
+    the mountain artwork;
+  - four KPI tiles from `/dashboard/metrics`;
+  - a command bar: Create workspace, then Manage, Review and Migrate, with
+    GADD and Five Arrows in the overflow menu, and the free-text task box
+    kept as "Describe a task";
+  - "Needs your attention", derived from the user's workspaces;
+  - Recent activity (audit);
+  - My workspaces on `DataTable`, with tabs and counts, search, sorting,
+    pagination, a SharePoint link on each name, and the same row actions,
+    including owners confirming a control.
+
+**Fabricated numbers removed from the UI:**
+- the navigation counters (5, 2, 1, 3), now real metric counts or none;
+- "Notifications · 4 new" and its red dot;
+- the Home "Pending your action" panel, whose access-review count is
+  hard-coded to 5 server-side. It was replaced by the derived attention
+  list.
+
+The backend was not changed, and that hard-coded 5 is reported.
+
+**Removed from the navigation:** Audit and Settings, which only opened a
+"Not available in this release" placeholder.
+
+**Deleted (unused after the redesign):** `ai-command-panel.tsx`,
+`governance-overview.tsx`, `pending-actions.tsx`. Their behaviour lives in
+the new command bar and sections.
+
+**Fixed:** Base UI threw "MenuGroupContext is missing" for a
+`DropdownMenuLabel` outside a group. The old sidebar account menu had the
+same structure. The new profile menu wraps it.
+
+**Rejected:**
+- Fluent UI icons: lucide is already the single family in about 60 files,
+  and switching would add a dependency and restyle every page before Home
+  is approved.
+- A storage overview: there is no storage API, so it is omitted rather than
+  invented.
+- Rewriting `MyWorkspacesTable`: the My Workspaces page still uses it, so
+  Home got its own table.
+
 <<<<<<< HEAD
 ### 2026-09-27 · Create flow shows the provisioned site's URL in the conversation panel
 
@@ -2567,6 +3458,715 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-29 — Commit and push the redesign (branch `ui-redesign`)
+
+- **Request:** "go ahead" (commit and update).
+- **Checked:** the API deploy runs only on a push to `master`, not on
+  branches or pull requests. The API tests passed: 273 passed, 22 skipped.
+- **Done:**
+  - created the branch `ui-redesign` from `master`;
+  - staged all changes (`git add -A`) and committed;
+  - pushed to `origin`.
+  Results follow in the next entry.
+- **Not done:** no merge into `master` and no direct deployment; the stash
+  was not touched.
+
+### 2026-09-29 — How to commit and update staging: explained (no action taken)
+
+- **Request:** how to commit and update.
+- **Read (only):** `.github/workflows/*`, `git status` (77 changed paths on
+  `master`), `git stash list`, and the remote.
+- **Findings:**
+  - A push to `master` runs `web.yml`, which only type-checks and builds.
+  - A push that touches `services/api/**` also runs
+    `deploy-service-container-api.yaml`. That deploys the API to Azure
+    Functions and runs `alembic upgrade head`, which would apply migration
+    0011 (last-activity columns and the `workspace_favourites` table) to the
+    deployed database.
+  - No workflow in the repository deploys the frontend. It is hosted
+    elsewhere, possibly a Vercel Git integration (`@vercel/analytics` is a
+    dependency); this was not confirmed.
+- **Not done:** no commit, push, merge or deployment. Waiting for the user's
+  explicit go-ahead and their choice of what to include.
+
+### 2026-09-29 — "No change visible" on the archive forms: investigated (no code change)
+
+- **Report:** the user saw no change on the three archive pages.
+- **Checked:**
+  - The dev server on :3000 is up and serving; its log shows no errors.
+  - A fresh Playwright browser against localhost:3000 opened Microsoft 365
+    Archive: files and got the new design. A back-navigation step in the
+    check script then failed, so the site and Blob forms were not
+    re-checked in this run. The earlier QA screenshots show all three.
+  - `git status` shows `archive-restore-page.tsx` modified and
+    `archive-illustrations.tsx` new, uncommitted.
+- **Likely causes:** the user is viewing the deployed staging site (their
+  reference images show "staging · microsoft-graph"), which has none of
+  these uncommitted local changes, or a cached browser tab. Also, the forms
+  appear only after choosing Preview on the Archive & Restore overview.
+- **Not done:** no code change, no commit, no deployment.
+
+### 2026-09-29 — Archive preview forms redesign (frontend only; not committed)
+
+- **Request:** update the three archive pages to the mock-ups.
+- **Added:** `components/operations/archive-illustrations.tsx`.
+- **Edited:** `components/operations/archive-restore-page.tsx` (the forms
+  and imports) and this log.
+- **Visual QA:** screenshots of all three forms at 1920, 1440 and 390 px.
+  Submit stays disabled; no horizontal scroll; no page errors.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E: 6 passed, 1 skipped (the existing skip). The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Brighter icons and labels (frontend only; not committed)
+
+- **Request:** why aren't the icons as bright and clear as in the mock-up?
+- **Edited:**
+  - `app/globals.css` (the primary blue; the SharePoint tokens);
+  - `components/shared/sharepoint-logo.tsx`;
+  - `components/shared/status-badge.tsx`;
+  - `components/shared/list-page.tsx`;
+  - `components/dashboard/my-workspaces-table.tsx`;
+  - this log.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  - E2E: 6 passed, 1 skipped (the existing skip).
+  - Screenshots of Home and My Workspaces at 1440, plus a 2× close-up; no
+    page errors. The active nav item was confirmed to use the new primary.
+  - The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Recertify & Renew, Certifications redesign; Policies whitespace (frontend only; not committed)
+
+- **Request:** update Recertify & Renew and Certifications to the mock-ups;
+  tighten the Policies page, which had too much white space, so it fits one
+  screen.
+- **Edited:**
+  - `components/shared/list-page.tsx`;
+  - `components/administration/policies-page.tsx`;
+  - `components/governance/lifecycle-badges.tsx`;
+  - `components/governance/recertify-renew-page.tsx`;
+  - `components/governance/certifications-page.tsx`;
+  - this log.
+- **Visual QA:** screenshots of all three pages at 1920, 1440 and 390 px;
+  no horizontal scroll, no page errors.
+  - The Recertify tabs show 4 checkboxes and 4 radios; Due soon filters the
+    queue to 4.
+  - The Certifications Overdue card filters the table to 2 rows.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E: 6 passed, 1 skipped (the existing skip). The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Policies page restyle (frontend only; not committed)
+
+- **Request:** update the Policies page to the supplied image.
+- **Edited:** `components/administration/policies-page.tsx` and this log.
+- **Visual QA:** screenshots at 1440, 1920, 1024 and 390 px.
+  - The Warning card filters to 2 rules; searching "deal" finds 1; the
+    expand works; turning a switch off updates the Blocking count.
+- **Fixed during QA:** horizontal scroll at narrow widths. The cause was an
+  absolutely positioned sr-only label escaping the table's non-positioned
+  scroll container. The container is now `relative`, the wrapper has
+  `w-full min-w-0`, and the columns hide responsively.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E: 6 passed, 1 skipped (the existing skip). The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Templates page redesign (frontend only; not committed)
+
+- **Request:** did you update the Templates page? It had not been updated,
+  so it was redesigned to the mock-up.
+- **Edited:** `components/administration/templates-page.tsx` and this log.
+- **Visual QA:** screenshots at 1440, 1920 and 390 px: 5 cards; the GADD
+  filter shows 1; View contents opens the sheet. No page errors, no
+  horizontal scroll.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E: 6 passed, 1 skipped (the existing skip). The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Replace the three workspace-type marks (frontend only; not committed)
+
+- **Request:** use the Templates mock-up's icons for GADD, External
+  Collaboration and Five Arrows on every page that shows them; keep them
+  clean and bright.
+- **Edited:**
+  - `components/shared/product-marks.tsx`;
+  - `components/workspace/create-workspace-page.tsx`;
+  - `components/dashboard/my-workspaces-table.tsx`;
+  - `app/globals.css`;
+  - this log.
+- **Tried:** the first script patch missed the CSS theme lines, which were
+  then added directly.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  - E2E: 6 passed, 1 skipped (the existing skip).
+  - Screenshots of Create Workspace, My Workspaces and Manage Workspace at
+    1440×900, plus 3× close-ups of the marks; no page errors.
+  - The local API was reset afterwards.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Migration History restyle (frontend only; not committed)
+
+- **Request:** update the page to the supplied image.
+- **Edited:**
+  - `components/operations/migration-history-page.tsx`;
+  - `components/operations/migration-shared.tsx` (`Progress labelFirst`,
+    and a slightly darker progress text);
+  - `components/shared/list-page.tsx` (`downloadCsv`);
+  - this log.
+- **Visual QA:** a Playwright-only fixture response at 1920, 1440 and 1366.
+  - The failed chip, search, error expansion and Details sheet all work.
+  - At 1440 the Source → Destination column was cramped, so it moved to 2xl
+    with a compact route line below that.
+  - No page errors, no horizontal scroll.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E: 6 passed, 1 skipped (the existing skip). The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Migration forms redesign (frontend only; not committed)
+
+- **Request:** update the File share and SharePoint migration pages to the
+  two mock-ups.
+- **Added:** `components/operations/migration-form-parts.tsx`.
+- **Edited:** `components/operations/new-migration-page.tsx` (form markup
+  and imports; the page header moved to the picker only) and this log.
+- **Fixed during QA:**
+  - design-check annotations for the product mark sizes;
+  - an invalid JSX comment between attributes;
+  - unused imports;
+  - a 390 px horizontal overflow from the step indicator (narrower steps on
+    small screens).
+- **Visual QA:** the File share form (another share, and governed
+  workspace), the SharePoint form and the Archive & Restore → Restore form,
+  at 1440 and 390 px. The step indicator moves Source → Review as fields
+  are filled, and submit enables when valid. No page errors, no horizontal
+  scroll.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E: 6 passed, 1 skipped (the existing skip). The local API was reset
+  afterwards.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — New Migration visual update (frontend only; not committed)
+
+- **Request:** update the page to the mock-up, with clear, bright ticks and
+  icons.
+- **Edited:** `components/operations/new-migration-page.tsx`,
+  `e2e/tests/migration.spec.ts` and this log.
+- **Tried:** the first pass used the primary blue for the ticks, which still
+  looked muted, so they now use `--mark-blue`.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  - Screenshots at 1440 and 390 px: no horizontal scroll, no page errors.
+  - E2E (`create-workspace`, `migration`, `manage-workspace`): all passed
+    except the migration run, which is skipped locally (no migration
+    engine). The heading change in that spec is therefore unexercised
+    locally.
+  - The local API was reset afterwards.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Confirm the change is on localhost:3000 (no code change)
+
+- **Request:** is the logo change live on localhost:3000?
+- **Checked:** the dev server answers 200 on :3000 and the API answers 200 on
+  :8000. `app-sidebar.tsx` has the `pt-2` header, and the dev server
+  hot-reloads source changes.
+- **Not done:** no edits, no commit.
+
+### 2026-09-29 — Sidebar logo closer to the top (frontend only; not committed)
+
+- **Request:** place the logo slightly closer to the top; show a mock.
+- **Edited:** `components/app-shell/app-sidebar.tsx` (`SidebarHeader`, `pt-4`
+  → `pt-2`) and this log.
+- **Checks:** a Home screenshot at 1440×900, with no page errors.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Create Workspace icons back, single typeface, earlier sidebar logo (frontend only; not committed)
+
+- **Request:** they didn't mean reverting Create Workspace. They wanted the
+  main PolarisX logo placement from one version earlier, and every font on
+  the page the same, keeping the recent icons.
+- **Edited:**
+  - `components/shared/product-marks.tsx`;
+  - `components/workspace/create-workspace-page.tsx`;
+  - `components/dashboard/my-workspaces-table.tsx`;
+  - `app/globals.css`;
+  - `components/shared/polaris-mark.tsx`;
+  - `components/app-shell/app-sidebar.tsx`;
+  - this log.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed,
+  and E2E (`create-workspace`, `manage-workspace`) passed. Screenshots at 1×
+  and 3×. The local API was reset afterwards.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Restore the previous Create Workspace version (frontend only; not committed)
+
+- **Request:** fonts inconsistent and logo placement imprecise; bring back
+  the earlier version, with consistent fonts.
+- **Edited:**
+  - `components/shared/product-marks.tsx`;
+  - `components/workspace/create-workspace-page.tsx`;
+  - `components/dashboard/my-workspaces-table.tsx`;
+  - `app/globals.css`;
+  - this log.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed,
+  and E2E (`create-workspace`, `manage-workspace`) passed. The screenshot
+  matches the earlier version. The local API was reset afterwards.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Real logo asset in the sidebar; Create Workspace marks (frontend only; not committed)
+
+- **Request:** use the actual PolarisX star at 32×32 without distortion, with
+  10–12 px spacing and the current text sizes; an icon-only asset for compact
+  and favicon use; review Create Workspace against the reference image.
+- **Tried:** Pillow isn't installed, and no package was added. The star was
+  extracted with Playwright/Chromium canvas instead. The first crop was too
+  loose, so it was re-cropped to the visible bounds.
+- **Added:** `public/brand/polarisx-star{,-32,-64,-96,-192}.png`.
+- **Edited:**
+  - `components/shared/polaris-mark.tsx`;
+  - `components/app-shell/app-sidebar.tsx`;
+  - `app/icon.svg`;
+  - `components/shared/product-marks.tsx`;
+  - `components/workspace/create-workspace-page.tsx`;
+  - `components/dashboard/my-workspaces-table.tsx`;
+  - `app/globals.css`;
+  - this log.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  - E2E: 6 passed, 1 skipped (the existing skip).
+  - Screenshots at 1× and 3×: the star renders 32×32 from the 32 px and 96
+    px files respectively; no page errors.
+  - The local API was reset afterwards.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Logo trial: brand text sizes (frontend only; not committed)
+
+- **Request:** keep the "PolarisX" and "Workspace Governance" sizes of the
+  reference; show one page.
+- **Edited:** `components/app-shell/app-sidebar.tsx` and this log.
+- **Tried:** a 15px subtitle overflowed the sidebar, and a 14px one with the
+  old padding truncated. The padding is now tighter.
+- **Checks:** `tsc` clean and `pnpm check:design` passed. A Home screenshot
+  at 1440×900 shows the full subtitle and no page errors.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Logo trial: fix distortion (frontend only; not committed)
+
+- **Request:** the star looked distorted; they want a clean star and a clear
+  X.
+- **Edited:** `components/shared/polaris-mark.tsx`, `app/globals.css` and
+  this log.
+- **Checks:** `tsc` clean and `pnpm check:design` passed. Brand screenshots
+  at 1× and 3×: no page errors.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Try the new logo; Home only (frontend only; not committed)
+
+- **Request:** try the supplied logo and show only the first page.
+- **Edited:**
+  - `components/shared/polaris-mark.tsx`;
+  - `components/app-shell/app-sidebar.tsx`;
+  - `app/globals.css` (the star tokens);
+  - this log.
+- **Checks:** `tsc` clean and `pnpm check:design` passed. A Playwright
+  screenshot of Home at 1440×900 at 2× scale, plus a close-up of the brand:
+  no page errors.
+- **Not run:** build and E2E. This is a visual trial awaiting approval.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — My Workspaces and Migration History redesign (frontend only; not committed)
+
+- **Request:** apply the two mock-ups, with icons small and sharp, not dull.
+- **Edited:**
+  - new `components/shared/list-page.tsx`;
+  - `components/shared/data-table.tsx`;
+  - `components/workspace/workspace-catalog-page.tsx`;
+  - `components/dashboard/my-workspaces-table.tsx`;
+  - `components/operations/migration-history-page.tsx`;
+  - `components/operations/migration-shared.tsx`;
+  - this log.
+- **Tried:** creating two local migrations for QA. The API refused: no
+  migration engine is configured locally. Nothing was created.
+- **Visual QA:**
+  - Migration History was checked with a Playwright-only fixture response
+    (rows labelled "[QA fixture]"). The fixture is not in the app.
+  - Screenshots at 1920, 1440, 1366 and 390 px: no horizontal page scroll.
+  - Tabs, search, error expansion and the Details sheet were exercised.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E (`create-workspace`, `migration`, `manage-workspace`): 6 passed, 1
+  skipped (the existing skip). The local API was restarted afterwards.
+- **Not done:** no backend, API, Microsoft 365 or Azure changes; no commit
+  or push.
+
+### 2026-09-29 — Manage Workspace final visual implementation (frontend only; not committed)
+
+- **Request:** make the page look like the approved mock-up without changing
+  behaviour, APIs or data; add a regression E2E test; QA at three sizes.
+  The images attached to this prompt didn't include Manage Workspace, so the
+  mock-up from the previous prompt was used.
+- **Edited:**
+  - `components/workspace/manage-workspace-page.tsx`,
+    `workspace-access-panel.tsx`, `principal-picker.tsx` and
+    `unique-permissions.tsx` (presentation only);
+  - new `e2e/tests/manage-workspace.spec.ts`;
+  - `e2e/playwright.config.ts` (production ignore list);
+  - this log.
+- **Manual checks** (Playwright scripts against the local app and in-memory
+  API):
+  - screenshots at 1920×1080, 1440×900 and 1366×768, with no horizontal
+    scroll;
+  - Copy site URL (clipboard read back);
+  - Open site in SharePoint (`window.open` with the site URL);
+  - add a group, then View members (the dialog opened);
+  - Scan and Scan again, Scan all, the list pills and counts updated;
+  - tree expand and collapse, and the item sheet opens;
+  - no page errors.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E (`create-workspace`, `migration`, `manage-workspace`): 6 passed, 1
+  skipped (the existing skip).
+- **API:** restarted before and after the runs, to clear QA and test data.
+- **Not done:** no backend, API contract, Microsoft 365 or Azure changes; no
+  commit or push. The stash and the conflict markers were left untouched.
+- **Not verified:** the red Policy violation button and its dialog. No seeded
+  workspace has recorded control gaps, so the button can't appear locally.
+  The code path is unchanged from before.
+
+### 2026-09-29 — Manage Workspace redesign (frontend only; not committed)
+
+- **Request:** redesign Manage Workspace to the mock-up, with bright icons,
+  tight and presentable.
+- **Edited:**
+  - `components/workspace/manage-workspace-page.tsx`;
+  - `workspace-access-panel.tsx`;
+  - `unique-permissions.tsx`;
+  - `principal-picker.tsx`;
+  - `components/shared/product-marks.tsx` (`WorkspaceTypeMark`);
+  - this log.
+- **Checks:**
+  - `tsc`, `pnpm check:design` and `pnpm build` passed.
+  - Playwright screenshots at 1440 px and 390 px: no horizontal scroll after
+    a grid `min-w-0` fix. The only console error is the existing 404 for "no
+    scan yet".
+  - E2E (`create-workspace`, `migration`): 3 passed, 1 skipped. The local API
+    was restarted afterwards.
+- **Not done:** no commit, push, or backend, Microsoft 365 or Azure changes.
+
+### 2026-09-29 — Brighter icons on Create Workspace and New Migration (frontend only; not committed)
+
+- **Request:** reproduce the mock-up's icons, especially Teams and External
+  Collaboration, and brighten the dull ones.
+- **Edited:**
+  - new `components/shared/product-marks.tsx`;
+  - `app/globals.css` (the `--mark-*` tokens);
+  - `components/shared/sharepoint-logo.tsx`;
+  - `components/workspace/create-workspace-page.tsx`;
+  - `components/operations/new-migration-page.tsx`;
+  - this log.
+- **Read:** the policy rule ids from the local API
+  (`POST /api/v1/workspaces/policy-check`), to map the icons.
+- **Checks:**
+  - `tsc`, `pnpm check:design` and `pnpm build` passed.
+  - Playwright screenshots of both pages, plus close-ups of the marks: no
+    page errors, and the type hand-off still works.
+  - E2E (`create-workspace`, `migration`): 3 passed, 1 skipped. The local API
+    was restarted afterwards.
+- **Not done:** no commit, push, or backend, Microsoft 365 or Azure changes.
+
+### 2026-09-29 — Archive & Restore icons and layout from the reference image (frontend only; not committed)
+
+- **Request:** match the Archive & Restore page to the supplied image,
+  especially its icons.
+- **Edited:**
+  - `components/operations/archive-restore-page.tsx`: the header, tabs,
+    approach cards, "Available today" row and Note banner.
+  - `e2e/tests/create-workspace.spec.ts`: an exact-text assertion on line
+    134.
+  - This log.
+- **Checks:**
+  - `tsc --noEmit`, `pnpm check:design` and `pnpm build` passed.
+  - Playwright QA at 1440 px and 390 px: no page errors, no horizontal
+    scroll, Blob restore disabled, the Restore button opens the restore form.
+  - E2E (`create-workspace`, `migration`): the first run failed on the loose
+    "Policy checks" match. After the fix: 3 passed, 1 skipped (as before).
+    The local API was restarted to clear the test data.
+- **Not done:** no commit, push, backend, Microsoft 365 or Azure changes. The
+  stash and the conflict markers were left untouched.
+
+### 2026-09-29 — New Migration and Create Workspace redesign (frontend only; not committed)
+
+- **Request:** update the New Migration and Create Workspace pages to the
+  two supplied designs, "sleek".
+- **Read:**
+  - `create-workspace-page.tsx`, `new-migration-page.tsx`,
+    `live-create-flow.tsx`, `create-flow.tsx`, `app-shell.tsx`;
+  - `lib/api/{types,client}.ts`;
+  - the live `/catalog/workspace-types`;
+  - the `policy.py` rule titles.
+- **Edited:**
+  - `components/workspace/{create-workspace-page,live-create-flow,create-flow}.tsx`;
+  - `components/operations/new-migration-page.tsx`,
+    `components/app-shell/app-shell.tsx`;
+  - `e2e/tests/migration.spec.ts`;
+  - this log.
+- **QA** (scratchpad Playwright, `pages-v1`, 1440 and 1366px):
+  - choosing GADD Deal Site and continuing opens the flow with "A gadd deal
+    site." recorded and the name question next;
+  - File Share → Continue opens the form;
+  - no page errors.
+  - **Fixed during QA:** `role="listitem"` on the option buttons hid their
+    button role (removed); the policy list was too long (capped).
+- **Checks:**
+  - `tsc --noEmit` passed;
+  - `pnpm check:design` passed;
+  - `pnpm build` passed;
+  - E2E: `create-workspace.spec.ts` 3 of 3 passed; `migration.spec.ts`
+    skipped (it needs a real source site, as before).
+  - The local API was restarted to clear test data.
+- **Not done:** no backend or API changes; no commit or push.
+
+### 2026-09-29 — Last activity + favourites implemented; storage source documented (not committed)
+
+- **Request:** implement the Last activity API change and per-user
+  server-side favourites; document the Graph storage source without adding
+  `Reports.Read.All`; leave Archived unimplemented; keep the two earlier
+  frontend changes; run the checks; update the log; no commit or push.
+- **Backend:**
+  - **Edited:**
+    - `app/domain/models.py`, `app/store/memory.py`,
+      `app/db/repositories.py`;
+    - `app/api/{deps,schemas}.py`, `app/api/routes/workspaces.py`;
+    - `app/main.py` (the activity loop; CORS `PUT`), `function_app.py`
+      (the timer);
+    - `app/store/seed.py` (demo fixture values);
+    - `README.md` (endpoints).
+  - **Created:**
+    - `app/providers/site_activity.py`, `app/services/activity_service.py`;
+    - `alembic/versions/0011_last_activity_and_favourites.py`;
+    - `tests/test_site_activity.py` (10 tests), `tests/test_favourites.py`
+      (8 tests).
+- **Frontend:**
+  - **Edited:** `lib/api/{client,types,adapters}.ts`, `lib/view-models.ts`,
+    `components/dashboard/home-workspaces-table.tsx`.
+- **Docs:** created `docs/design/storage-overview-graph.md`. Microsoft Learn
+  pages were read to confirm endpoints, permission, columns, the concealed
+  names setting and latency.
+- **Database checks** (a throwaway `postgres:16-alpine` container on
+  `localhost:55432`, removed afterwards):
+  - `alembic upgrade head` → `downgrade 0010` → `upgrade head`: clean;
+  - a Postgres repository round trip (activity values; favourites
+    case-insensitive; add, remove);
+  - the full API suite against it: **294 passed**.
+- **Checks:**
+  - API suite without a database: **273 passed, 22 skipped** (the
+    database-only tests);
+  - `tsc --noEmit` passed;
+  - `pnpm check:design` passed;
+  - `pnpm build` passed;
+  - E2E `create-workspace.spec.ts`: **3 of 3**.
+- **Found and fixed during the browser check:** starring didn't persist,
+  because CORS allowed no `PUT`. Fixed, with a regression test.
+- **Browser check:**
+  - starring Project Atlas → `PUT … 204`, and it persisted across a reload;
+  - unstarring → `DELETE … 204`;
+  - Last activity shows seeded dates, and "—" for Project Meridian (no
+    site).
+- **Local API:** restarted three times (new code, the CORS fix, and a reset
+  after E2E).
+- **Not done:** no `Reports.Read.All` or any permission change; no Entra,
+  Microsoft 365, Azure or deployment change; no migration run against any
+  shared database (the Neon database is untouched); no commit or push.
+
+### 2026-09-29 — Step 1: KPI trend and owner search (frontend only; not committed)
+
+- **Request:** "yes", to implement the frontend-only items.
+- **Edited:**
+  - `lib/view-models.ts`, `lib/api/adapters.ts` (`owners`);
+  - `components/shared/metric-tile.tsx` (`hintTone`);
+  - `components/dashboard/home-metrics.tsx` (the trend);
+  - `components/dashboard/home-workspaces-table.tsx` (owner search,
+    placeholder);
+  - this log.
+- **Verified against the local API:**
+  - "↑ 1 this month": Legacy File Share Migration counts; Project Meridian
+    is excluded because it is awaiting approval;
+  - searching "whitfield" returns the 3 workspaces he owns.
+- **Checks:**
+  - `tsc --noEmit` passed;
+  - `pnpm check:design` passed;
+  - `pnpm build` passed;
+  - E2E `create-workspace.spec.ts`: 3 of 3 passed.
+- **API:** restarted afterwards to clear the workspace the test created.
+- **Not done:** no backend changes, no commit.
+
+### 2026-09-29 — What the reference's missing Home features would need (read only)
+
+- **Request:** what is needed to implement the reference's KPI trend,
+  Storage overview, and My workspaces extras (Last activity, favourites,
+  owner search).
+- **Read:**
+  - `services/api/app` searched for storage, quota, last-activity,
+    favourite and usage-report fields: none exist;
+  - `lib/api/types.ts` and `schemas.py` `WorkspaceOut`: `owners` and
+    `createdAt` are already returned.
+- Answered with a per-item breakdown (frontend-only vs backend and
+  permissions).
+- **Not done:** no changes.
+
+### 2026-09-29 — Removed the mountain picture from Home
+
+- **Request:** "remove mountain picture".
+- **Edited:**
+  - `components/dashboard/home-header.tsx`: removed the `<img>` and updated
+    the comment;
+  - `docs/design-system.md`;
+  - this log.
+- **Checks:** `tsc --noEmit` and `pnpm check:design` passed.
+- **Screenshots:** `scratchpad/home-v4`; Home renders with no errors.
+- **Not done:** no commit, push or other change.
+
+### 2026-09-29 — Home revision 3 against the approved reference (frontend only; not committed)
+
+- **Request:** correct Home to the approved reference images; keep real
+  data and functions; no other page; no backend; no git operations.
+- **Edited:**
+  - `public/brand/polarisx-mountain.svg` (replaced);
+  - `components/dashboard/{home-header,home-dashboard,needs-attention,home-workspaces-table}.tsx`;
+  - `components/shared/{metric-tile,command-bar,panel,data-table,status,status-badge}.tsx`;
+  - `components/app-shell/app-sidebar.tsx`;
+  - this log.
+- **Created:** `components/dashboard/storage-overview.tsx`.
+- **Iterations** (scratchpad Playwright captures):
+  1. the storage panel was too tall, leaving the attention panel with empty
+     space → compacted;
+  2. the band and peaks were too pale → deepened;
+  3. the storage note wrapped → shortened;
+  4. the table clipped at 1366px → Issues shown from 2xl.
+- **Checks:**
+  - `tsc --noEmit` passed;
+  - `pnpm check:design` passed;
+  - `pnpm build` passed;
+  - E2E `create-workspace.spec.ts`: 3 of 3 passed.
+  - The local API was then restarted to clear the workspace the test
+    created.
+- **QA screenshots** (new folder `scratchpad/home-v3`):
+  - Home at 1920×1080, 1440×900 and 1366×768, as the viewport and as a full
+    page;
+  - navigation expanded and collapsed;
+  - "…" menu and the "Describe a task" dialog.
+  No page errors.
+- **Not done:** no commit, push, merge, rebase, reset or stash operations; no
+  backend changes; the conflict markers committed in this file are
+  untouched; no other page redesigned.
+
+### 2026-09-29 — Home revision 2 against the target mock-up (frontend only; not committed)
+
+- **Request:** revision 1 was not approved. Rebuild Home to match the target
+  mock-up's composition, keep real data, and change no other page or any
+  backend.
+- **Edited:**
+  - `public/brand/polarisx-mountain.svg` (redrawn), `app/globals.css`
+    (shell sizes);
+  - `components/app-shell/{app-sidebar,top-bar}.tsx`;
+  - `components/dashboard/{home-dashboard,home-header,needs-attention,recent-activity,home-workspaces-table,home-metrics}.tsx`;
+  - `components/shared/{metric-tile,command-bar,panel,data-table}.tsx`;
+  - `next.config.mjs` (development indicator position only);
+  - `docs/design-system.md`, `docs/ui-redesign-plan.md`, this log.
+- **Iterations** (each checked by a scratchpad Playwright capture):
+  1. the command row was washed out by the header artwork overflowing →
+     clipped the header;
+  2. the artwork was cropped by `object-cover` → `object-contain`;
+  3. the range was too small → a 190px band;
+  4. it was still smaller than the target → a 220px band, deeper shadows;
+  5. the attention and activity panels had unequal heights → stretched.
+- **Checks:**
+  - `tsc --noEmit` passed;
+  - `pnpm check:design` passed;
+  - `pnpm build` passed;
+  - E2E `create-workspace.spec.ts`: 3 of 3 passed against a fresh local
+    API.
+- **Local servers:**
+  - the API was restarted twice to reset in-memory data (before and after
+    E2E);
+  - `pnpm dev` stayed on http://localhost:3000.
+- **QA screenshots** (new folder `scratchpad/home-v2`):
+  - Home at 1920×1080, 1440×900 and 1366×768, each as the viewport and as a
+    full page;
+  - navigation expanded and collapsed;
+  - the "More actions" menu and the "Describe a task" dialog.
+  No page errors.
+- **Not done:** no commit, push or merge; no backend, API, Entra, Graph,
+  Microsoft 365, Azure or deployment changes; no other page redesigned.
+
+### 2026-09-29 — UI redesign milestone 1: foundation and Home (frontend only; not committed)
+
+- **Request:** redesign the frontend toward the PolarisX target mock-up,
+  foundation and Home only; inspect first; write a plan; run the real app;
+  report and stop. No commit, push, merge, stash operations or backend
+  changes.
+- **Repository state found:**
+  - on `master` at the user's merge `eb6ac90` ("Pulling master"), clean;
+  - **conflict markers are committed in this file**, at the Decisions and
+    Audit log section starts (from `838201c`). They were reported, **not
+    modified**. Today's entries sit above them. No markers are in any other
+    file;
+  - `stash@{0}` still holds the four archive design docs. Untouched.
+- **Read:** `package.json`, `app/globals.css`, `app/layout.tsx`, the shell
+  (`app-shell`, `app-sidebar`, `top-bar`, `nav-config`), every Home
+  component, the shared status and table components, `lib/icons.ts`,
+  `lib/api/{client,adapters}.ts`, `services/api/app/api/routes/dashboard.py`
+  (read only), the E2E specs and config, and `docs/design-system.md`.
+- **Created:**
+  - `docs/ui-redesign-plan.md`;
+  - `public/brand/polarisx-mark.svg`, `public/brand/polarisx-mountain.svg`;
+  - `components/shared/{metric-tile,progress-bar,command-bar,data-table,panel}.tsx`;
+  - `components/dashboard/{home-header,home-metrics,needs-attention,home-workspaces-table}.tsx`.
+- **Modified:**
+  - `app/globals.css`, `app/icon.svg`;
+  - `components/app-shell/{app-shell,app-sidebar,top-bar,nav-config}.tsx|ts`;
+  - `components/dashboard/{home-dashboard,recent-activity}.tsx`;
+  - `components/shared/{polaris-mark,status,status-badge}.tsx`;
+  - `lib/view-models.ts`, `lib/api/adapters.ts` (additive `siteUrl` and
+    `createdAt`);
+  - `scripts/check-design.mjs` (allows `PolarisXMark`);
+  - `docs/design-system.md`;
+  - `e2e/tests/create-workspace.spec.ts` (the create button is found by test
+    ID; the Home check asserts the attention list instead of a
+    `/dashboard/pending-actions` call).
+- **Deleted:** `components/dashboard/{ai-command-panel,governance-overview,pending-actions}.tsx`.
+- **Local servers:**
+  - stopped my earlier `next start :3000` and the demo-mode `next dev :3005`;
+  - started the API (`services/api`, `uvicorn` on :8000, its own `.env`,
+    with `API_KEY` blanked for that process only because the browser sends
+    no key; in-memory storage, mock provisioner);
+  - started `pnpm dev` with `NEXT_PUBLIC_POLARIS_DEV_USER` (the documented
+    local dev-user mechanism). It answers at **http://localhost:3000**;
+  - the API was restarted twice to reset in-memory data after the E2E runs.
+- **Checks:**
+  - `tsc --noEmit` passed;
+  - `pnpm check:design` passed;
+  - `pnpm build` passed;
+  - there is no lint script or ESLint configuration in the repository.
+- **E2E, against the local stack:**
+  - `create-workspace.spec.ts`: 3 of 3 passed on a fresh API. A rerun on the
+    same in-memory API fails on the duplicate "Project Northwind", which is
+    state, not code.
+  - `diagnostics.spec.ts`: 2 passed, 1 failed. That one expects durable
+    Postgres storage; this local API runs in memory. It is environmental and
+    not caused by this work.
+- **Visual QA** (scratchpad Playwright, read only):
+  - Home at 1920, 1440, 1366 and 1024px; the overflow menu, profile menu and
+    collapsed navigation;
+  - every other shell page opened with no runtime errors.
+  - Fixed during QA:
+    - the profile menu crash;
+    - attention reasons truncating;
+    - column balance;
+    - the environment pill wrapping;
+    - table columns at 1024 and 1366px;
+    - a redundant counter label.
+- **Not done:** no commit, push, merge or stash changes; no backend, API,
+  database, Entra, Graph, Microsoft 365, Azure or deployment changes.
 
 <<<<<<< HEAD
 ### 2026-09-27 — Exchange Online label route inspected (read only); merge clean-up found

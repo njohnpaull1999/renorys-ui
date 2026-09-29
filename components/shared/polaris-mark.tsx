@@ -1,9 +1,90 @@
 import { cn } from '@/lib/utils'
 
 /**
- * The Polaris mark — the same four-point star as the browser tab icon
- * (`app/icon.svg`). Identifies the product and its assistant; replaces the
- * generic "AI sparkle" (docs/design-system.md → Icons, rule 6).
+ * The PolarisX mark: an eight-point compass star, four slim cardinal points
+ * over four short diagonals. The vector source is
+ * `public/brand/polarisx-mark.svg`; it is inlined here so it takes its colour
+ * from `currentColor`.
+ */
+function MarkPaths() {
+  return (
+    <>
+      <path d="M12 .75 13.5 10.5 23.25 12 13.5 13.5 12 23.25 10.5 13.5.75 12 10.5 10.5Z" />
+      <path
+        fillOpacity={0.5}
+        d="M12 10.35 16.6 7.4 13.65 12 16.6 16.6 12 13.65 7.4 16.6 10.35 12 7.4 7.4Z"
+      />
+    </>
+  )
+}
+
+/**
+ * The full-colour logo star, for product identity (the navigation header,
+ * expanded and collapsed), after the approved logo artwork: four long
+ * cardinal points and four short diagonals, each split along its ridge into
+ * a light and a deep facet.
+ *
+ * Fixed geometry, solid fills and no overlapping transparency, so it renders
+ * crisply at small sizes. Colours: the `--mark-star-*` tokens. The raster cut
+ * of the artwork (`public/brand/polarisx-star*.png`) is kept for the favicon.
+ */
+const STAR = {
+  // Cardinal points, clockwise from the top: [light facet, deep facet].
+  cardinal: [
+    ['M12 .5 10.35 10.35 12 12Z', 'M12 .5 13.65 10.35 12 12Z'],
+    ['M23.5 12 13.65 10.35 12 12Z', 'M23.5 12 13.65 13.65 12 12Z'],
+    ['M12 23.5 13.65 13.65 12 12Z', 'M12 23.5 10.35 13.65 12 12Z'],
+    ['M.5 12 10.35 13.65 12 12Z', 'M.5 12 10.35 10.35 12 12Z'],
+  ],
+  // Diagonals, behind, clockwise from the top right: [light, deep].
+  diagonal: [
+    ['M18.6 5.4 12.9 9.4 12 12Z', 'M18.6 5.4 14.6 11.1 12 12Z'],
+    ['M18.6 18.6 14.6 12.9 12 12Z', 'M18.6 18.6 12.9 14.6 12 12Z'],
+    ['M5.4 18.6 11.1 14.6 12 12Z', 'M5.4 18.6 9.4 12.9 12 12Z'],
+    ['M5.4 5.4 9.4 11.1 12 12Z', 'M5.4 5.4 11.1 9.4 12 12Z'],
+  ],
+} as const
+
+export function PolarisXMark({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden
+      shapeRendering="geometricPrecision"
+      className={cn('size-6 shrink-0', className)}
+    >
+      {STAR.diagonal.map(([light, deep]) => (
+        <g key={light}>
+          <path d={light} style={{ fill: 'var(--mark-star)' }} />
+          <path d={deep} style={{ fill: 'var(--mark-star-deep)' }} />
+        </g>
+      ))}
+      {STAR.cardinal.map(([light, deep]) => (
+        <g key={light}>
+          <path d={light} style={{ fill: 'var(--mark-star-glow)' }} />
+          <path d={deep} style={{ fill: 'var(--mark-star)' }} />
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+/**
+ * The wordmark: "Polaris" in the surface's text colour and the "X" in
+ * Polaris blue, solid so it stays sharp.
+ */
+export function PolarisXWordmark({ className }: { className?: string }) {
+  return (
+    <span className={cn('font-bold tracking-tight', className)}>
+      Polaris<span style={{ color: 'var(--mark-star-x)' }}>X</span>
+    </span>
+  )
+}
+
+/**
+ * The mark on a brand tile. Identifies the PolarisX assistant in the
+ * conversational flows; replaces the generic "AI sparkle"
+ * (docs/design-system.md → Icons, rule 6).
  */
 export function PolarisMark({ className }: { className?: string }) {
   return (
@@ -14,8 +95,8 @@ export function PolarisMark({ className }: { className?: string }) {
       )}
       aria-hidden
     >
-      <svg viewBox="0 0 24 24" className="size-[62%]" fill="currentColor">
-        <path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" />
+      <svg viewBox="0 0 24 24" className="size-[64%]" fill="currentColor">
+        <MarkPaths />
       </svg>
     </span>
   )

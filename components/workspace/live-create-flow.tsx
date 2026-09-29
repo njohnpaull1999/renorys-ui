@@ -102,6 +102,19 @@ type Phase =
   | 'blocked'
   | 'failed'
 
+/** What choosing a workspace type sets on the request. Shared by the type
+ *  question and by a type chosen before the conversation starts. */
+function typePatch(chosen: WorkspaceTypeSpec | undefined, type: string): Partial<WorkspaceRequestBody> {
+  return {
+    workspaceType: type as WorkspaceRequestBody['workspaceType'],
+    templateId: chosen?.templateId ?? null,
+    // A locked type carries its own division; anything else is asked.
+    divisionCode: chosen?.lockedDivisionCode ?? null,
+    sensitivity: null,
+    externalSharing: null,
+  }
+}
+
 function buildSteps(
   body: WorkspaceRequestBody,
   specs: WorkspaceTypeSpec[],
@@ -116,17 +129,7 @@ function buildSteps(
       kind: 'choice',
       placeholder: 'Search workspace types…',
       choices: specs.map((s) => ({ label: s.type, hint: s.description })),
-      apply: (answer) => {
-        const chosen = specs.find((s) => s.type === answer)
-        return {
-          workspaceType: answer as WorkspaceRequestBody['workspaceType'],
-          templateId: chosen?.templateId ?? null,
-          // A locked type carries its own division; anything else is asked.
-          divisionCode: chosen?.lockedDivisionCode ?? null,
-          sensitivity: null,
-          externalSharing: null,
-        }
-      },
+      apply: (answer) => typePatch(specs.find((s) => s.type === answer), answer),
       echo: (answer) => `A ${answer.toLowerCase()}.`,
     },
     {
@@ -255,9 +258,13 @@ function buildSteps(
 
 export function LiveCreateFlow({
   seedPrompt,
+  initialType,
   onClose,
 }: {
   seedPrompt?: string
+  /** A type already chosen (the Create Workspace page): the conversation
+   *  records it as the first answer and continues from the next question. */
+  initialType?: string
   onClose: () => void
 }) {
   const [specs, setSpecs] = useState<WorkspaceTypeSpec[]>([])
@@ -337,6 +344,13 @@ export function LiveCreateFlow({
         )
         if (seedPrompt?.trim()) say('user', seedPrompt.trim())
         say('assistant', TYPE_QUESTION)
+        const chosen = initialType ? typeSpecs.find((s) => s.type === initialType) : undefined
+        if (chosen) {
+          say('user', `A ${chosen.type.toLowerCase()}.`)
+          setBody((b) => ({ ...b, ...typePatch(chosen, chosen.type) }))
+          setAnswered(true)
+          setStepIndex(1)
+        }
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return

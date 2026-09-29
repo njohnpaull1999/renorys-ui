@@ -2,11 +2,12 @@
 
 import { useId } from 'react'
 import type * as React from 'react'
-import { ArrowDown, ArrowRight } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowRight, Ban, CircleAlert, CircleCheck, CircleX, Clock3, Loader2 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { Progress as ProgressBar } from '@/components/ui/progress'
-import { ToneBadge, type Tone } from '@/components/shared/status'
+import type { Tone } from '@/components/shared/status'
 import type { FileShareLocation, MigrationJob, MigrationStatus } from '@/lib/api/types'
 import { displayText } from '@/lib/branding'
 
@@ -64,11 +65,49 @@ export function migrationTypeLabel(job: MigrationJob): string {
   return 'SharePoint → governed workspace'
 }
 
+const statusPill: Record<Tone, string> = {
+  success: 'bg-success-muted text-success',
+  warning: 'bg-warning-muted text-warning-foreground',
+  danger: 'bg-destructive-muted text-destructive',
+  info: 'bg-brand-muted text-primary',
+  governance: 'bg-governance-muted text-governance',
+  neutral: 'bg-muted text-muted-foreground',
+}
+
+/** An icon per status, so the column reads at a glance. */
+function statusIcon(status: MigrationStatus): LucideIcon {
+  switch (status) {
+    case 'Succeeded':
+      return CircleCheck
+    case 'PartiallySucceeded':
+      return CircleAlert
+    case 'AwaitingApproval':
+    case 'Queued':
+      return Clock3
+    case 'Failed':
+    case 'PolicyBlocked':
+      return CircleX
+    case 'Cancelled':
+      return Ban
+    default:
+      return Loader2
+  }
+}
+
 export function MigrationStatusBadge({ status }: { status: MigrationStatus }) {
   const s = statusView[status] ?? statusView.Queued
+  const Icon = statusIcon(status)
   return (
-    <span data-testid="migration-status" data-status={status} className="inline-flex">
-      <ToneBadge tone={s.tone}>{s.label}</ToneBadge>
+    <span
+      data-testid="migration-status"
+      data-status={status}
+      className={cn(
+        'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap',
+        statusPill[s.tone],
+      )}
+    >
+      <Icon className={cn('size-3.5 shrink-0', Icon === Loader2 && 'animate-spin')} aria-hidden />
+      {s.label}
     </span>
   )
 }
@@ -133,7 +172,7 @@ export function isStale(job: MigrationJob): boolean {
   return Date.now() - updated > STALE_AFTER_MS
 }
 
-export function Progress({ job }: { job: MigrationJob }) {
+export function Progress({ job, labelFirst = false }: { job: MigrationJob; /** Counts above the bar, as in the history table. */ labelFirst?: boolean }) {
   if (job.dryRun && job.isTerminal) {
     return (
       <span className="block max-w-[18rem] whitespace-normal text-xs text-muted-foreground">
@@ -175,13 +214,16 @@ export function Progress({ job }: { job: MigrationJob }) {
   const done = job.filesCopied + job.filesSkipped + job.filesFailed
   const pct = Math.min(100, Math.round((done / job.filesTotal) * 100))
   return (
-    <div className="flex min-w-[8rem] flex-col gap-1" data-testid="migration-progress">
+    <div
+      className={cn('flex min-w-[8rem] gap-1', labelFirst ? 'flex-col-reverse' : 'flex-col')}
+      data-testid="migration-progress"
+    >
       <ProgressBar
         value={pct}
         aria-label={`${pct}% of files processed`}
         className={cn('gap-0', job.filesFailed > 0 && '[&_[data-slot=progress-indicator]]:bg-warning')}
       />
-      <span className="text-xs text-muted-foreground">
+      <span className="text-xs text-foreground/75">
         {done} / {job.filesTotal} files · {formatBytes(job.bytesCopied)}
         {job.filesSkipped > 0 && ` · ${job.filesSkipped} skipped`}
         {job.filesFailed > 0 && (

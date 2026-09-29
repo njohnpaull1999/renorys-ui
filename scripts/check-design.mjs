@@ -33,7 +33,7 @@ const rules = [
     why: 'Icons are size-4 (16px), size-3.5 (14px) or size-5 (20px) (Icons → Sizes).',
     test: /<[A-Z][A-Za-z0-9]*\s+className="[^"]*\bsize-(2|2\.5|3|6|7|8)(?![\d.])/,
     // Avatars, marks and dots are not icons.
-    allow: /Avatar|PolarisMark|rounded-full|<span|<div/,
+    allow: /Avatar|PolarisX?Mark|rounded-full|<span|<div/,
   },
   {
     id: 'micro-label',

@@ -6,7 +6,9 @@ export interface NavItem {
   id: string
   label: string
   icon: LucideIcon
-  badge?: number
+  /** A `/dashboard/metrics` id whose value is shown as the item's counter.
+   *  Counters are only ever real: no metric, no counter. */
+  metricId?: string
   risk?: boolean
   /** Pages under this one, shown indented while any of them is open. The
    *  item itself opens the first. */
@@ -42,17 +44,17 @@ export const navGroups: NavGroup[] = [
     id: 'governance',
     label: 'Governance',
     items: [
-      { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview, badge: 5 },
-      { id: 'certifications', label: 'Certifications', icon: I.certification, badge: 2 },
+      { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview },
+      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
       { id: 'recertify-renew', label: 'Recertify & Renew', icon: I.recertify },
       {
         id: 'policy-violations',
         label: 'Policy Violations',
         icon: I.violation,
-        badge: 1,
+        metricId: 'm-violations',
         risk: true,
       },
-      { id: 'approvals', label: 'Approvals', icon: I.approval, badge: 3 },
+      { id: 'approvals', label: 'Approvals', icon: I.approval, metricId: 'm-approvals' },
     ],
   },
   {
@@ -78,8 +80,8 @@ export const navGroups: NavGroup[] = [
       { id: 'templates', label: 'Templates', icon: I.template },
       { id: 'policies', label: 'Policies', icon: I.policy },
       { id: 'access-governance', label: 'Access Governance', icon: I.accessGovernance },
-      { id: 'audit', label: 'Audit', icon: I.audit },
-      { id: 'settings', label: 'Settings', icon: I.settings },
+      // Audit and Settings were placeholders ("Not available in this
+      // release") and are left out until they exist.
     ],
   },
 ]

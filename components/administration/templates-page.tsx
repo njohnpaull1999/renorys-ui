@@ -17,19 +17,33 @@
  */
 
 import { useMemo, useState } from 'react'
-import { List, RefreshCw, TriangleAlert } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import {
+  Archive,
+  ArrowRight,
+  FolderOpen,
+  Info,
+  Layers,
+  LayoutGrid,
+  List,
+  RefreshCw,
+  Share2,
+  TriangleAlert,
+  UserRound,
+} from 'lucide-react'
 
+import { cn } from '@/lib/utils'
 import { ConceptIcon } from '@/lib/icons'
 import { getSiteTemplates, getWorkspaceTypes } from '@/lib/api/client'
 import type { SiteTemplate, TemplateList, WorkspaceTypeSpec } from '@/lib/api/types'
 import { useApi } from '@/hooks/use-api'
-import { SectionHeader } from '@/components/shared/section-header'
+import { ListPageHeader } from '@/components/shared/list-page'
+import { WorkspaceTypeMark } from '@/components/shared/product-marks'
 import { DataSourceBanner } from '@/components/shared/data-source'
 import { SensitivityBadge } from '@/components/shared/status-badge'
-import { ToneBadge, type Tone } from '@/components/shared/status'
+import { StatusIndicator, ToneBadge, type Tone } from '@/components/shared/status'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Sheet,
   SheetContent,
@@ -98,10 +112,33 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   )
 }
 
+/** A card fact: a small icon, the label, and the value under it. */
+function IconFact({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <div className="flex min-w-0 flex-col">
+        <dt className="text-xs text-muted-foreground">{label}</dt>
+        <dd className="text-[13px] font-medium text-foreground">{value}</dd>
+      </div>
+    </div>
+  )
+}
+
+/** Each workspace type's short name and card tint. */
+const typeView: Record<string, { short: string; tint: string }> = {
+  'Microsoft Team': { short: 'Team', tint: 'from-governance-muted' },
+  'SharePoint Site': { short: 'SharePoint', tint: 'from-teal-muted' },
+  'External Collaboration': { short: 'External', tint: 'from-warning-muted' },
+  'Five Arrows Deal Site': { short: 'Five Arrows', tint: 'from-brand-muted' },
+  'GADD Deal Site': { short: 'GADD', tint: 'from-mark-rose-muted' },
+}
+
 export function TemplatesPage() {
   const templates = useApi(getSiteTemplates)
   const types = useApi(getWorkspaceTypes)
   const [open, setOpen] = useState<SiteTemplate | null>(null)
+  const [filter, setFilter] = useState<string>('all')
 
   const specFor = useMemo(() => {
     const byType = new Map((types.data ?? []).map((s) => [s.type, s]))
@@ -112,19 +149,32 @@ export function TemplatesPage() {
   const needsPublishing = list.filter((t) => t.status === 'missing' || t.status === 'outdated')
   const unknown = list.some((t) => t.status === 'unknown')
 
+  // Filter chips: the workspace types the templates actually cover.
+  const presentTypes = [...new Set(list.flatMap((t) => t.workspaceTypes))]
+  const shown = filter === 'all' ? list : list.filter((t) => t.workspaceTypes.includes(filter as SiteTemplate['workspaceTypes'][number]))
+
   return (
-    <div className="flex flex-1 flex-col gap-6 p-6">
-      <SectionHeader
+    <div className="flex flex-1 flex-col gap-4 p-4 md:px-6 md:py-5">
+      <ListPageHeader
+        icon={Layers}
         title="Templates"
-        description="The site templates Polaris applies to every new site of their workspace type. In SharePoint they’re hidden from everyone but administrators, so only Polaris applies them."
-        action={
-          <Button variant="outline" onClick={templates.refresh} disabled={templates.loading}>
-            <RefreshCw data-icon="inline-start" />
+        description="Pre-configured templates that PolarisX applies to new sites in your workspaces."
+        actions={
+          <Button size="lg" className="px-4" onClick={templates.refresh} disabled={templates.loading}>
+            <RefreshCw className={cn(templates.loading && 'animate-spin')} aria-hidden />
             Refresh
           </Button>
         }
       />
       <DataSourceBanner error={templates.error} />
+
+      <div className="flex items-center gap-3 rounded-xl border border-primary/15 bg-brand-muted/50 px-4 py-2.5 text-[13px] text-foreground/80">
+        <Info className="size-4 shrink-0 text-primary" aria-hidden />
+        <p>
+          PolarisX applies these templates automatically to new sites. In SharePoint they&apos;re hidden from
+          everyone except administrators, so only PolarisX applies them.
+        </p>
+      </div>
 
       {needsPublishing.length > 0 && (
         <Alert>
@@ -142,32 +192,72 @@ export function TemplatesPage() {
           </AlertDescription>
         </Alert>
       )}
-      {unknown && (
-        <Alert>
-          <TriangleAlert aria-hidden />
-          <AlertDescription>
-            This API can’t reach SharePoint REST (no certificate configured), so it can’t tell whether the
-            templates are published.
-          </AlertDescription>
-        </Alert>
-      )}
+
+      <div className="flex flex-wrap items-center gap-2" aria-label="Filter templates by workspace type">
+        {[{ id: 'all', label: 'All templates', count: list.length }, ...presentTypes.map((type) => ({
+          id: type as string,
+          label: typeView[type]?.short ?? type,
+          count: list.filter((t) => t.workspaceTypes.includes(type)).length,
+        }))].map((chip) => {
+          const active = filter === chip.id
+          return (
+            <button
+              key={chip.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setFilter(chip.id)}
+              className={cn(
+                'inline-flex h-9 items-center gap-2 rounded-lg border px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none',
+                active
+                  ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                  : 'border-border/80 bg-card text-foreground hover:bg-muted/50',
+              )}
+            >
+              {chip.id === 'all' ? (
+                <Layers className="size-4" aria-hidden />
+              ) : (
+                <WorkspaceTypeMark type={chip.id} className="size-4" aria-hidden />
+              )}
+              {chip.label}
+              <span className={cn('font-medium', active ? 'text-primary-foreground/85' : 'text-muted-foreground')}>
+                ({chip.count})
+              </span>
+            </button>
+          )
+        })}
+      </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {templates.loading &&
           [0, 1, 2].map((i) => <Skeleton key={`skeleton-${i}`} className="h-72 w-full rounded-xl" />)}
-        {list.map((t) => {
+        {shown.map((t) => {
           const spec = specFor(t)
           const status = statusView(t)
+          const type = t.workspaceTypes[0]
           return (
-            <Card key={t.id} className="ring-1 ring-foreground/10" data-testid="template-card">
-              <CardHeader>
-                <div className="flex items-start justify-between gap-2">
-                  <CardTitle>{t.name}</CardTitle>
-                  <span className="shrink-0 text-xs text-muted-foreground">v{t.version}</span>
+            <article
+              key={t.id}
+              data-testid="template-card"
+              className="flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-xs"
+            >
+              <div className={cn('flex flex-col gap-3 bg-linear-to-b to-card px-5 pt-5 pb-3', typeView[type]?.tint ?? 'from-muted')}>
+                <div className="flex items-start gap-4">
+                  <span
+                    className="flex size-14 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-card shadow-xs" // design-ok: template type mark tile
+                    aria-hidden
+                  >
+                    <WorkspaceTypeMark type={type} className="size-9" /> {/* design-ok: workspace type mark */}
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="text-base font-semibold text-foreground">{t.name}</h3>
+                      <span className="shrink-0 rounded-md bg-card/80 px-1.5 py-0.5 text-xs font-semibold text-primary">
+                        v{t.version}
+                      </span>
+                    </div>
+                    <p className="text-[13px] text-muted-foreground">{t.description}</p>
+                  </div>
                 </div>
-                <CardDescription>{t.description}</CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-1 flex-col gap-3">
                 {spec && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {spec.allowedSensitivities.map((s) => (
@@ -175,29 +265,43 @@ export function TemplatesPage() {
                     ))}
                   </div>
                 )}
-                <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-                  <Fact label="Workspace type" value={t.workspaceTypes.join(', ')} />
-                  <Fact
-                    label="In use by"
-                    value={`${t.inUseBy} workspace${t.inUseBy === 1 ? '' : 's'}`}
-                  />
-                  {spec && <Fact label="External sharing" value={spec.allowedExternalSharing.join(', ')} />}
-                  {spec && <Fact label="Retention" value={`${spec.retentionYears} years`} />}
-                  <Fact label="Contents" value={contentsSummary(t)} />
-                </dl>
-                <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3">
-                  <span title={status.hint}>
-                    <ToneBadge tone={status.tone}>{status.label}</ToneBadge>
-                  </span>
-                  <Button variant="ghost" size="sm" onClick={() => setOpen(t)}>
-                    View contents
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+              </div>
+              <dl className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-x-4 gap-y-3 px-5 pt-2 pb-4">
+                <IconFact icon={LayoutGrid} label="Workspace type" value={t.workspaceTypes.join(', ')} />
+                <IconFact
+                  icon={UserRound}
+                  label="In use by"
+                  value={`${t.inUseBy} workspace${t.inUseBy === 1 ? '' : 's'}`}
+                />
+                {spec && (
+                  <IconFact icon={Share2} label="External sharing" value={spec.allowedExternalSharing.join(', ')} />
+                )}
+                {spec && <IconFact icon={Archive} label="Retention" value={`${spec.retentionYears} years`} />}
+                <IconFact icon={FolderOpen} label="Contents" value={contentsSummary(t)} />
+              </dl>
+              <div className="mt-auto flex items-center justify-between gap-2 border-t border-border/70 px-5 py-3">
+                <span title={status.hint}>
+                  <StatusIndicator tone={status.tone} pill>
+                    {status.label}
+                  </StatusIndicator>
+                </span>
+                <Button variant="ghost" size="sm" className="font-semibold text-primary" onClick={() => setOpen(t)}>
+                  View contents
+                  <ArrowRight data-icon="inline-end" aria-hidden />
+                </Button>
+              </div>
+            </article>
           )
         })}
       </div>
+
+      {unknown && (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Info className="size-3.5 shrink-0" aria-hidden />
+          Status unknown: this API can’t reach SharePoint REST (no certificate configured), so it can’t tell whether
+          the templates are published.
+        </p>
+      )}
 
       <TemplateSheet template={open} spec={open ? specFor(open) : undefined} onClose={() => setOpen(null)} />
     </div>
