@@ -11,28 +11,34 @@
 
 import { useMemo, useState } from 'react'
 import {
+  Ban,
+  CalendarDays,
+  CircleAlert,
+  CircleCheck,
+  Clock3,
+  FileText,
   Megaphone,
+  MoreHorizontal,
   Pencil,
   Search,
+  ShieldCheck as ShieldCheckIcon,
+  UsersRound,
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import { SectionHeader } from '@/components/shared/section-header'
-import { Stat } from '@/components/shared/stat'
-import { ToneBadge } from '@/components/shared/status'
+import { StatusIndicator } from '@/components/shared/status'
 import { Progress } from '@/components/ui/progress'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { DataTable, type DataTableColumn } from '@/components/shared/data-table'
+import {
+  ExportButton,
+  FilterChips,
+  ListPageHeader,
+  SectionCardHeader,
+  SummaryCard,
+} from '@/components/shared/list-page'
+import { SharePointLogo } from '@/components/shared/sharepoint-logo'
+import { PrincipalIcon } from '@/components/workspace/principal-picker'
 import { SensitivityBadge } from '@/components/shared/status-badge'
 import {
   CertificationBadge,
@@ -103,13 +109,113 @@ export function CertificationsPage() {
           .includes(query.trim().toLowerCase())),
   )
 
+  const pick = (f: (typeof FILTERS)[number]) => setFilter((cur) => (cur === f ? 'All' : f))
+
+  const columns: DataTableColumn<CertificationView>[] = [
+    {
+      id: 'site',
+      header: 'Site',
+      sortValue: (v) => v.site.name.toLowerCase(),
+      className: 'min-w-[14rem]',
+      cell: (v) => (
+        <div className="flex items-center gap-2.5 py-1">
+          <SharePointLogo className="size-7 shrink-0" aria-hidden /> {/* design-ok: site mark */}
+          <div className="flex min-w-0 flex-col">
+            <span className="text-sm font-semibold text-foreground">{v.site.name}</span>
+            <span className="max-w-64 truncate text-xs text-muted-foreground">{v.site.url.replace('https://', '')}</span>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'sensitivity',
+      header: 'Sensitivity',
+      className: 'hidden lg:table-cell',
+      cell: (v) =>
+        v.site.sensitivity ? (
+          <SensitivityBadge sensitivity={v.site.sensitivity} />
+        ) : (
+          <span className="text-xs text-muted-foreground">Unclassified</span>
+        ),
+    },
+    {
+      id: 'owners',
+      header: 'Owners',
+      className: 'hidden xl:table-cell',
+      cell: (v) => (
+        <span className="flex items-center gap-2">
+          {v.site.owners[0] && <PrincipalIcon kind="user" name={v.site.owners[0]} />}
+          <span className="text-[13px] text-foreground/85">{v.site.owners.join(', ')}</span>
+        </span>
+      ),
+    },
+    {
+      id: 'last',
+      header: 'Last certified',
+      className: 'hidden md:table-cell',
+      sortValue: (v) => (v.site.lastCertified ? new Date(v.site.lastCertified).getTime() : null),
+      cell: (v) =>
+        v.site.lastCertified ? (
+          <span className="flex flex-col leading-tight">
+            <span className="text-[13px] text-foreground">{formatDate(v.site.lastCertified)}</span>
+            <span className="text-xs text-muted-foreground">by {v.site.certifiedBy}</span>
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">Never</span>
+        ),
+    },
+    {
+      id: 'until',
+      header: 'Certified until',
+      className: 'hidden lg:table-cell',
+      sortValue: (v) => (v.certifiedUntil ? v.certifiedUntil.getTime() : null),
+      cell: (v) =>
+        v.certifiedUntil ? (
+          <span className="text-[13px] text-foreground">{formatDate(v.certifiedUntil)}</span>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        ),
+    },
+    {
+      id: 'remaining',
+      header: 'Time remaining',
+      className: 'min-w-44',
+      sortValue: (v) => v.daysLeft,
+      cell: (v) => (
+        <TimeRemaining state={v.state} daysLeft={v.daysLeft} remaining={v.remaining} cadenceDays={v.cadenceDays} />
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      sortValue: (v) => ORDER[v.state],
+      cell: (v) => <CertificationBadge state={v.state} />,
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      className: 'w-[1%]',
+      cell: (v) => (
+        <span className="flex items-center gap-2">
+          <Button variant="outline" size="sm" className="bg-card" disabled title={PREVIEW_ONLY}>
+            {v.state === 'Not enrolled' ? 'Enrol' : v.state === 'Certified' ? 'View' : 'Request review'}
+          </Button>
+          <Button variant="outline" size="icon-sm" className="bg-card" disabled title={PREVIEW_ONLY} aria-label={`More for ${v.site.name}`}>
+            <MoreHorizontal />
+          </Button>
+        </span>
+      ),
+    },
+  ]
+
   return (
-    <div className="flex flex-1 flex-col gap-6 p-6">
-      <SectionHeader
+    <div className="flex w-full min-w-0 flex-1 flex-col gap-4 p-4 md:px-6 md:py-5">
+      <ListPageHeader
+        icon={ShieldCheckIcon}
         title="Certifications"
         description={`Which sites are certified, and until when · as of ${formatDate(AS_OF)}`}
-        action={
-          <Button disabled title={PREVIEW_ONLY}>
+        actions={
+          <Button size="lg" className="px-4" disabled title={PREVIEW_ONLY}>
             <Megaphone data-icon="inline-start" />
             Launch campaign
           </Button>
@@ -117,140 +223,78 @@ export function CertificationsPage() {
       />
 
       <PreviewNotice>
-        Proof of concept. The sites are real — read from the tenant’s Microsoft 365
-        groups — but their certification history is illustrative and nothing on this
-        page is wired to the governance service. Buttons are shown disabled.
+        Proof of concept. The sites are real — read from the tenant’s Microsoft 365 groups — but their
+        certification history is illustrative and nothing on this page is wired to the governance service. Buttons
+        are shown disabled.
       </PreviewNotice>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label="Certified" value={counts.Certified} hint="Within their review cycle" />
-        <Stat
-          label={`Due in ${DUE_SOON_DAYS} days`}
-          value={counts['Due soon']}
-          tone={counts['Due soon'] ? 'warning' : undefined}
-        />
-        <Stat label="Overdue" value={counts.Overdue} tone={counts.Overdue ? 'danger' : undefined} />
-        <Stat label="Never certified" value={counts['Not certified']} />
-        <Stat label="Not enrolled" value={counts['Not enrolled']} hint="Not governed by PolarisX" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
+        <SummaryCard icon={CircleCheck} tone="success" label="Certified" value={counts.Certified} hint="Within their review cycle" active={filter === 'Certified'} onClick={() => pick('Certified')} />
+        <SummaryCard icon={Clock3} tone="warning" label={`Due in ${DUE_SOON_DAYS} days`} value={counts['Due soon']} hint="Needs attention" active={filter === 'Due soon'} onClick={() => pick('Due soon')} />
+        <SummaryCard icon={CircleAlert} tone="danger" label="Overdue" value={counts.Overdue} hint="Certification expired" active={filter === 'Overdue'} onClick={() => pick('Overdue')} />
+        <SummaryCard icon={Ban} tone="neutral" label="Never certified" value={counts['Not certified']} hint="Not yet reviewed" active={filter === 'Not certified'} onClick={() => pick('Not certified')} />
+        <SummaryCard icon={UsersRound} tone="governance" label="Not enrolled" value={counts['Not enrolled']} hint="Not governed by PolarisX" active={filter === 'Not enrolled'} onClick={() => pick('Not enrolled')} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <PolicyCard views={views} />
         <CampaignsCard />
       </div>
 
-      <Card>
-        <CardHeader className="gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-col gap-1">
-              <CardTitle>Sites</CardTitle>
-              <CardDescription>
-                Certification status and time remaining for every site in the tenant.
-              </CardDescription>
-            </div>
-            <InputGroup className="w-full sm:w-64">
-              <InputGroupAddon>
-                <Search aria-hidden />
-              </InputGroupAddon>
-              <InputGroupInput
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search sites, owners, divisions…"
-                aria-label="Search sites"
+      <section aria-labelledby="sites-heading" className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-xs">
+        <SectionCardHeader
+          id="sites-heading"
+          icon={CalendarDays}
+          title="Sites"
+          description="Certification status and time remaining for every site in the tenant."
+          actions={
+            <>
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search sites, owners, divisions…"
+                  aria-label="Search sites"
+                  className="h-9 w-full rounded-lg border border-input bg-card pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 sm:w-64"
+                />
+              </div>
+              <ExportButton
+                filename="certifications.csv"
+                header={['Site', 'URL', 'Sensitivity', 'Owners', 'Last certified', 'Certified until', 'Status']}
+                rows={visible.map((v) => [
+                  v.site.name,
+                  v.site.url,
+                  v.site.sensitivity,
+                  v.site.owners.join('; '),
+                  v.site.lastCertified,
+                  v.certifiedUntil ? formatDate(v.certifiedUntil) : null,
+                  v.state,
+                ])}
               />
-            </InputGroup>
-          </div>
-          <Tabs value={filter} onValueChange={(v) => setFilter(v as (typeof FILTERS)[number])}>
-            <TabsList aria-label="Filter by status" className="flex-wrap">
-              {FILTERS.map((f) => (
-                <TabsTrigger key={f} value={f} className="px-2.5">
-                  {f}
-                  <span className="text-xs text-muted-foreground tabular-nums">{counts[f]}</span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </CardHeader>
-        <CardContent className="px-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-4">Site</TableHead>
-                <TableHead>Sensitivity</TableHead>
-                <TableHead>Owners</TableHead>
-                <TableHead>Last certified</TableHead>
-                <TableHead>Certified until</TableHead>
-                <TableHead className="min-w-44">Time remaining</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="pr-4 text-right">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((v) => (
-                <SiteRow key={v.site.id} view={v} />
-              ))}
-              {visible.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">
-                    No sites match.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-    </div>
-  )
-}
-
-function SiteRow({ view }: { view: CertificationView }) {
-  const { site, state, certifiedUntil, daysLeft, remaining, cadenceDays } = view
-  return (
-    <TableRow>
-      <TableCell className="pl-4">
-        <div className="flex flex-col">
-          <span className="font-medium text-foreground">{site.name}</span>
-          <span className="max-w-72 truncate text-xs text-muted-foreground">
-            {site.url.replace('https://', '')}
-          </span>
+            </>
+          }
+        />
+        <div className="px-4 pb-3">
+          <FilterChips
+            label="Filter by status"
+            value={filter}
+            onChange={setFilter}
+            chips={FILTERS.map((f) => ({ id: f, label: f, count: counts[f] }))}
+          />
         </div>
-      </TableCell>
-      <TableCell>
-        {site.sensitivity ? (
-          <SensitivityBadge sensitivity={site.sensitivity} />
-        ) : (
-          <span className="text-xs text-muted-foreground">Unclassified</span>
-        )}
-      </TableCell>
-      <TableCell className="text-xs text-muted-foreground">{site.owners.join(', ')}</TableCell>
-      <TableCell>
-        {site.lastCertified ? (
-          <div className="flex flex-col">
-            <span className="text-sm">{formatDate(site.lastCertified)}</span>
-            <span className="text-xs text-muted-foreground">by {site.certifiedBy}</span>
-          </div>
-        ) : (
-          <span className="text-xs text-muted-foreground">Never</span>
-        )}
-      </TableCell>
-      <TableCell className="text-sm">
-        {certifiedUntil ? formatDate(certifiedUntil) : <span className="text-xs text-muted-foreground">—</span>}
-      </TableCell>
-      <TableCell>
-        <TimeRemaining state={state} daysLeft={daysLeft} remaining={remaining} cadenceDays={cadenceDays} />
-      </TableCell>
-      <TableCell>
-        <CertificationBadge state={state} />
-      </TableCell>
-      <TableCell className="pr-4 text-right">
-        <Button variant="outline" size="sm" disabled title={PREVIEW_ONLY}>
-          {state === 'Not enrolled' ? 'Enrol' : state === 'Certified' ? 'View' : 'Request review'}
-        </Button>
-      </TableCell>
-    </TableRow>
+        <DataTable
+          ariaLabel="Sites"
+          columns={columns}
+          rows={visible}
+          rowKey={(v) => v.site.id}
+          pageSize={20}
+          alwaysShowCount
+          countNoun="sites"
+          empty="No sites match."
+        />
+      </section>
+    </div>
   )
 }
 
@@ -299,83 +343,87 @@ const progressTone: Partial<Record<CertificationState, string>> = {
 function PolicyCard({ views }: { views: CertificationView[] }) {
   const order: Sensitivity[] = ['Strictly Confidential', 'Confidential', 'Internal']
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Certification policy</CardTitle>
-        <CardDescription>POL-005 · how often each classification must be re-certified.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-2">
-        {order.map((s) => {
-          const inScope = views.filter((v) => v.site.sensitivity === s).length
-          return (
-            <div
-              key={s}
-              className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2"
-            >
-              <div className="flex flex-col gap-1">
-                <SensitivityBadge sensitivity={s} />
-                <span className="text-xs text-muted-foreground">
-                  {inScope} {inScope === 1 ? 'site' : 'sites'} in scope
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold tabular-nums">Every {CADENCE_DAYS[s]} days</span>
-                <Button variant="ghost" size="icon-sm" disabled title={PREVIEW_ONLY} aria-label={`Edit ${s} cadence`}>
-                  <Pencil />
-                </Button>
-              </div>
-            </div>
-          )
-        })}
-        <div className="flex flex-col gap-1 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+    <section className="flex flex-col rounded-xl border border-border/70 bg-card shadow-xs">
+      <SectionCardHeader
+        icon={FileText}
+        title="Certification policy"
+        description="POL-005 · how often each classification must be re-certified."
+        actions={
+          <Button variant="outline" size="sm" className="bg-card" disabled title={PREVIEW_ONLY}>
+            <Pencil data-icon="inline-start" />
+            Edit
+          </Button>
+        }
+      />
+      <div className="flex flex-col gap-3 px-4 pb-4">
+        <ul className="divide-y divide-border/70 rounded-lg border border-border/70">
+          {order.map((s) => {
+            const inScope = views.filter((v) => v.site.sensitivity === s).length
+            return (
+              <li key={s} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <div className="flex flex-col gap-1">
+                  <SensitivityBadge sensitivity={s} />
+                  <span className="text-xs text-muted-foreground">
+                    {inScope} {inScope === 1 ? 'site' : 'sites'} in scope
+                  </span>
+                </div>
+                <span className="text-sm font-semibold tabular-nums text-foreground">Every {CADENCE_DAYS[s]} days</span>
+              </li>
+            )
+          })}
+        </ul>
+        <div className="flex flex-col gap-0.5 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
           <span>Reviewers: primary and secondary owner</span>
           <span>Reminders: 30, 14 and 3 days before lapse</span>
           <span>Escalation: division governance lead after 14 days overdue</span>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   )
 }
 
 function CampaignsCard() {
   return (
-    <Card className="xl:col-span-2">
-      <CardHeader>
-        <CardTitle>Review campaigns</CardTitle>
-        <CardDescription>Groups of sites sent to their owners for certification together.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+    <section className="flex flex-col rounded-xl border border-border/70 bg-card shadow-xs">
+      <SectionCardHeader
+        icon={Megaphone}
+        title="Review campaigns"
+        description="Groups of sites sent to their owners for certification together."
+      />
+      <ul className="flex flex-col gap-2 px-4 pb-4">
         {campaigns.map((c) => {
           const pct = Math.round((c.completed / c.siteIds.length) * 100)
           return (
-            <div key={c.id} className="flex flex-col gap-2 rounded-lg border border-border px-3 py-3">
+            <li key={c.id} className="flex flex-col gap-2 rounded-lg border border-border/70 px-3 py-2.5">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-sm font-medium text-foreground">{c.name}</span>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-sm font-semibold text-foreground">{c.name}</span>
                   <span className="text-xs text-muted-foreground">
                     {c.scope} · reviewers: {c.reviewers}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <ToneBadge tone={c.status === 'Active' ? 'info' : 'neutral'}>{c.status}</ToneBadge>
-                  <Button variant="outline" size="sm" disabled title={PREVIEW_ONLY}>
+                  <StatusIndicator tone={c.status === 'Active' ? 'success' : 'neutral'} pill>
+                    {c.status}
+                  </StatusIndicator>
+                  <Button variant="outline" size="sm" className="bg-card" disabled title={PREVIEW_ONLY}>
                     Manage
                   </Button>
                 </div>
               </div>
               <div className="flex items-center gap-3">
                 <Progress value={pct} aria-label={`${pct}% complete`} className="flex-1 gap-0" />
-                <span className="w-40 text-right text-xs text-muted-foreground tabular-nums">
+                <span className="w-36 text-right text-xs text-muted-foreground tabular-nums">
                   {c.completed} of {c.siteIds.length} sites certified
                 </span>
               </div>
               <span className="text-xs text-muted-foreground">
                 {formatDate(c.starts)} – {formatDate(c.ends)}
               </span>
-            </div>
+            </li>
           )
         })}
-      </CardContent>
-    </Card>
+      </ul>
+    </section>
   )
 }

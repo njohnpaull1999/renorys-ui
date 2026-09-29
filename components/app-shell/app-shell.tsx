@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 import { Compass } from 'lucide-react'
 
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
@@ -21,6 +21,13 @@ import { PoliciesPage } from '@/components/administration/policies-page'
 import { CertificationsPage } from '@/components/governance/certifications-page'
 import { RecertifyRenewPage } from '@/components/governance/recertify-renew-page'
 
+/**
+ * Lets a page open another page of the shell (Home's "View all", a metric
+ * that has a page behind it). A no-op outside the shell.
+ */
+const ShellNavigation = createContext<(id: string) => void>(() => undefined)
+export const useShellNavigation = () => useContext(ShellNavigation)
+
 function titleFor(id: string) {
   return allNavPages.find((i) => i.id === id)?.label ?? 'Home'
 }
@@ -28,6 +35,8 @@ function titleFor(id: string) {
 interface FlowState {
   key: number
   intent: string
+  /** Create only: a workspace type already chosen on the Create Workspace page. */
+  initialType?: string
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -49,13 +58,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setActiveItem(id)
   }
 
-  function startFlow(intent: string) {
+  function startFlow(intent: string, initialType?: string) {
     // Migration has its own page rather than a conversational flow.
     if (intent === 'migrate' && isApiConfigured) {
       setActiveItem('migrations')
       return
     }
-    setFlow({ key: Date.now(), intent })
+    setFlow({ key: Date.now(), intent, initialType })
   }
 
   function closeFlow() {
@@ -69,6 +78,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } else if (activeItem === 'migrations') {
     content = (
       <NewMigrationPage
+        onBack={() => navigate('home')}
         onStarted={(job) => {
           setStartedMigrationId(job.id)
           setActiveItem('migration-history')
@@ -96,7 +106,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } else if (activeItem === 'my-workspaces') {
     content = <WorkspaceCatalogPage key={refreshKey} onManage={startFlow} />
   } else if (activeItem === 'create-workspace') {
-    content = <CreateWorkspacePage onStart={() => startFlow('create')} />
+    content = (
+      <CreateWorkspacePage
+        onStart={(type) => startFlow('create', type)}
+        onBack={() => navigate('home')}
+      />
+    )
   } else if (activeItem === 'manage-workspace') {
     content = <ManageWorkspacePage key={refreshKey} />
   } else if (activeItem === 'templates') {
@@ -112,18 +127,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <SidebarProvider>
-      <AppSidebar activeItem={activeItem} onNavigate={navigate} />
-      {/* min-w-0: a wide table scrolls inside its own box instead of pushing
-          the whole page sideways under the sidebar. */}
-      <SidebarInset className="min-w-0 bg-background">
-        <TopBar title={titleFor(activeItem)} />
-        {content}
-      </SidebarInset>
-      {flow && (
-        <CreateFlow key={flow.key} intent={flow.intent} onClose={closeFlow} />
-      )}
-    </SidebarProvider>
+    <ShellNavigation.Provider value={navigate}>
+      <SidebarProvider
+        style={
+          {
+            '--sidebar-width': 'var(--shell-sidebar-width)',
+            '--sidebar-width-icon': 'var(--shell-sidebar-width-icon)',
+          } as React.CSSProperties
+        }
+      >
+        <AppSidebar activeItem={activeItem} onNavigate={navigate} />
+        {/* min-w-0: a wide table scrolls inside its own box instead of pushing
+            the whole page sideways under the sidebar. */}
+        <SidebarInset className="min-w-0 bg-canvas">
+          <TopBar title={titleFor(activeItem)} />
+          {content}
+        </SidebarInset>
+        {flow && (
+          <CreateFlow
+            key={flow.key}
+            intent={flow.intent}
+            initialType={flow.initialType}
+            onClose={closeFlow}
+          />
+        )}
+      </SidebarProvider>
+    </ShellNavigation.Provider>
   )
 }
 

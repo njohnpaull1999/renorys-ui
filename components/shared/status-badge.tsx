@@ -1,5 +1,6 @@
-import { Badge } from '@/components/ui/badge'
-import { ToneBadge, type Tone } from '@/components/shared/status'
+import { ShieldCheck } from 'lucide-react'
+
+import { StatusIndicator, ToneBadge, type Tone } from '@/components/shared/status'
 import { ConceptIcon } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import type { Sensitivity, WorkspaceStatus } from '@/lib/view-models'
@@ -19,24 +20,60 @@ export function StatusBadge({ status }: { status: WorkspaceStatus }) {
   return <ToneBadge tone={statusTone[status] ?? 'neutral'}>{status}</ToneBadge>
 }
 
-/**
- * Purview sensitivity label. Not a status: a neutral label, with the lock
- * for anything above Internal and red text for Strictly Confidential, so the
- * most restrictive label is the one that stands out.
- */
-export function SensitivityBadge({ sensitivity }: { sensitivity: Sensitivity }) {
-  const Lock = ConceptIcon.sensitivity
-  const restricted = sensitivity !== 'Internal'
+/** Table form: how each workspace status reads in a dense row. */
+const indicatorView: Record<WorkspaceStatus, { tone: Tone; label: string }> = {
+  Active: { tone: 'success', label: 'Active' },
+  'Awaiting Approval': { tone: 'warning', label: 'Pending approval' },
+  'Certification Due': { tone: 'governance', label: 'Certification due' },
+  'Policy Violation': { tone: 'danger', label: 'Policy violation' },
+  'Migration In Progress': { tone: 'info', label: 'Migration in progress' },
+}
+
+export function WorkspaceStatusIndicator({
+  status,
+  pill = false,
+}: {
+  status: WorkspaceStatus
+  pill?: boolean
+}) {
+  const view = indicatorView[status] ?? { tone: 'neutral' as Tone, label: status }
   return (
-    <Badge
-      variant="outline"
+    <StatusIndicator tone={view.tone} pill={pill}>
+      {view.label}
+    </StatusIndicator>
+  )
+}
+
+/**
+ * Purview sensitivity label, as a tinted pill: grey Internal, blue
+ * Confidential (shield), red Strictly Confidential (lock), so the most
+ * restrictive label is the one that stands out.
+ */
+export function SensitivityBadge({
+  sensitivity,
+  compact = false,
+}: {
+  sensitivity: Sensitivity
+  /** Smaller chip for dense tables. */
+  compact?: boolean
+}) {
+  const Icon = sensitivity === 'Confidential' ? ShieldCheck : ConceptIcon.sensitivity
+  const tint =
+    sensitivity === 'Strictly Confidential'
+      ? 'bg-destructive-muted text-destructive'
+      : sensitivity === 'Confidential'
+        ? 'bg-brand-muted text-primary'
+        : 'bg-muted text-foreground/85'
+  return (
+    <span
       className={cn(
-        'h-6 gap-1 rounded-md bg-card px-2',
-        sensitivity === 'Strictly Confidential' ? 'text-destructive' : 'text-foreground',
+        'inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold whitespace-nowrap',
+        compact && 'h-5 rounded px-1.5 text-[11px]',
+        tint,
       )}
     >
-      {restricted && <Lock data-icon="inline-start" aria-hidden />}
+      {sensitivity !== 'Internal' && <Icon className="size-3.5 shrink-0" aria-hidden />}
       {sensitivity}
-    </Badge>
+    </span>
   )
 }

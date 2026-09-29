@@ -1,18 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { LayoutGrid, Plus } from 'lucide-react'
 
-import { SectionHeader } from '@/components/shared/section-header'
+import { Button } from '@/components/ui/button'
 import { DataSourceBanner } from '@/components/shared/data-source'
+import { ListPageHeader } from '@/components/shared/list-page'
 import { MyWorkspacesTable } from '@/components/dashboard/my-workspaces-table'
+import { useShellNavigation } from '@/components/app-shell/app-shell'
 
 /**
- * The full workspace catalog — what Home's "My Workspaces" card links out to.
- *
- * Same table, same data, no separate fetch logic: the condensed card on Home
- * and this full page render the identical component so there is exactly one
- * place that can disagree with itself about what a workspace's status is.
+ * The full workspace catalog — what Home's "My Workspaces" card links out to:
+ * the workspaces the signed-in user owns, co-owns or reviews.
  */
 export function WorkspaceCatalogPage({
   onManage,
@@ -20,17 +19,19 @@ export function WorkspaceCatalogPage({
   onManage: (intent: string) => void
 }) {
   const [error, setError] = useState<string | null>(null)
+  const navigate = useShellNavigation()
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8">
-      <SectionHeader
-        title="My workspaces"
+    <div className="flex w-full flex-1 flex-col gap-4 p-4 md:px-6 md:py-5">
+      <ListPageHeader
+        icon={LayoutGrid}
+        title="My Workspaces"
         description="Workspaces you own, co-own or review across divisions."
-        action={
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            Owner, co-owner and reviewer roles only
-            <ArrowRight className="size-3.5" />
-          </span>
+        actions={
+          <Button size="lg" className="px-4" onClick={() => navigate('create-workspace')}>
+            <Plus aria-hidden />
+            Create Workspace
+          </Button>
         }
       />
       <DataSourceBanner error={error} />

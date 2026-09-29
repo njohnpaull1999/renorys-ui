@@ -1,9 +1,26 @@
 'use client'
 
 import { useCallback, useMemo, useState } from 'react'
-import { ArrowLeft, Info, Loader2, TriangleAlert } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Database,
+  FileText,
+  Folder,
+  HardDrive,
+  Info,
+  LayoutGrid,
+  Link2,
+  Loader2,
+  Settings,
+  TriangleAlert,
+} from 'lucide-react'
 
-import { ConceptIcon as I } from '@/lib/icons'
+import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
 import { ApiError, createFileShareMigration, createMigration, isApiConfigured, listWorkspaces } from '@/lib/api/client'
 import type {
@@ -13,21 +30,24 @@ import type {
   MigrationJob,
   MigrationLocationKind,
 } from '@/lib/api/types'
-import { PageHeader } from '@/components/shared/page-header'
+import { ListPageHeader } from '@/components/shared/list-page'
 import { SharePointLogo } from '@/components/shared/sharepoint-logo'
+import { FileShareMark, OnPremisesMark } from '@/components/shared/product-marks'
 import { ToneBadge } from '@/components/shared/status'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { identity } from '@/components/operations/migration-shared'
 import {
-  DirectionLayout,
-  DirectionSection,
-  Field,
-  identity,
-  selectClass,
-} from '@/components/operations/migration-shared'
+  DirectionArrow,
+  FormField,
+  IconInput,
+  MigrationFormHeader,
+  OptionsCard,
+  SelectBox,
+  SideCard,
+} from '@/components/operations/migration-form-parts'
 
 /**
  * New migration: pick what kind of content to move, then say where from and
@@ -55,8 +75,12 @@ interface MigrationTypeOption {
   id: MigrationType
   label: string
   description: string
-  /** A lucide concept icon, or a product mark such as `SharePointLogo`. */
+  /** A full-colour source mark (components/shared/product-marks.tsx). */
   icon: React.ComponentType<React.SVGProps<SVGSVGElement>>
+  /** The soft tint behind the mark. */
+  tile: string
+  /** What this migration actually does: only what the engine delivers. */
+  features: string[]
   /** Set while the backend can't run this type yet: shown instead of a form. */
   unavailable?: { status: string; requirement: string }
 }
@@ -65,20 +89,40 @@ const migrationTypes: MigrationTypeOption[] = [
   {
     id: 'sharepoint',
     label: 'SharePoint',
-    description: 'Migrate content from SharePoint Online.',
+    description: 'Migrate a SharePoint Online library, or a folder in it, into a governed workspace.',
     icon: SharePointLogo,
+    tile: 'bg-teal-muted',
+    features: [
+      'Document libraries and folders',
+      'Created and modified dates preserved',
+      'Every file verified against the source',
+      'Governed by PolarisX policies',
+    ],
   },
   {
     id: 'fileShare',
     label: 'File Share',
     description: 'Migrate files and folders, with their permissions, from an Azure file share.',
-    icon: I.fileShare,
+    icon: FileShareMark,
+    tile: 'bg-warning-muted',
+    features: [
+      'Files and folders',
+      'Permissions carried over; access never widens',
+      'Plan and loss report before anything moves',
+      'To a governed workspace or another file share',
+    ],
   },
   {
     id: 'onPremises',
     label: 'SharePoint On-Premises',
     description: 'Migrate content from an on-premises SharePoint environment.',
-    icon: I.onPremises,
+    icon: OnPremisesMark,
+    tile: 'bg-brand-muted',
+    features: [
+      'Requires the PolarisX On-Premises Connector',
+      'SharePoint Server libraries and folders',
+      'Into a governed PolarisX workspace',
+    ],
     unavailable: {
       status: 'Coming soon',
       requirement: 'SharePoint On-Premises migration requires the PolarisX On-Premises Connector.',
@@ -88,7 +132,14 @@ const migrationTypes: MigrationTypeOption[] = [
 
 const emptyLocation: FileShareLocation = { account: '', share: '', path: '' }
 
-export function NewMigrationPage({ onStarted }: { onStarted: (job: MigrationJob) => void }) {
+export function NewMigrationPage({
+  onStarted,
+  onBack,
+}: {
+  onStarted: (job: MigrationJob) => void
+  /** Leaves the picker (e.g. back to Home). */
+  onBack?: () => void
+}) {
   const [type, setType] = useState<MigrationType | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
   const { items: workspaces, loading: workspacesLoading } = useSectionData(
@@ -105,8 +156,14 @@ export function NewMigrationPage({ onStarted }: { onStarted: (job: MigrationJob)
   }
 
   return (
-    <div className="flex flex-col gap-6 px-6 py-6">
-      <PageHeader title="Migrations" description="Move content into a governed PolarisX workspace." />
+    <div className="flex flex-col gap-6 p-4 md:px-6 md:py-5">
+      {type === null && (
+        <ListPageHeader
+          icon={ArrowLeftRight}
+          title="New Migration"
+          description="Move content into a governed PolarisX workspace."
+        />
+      )}
 
       {!isApiConfigured && (
         <Alert>
@@ -124,7 +181,7 @@ export function NewMigrationPage({ onStarted }: { onStarted: (job: MigrationJob)
         </Alert>
       )}
 
-      {type === null && <MigrationTypePicker onSelect={setType} />}
+      {type === null && <MigrationTypePicker onSelect={setType} onBack={onBack} />}
       {selected?.unavailable && <ConnectorRequired type={selected} onBack={back} />}
       {selected && !selected.unavailable && (type === 'sharepoint' || type === 'fileShare') && (
         <CreateMigrationForm
@@ -141,35 +198,100 @@ export function NewMigrationPage({ onStarted }: { onStarted: (job: MigrationJob)
   )
 }
 
-function MigrationTypePicker({ onSelect }: { onSelect: (type: MigrationType) => void }) {
+function MigrationTypePicker({
+  onSelect,
+  onBack,
+}: {
+  onSelect: (type: MigrationType) => void
+  onBack?: () => void
+}) {
+  const [selected, setSelected] = useState<MigrationType>('sharepoint')
+
   return (
-    <section aria-labelledby="migration-type-heading" className="flex flex-col gap-3">
-      <h2 id="migration-type-heading" className="text-sm font-medium text-foreground">
+    <section aria-labelledby="migration-type-heading" className="flex flex-col gap-5">
+      <div className="flex items-center gap-4 rounded-xl border border-primary/20 bg-brand-muted/50 px-5 py-4">
+        <Info className="size-7 shrink-0 text-primary" strokeWidth={1.75} aria-hidden /> {/* design-ok: banner icon, as in the design */}
+        <div className="flex flex-col gap-0.5">
+          <p className="text-base font-semibold text-foreground">Migrate your content to Microsoft 365</p>
+          <p className="text-sm text-muted-foreground">
+            Choose the source of your content. Every migration runs under your organisation&apos;s
+            governance policies and is tracked in Migration history.
+          </p>
+        </div>
+      </div>
+
+      <h2 id="migration-type-heading" className="text-xl font-bold tracking-tight text-foreground">
         What do you want to migrate?
       </h2>
-      <div className="grid gap-4 md:grid-cols-3">
+
+      <div className="grid gap-4 lg:grid-cols-3">
         {migrationTypes.map((t) => {
           const Icon = t.icon
+          const isSelected = selected === t.id
           return (
             <button
               key={t.id}
               type="button"
+              aria-pressed={isSelected}
               data-testid={`migration-type-${t.id}`}
-              onClick={() => onSelect(t.id)}
-              className="group flex flex-col gap-2 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/60 hover:bg-accent/40 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              onClick={() => setSelected(t.id)}
+              onDoubleClick={() => onSelect(t.id)}
+              className={cn(
+                'group flex flex-col rounded-xl border bg-card p-6 text-left shadow-xs transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none',
+                isSelected
+                  ? 'border-primary/60 bg-brand-muted/40 ring-1 ring-primary/30'
+                  : 'border-border/80 hover:border-primary/35',
+              )}
             >
-              <span className="flex h-6 items-center justify-between gap-2">
-                <Icon
+              <span className="flex items-start justify-between gap-2">
+                <span
+                  className={cn('flex size-16 items-center justify-center rounded-2xl', t.tile)} // design-ok: migration source mark
                   aria-hidden
-                  className="size-5 text-muted-foreground transition-colors group-hover:text-primary"
-                />
-                {t.unavailable && <ToneBadge tone="neutral">{t.unavailable.status}</ToneBadge>}
+                >
+                  <Icon className="size-11" /> {/* design-ok: product/source mark */}
+                </span>
+                {t.unavailable ? (
+                  <ToneBadge tone="neutral">{t.unavailable.status}</ToneBadge>
+                ) : (
+                  <>
+                    <ChevronRight className="size-6" style={{ color: 'var(--mark-blue)' }} strokeWidth={2.25} aria-hidden /> {/* design-ok: card chevron */}
+                  </>
+                )}
               </span>
-              <span className="text-sm font-semibold text-foreground">{t.label}</span>
-              <span className="text-sm text-muted-foreground">{t.description}</span>
+              <span className="mt-4 text-lg font-bold tracking-tight text-foreground">{t.label}</span>
+              <span className="mt-1 text-sm text-muted-foreground">{t.description}</span>
+              <span className="my-5 h-px w-full bg-border/70" aria-hidden />
+              <ul className="flex flex-col gap-3">
+                {t.features.map((f) => (
+                  <li key={f} className="flex items-start gap-2.5 text-sm">
+                    <Tick />
+                    <span className="text-foreground/85">{f}</span>
+                  </li>
+                ))}
+              </ul>
             </button>
           )
         })}
+      </div>
+
+      <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-5">
+        {onBack ? (
+          <Button variant="outline" size="lg" onClick={onBack} className="bg-card px-4">
+            <ChevronLeft data-icon="inline-start" />
+            Back
+          </Button>
+        ) : (
+          <span />
+        )}
+        <Button
+          size="lg"
+          className="px-4"
+          data-testid="migration-type-continue"
+          onClick={() => onSelect(selected)}
+        >
+          Continue
+          <ArrowRight data-icon="inline-end" />
+        </Button>
       </div>
     </section>
   )
@@ -209,32 +331,36 @@ function FileShareFields({
   onChange: (next: FileShareLocation) => void
   pathHint: string
 }) {
+  const destination = side === 'destination'
   return (
     <>
-      <Field label="Storage account">
-        <Input
+      <FormField label="Storage account" required>
+        <IconInput
+          icon={Database}
           name={`${side}Account`}
           value={value.account}
           onChange={(e) => onChange({ ...value, account: e.target.value.trim().toLowerCase() })}
-          placeholder={side === 'source' ? 'polmigsrc' : 'polmigdst'}
+          placeholder={destination ? 'polmigdst' : 'polmigsrc'}
         />
-      </Field>
-      <Field label="Share">
-        <Input
+      </FormField>
+      <FormField label="File share" required>
+        <IconInput
+          icon={HardDrive}
           name={`${side}Share`}
           value={value.share}
           onChange={(e) => onChange({ ...value, share: e.target.value.trim().toLowerCase() })}
           placeholder="hr-share"
         />
-      </Field>
-      <Field label={side === 'source' ? 'Directory (optional)' : 'New directory'} hint={pathHint}>
-        <Input
+      </FormField>
+      <FormField label={destination ? 'New directory' : 'Directory (optional)'} required={destination} hint={pathHint}>
+        <IconInput
+          icon={Folder}
           name={`${side}Path`}
           value={value.path}
           onChange={(e) => onChange({ ...value, path: e.target.value })}
-          placeholder={side === 'source' ? 'Finance/2024' : 'Imported/Finance'}
+          placeholder={destination ? 'Imported/Finance' : 'Finance/2024'}
         />
-      </Field>
+      </FormField>
     </>
   )
 }
@@ -255,16 +381,18 @@ function WorkspaceSelect({
   hint?: string
 }) {
   return (
-    <Field
+    <FormField
       label="Governed PolarisX workspace"
+      required
+      info="Content always lands in a governed workspace, so it is under its policies from the start."
       hint={hint ?? 'Only workspaces whose site has been provisioned are listed.'}
     >
-      <select
+      <SelectBox
+        icon={LayoutGrid}
         name={name}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={loading}
-        className={selectClass}
       >
         <option value="">{loading ? 'Loading workspaces…' : 'Select a workspace'}</option>
         {destinations.map((w) => (
@@ -272,8 +400,8 @@ function WorkspaceSelect({
             {w.displayName}
           </option>
         ))}
-      </select>
-    </Field>
+      </SelectBox>
+    </FormField>
   )
 }
 
@@ -405,50 +533,107 @@ export function CreateMigrationForm({
     ],
   )
 
+  // Where the form is up to, for the step indicator: options have defaults,
+  // so once both sides are filled in it is ready to review and start.
+  const sourceDone =
+    displayName.trim().length > 0 &&
+    (fileShare ? Boolean(fsSource.account && fsSource.share) : sourceSiteUrl.trim().length > 0)
+  const destinationDone = fileShare
+    ? fsDestKind === 'azureFiles'
+      ? Boolean(fsDestination.account && fsDestination.share && fsDestination.path.trim())
+      : destinationWorkspaceId.length > 0 && destinationFolder.trim().length > 0
+    : destinationWorkspaceId.length > 0
+  const step = !sourceDone ? 0 : !destinationDone ? 1 : 3
+
   const source = fileShare ? (
-    <DirectionSection side="source" icon={I.fileShare} kind={sourceKindLabel}>
+    <SideCard
+      side="source"
+      tone="fileShare"
+      mark={<FileShareMark className="size-7" />} /* design-ok: product mark */
+      title="Source"
+      description="Select the Azure file share to migrate."
+      pill={sourceKindLabel}
+    >
       <FileShareFields
         side="source"
         value={fsSource}
         onChange={setFsSource}
         pathHint="Leave empty to migrate the whole share."
       />
-    </DirectionSection>
+    </SideCard>
   ) : (
-    <DirectionSection side="source" icon={SharePointLogo} kind="SharePoint Online">
-      <Field label="SharePoint site URL">
-        <Input
+    <SideCard
+      side="source"
+      tone="sharepoint"
+      mark={<SharePointLogo className="size-7" />} /* design-ok: product mark */
+      title="Source"
+      description="Select the SharePoint site, library or folder to migrate."
+      pill="SharePoint Online"
+    >
+      <FormField
+        label="SharePoint site URL"
+        required
+        info="The full address of the site the library is in."
+        hint="e.g. https://contoso.sharepoint.com/sites/Finance"
+      >
+        <IconInput
+          icon={Link2}
           name="sourceSiteUrl"
           value={sourceSiteUrl}
           onChange={(e) => setSourceSiteUrl(e.target.value)}
           placeholder="https://contoso.sharepoint.com/sites/legacy"
         />
-      </Field>
-      <Field label="Library">
-        <Input name="sourceLibrary" value={sourceLibrary} onChange={(e) => setSourceLibrary(e.target.value)} />
-      </Field>
-      <Field label="Folder (optional)" hint="Leave empty to copy the whole library.">
-        <Input
+      </FormField>
+      <FormField label="Library" required>
+        <IconInput
+          icon={FileText}
+          name="sourceLibrary"
+          value={sourceLibrary}
+          onChange={(e) => setSourceLibrary(e.target.value)}
+        />
+      </FormField>
+      <FormField label="Folder (optional)" hint="Leave empty to copy the whole library.">
+        <IconInput
+          icon={Folder}
           name="sourceFolder"
           value={sourceFolder}
           onChange={(e) => setSourceFolder(e.target.value)}
           placeholder="Finance/2024"
         />
-      </Field>
-    </DirectionSection>
+      </FormField>
+    </SideCard>
   )
 
   const destinationSection = fileShare ? (
-    <DirectionSection
+    <SideCard
       side="destination"
-      icon={fsDestKind === 'azureFiles' ? I.fileShare : I.workspaces}
-      kind={fsDestKind === 'azureFiles' ? 'Azure file share' : 'Governed workspace'}
+      tone="governed"
+      mark={
+        fsDestKind === 'azureFiles' ? (
+          <FileShareMark className="size-7" /> // design-ok: product mark
+        ) : (
+          <LayoutGrid className="size-6 text-teal" /> // design-ok: destination mark
+        )
+      }
+      title="Destination"
+      description={fsDestKind === 'azureFiles' ? 'Select the target file share.' : 'Select the governed PolarisX workspace.'}
+      pill={fsDestKind === 'azureFiles' ? 'Azure file share' : 'Governed workspace'}
     >
       {!fixedDestination && (
         <Tabs value={fsDestKind} onValueChange={(v) => setFsDestKind(v as MigrationLocationKind)}>
-          <TabsList aria-label="Destination type">
-            <TabsTrigger value="azureFiles">Another file share</TabsTrigger>
-            <TabsTrigger value="sharepoint">Governed workspace</TabsTrigger>
+          <TabsList aria-label="Destination type" className="h-9">
+            <TabsTrigger
+              value="azureFiles"
+              className="px-4 data-active:bg-primary data-active:text-primary-foreground"
+            >
+              Another file share
+            </TabsTrigger>
+            <TabsTrigger
+              value="sharepoint"
+              className="px-4 data-active:bg-primary data-active:text-primary-foreground"
+            >
+              Governed workspace
+            </TabsTrigger>
           </TabsList>
         </Tabs>
       )}
@@ -469,34 +654,45 @@ export function CreateMigrationForm({
             loading={workspacesLoading}
             hint={destination?.siteUrl ?? undefined}
           />
-          <Field label="New folder" hint="Must not exist yet. Created in the site's Documents library.">
-            <Input
+          <FormField
+            label="New folder"
+            required
+            hint="Must not exist yet. Created in the site's Documents library."
+          >
+            <IconInput
+              icon={Folder}
               name="fsDestinationFolder"
               value={destinationFolder}
               onChange={(e) => setDestinationFolder(e.target.value)}
               placeholder="Imported/HR"
             />
-          </Field>
-          <Field
+          </FormField>
+          <FormField
             label="Transfer method"
-            hint="The Migration API imports in bulk and is faster for large shares. Permissions are applied the same way either way."
+            info="The Migration API imports in bulk and is faster for large shares. Permissions are applied the same way either way."
           >
-            <select
+            <SelectBox
               name="sharepointWriter"
               value={spWriter}
               onChange={(e) => setSpWriter(e.target.value as typeof spWriter)}
-              className={selectClass}
             >
               <option value="auto">Automatic (by size)</option>
               <option value="graph">Microsoft Graph</option>
               <option value="migrationApi">SharePoint Migration API</option>
-            </select>
-          </Field>
+            </SelectBox>
+          </FormField>
         </>
       )}
-    </DirectionSection>
+    </SideCard>
   ) : (
-    <DirectionSection side="destination" icon={I.workspaces} kind="Governed workspace">
+    <SideCard
+      side="destination"
+      tone="governed"
+      mark={<LayoutGrid className="size-6 text-teal" />} // design-ok: destination mark
+      title="Destination"
+      description="Select the governed PolarisX workspace."
+      pill="Governed workspace"
+    >
       <WorkspaceSelect
         name="destinationWorkspaceId"
         value={destinationWorkspaceId}
@@ -505,123 +701,143 @@ export function CreateMigrationForm({
         loading={workspacesLoading}
         hint={destination?.siteUrl ?? undefined}
       />
-      <Field label="Folder (optional)" hint="Created if it doesn't exist. Empty copies into the library root.">
-        <Input
+      <FormField label="Folder (optional)" hint="Created if it doesn't exist. Empty copies into the library root.">
+        <IconInput
+          icon={Folder}
           name="destinationFolder"
           value={destinationFolder}
           onChange={(e) => setDestinationFolder(e.target.value)}
           placeholder="Imported"
         />
-      </Field>
-    </DirectionSection>
+      </FormField>
+    </SideCard>
   )
+
+  const note =
+    fileShare && fsDestKind === 'sharepoint'
+      ? 'SharePoint has no Deny, so permissions are rewritten: people get at most what they have ' +
+        'at the source, and where a Deny carves someone out of a group, the rest of the group ' +
+        'gets access through a new security group PolarisX creates. Anything that would widen ' +
+        'access stops the whole job before a file moves.'
+      : fileShare
+        ? 'Every file and folder keeps its permissions exactly, Deny entries included, and access ' +
+          'is never widened: anything that would widen it stops the whole job before a file ' +
+          'moves. The destination is re-read afterwards and checked against the plan.'
+        : 'Files, folders and created/modified dates are copied, and every file is checked ' +
+          'against the source afterwards. Version history, authorship and item permissions are ' +
+          'not — the destination keeps its own governed access.'
+
+  const formTitle = title ?? (fileShare ? 'File share migration' : 'SharePoint migration')
+  const formDescription = !fileShare
+    ? 'Migrate a SharePoint Online library, or a folder in it, into a governed PolarisX workspace.'
+    : fixedDestination === 'sharepoint'
+      ? "Restore files, with their permissions, from an Azure file share into a governed workspace's site."
+      : 'Migrate files and folders from an Azure file share into another share or a governed PolarisX workspace.'
 
   return (
     <form onSubmit={submit} aria-label={title ?? 'New migration'} className="flex w-full flex-col gap-5">
-      <FormTitle
-        title={title ?? (fileShare ? 'File share migration' : 'SharePoint migration')}
+      <MigrationFormHeader
+        mark={
+          fileShare ? (
+            <FileShareMark className="size-10" />
+          ) : (
+            <ArrowLeftRight className="size-8 text-primary" strokeWidth={2.25} /> // design-ok: form mark
+          )
+        }
+        title={formTitle}
+        description={formDescription}
         onBack={onBack}
         backLabel={backLabel}
+        step={step}
       />
 
-      <div className="max-w-md">
-        <Field label="Display name">
-          <Input
-            name="displayName"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="e.g. Finance archive into Project Atlas"
-          />
-        </Field>
+      <FormField label="Display name" required className="max-w-2xl">
+        <IconInput
+          name="displayName"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          placeholder="e.g. Finance archive into Project Atlas"
+        />
+      </FormField>
+
+      <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        {source}
+        <DirectionArrow />
+        {destinationSection}
       </div>
 
-      <DirectionLayout source={source} destination={destinationSection} />
-
-      <div className="flex flex-col rounded-lg border border-border bg-card">
-        <div className="flex flex-col gap-4 p-4">
-          <h3 className="text-sm font-medium text-foreground">Options</h3>
-          {/* One row of three controls sharing a baseline: each column is a
-              label line, a control of the same height (h-8), then any hint. */}
-          <div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-3">
-            <Field label="If a file already exists">
-              <select
-                name="conflictBehavior"
-                value={conflictBehavior}
-                onChange={(e) => setConflictBehavior(e.target.value as ConflictBehavior)}
-                className={selectClass}
-              >
-                <option value="skip">Skip it</option>
-                <option value="overwrite">Overwrite it</option>
-                {!fileShare && <option value="rename">Keep both (rename)</option>}
-              </select>
-            </Field>
-            <Field label="Start" hint="Leave empty to start now.">
-              <Input
-                name="scheduledAt"
-                type="datetime-local"
-                value={scheduledAt}
-                onChange={(e) => setScheduledAt(e.target.value)}
-              />
-            </Field>
-            <div className="flex flex-col gap-1.5">
-              {/* Stands in for a label line so the checkbox sits level with
-                  the controls beside it. */}
-              <span className="hidden h-4 md:block" aria-hidden />
-              <label className="flex h-8 items-center gap-2 text-sm text-foreground">
-                <input
-                  name="dryRun"
-                  type="checkbox"
-                  checked={dryRun}
-                  onChange={(e) => setDryRun(e.target.checked)}
-                  className="size-4 rounded border-input"
-                />
-                {fileShare ? 'Dry run — build the plan and report only' : 'Dry run — report what would be copied'}
-              </label>
-            </div>
-          </div>
-
-          {fileShare && (
-            <label className="flex items-center gap-2 text-sm text-foreground">
+      <OptionsCard icon={Settings} note={note}>
+        <div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-3">
+          <FormField label="If a file already exists">
+            <SelectBox
+              name="conflictBehavior"
+              value={conflictBehavior}
+              onChange={(e) => setConflictBehavior(e.target.value as ConflictBehavior)}
+            >
+              <option value="skip">Skip it</option>
+              <option value="overwrite">Overwrite it</option>
+              {!fileShare && <option value="rename">Keep both (rename)</option>}
+            </SelectBox>
+          </FormField>
+          <FormField label="Start" hint="Leave empty to start now.">
+            <IconInput
+              name="scheduledAt"
+              type="datetime-local"
+              value={scheduledAt}
+              onChange={(e) => setScheduledAt(e.target.value)}
+            />
+          </FormField>
+          <div className="flex flex-col gap-1.5">
+            {/* Stands in for a label line so the checkbox sits level with
+                the controls beside it. */}
+            <span className="hidden h-5 md:block" aria-hidden />
+            <label className="flex h-10 items-center gap-2.5 text-sm text-foreground">
               <input
-                name="requireApproval"
+                name="dryRun"
                 type="checkbox"
-                checked={requireApproval}
-                onChange={(e) => setRequireApproval(e.target.checked)}
-                className="size-4 rounded border-input"
+                checked={dryRun}
+                onChange={(e) => setDryRun(e.target.checked)}
+                className="size-4 rounded border-input accent-primary"
               />
-              Plans that lose access for anyone wait for a second person to approve
+              {fileShare ? 'Dry run — build the plan and report only' : 'Dry run — report what would be copied'}
+              <span
+                title="Nothing is copied: the engine reports what it would do."
+                className="inline-flex text-muted-foreground"
+              >
+                <Info className="size-4" aria-hidden />
+              </span>
             </label>
-          )}
+          </div>
         </div>
 
-        {/* What the migration does and doesn't carry: information, not a
-            setting, so it sits apart in the card's muted footer. */}
-        <div className="flex gap-2 rounded-b-lg border-t border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
-          <Info className="mt-px size-3.5 shrink-0" aria-hidden />
-          <p>
-            {fileShare && fsDestKind === 'sharepoint'
-              ? 'SharePoint has no Deny, so permissions are rewritten: people get at most what they have ' +
-                'at the source, and where a Deny carves someone out of a group, the rest of the group ' +
-                'gets access through a new security group PolarisX creates. Anything that would widen ' +
-                'access stops the whole job before a file moves.'
-              : fileShare
-              ? 'Every file and folder keeps its permissions exactly, Deny entries included, and access ' +
-                'is never widened: anything that would widen it stops the whole job before a file ' +
-                'moves. The destination is re-read afterwards and checked against the plan.'
-              : 'Files, folders and created/modified dates are copied, and every file is checked ' +
-                'against the source afterwards. Version history, authorship and item permissions are ' +
-                'not — the destination keeps its own governed access.'}
-          </p>
-        </div>
-      </div>
+        {fileShare && (
+          <label className="flex items-center gap-2.5 text-sm text-foreground">
+            <input
+              name="requireApproval"
+              type="checkbox"
+              checked={requireApproval}
+              onChange={(e) => setRequireApproval(e.target.checked)}
+              className="size-4 rounded border-input accent-primary"
+            />
+            Plans that lose access for anyone wait for a second person to approve
+            <span
+              title="A loss report is compiled before anything moves; losses of access need a second person's approval on Migration history."
+              className="inline-flex text-muted-foreground"
+            >
+              <Info className="size-4" aria-hidden />
+            </span>
+          </label>
+        )}
+      </OptionsCard>
 
-      <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-        <Button type="button" variant="outline" onClick={onBack}>
+      <div className="flex items-center justify-end gap-2">
+        <Button type="button" variant="outline" size="lg" className="bg-card px-5" onClick={onBack}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!canSubmit}>
-          {submitting && <Loader2 className="mr-1.5 size-4 animate-spin" />}
+        <Button type="submit" size="lg" className="px-5" disabled={!canSubmit}>
+          {submitting && <Loader2 className="animate-spin" aria-hidden />}
           {submitLabel}
+          {!submitting && <ArrowRight data-icon="inline-end" aria-hidden />}
         </Button>
       </div>
     </form>
@@ -669,5 +885,18 @@ function ConnectorRequired({
         </Button>
       </div>
     </div>
+  )
+}
+
+/** A solid, bright tick: white on the bright mark blue. */
+function Tick() {
+  return (
+    <span
+      className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full"
+      style={{ background: 'var(--mark-blue)' }}
+      aria-hidden
+    >
+      <Check className="size-3 text-white" strokeWidth={3.5} /> {/* design-ok: tick inside its dot */}
+    </span>
   )
 }

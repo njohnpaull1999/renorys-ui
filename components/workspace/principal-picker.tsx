@@ -10,17 +10,34 @@ import { useEffect, useMemo, useState } from 'react'
 import { Combobox } from '@base-ui/react/combobox'
 import { Loader2, User, Users } from 'lucide-react'
 
+import { cn } from '@/lib/utils'
 import { searchPrincipals } from '@/lib/api/client'
 import type { DirectoryPrincipal, PrincipalKind } from '@/lib/api/types'
 import { Badge } from '@/components/ui/badge'
 
-export function PrincipalIcon({ kind }: { kind: PrincipalKind }) {
+/** A person's initials, or a group icon. Given no name, a person gets an icon too. */
+export function PrincipalIcon({ kind, name }: { kind: PrincipalKind; name?: string }) {
   const Icon = kind === 'group' ? Users : User
+  const letters = kind === 'user' && name ? initials(name) : ''
   return (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-      <Icon className="size-4" aria-hidden />
+    <span
+      aria-hidden
+      className={cn(
+        'flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+        kind === 'group' ? 'bg-governance-muted text-governance' : 'bg-brand-muted text-primary',
+      )}
+    >
+      {letters || <Icon className="size-4" />}
     </span>
   )
+}
+
+function initials(name: string) {
+  const words = name.replace(/\(.*?\)/g, '').trim().split(/\s+/).filter((w) => /^\p{L}/u.test(w))
+  if (words.length === 0) return ''
+  const first = words[0][0]
+  const last = words.length > 1 ? words[words.length - 1][0] : ''
+  return (first + last).toUpperCase()
 }
 
 export function PrincipalPicker({

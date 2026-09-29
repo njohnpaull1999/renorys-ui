@@ -20,7 +20,7 @@ export default defineConfig({
   // than a guarantee — anyone running `npx playwright test` with PROD_WEB_URL
   // set would otherwise provision for real. Stated here so it cannot.
   testIgnore: process.env.PROD_WEB_URL
-    ? ['**/create-workspace.spec.ts']
+    ? ['**/create-workspace.spec.ts', '**/manage-workspace.spec.ts']
     : ['**/production.spec.ts'],
   // Provisioning is a real multi-step run against the API, so allow for it.
   timeout: 90_000,

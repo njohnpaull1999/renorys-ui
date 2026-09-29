@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 96" preserveAspectRatio="xMaxYMax meet">
+  <!-- PolarisX mountain accent: a small, abstract, geometric range for the
+       right-hand side of the Home header band. Pale two-tone faces (lit to
+       the west, shaded to the east), low contrast, fading in from the left
+       so it never competes with the greeting. -->
+  <defs>
+    <linearGradient id="fade" x1="0" y1="0" x2="520" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".32" stop-color="#fff" stop-opacity=".75"/>
+      <stop offset=".55" stop-color="#fff"/>
+    </linearGradient>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset=".72" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".35"/>
+    </linearGradient>
+    <mask id="reveal" maskUnits="userSpaceOnUse" x="0" y="0" width="520" height="96">
+      <rect width="520" height="96" fill="url(#fade)"/>
+    </mask>
+    <mask id="ground" maskUnits="userSpaceOnUse" x="0" y="0" width="520" height="96">
+      <rect width="520" height="96" fill="url(#base)"/>
+    </mask>
+  </defs>
+
+  <g mask="url(#reveal)">
+    <g mask="url(#ground)">
+      <!-- Far ridge -->
+      <path fill="#CFDDF0" d="M60 96L118 62L150 76L196 44L236 70L270 96Z"/>
+
+      <!-- Low foothills, left -->
+      <path fill="#BFD3EC" d="M120 96L168 68L200 96Z"/>
+      <path fill="#98B6DF" d="M168 68L184 96L200 96Z"/>
+      <path fill="#BFD3EC" d="M176 96L226 60L262 96Z"/>
+      <path fill="#93B2DD" d="M226 60L244 96L262 96Z"/>
+
+      <!-- Main peak -->
+      <path fill="#A9C3E6" d="M236 96L322 14L342 96Z"/>
+      <path fill="#7C9FD2" d="M322 14L342 96L410 96Z"/>
+
+      <!-- Second peak, behind and right -->
+      <path fill="#C3D6EE" d="M372 96L432 34L446 96Z"/>
+      <path fill="#8DADDA" d="M432 34L446 96L500 96Z"/>
+
+      <!-- Right shoulder -->
+      <path fill="#B9CFEB" d="M462 96L500 58L508 96Z"/>
+      <path fill="#94B3DE" d="M500 58L508 96L520 96L520 74Z"/>
+    </g>
+  </g>
+</svg>

@@ -21,14 +21,17 @@ import type { Intent } from '@/lib/intents'
 export function CreateFlow({
   intent,
   seedPrompt,
+  initialType,
   onClose,
 }: {
   intent: string
   seedPrompt?: string
+  /** Create only: a workspace type already chosen. */
+  initialType?: string
   onClose: () => void
 }) {
   if (intent === 'create' && isApiConfigured) {
-    return <LiveCreateFlow seedPrompt={seedPrompt} onClose={onClose} />
+    return <LiveCreateFlow seedPrompt={seedPrompt} initialType={initialType} onClose={onClose} />
   }
   return <NotAvailableYet intent={intent as Intent} onClose={onClose} />
 }

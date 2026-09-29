@@ -38,6 +38,11 @@ export function toWorkspace(api: ApiWorkspace): Workspace {
     status: api.status as WorkspaceStatus,
     certificationDue: api.certificationDue,
     controlGaps: api.controlGaps ?? [],
+    siteUrl: api.siteUrl,
+    createdAt: api.createdAt,
+    owners: api.owners ?? [],
+    lastActivityAt: api.lastActivityAt ?? null,
+    isFavourite: api.isFavourite ?? false,
   }
 }
 

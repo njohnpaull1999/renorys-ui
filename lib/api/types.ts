@@ -134,6 +134,10 @@ export interface ApiWorkspace {
   certificationDue: string | null
   createdAt: string
   controlGaps: ControlGapCard[]
+  /** When a person last changed content on the site; null until read. */
+  lastActivityAt?: string | null
+  /** Whether the signed-in user has starred this workspace. */
+  isFavourite?: boolean
 }
 
 /** Drives the conversation's options: which sensitivities a type permits, what

@@ -1,7 +1,27 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ExternalLink, Info, Loader2, Search, TriangleAlert, Wrench } from 'lucide-react'
+import { isValidElement, useCallback, useEffect, useMemo, useState } from 'react'
+import type { LucideIcon } from 'lucide-react'
+import {
+  Archive,
+  BadgeCheck,
+  CalendarClock,
+  CalendarPlus,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  FileText,
+  Link2,
+  Loader2,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Share2,
+  Tag,
+  TriangleAlert,
+  UserRound,
+  Wrench,
+} from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
@@ -18,14 +38,13 @@ import {
 import type { ApiWorkspace, PermissionScanSummary } from '@/lib/api/types'
 import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
-import { SectionHeader } from '@/components/shared/section-header'
 import { DataSourceBanner } from '@/components/shared/data-source'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { ToneBadge } from '@/components/shared/status'
+import { StatusIndicator, type Tone } from '@/components/shared/status'
 import { Skeleton } from '@/components/ui/skeleton'
-import { SensitivityBadge, StatusBadge } from '@/components/shared/status-badge'
+import { SensitivityBadge, WorkspaceStatusIndicator } from '@/components/shared/status-badge'
+import { WorkspaceTypeMark } from '@/components/shared/product-marks'
+import { useShellNavigation } from '@/components/app-shell/app-shell'
 import {
   Dialog,
   DialogContent,
@@ -33,6 +52,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { UniquePermissions, formatScanTime } from '@/components/workspace/unique-permissions'
 import { WorkspaceAccessPanel } from '@/components/workspace/workspace-access-panel'
 import { displayText } from '@/lib/branding'
@@ -52,13 +78,14 @@ import { displayText } from '@/lib/branding'
  * Access is live: owners add people (Microsoft 365 group owners or members)
  * and groups (Edit or Read on the document library) and revoke them, through
  * `WorkspaceAccessPanel`. Reclassification and lifecycle actions still have
- * no service endpoint, so the page says so instead of offering a form with
- * nothing underneath it.
+ * no service endpoint, so the Actions menu shows them disabled instead of
+ * offering a form with nothing underneath it.
  */
 
 const identity = <T,>(x: T) => x
 
 export function ManageWorkspacePage() {
+  const navigate = useShellNavigation()
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -77,22 +104,33 @@ export function ManageWorkspacePage() {
     [workspaces, overrides],
   )
 
+  const isUnscanned = useCallback(
+    (w: ApiWorkspace) => !scans[w.id] || scans[w.id].status === 'failed',
+    [scans],
+  )
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return merged.filter((w) => {
       const scan = scans[w.id]
       if (filter === 'unique' && !(scan && scan.uniqueCount > 0)) return false
-      if (filter === 'unscanned' && scan && scan.status !== 'failed') return false
+      if (filter === 'unscanned' && !isUnscanned(w)) return false
       return (
         !q ||
         w.displayName.toLowerCase().includes(q) ||
         w.name.toLowerCase().includes(q) ||
-        w.divisionCode.toLowerCase().includes(q)
+        w.divisionCode.toLowerCase().includes(q) ||
+        w.division.toLowerCase().includes(q) ||
+        w.owners.some((o) => o.toLowerCase().includes(q))
       )
     })
-  }, [merged, query, filter, scans])
+  }, [merged, query, filter, scans, isUnscanned])
 
-  const uniqueTotal = merged.filter((w) => (scans[w.id]?.uniqueCount ?? 0) > 0).length
+  const counts: Record<Filter, number> = {
+    all: merged.length,
+    unique: merged.filter((w) => (scans[w.id]?.uniqueCount ?? 0) > 0).length,
+    unscanned: merged.filter(isUnscanned).length,
+  }
   const running = Object.values(scans).filter((s) => s.status === 'running').length
   const lastScanned = Object.values(scans)
     .map((s) => s.finishedAt)
@@ -103,40 +141,56 @@ export function ManageWorkspacePage() {
   const selected = filtered.find((w) => w.id === selectedId) ?? filtered[0] ?? null
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8">
-      <SectionHeader
-        title="Manage workspaces"
-        description="Pick a workspace to review its governance record."
-      />
+    <div className="flex w-full flex-1 flex-col gap-4 p-4 md:px-6 md:py-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-[26px] leading-8 font-semibold tracking-tight text-foreground">Manage workspaces</h1>
+          <p className="text-sm text-muted-foreground">View, search and review workspace governance records.</p>
+        </div>
+        <Button size="lg" className="px-4" onClick={() => navigate('create-workspace')}>
+          <Plus aria-hidden />
+          Create workspace
+        </Button>
+      </div>
       <DataSourceBanner error={error} />
 
-      <div className="grid flex-1 gap-6 lg:grid-cols-[19rem_1fr]">
-        <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3">
+      <div className="grid flex-1 grid-cols-1 items-start gap-4 lg:grid-cols-[24rem_minmax(0,1fr)]">
+        <aside
+          aria-label="Workspaces"
+          className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/70 bg-card p-4 shadow-xs lg:sticky lg:top-4"
+        >
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search workspaces…"
-              className="pl-7"
+              placeholder="Search workspaces by name, owner, division…"
+              aria-label="Search workspaces"
+              className="h-10 w-full rounded-lg border border-input bg-card pr-3 pl-9 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
             />
           </div>
 
-          <ToggleGroup
-            variant="outline"
-            size="sm"
-            value={[filter]}
-            onValueChange={(v: string[]) => v[0] && setFilter(v[0] as Filter)}
-            aria-label="Filter workspaces"
-            className="w-full"
-          >
-            <ToggleGroupItem value="all" className="flex-1">All</ToggleGroupItem>
-            <ToggleGroupItem value="unique" className="flex-1" title="Libraries, folders or files that break inheritance">
-              Unique perms{uniqueTotal > 0 && ` · ${uniqueTotal}`}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="unscanned" className="flex-1">Not scanned</ToggleGroupItem>
-          </ToggleGroup>
-          <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex flex-wrap gap-1.5" aria-label="Filter workspaces">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={filter === f.id}
+                title={f.title}
+                onClick={() => setFilter(f.id)}
+                className={cn(
+                  'h-8 rounded-lg border px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-150',
+                  filter === f.id
+                    ? 'border-primary/40 bg-brand-muted text-primary'
+                    : 'border-border/80 bg-card text-foreground/80 hover:bg-muted/50',
+                )}
+              >
+                {f.label} ({counts[f.id]})
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">
               {running > 0
                 ? `Scanning ${running}…`
@@ -144,60 +198,75 @@ export function ManageWorkspacePage() {
                   ? `Last scan ${formatScanTime(lastScanned)}`
                   : 'Permissions not scanned yet'}
             </span>
-            <Button size="sm" variant="ghost" onClick={scanAll} disabled={scanningAll || running > 0 || !isApiConfigured}>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-primary"
+              onClick={scanAll}
+              disabled={scanningAll || running > 0 || !isApiConfigured}
+            >
               {scanningAll || running > 0 ? <Loader2 className="animate-spin" aria-hidden /> : <ConceptIcon.scan aria-hidden />}
               Scan all
             </Button>
           </div>
-          {scanError && <p className="px-1 text-xs text-destructive">{scanError}</p>}
+          {scanError && <p className="text-xs text-destructive">{scanError}</p>}
 
-          <div className="flex flex-col gap-1">
+          <ul className="-mx-4 flex flex-col border-t border-border/70">
             {loading &&
               [0, 1, 2, 3].map((i) => (
-                <Skeleton key={`skeleton-${i}`} className="h-12 w-full" />
+                <li key={`skeleton-${i}`} className="px-4 py-2">
+                  <Skeleton className="h-10 w-full" />
+                </li>
               ))}
             {!loading && filtered.length === 0 && (
-              <p className="px-2 py-6 text-center text-sm text-muted-foreground">
+              <li className="px-4 py-8 text-center text-sm text-muted-foreground">
                 {filter === 'unique'
                   ? 'No scanned workspace has unique permissions.'
                   : filter === 'unscanned'
                     ? 'Every workspace has been scanned.'
                     : 'No workspaces match.'}
-              </p>
+              </li>
             )}
-            {filtered.map((w) => (
-              <button
-                key={w.id}
-                type="button"
-                onClick={() => setSelectedId(w.id)}
-                className={cn(
-                  'flex flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-left transition-colors',
-                  (selected?.id ?? filtered[0]?.id) === w.id
-                    ? 'bg-muted text-foreground'
-                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                )}
-              >
-                <span className="text-sm font-medium">{w.displayName}</span>
-                <span className="flex w-full items-center justify-between gap-2 text-xs">
-                  <span>
-                    {w.divisionCode} · {w.type}
-                  </span>
-                  {(scans[w.id]?.uniqueCount ?? 0) > 0 && (
-                    <ToneBadge tone="warning">{scans[w.id]!.uniqueCount} unique</ToneBadge>
-                  )}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
+            {filtered.map((w) => {
+              const isSelected = selected?.id === w.id
+              return (
+                <li key={w.id} className="border-b border-border/60 last:border-b-0">
+                  <button
+                    type="button"
+                    aria-current={isSelected ? 'true' : undefined}
+                    onClick={() => setSelectedId(w.id)}
+                    className={cn(
+                      'relative flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150',
+                      isSelected ? 'bg-brand-muted/70' : 'hover:bg-muted/40',
+                    )}
+                  >
+                    {isSelected && <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden />}
+                    <WorkspaceTypeMark type={w.type} className="size-8 shrink-0" aria-hidden /> {/* design-ok: workspace type mark */}
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className={cn('truncate text-sm font-semibold', isSelected ? 'text-primary' : 'text-foreground')}>
+                        {w.displayName}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {w.divisionCode} · {w.type}
+                      </span>
+                    </span>
+                    <ScanStatus workspace={w} scan={scans[w.id]} />
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </aside>
 
-        <div className="rounded-xl border border-border bg-card p-6">
+        <div className="min-w-0">
           {!selected ? (
-            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+            <div className="flex min-h-80 items-center justify-center rounded-xl border border-border/70 bg-card text-sm text-muted-foreground">
               {loading ? 'Loading workspaces…' : 'Select a workspace to see its details.'}
             </div>
           ) : (
             <WorkspaceDetail
+              key={selected.id}
               workspace={selected}
               scan={scans[selected.id]}
               onScan={setScan}
@@ -210,6 +279,49 @@ export function ManageWorkspacePage() {
       </div>
     </div>
   )
+}
+
+const FILTERS: { id: Filter; label: string; title?: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'unique', label: 'Unique perms', title: 'Libraries, folders or files that break inheritance' },
+  { id: 'unscanned', label: 'Not scanned' },
+]
+
+/** One status per row: what most needs looking at first. */
+function ScanStatus({ workspace, scan }: { workspace: ApiWorkspace; scan?: PermissionScanSummary }) {
+  let tone: Tone
+  let label: string
+  if (scan && scan.uniqueCount > 0) [tone, label] = ['warning', `${scan.uniqueCount} unique`]
+  else if (workspace.status === 'Policy Violation') [tone, label] = ['danger', 'Policy violation']
+  else if (scan?.status === 'running') [tone, label] = ['info', 'Scanning']
+  else if (scan?.status === 'failed') [tone, label] = ['danger', 'Scan failed']
+  else if (scan) [tone, label] = ['success', 'Scanned']
+  else [tone, label] = ['governance', 'Not scanned']
+  return (
+    <StatusIndicator tone={tone} pill className="shrink-0">
+      {label}
+    </StatusIndicator>
+  )
+}
+
+type Tab = 'overview' | 'members' | 'access'
+
+const TABS: { id: Tab | 'policies' | 'activity' | 'settings'; label: string; available: boolean }[] = [
+  { id: 'overview', label: 'Overview', available: true },
+  { id: 'members', label: 'Members', available: true },
+  { id: 'access', label: 'Access', available: true },
+  { id: 'policies', label: 'Policies', available: false },
+  { id: 'activity', label: 'Activity', available: false },
+  { id: 'settings', label: 'Settings', available: false },
+]
+
+/** Tints for the type mark's tile, by type. */
+const markTile: Record<string, string> = {
+  'SharePoint Site': 'bg-teal-muted',
+  'Microsoft Team': 'bg-governance-muted',
+  'External Collaboration': 'bg-brand-muted',
+  'GADD Deal Site': 'bg-warning-muted',
+  'Five Arrows Deal Site': 'bg-brand-muted',
 }
 
 function WorkspaceDetail({
@@ -225,33 +337,68 @@ function WorkspaceDetail({
 }) {
   const BrokenIcon = ConceptIcon.brokenInheritance
   const [gapsOpen, setGapsOpen] = useState(false)
+  const [tab, setTab] = useState<Tab>('overview')
+  const hasGaps = workspace.status === 'Policy Violation' && workspace.controlGaps.length > 0
+  const created = formatDate(workspace.createdAt)
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold text-foreground">
-            {workspace.displayName}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {workspace.name} · {workspace.division} ({workspace.divisionCode})
-          </p>
+    <div className="flex flex-col gap-3">
+      <section className="rounded-xl border border-border/70 bg-card shadow-xs">
+        <div className="flex flex-wrap items-center gap-4 px-5 pt-4">
+          <span
+            className={cn('flex size-14 shrink-0 items-center justify-center rounded-xl', markTile[workspace.type] ?? 'bg-brand-muted')} // design-ok: workspace type mark tile
+            aria-hidden
+          >
+            <WorkspaceTypeMark type={workspace.type} className="size-9" /> {/* design-ok: workspace type mark */}
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <h2 className="truncate text-xl font-semibold text-foreground">{workspace.displayName}</h2>
+            <p className="truncate text-sm text-muted-foreground">
+              {workspace.name} · {workspace.division} ({workspace.divisionCode})
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <WorkspaceActions workspace={workspace} onReviewGaps={hasGaps ? () => setGapsOpen(true) : undefined} />
+            <SensitivityBadge sensitivity={workspace.sensitivity} />
+            {hasGaps ? (
+              <Button
+                variant="outline"
+                onClick={() => setGapsOpen(true)}
+                aria-haspopup="dialog"
+                className="border-destructive/25 bg-destructive-muted text-destructive hover:bg-destructive-muted/80 hover:text-destructive"
+              >
+                <TriangleAlert aria-hidden />
+                Policy violation
+              </Button>
+            ) : (
+              <WorkspaceStatusIndicator status={workspace.status as WorkspaceStatus} pill />
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <SensitivityBadge sensitivity={workspace.sensitivity} />
-          {workspace.status === 'Policy Violation' && workspace.controlGaps.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => setGapsOpen(true)}
-              className="rounded-md focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-              aria-haspopup="dialog"
-            >
-              <StatusBadge status={workspace.status as WorkspaceStatus} />
-            </button>
-          ) : (
-            <StatusBadge status={workspace.status as WorkspaceStatus} />
-          )}
-        </div>
-      </div>
+        <nav aria-label="Workspace sections" className="mt-3 flex gap-1 overflow-x-auto px-3">
+          {TABS.map((t) => {
+            const active = t.id === tab
+            return (
+              <button
+                key={t.id}
+                type="button"
+                disabled={!t.available}
+                aria-current={active ? 'page' : undefined}
+                title={t.available ? undefined : 'Coming soon'}
+                onClick={() => t.available && setTab(t.id as Tab)}
+                className={cn(
+                  'relative shrink-0 px-3.5 py-2.5 text-sm font-medium transition-colors duration-150',
+                  active ? 'text-primary' : 'text-foreground/75',
+                  t.available ? 'hover:text-foreground' : 'cursor-not-allowed opacity-50',
+                )}
+              >
+                {t.label}
+                {active && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" aria-hidden />}
+              </button>
+            )
+          })}
+        </nav>
+      </section>
 
       <PolicyViolationDialog
         workspace={workspace}
@@ -260,77 +407,168 @@ function WorkspaceDetail({
         onWorkspaceUpdated={onWorkspaceUpdated}
       />
 
-      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Type" value={workspace.type} />
-        <Field label="Your role" value={workspace.role} />
-        <Field label="External sharing" value={workspace.externalSharing} />
-        <Field label="Deal code" value={workspace.dealCode ?? '—'} />
-        <Field label="Template" value={workspace.templateId ?? '—'} />
-        <Field label="Certification due" value={workspace.certificationDue ?? '—'} />
-        <Field
-          label="Site"
-          value={
-            workspace.siteUrl ? (
-              <a
-                href={workspace.siteUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-primary hover:underline"
-              >
-                <span className="truncate">{workspace.siteUrl}</span>
-                <ExternalLink className="size-3.5 shrink-0" />
-              </a>
-            ) : (
-              '—'
-            )
-          }
-        />
-        <Field
-          label="Created"
-          value={new Date(workspace.createdAt).toLocaleDateString('en-GB', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-          })}
-        />
-      </dl>
+      <section className="flex flex-col gap-5 rounded-xl border border-border/70 bg-card px-5 py-4 shadow-xs">
+        {tab === 'overview' && (
+          <div className="flex flex-col gap-3">
+            <h3 className="text-base font-semibold text-foreground">Key information</h3>
+            <dl className="grid gap-x-10 gap-y-2.5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+              <InfoRow icon={<WorkspaceTypeMark type={workspace.type} className="size-4" aria-hidden />} label="Type">
+                {workspace.type}
+              </InfoRow>
+              <InfoRow icon={UserRound} label="Your role">{workspace.role}</InfoRow>
+              <InfoRow icon={Share2} label="External sharing">{workspace.externalSharing}</InfoRow>
+              <InfoRow icon={Tag} label="Deal code">{workspace.dealCode ?? '—'}</InfoRow>
+              <InfoRow icon={FileText} label="Template">{workspace.templateId ?? '—'}</InfoRow>
+              <InfoRow icon={CalendarClock} label="Certification due">{workspace.certificationDue ?? '—'}</InfoRow>
+              <InfoRow icon={Link2} label="Site URL">
+                {workspace.siteUrl ? (
+                  <a
+                    href={workspace.siteUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={workspace.siteUrl}
+                    className="inline-flex max-w-full min-w-0 items-center gap-1 text-primary hover:underline"
+                  >
+                    <span className="truncate">{workspace.siteUrl}</span>
+                    <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+                  </a>
+                ) : (
+                  '—'
+                )}
+              </InfoRow>
+              <InfoRow icon={CalendarPlus} label="Created">{created}</InfoRow>
+            </dl>
+          </div>
+        )}
 
-      <div className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium text-foreground">People and groups</h3>
-        <WorkspaceAccessPanel
-          workspaceId={workspace.id}
-          onChanged={() => {
-            getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
-          }}
-        />
-      </div>
+        {(tab === 'overview' || tab === 'members') && (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-0.5">
+              <h3 className="text-base font-semibold text-foreground">People and groups</h3>
+              <p className="text-[13px] text-muted-foreground">
+                Add or remove people and groups, and manage their roles.
+              </p>
+            </div>
+            <WorkspaceAccessPanel
+              workspaceId={workspace.id}
+              onChanged={() => {
+                getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
+              }}
+            />
+          </div>
+        )}
 
-      <div className="flex flex-col gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-medium text-foreground">
-          <BrokenIcon className="size-4" aria-hidden />
-          Unique permissions
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          Libraries, folders and files that don’t inherit the site’s permissions, and how they differ.
-        </p>
-        <UniquePermissions
-          workspaceId={workspace.id}
-          hasSite={!!workspace.siteUrl}
-          summary={scan}
-          onSummary={onScan}
-        />
-      </div>
-
-      <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0" />
-        <span>
-          Reclassification and lifecycle actions (archive, extend, retire) have
-          no service endpoint yet, so there is nothing here that could honestly
-          submit them.
-        </span>
-      </div>
+        {(tab === 'overview' || tab === 'access') && (
+          <UniquePermissions
+            workspaceId={workspace.id}
+            hasSite={!!workspace.siteUrl}
+            summary={scan}
+            onSummary={onScan}
+            heading={
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                  <BrokenIcon className="size-4 text-warning" aria-hidden />
+                  Unique permissions
+                </h3>
+                <p className="text-[13px] text-muted-foreground">
+                  Libraries, folders and files that don’t inherit the site’s permissions, and how they differ.
+                </p>
+              </div>
+            }
+          />
+        )}
+      </section>
     </div>
   )
+}
+
+/**
+ * What can be done to this workspace from here. Only what the service
+ * supports is enabled; lifecycle changes have no endpoint yet.
+ */
+function WorkspaceActions({
+  workspace,
+  onReviewGaps,
+}: {
+  workspace: ApiWorkspace
+  onReviewGaps?: () => void
+}) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" className="shadow-xs" />}>
+        <MoreHorizontal aria-hidden />
+        Actions
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuItem
+          disabled={!workspace.siteUrl}
+          onClick={() => workspace.siteUrl && window.open(workspace.siteUrl, '_blank', 'noreferrer')}
+        >
+          <ExternalLink aria-hidden />
+          Open site in SharePoint
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={!workspace.siteUrl}
+          closeOnClick={false}
+          onClick={() => {
+            if (!workspace.siteUrl) return
+            void navigator.clipboard?.writeText(workspace.siteUrl).then(() => {
+              setCopied(true)
+              setTimeout(() => setCopied(false), 1500)
+            })
+          }}
+        >
+          <Copy aria-hidden />
+          {copied ? 'Copied' : 'Copy site URL'}
+        </DropdownMenuItem>
+        {onReviewGaps && (
+          <DropdownMenuItem onClick={onReviewGaps}>
+            <TriangleAlert aria-hidden />
+            Review policy violation
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled>
+          <BadgeCheck aria-hidden />
+          <span className="flex flex-col">
+            Reclassify, extend or retire
+            <span className="text-xs text-muted-foreground">No service endpoint yet</span>
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled>
+          <Archive aria-hidden />
+          <span className="flex flex-col">
+            Archive workspace
+            <span className="text-xs text-muted-foreground">Available once Archive &amp; Restore is enabled</span>
+          </span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function InfoRow({
+  icon: Icon,
+  label,
+  children,
+}: {
+  /** A lucide icon, or a ready-made mark (the workspace type's). */
+  icon: LucideIcon | React.ReactElement
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="grid grid-cols-[1.25rem_8rem_minmax(0,1fr)] items-center gap-x-2.5 text-sm">
+      {isValidElement(Icon) ? Icon : <LucideGlyph icon={Icon as LucideIcon} />}
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 truncate font-medium text-foreground">{children}</dd>
+    </div>
+  )
+}
+
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 type Filter = 'all' | 'unique' | 'unscanned'
@@ -392,15 +630,6 @@ function usePermissionScans() {
   }, [refresh])
 
   return { scans, setScan, scanAll, scanningAll, scanError }
-}
-
-function Field({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="truncate text-sm text-foreground">{value}</dd>
-    </div>
-  )
 }
 
 /**
@@ -517,3 +746,6 @@ function PolicyViolationDialog({
   )
 }
 
+function LucideGlyph({ icon: Icon }: { icon: LucideIcon }) {
+  return <Icon className="size-4 text-primary" aria-hidden />
+}
