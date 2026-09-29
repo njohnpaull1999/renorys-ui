@@ -32,14 +32,14 @@ export function ChatBubble({
       )}
     >
       {!isUser && (
-        <PolarisMark className="mt-0.5 size-7" />
+        <PolarisMark className="mt-0.5 size-8 rounded-lg" />
       )}
       <div
         className={cn(
-          'max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-line',
+          'max-w-[85%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed whitespace-pre-line',
           isUser
-            ? 'rounded-tr-sm bg-primary text-primary-foreground'
-            : 'rounded-tl-sm bg-muted text-foreground',
+            ? 'rounded-tr-md bg-primary font-medium text-primary-foreground shadow-xs'
+            : 'rounded-tl-md border border-border/70 bg-card text-foreground shadow-xs',
         )}
       >
         {text}
@@ -51,8 +51,8 @@ export function ChatBubble({
 export function TypingBubble() {
   return (
     <div className="flex items-start gap-3">
-      <PolarisMark className="mt-0.5 size-7" />
-      <div className="flex items-center gap-1 rounded-2xl rounded-tl-sm bg-muted px-4 py-3">
+      <PolarisMark className="mt-0.5 size-8 rounded-lg" />
+      <div className="flex items-center gap-1 rounded-2xl rounded-tl-md border border-border/70 bg-card px-4 py-3.5 shadow-xs">
         {[0, 1, 2].map((i) => (
           <span
             key={i}
@@ -70,19 +70,23 @@ export function FlowHeader({
   subtitle,
   onClose,
   children,
+  badge,
 }: {
   title: string
   subtitle: string
   onClose: () => void
   children?: React.ReactNode
+  /** Shown beside the title, e.g. the chosen workspace type. */
+  badge?: React.ReactNode
 }) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 md:px-6">
-      <PolarisMark className="size-7" />
-      <div className="flex flex-col leading-tight">
-        <span className="text-sm font-semibold text-foreground">{title}</span>
-        <span className="text-xs text-muted-foreground">{subtitle}</span>
+    <header className="flex h-16 shrink-0 items-center gap-3.5 border-b border-border/70 bg-card px-4 shadow-xs md:px-6">
+      <PolarisMark className="size-9 rounded-xl" />
+      <div className="flex min-w-0 flex-col leading-tight">
+        <span className="text-base font-semibold text-foreground">{title}</span>
+        <span className="truncate text-[13px] text-muted-foreground">{subtitle}</span>
       </div>
+      {badge && <div className="hidden items-center sm:flex">{badge}</div>}
       <div className="ml-auto flex items-center gap-2">{children}</div>
     </header>
   )
