@@ -37,6 +37,17 @@ export default defineConfig({
   ],
   use: {
     baseURL: process.env.WEB_URL ?? 'http://localhost:3000',
+    // The specs drive Polaris Modern; Polaris Classic is the default theme
+    // (components/ui-theme.tsx), so choose Modern before each page loads.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: new URL(process.env.WEB_URL ?? 'http://localhost:3000').origin,
+          localStorage: [{ name: 'polaris-ui-theme', value: 'modern' }],
+        },
+      ],
+    },
     // Evidence for a human reading the run afterwards.
     screenshot: 'on',
     video: 'retain-on-failure',

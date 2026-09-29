@@ -77,6 +77,7 @@ type StepKey =
 interface Choice {
   label: string
   hint?: string
+  mark?: React.ReactNode
 }
 
 interface StepDef {
@@ -129,7 +130,11 @@ function buildSteps(
       prompt: TYPE_QUESTION,
       kind: 'choice',
       placeholder: 'Search workspace types…',
-      choices: specs.map((s) => ({ label: s.type, hint: s.description })),
+      choices: specs.map((s) => ({
+        label: s.type,
+        hint: s.description,
+        mark: <WorkspaceTypeMark type={s.type} className="size-8" />, // design-ok: workspace type mark
+      })),
       apply: (answer) => typePatch(specs.find((s) => s.type === answer), answer),
       echo: (answer) => `A ${answer.toLowerCase()}.`,
     },

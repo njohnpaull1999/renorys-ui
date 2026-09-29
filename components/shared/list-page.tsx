@@ -83,7 +83,7 @@ export function CountTabs<Id extends string>({
   label: string
 }) {
   return (
-    <Tabs value={value} onValueChange={(v) => onChange(v as Id)} className="max-w-full min-w-0 overflow-x-auto">
+    <Tabs value={value} onValueChange={(v) => onChange(v as Id)} className="max-w-full min-w-0 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <TabsList aria-label={label} className="h-auto w-max gap-x-1 rounded-none bg-transparent p-0">
         {tabs.map((t) => {
           const active = t.id === value

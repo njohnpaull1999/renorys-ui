@@ -165,7 +165,7 @@ function ComingSoon({ label }: { label: string }) {
         </EmptyMedia>
         <EmptyTitle>{label}</EmptyTitle>
         <EmptyDescription>
-          Not available in this release. Start any task from the task box on Home.
+          Not available in this release yet.
         </EmptyDescription>
       </EmptyHeader>
     </Empty>

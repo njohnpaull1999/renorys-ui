@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils'
 export interface PickerChoice {
   label: string
   hint?: string
+  /** A mark shown before the label, e.g. a workspace type's logo. */
+  mark?: React.ReactNode
 }
 
 /**
@@ -144,10 +146,16 @@ export function ChoicePicker({
                 }}
                 onMouseMove={() => setActive(index)}
                 className={cn(
-                  'flex cursor-pointer flex-col gap-0.5 rounded-lg px-3 py-2 text-sm',
+                  'flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm',
                   index === active && 'bg-muted text-foreground',
                 )}
               >
+                {choice.mark && (
+                  <span className="flex w-9 shrink-0 justify-center" aria-hidden>
+                    {choice.mark}
+                  </span>
+                )}
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span id={`${id}-opt-${index}-label`} className="font-medium">
                   {choice.label}
                 </span>
@@ -162,6 +170,7 @@ export function ChoicePicker({
                     {choice.hint}
                   </span>
                 )}
+                </span>
               </li>
             ))}
             {filtered.length === 0 && (

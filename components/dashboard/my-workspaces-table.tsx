@@ -23,14 +23,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SensitivityBadge, WorkspaceStatusIndicator } from '@/components/shared/status-badge'
 import { DataTable, type DataTableColumn } from '@/components/shared/data-table'
-import { Chip, CountTabs, ExportButton, ListSearch } from '@/components/shared/list-page'
-import { SharePointLogo } from '@/components/shared/sharepoint-logo'
-import {
-  FiveArrowsMark,
-  GaddMark,
-  TeamsLogo,
-  WorkspaceTypeMark,
-} from '@/components/shared/product-marks'
+import { CountTabs, ExportButton, ListSearch } from '@/components/shared/list-page'
+import { WorkspaceTypeChip, workspaceTypeLabel } from '@/components/shared/product-marks'
 
 type Filter = 'all' | 'owned' | 'attention'
 
@@ -48,18 +42,9 @@ const sensitivityRank: Record<Sensitivity, number> = {
   'Strictly Confidential': 2,
 }
 
-/** Where the workspace lives, from its type: every type is a SharePoint site, Teams adds a Team. */
-function platform(type: Workspace['type']) {
-  switch (type) {
-    case 'Microsoft Team':
-      return { label: 'Teams', mark: TeamsLogo, tint: 'bg-governance-muted text-governance' }
-    case 'GADD Deal Site':
-      return { label: 'Deal site', mark: GaddMark, tint: 'bg-mark-rose-muted text-mark-rose' }
-    case 'Five Arrows Deal Site':
-      return { label: 'Deal site', mark: FiveArrowsMark, tint: 'bg-brand-muted text-primary' }
-    default:
-      return { label: 'SharePoint', mark: SharePointLogo, tint: 'bg-teal-muted text-teal' }
-  }
+/** The governed site name, from its URL (…/sites/<name>), when it has one. */
+function siteName(w: Workspace) {
+  return w.siteUrl?.replace(/\/+$/, '').split('/').pop() || null
 }
 
 function formatDate(iso: string | null | undefined) {
@@ -146,12 +131,9 @@ export function MyWorkspacesTable({
       sortValue: (w) => w.name.toLowerCase(),
       className: 'min-w-[15rem]',
       cell: (w) => (
-        <div className="flex items-center gap-3 py-1">
-          <WorkspaceTypeMark type={w.type} className="size-9 shrink-0" aria-hidden /> {/* design-ok: workspace type mark */}
-          <div className="flex min-w-0 flex-col">
-            <span className="truncate text-sm font-semibold text-foreground">{w.name}</span>
-            <span className="truncate text-xs text-muted-foreground">{w.type}</span>
-          </div>
+        <div className="flex min-w-0 flex-col py-1">
+          <span className="truncate text-sm font-semibold text-foreground">{w.name}</span>
+          <span className="truncate text-xs text-muted-foreground">{siteName(w) ?? w.division}</span>
         </div>
       ),
     },
@@ -165,18 +147,10 @@ export function MyWorkspacesTable({
     {
       id: 'type',
       header: 'Type',
-      sortValue: (w) => platform(w.type).label,
-      // The type is already under each name; the platform chip is extra, for wide screens.
-      className: 'hidden 2xl:table-cell',
-      cell: (w) => {
-        const p = platform(w.type)
-        const Mark = p.mark
-        return (
-          <Chip className={cn('h-7 px-2.5 text-[13px] font-semibold', p.tint)} mark={<Mark className="size-4" aria-hidden />}>
-            {p.label}
-          </Chip>
-        )
-      },
+      sortValue: (w) => workspaceTypeLabel(w.type),
+      // The only place a row shows its type (and its mark).
+      className: 'hidden xl:table-cell',
+      cell: (w) => <WorkspaceTypeChip type={w.type} />,
     },
     {
       id: 'sensitivity',
@@ -189,7 +163,7 @@ export function MyWorkspacesTable({
       id: 'role',
       header: 'Role',
       sortValue: (w) => w.role,
-      className: 'hidden xl:table-cell',
+      className: 'hidden 2xl:table-cell',
       cell: (w) => <span className="text-foreground/80">{w.role}</span>,
     },
     {

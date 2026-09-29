@@ -5,6 +5,7 @@ import { Bell, ChevronDown, CircleHelp, LogOut, Search, Stethoscope } from 'luci
 import { useMsal } from '@azure/msal-react'
 
 import { cn } from '@/lib/utils'
+import { ThemeMenuGroup } from '@/components/ui-theme'
 import { getHealth, isApiConfigured } from '@/lib/api/client'
 import { useApi } from '@/hooks/use-api'
 import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
@@ -124,6 +125,8 @@ function ProfileMenu() {
             )}
           </DropdownMenuLabel>
         </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <ThemeMenuGroup />
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuItem render={<Link href="/diagnostics" />}>

@@ -48,7 +48,6 @@ test.describe('migrations', () => {
     // Migrations opens on a choice of migration type; the form comes after
     // Continue.
     await page.getByTestId('migration-type-sharepoint').click()
-    await page.getByTestId('migration-type-continue').click()
     const form = page.getByRole('form', { name: 'New migration' })
     await form.locator('input[name="displayName"]').fill(displayName)
     await form.locator('input[name="sourceSiteUrl"]').fill(SOURCE_URL!)

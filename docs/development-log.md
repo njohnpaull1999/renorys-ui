@@ -278,6 +278,198 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-09-30 · Modern: the External Collaboration mark redrawn to match the others' size
+
+The hand-drawn handshake was wide and short (about 30×15 in the 32 box), so
+it looked smaller than the Teams, SharePoint, Five Arrows and GADD marks.
+Taller hand-drawn versions read as a shield.
+- **New `HandshakeMark`:** the Lucide handshake outline (the app's icon
+  set), drawn bold (2.2 stroke) in `--mark-blue`, with the arms in
+  `--mark-blue-deep`. Its viewBox is cropped to the drawing, so it fills
+  the square like the other marks.
+- **Where it shows:** everywhere the External Collaboration mark appears in
+  Modern: Templates cards and chips, type chips, the create flow and the
+  lists. Classic is unaffected.
+
+### 2026-09-30 · Modern: blue type marks; Type instead of scan and policy state in the Manage list
+
+Polaris Modern only; Classic (`components/classic/`) doesn't use these marks
+and is unchanged.
+- **Marks:** External Collaboration's handshake is now blue (a blue hand
+  with deeper-blue cuffs, new `--mark-blue-deep` token). GADD is a blue
+  two-person deal team (it was three rose people). Five Arrows was already
+  blue; the SharePoint and Teams logos are unchanged.
+- **Tints:** `WorkspaceTypeChip` for External and GADD, and the Templates
+  card headers for both, are now blue (`bg-brand-muted` /
+  `from-brand-muted`), replacing orange and rose.
+- **Manage Workspace list rows:** the per-row policy and scan status pill
+  (`ScanStatus`, now removed) is replaced by the Type chip on the right; the
+  division sits under the name.
+  - Kept: the list's Unique perms and Not scanned filters, the Scan all
+    action, and the workspace's status in the detail header.
+
+### 2026-09-30 · Two selectable themes: Polaris Classic (default) and Polaris Modern
+
+The user asked that the interface live on polaris.renit.co.uk be kept as
+"Polaris Classic", and the redesign offered as "Polaris Modern", chosen by
+each user. They chose a full switch in one app (not colours only, and not
+two sites), with Classic as the default.
+
+**How:**
+- **`components/classic/`:** the `origin/master` (`eb6ac90`) versions of
+  every component the redesign changed or deleted. That includes unchanged
+  components that import them (site-access, exception-groups-card,
+  migration-details-sheet, plan-review-sheet, stat, group-members-dialog),
+  40 files in all, extracted by script with imports rewritten to the Classic
+  copies. Everything else (`components/ui`, `lib`, hooks, the API) is shared.
+- **`components/ui-theme.tsx`:** the theme store (a per-browser
+  localStorage preference, `polaris-ui-theme`, default `classic`),
+  `useUiTheme()` and `ThemeMenuGroup`.
+- **`components/themed-app.tsx`:** renders the Classic or Modern app shell
+  and home. It shows a blank frame until the preference is read, so neither
+  theme flashes.
+- **`app/page.tsx`** renders `ThemedApp`. **`app/layout.tsx`** sets
+  `data-ui` on `<html>` from storage before paint.
+- **`app/globals.css`:** `:root[data-ui='classic']` restores the released
+  primary blue, sidebar navy and Geist typeface; the Modern values stay the
+  defaults.
+- **Picker:** a Theme group (radio: Polaris Classic / Polaris Modern) in
+  the Classic sidebar account menu, and in the Modern sidebar and top-bar
+  account menus.
+- **Fixed in Classic:** the released sidebar account menu had a
+  `DropdownMenuLabel` outside a group, which Base UI rejects, so the menu
+  could not open. It is now wrapped in a group.
+- **E2E:** `playwright.config.ts` presets `polaris-ui-theme=modern` through
+  `storageState`, because the specs drive Modern.
+
+**Trade-offs:**
+- Every page change must now be made per theme, or Classic stays frozen at
+  the release.
+- The preference is per browser, not per account. A server-side preference
+  would need an API change; left for approval.
+
+**Rejected:**
+- A colours-only Classic, which would not look like the released layouts.
+- Two deployments with no in-app picker.
+
+### 2026-09-30 · Demo migration history in the local in-memory store; scheduled jobs are not "stuck"
+
+- **`services/api/app/store/seed.py`:** new `seed_migrations()`, 9 demo
+  jobs across every state (Queued scheduled for tomorrow, Copying, Awaiting
+  approval, Succeeded ×3 including a dry run, Partially succeeded, Failed,
+  Cancelled). They use SharePoint and File share sources and point at the
+  seeded workspaces.
+- **Scope:** `MigrationRepository` (in-memory) now takes a seed, and the
+  in-memory container passes `seed_migrations()`. It is loaded only when the
+  API runs without a database (local development and demos), like the
+  existing seeded workspaces. The Postgres repository and deployed
+  environments are untouched; nothing here ran anywhere.
+- **`migration-shared.tsx`, `isStale`:** a job scheduled for later is not
+  flagged "may be stuck".
+- **Known:** the seeded Copying job has no engine behind it, so after 5
+  minutes the page truthfully warns that it has had no update.
+
+### 2026-09-29 · Migration History: name first, kind underneath, smaller marks
+
+In the Source → Destination column, each endpoint now shows the site, share
+or workspace name on top (14 px medium), with "SharePoint" or "File Share"
+below it (11 px muted). It was the other way round. If there is no name,
+only the kind shows. Endpoint marks are 20 px (they were 24), and the
+Migration column mark is 24 px (it was 28).
+
+### 2026-09-29 · New Migration: cards open their form directly; no checklists, no Continue
+
+As the user asked, the picker works like the original version again.
+Clicking a card opens that migration's form directly: SharePoint and File
+share open their forms, and On-Premises opens its connector-required
+screen.
+- **Removed:** the per-card feature checklists (the `features` data and
+  `Tick`), the select-then-Continue step and its
+  `migration-type-continue` button.
+- **Kept:** Back, which stays when the picker has somewhere to return to.
+- **Cards:** they now highlight on hover.
+- **E2E:** `e2e/tests/migration.spec.ts` no longer clicks Continue.
+
+### 2026-09-29 · Restore Audit, Settings and the signed-in user card in the sidebar
+
+All three were removed in the Home redesign: Audit and Settings because they
+open only a "Not available" page, and the user card because the top bar has
+an account menu. The user wants them.
+- **`nav-config.ts`:** Audit and Settings are back under Administration.
+  They open the existing `ComingSoon` page, whose text now reads "Not
+  available in this release yet." The old text pointed to the Home task box,
+  which no longer exists.
+- **`app-sidebar.tsx`:** `SignedInUser` at the foot of the sidebar shows the
+  initials, name, and division · job title, with a menu (name and UPN).
+  "Account & preferences" and "Sign out" are shown disabled: they did
+  nothing before, and a working-looking sign-out that does nothing would
+  mislead. The REN-IT line stays under it. It collapses to the initials in
+  icon mode.
+
+### 2026-09-29 · Create Workspace: start card straight into the guided conversation (option 2)
+
+The user chose option 2 of the three offered.
+- **`CreateWorkspacePage`:** now only the start card. "Start workspace
+  request" opens the guided flow with no type preselected, so the
+  conversation's first question is the workspace type.
+  - The separate type-picker page (its type rows, live summary and policy
+    checks) was removed from this page. It is in git history (`20741b5`).
+    The flow's own Live summary and Policy checks still show beside the
+    conversation.
+- **`ChoicePicker`:** options take an optional `mark`. The workspace-type
+  step passes each type's `WorkspaceTypeMark` (the SharePoint logo, Teams
+  logo, handshake, GADD people and Five Arrows chart), so the dropdown
+  shows the same logos as the old type cards.
+
+### 2026-09-29 · Create Workspace: start card before the type picker (mock for review)
+
+Built the user's mock-up into the real page so it can be judged in place.
+`CreateWorkspacePage` now opens on a `StartRequest` card: the PolarisX star
+tile, "New workspace request", a "Start workspace request" button
+(`data-testid="start-workspace-request"`), and the Governed / Policy checked
+/ Approval controlled ticks. The button shows the existing type picker, which
+is unchanged. This is option 3 of the three offered.
+
+**Pending:** the user's choice. Option 3 (keep as is), option 2 (the button
+goes straight into the guided conversation), or option 1 (remove the card).
+
+### 2026-09-29 · Hide the scrollbar on the count-tab row
+
+On Windows, the `CountTabs` row (My Workspaces) showed scrollbar arrows next
+to "Needs attention": its `overflow-x-auto` gave the row a scrollbar even
+when nothing overflowed. The row now hides its scrollbar
+(`scrollbar-width: none`, a hidden WebKit scrollbar, and
+`overflow-y: hidden`). It can still be swiped or scrolled on narrow screens.
+
+### 2026-09-29 · Workspace type shown once per row, only in the Type column or field
+
+**Rule:** Workspace = identity (the name), Division = ownership, Type = mark
+plus type, Sensitivity = classification, Status = governance state. A row
+never shows the same type mark twice.
+- **New `WorkspaceTypeChip`** (`product-marks.tsx`): the type's mark and a
+  short label (SharePoint, Teams, External, GADD, Five Arrows) on a soft
+  tint. `size="sm"` gives a compact chip; `full` shows the full type name.
+- **My Workspaces:**
+  - no mark beside the name; the line under it is the governed site name
+    from the site URL, or the division if there is no site;
+  - the Type column uses the chip and now shows from xl (it was 2xl);
+  - Role moved to 2xl so Last activity fits at 1366–1440.
+  - The old `platform()` mapping (with its "Deal site" label) was removed.
+- **Manage Workspace:**
+  - list rows start with the name, with the compact Type chip and the
+    division under it; the status stays on the right;
+  - the large type tile in the detail header was removed;
+  - the Key information Type field shows the full-name chip, with a plain
+    field icon like the other fields.
+- **Marks:** the current marks are kept (the Microsoft-style SharePoint and
+  Teams logos; the orange handshake for External, the rose deal team for
+  GADD, the blue chart for Five Arrows). The request mentioned a blue
+  handshake and GA/FA marks but also said to keep the current marks, so
+  nothing was redrawn.
+
+**No behaviour changed:** filters, status, scanning, navigation and APIs are
+as before.
+
 ### 2026-09-29 · Guided create flow restyled to the new design
 
 The guided "Create a workspace" flow (after the type picker) now matches the
@@ -3483,6 +3675,227 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-30 — Commit the pending work on `ui-redesign`
+
+- **Request:** "commit".
+- **Done:** staged all pending changes on the `ui-redesign` branch and
+  committed them. They are:
+  - the guided-flow restyle;
+  - the Type column rule and the tab scrollbar fix;
+  - the Create Workspace start card leading into the guided flow;
+  - Audit, Settings and the user card restored;
+  - the New Migration picker simplification and Migration History tweaks;
+  - the local demo migrations and the `isStale` fix;
+  - the Polaris Classic / Polaris Modern theme switch;
+  - the blue marks, the Type chip in the Manage list and the new
+    handshake mark.
+- **Not done:** not pushed (the request was commit only); no merge; no
+  deployment.
+
+### 2026-09-30 — Equalise the template type icons (frontend only; not committed)
+
+- **Request:** the External icon was inconsistent; make all the icons the
+  same size on the Modern templates.
+- **Tried:**
+  - a taller hand-drawn handshake (30×20);
+  - then stretched to 1.25×, which read as a shield;
+  - then a gentler 1.12×, still abstract.
+  Replaced with the Lucide-based bold handshake.
+- **Edited:** `components/shared/product-marks.tsx` and this log.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  3× close-ups of the Templates chips and card tiles.
+- **Not done:** no commit or push; E2E not re-run (a presentation-only SVG
+  change).
+
+### 2026-09-30 — Modern: blue marks; Type chip in the Manage list (frontend only; not committed)
+
+- **Request:** update Templates and the other type icons to the new blue
+  set, and remove the policy and scanned state in favour of Type with icons.
+  The user added: Modern only, not Classic.
+- **Note:** the three attached screenshots were identical (Templates); the
+  third was read as the Manage Workspace list, the only list showing policy
+  and scan states.
+- **Edited:**
+  - `components/shared/product-marks.tsx`;
+  - `components/administration/templates-page.tsx`;
+  - `components/workspace/manage-workspace-page.tsx`;
+  - `app/globals.css`;
+  - this log.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  - E2E: 6 passed, 1 skipped (the existing skip).
+  - Modern screenshots of Templates, Manage Workspace and My Workspaces;
+    Classic Templates still opens; no page errors.
+  - The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-30 — Where is the theme picker? (no code change)
+
+- **Request:** where is the option to select the theme?
+- **Answered:** in the account menus: the name at the foot of the sidebar
+  (both themes) and the initials button in the Modern top bar. It is only
+  on localhost:3000; nothing has been committed or deployed, so staging and
+  polaris.renit.co.uk don't have it. The dev server answers 200.
+- **Offered:** also put the choice on the Settings page.
+
+### 2026-09-30 — Polaris Classic / Polaris Modern theme switch (frontend only; not committed)
+
+- **Request:** keep the UI changes, but name the live interface "Polaris
+  Classic" and the redesign "Polaris Modern", selectable by users.
+- **Asked:** full switch vs colours-only vs two sites, and the default.
+  Answer: full switch, Classic default.
+- **Added:**
+  - `components/classic/**` (40 files from `origin/master`);
+  - `components/ui-theme.tsx`;
+  - `components/themed-app.tsx`.
+- **Edited:**
+  - `app/page.tsx`, `app/layout.tsx`, `app/globals.css`;
+  - `components/app-shell/app-sidebar.tsx` and `top-bar.tsx` (the picker);
+  - `components/classic/app-shell/app-sidebar.tsx` (the picker and the
+    menu-group fix);
+  - `e2e/playwright.config.ts`;
+  - this log.
+- **Fixed during QA:** the Classic account menu crashed on open (a Base UI
+  menu-group rule); it is fixed as above.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  - E2E (Modern): 6 passed, 1 skipped (the existing skip).
+  - Browser: the default is Classic; switching to Modern persists across a
+    reload; switching back works. All 16 Classic navigation pages open with
+    no page errors.
+  - The local API was reset.
+- **Not done:** no commit or push; nothing deployed.
+
+### 2026-09-30 — Add local demo data to Migration History
+
+- **Request:** the page has no data locally; add some.
+- **Edited:**
+  - `services/api/app/store/seed.py`;
+  - `services/api/app/store/memory.py`;
+  - `services/api/app/api/deps.py`;
+  - `components/operations/migration-shared.tsx`;
+  - this log.
+- **Checks:**
+  - API tests: 273 passed, 22 skipped.
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  - E2E: 6 passed, 1 skipped (the existing skip).
+  - The local API was restarted: `/migrations` returns 9. Screenshot at
+    1920.
+- **Not done:** no commit or push; no Azure or database changes.
+
+### 2026-09-29 — Migration History endpoint text order and icon size (frontend only; not committed)
+
+- **Request:** smaller icons; the static words (SharePoint, File Share)
+  below in a smaller font, and the names on top at normal size; show a mock.
+- **Edited:** `components/operations/migration-history-page.tsx` (`Endpoint`
+  and the Migration column mark) and this log.
+- **Checks:** `tsc` clean and `pnpm check:design` passed. Screenshot at 1920
+  with the Playwright-only fixture; no page errors.
+- **Not done:** no commit or push; build and E2E not re-run for this
+  presentation-only change.
+
+### 2026-09-29 — New Migration picker: remove checklists and Continue (frontend only; not committed)
+
+- **Request:** remove the boxed checklists and the Continue button; clicking
+  a migration should go to it, like the original.
+- **Edited:**
+  - `components/operations/new-migration-page.tsx`;
+  - `e2e/tests/migration.spec.ts`;
+  - this log.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  - Each card opens the right form (File share, SharePoint, On-Premises).
+  - E2E: 6 passed, 1 skipped (the existing skip). The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Restore Audit, Settings and the user card (frontend only; not committed)
+
+- **Request:** why is this (Audit, Settings and the user name in the
+  sidebar) missing?
+- **Found:** removed in the Home redesign (the `nav-config.ts` diff and the
+  `SidebarFooter` against `eb6ac90`).
+- **Edited:**
+  - `components/app-shell/nav-config.ts`;
+  - `components/app-shell/app-sidebar.tsx`;
+  - `components/app-shell/app-shell.tsx` (the ComingSoon text);
+  - this log.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed (the avatar is annotated as
+    design-ok), `pnpm build` passed.
+  - E2E: 6 passed, 1 skipped (the existing skip).
+  - Sidebar screenshot; the Audit page opens. The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Start card opens the guided flow; type logos in its dropdown (frontend only; not committed)
+
+- **Request:** clicking should go to the guided page, with the type icons as
+  on the first page.
+- **Edited:**
+  - `components/workspace/create-workspace-page.tsx` (start card only);
+  - `components/workspace/choice-picker.tsx` (an optional mark per option);
+  - `components/workspace/live-create-flow.tsx` (type marks on the type
+    step);
+  - this log.
+- **Visual QA:** Create Workspace → Start workspace request → the type
+  dropdown with logos; choosing GADD continues the flow. No page errors.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E: 6 passed, 1 skipped (the existing skip). The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Show the start-card mock in the UI (frontend only; not committed)
+
+- **Request:** show the options in the UI.
+- **Edited:** `components/workspace/create-workspace-page.tsx` (the
+  `StartRequest` card and a `started` state) and this log.
+- **Checks:** `tsc` clean and `pnpm check:design` passed. Screenshots at
+  1440 of the start card and, after the button, the type picker; no page
+  errors.
+- **Not done:** no commit or push; build and E2E not re-run (awaiting the
+  user's choice).
+
+### 2026-09-29 — "Update this page" (Create Workspace start card): investigated, awaiting a decision
+
+- **Request:** update the Create Workspace page shown in a screenshot of
+  staging ("New workspace request" card, "Start workspace request" button).
+- **Found:** staging runs `master`, whose Create Workspace page is the old
+  one ("The same governed conversation as the task box on Home, started
+  directly."). The card's body text is in no commit, so the screenshot is a
+  mock-up of that old page. Locally, and on the pushed `ui-redesign`
+  branch, Create Workspace is already the approved redesign: a type picker
+  with a live summary and policy checks.
+- **Not done:** no code change. Asked the user whether to replace the type
+  picker with this simpler start card, or keep the redesign and publish it
+  to staging.
+
+### 2026-09-29 — Remove the arrows beside the tabs (frontend only; not committed)
+
+- **Request:** remove the arrows next to "Needs attention" (screenshot).
+- **Edited:** `components/shared/list-page.tsx` (`CountTabs`) and this log.
+- **Checks:** `tsc` clean and `pnpm check:design` passed. A 1440 screenshot
+  shows no arrows; the computed style is `scrollbar-width: none`.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Type column as the single place for type marks (frontend only; not committed)
+
+- **Request:** type icons only in the Type column or field on Manage
+  Workspace and My Workspaces, never beside the name; apply consistently;
+  UI only.
+- **Edited:**
+  - `components/shared/product-marks.tsx`;
+  - `components/dashboard/my-workspaces-table.tsx`;
+  - `components/workspace/manage-workspace-page.tsx`;
+  - this log.
+- **Fixed during QA:**
+  - the line under the name showed the division code, so it now shows the
+    governed site name;
+  - Last activity was clipped at 1440, so Role moved to 2xl;
+  - the detail Type field repeated itself, so it uses the full-name chip.
+- **Visual QA:** screenshots at 1920, 1440, 1366 and 390 px; no horizontal
+  scroll; no page errors.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E: 6 passed, 1 skipped (the existing skip). The local API was reset.
+- **Not done:** no commit or push. This sits uncommitted on `ui-redesign`.
 
 ### 2026-09-29 — Guided create flow restyle (frontend only; not committed)
 

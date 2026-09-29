@@ -1,0 +1,328 @@
+'use client'
+// Polaris Classic: the origin/master version of components/workspace/workspace-access-panel.tsx, kept for the Classic theme.
+
+/**
+ * Who can reach a workspace, and adding or revoking access, live against
+ * Microsoft 365 through the Polaris API (`/workspaces/{id}/access`).
+ *
+ * - People join the workspace's Microsoft 365 group as an Owner or a Member.
+ * - Groups get Edit or Read on the document library. Microsoft 365 groups
+ *   can't contain groups, so this is the only way a group gets in.
+ *
+ * Any group opens `GroupMembersDialog`, which shows who is in it and, where
+ * the rules allow, edits its members.
+ *
+ * Changes take effect immediately; nothing is staged. The service enforces
+ * owner-only changes, POL-003 minimum owners and the sharing policy. The
+ * panel disables what it can predict and shows the service's reason for
+ * anything else.
+ */
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Loader2, Lock, ShieldAlert, UserMinus, UserPlus, Users } from 'lucide-react'
+
+import { cn } from '@/lib/utils'
+import {
+  ApiError,
+  getWorkspaceAccess,
+  grantWorkspaceAccess,
+  revokeWorkspaceAccess,
+} from '@/lib/api/client'
+import type { AccessEntry, AccessRole, DirectoryPrincipal, WorkspaceAccess } from '@/lib/api/types'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { GroupMembersDialog } from '@/components/classic/workspace/group-members-dialog'
+import { PrincipalIcon, PrincipalPicker } from '@/components/classic/workspace/principal-picker'
+import { displayText } from '@/lib/branding'
+
+const ROLE_HINT: Record<AccessRole, string> = {
+  Owner: 'Full control; manages access',
+  Member: 'Can edit content',
+  Edit: 'Can edit files in the library',
+  Read: 'Can view files in the library',
+}
+
+const SECTIONS: { title: string; match: (e: AccessEntry) => boolean }[] = [
+  { title: 'Owners', match: (e) => e.role === 'Owner' },
+  { title: 'Members', match: (e) => e.role === 'Member' },
+  { title: 'Groups and people with library access', match: (e) => e.revocable && (e.role === 'Edit' || e.role === 'Read') },
+  { title: 'SharePoint site groups', match: (e) => !e.revocable },
+]
+
+function message(cause: unknown, fallback: string) {
+  return cause instanceof ApiError ? cause.message : fallback
+}
+
+export function WorkspaceAccessPanel({
+  workspaceId,
+  onChanged,
+}: {
+  workspaceId: string
+  /** Called after a grant or revoke, so the page can refresh owners it shows. */
+  onChanged?: () => void
+}) {
+  const [access, setAccess] = useState<WorkspaceAccess | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState<string | null>(null)
+  const [openGroup, setOpenGroup] = useState<{ ref: string; name: string } | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setAccess(null)
+    setError(null)
+    getWorkspaceAccess(workspaceId, controller.signal)
+      .then(setAccess)
+      .catch((cause) => {
+        if (!controller.signal.aborted) setError(message(cause, 'Could not load who has access.'))
+      })
+    return () => controller.abort()
+  }, [workspaceId])
+
+  const owners = useMemo(
+    () => new Set(access?.entries.filter((e) => e.role === 'Owner').map((e) => e.principal.id)),
+    [access],
+  )
+
+  const revoke = useCallback(
+    async (principal: DirectoryPrincipal) => {
+      setBusy(principal.id)
+      setError(null)
+      try {
+        setAccess(await revokeWorkspaceAccess(workspaceId, principal.id))
+        onChanged?.()
+      } catch (cause) {
+        setError(message(cause, `Could not revoke ${principal.displayName}'s access.`))
+      } finally {
+        setBusy(null)
+        setConfirming(null)
+      }
+    },
+    [workspaceId, onChanged],
+  )
+
+  if (!access) {
+    return error ? (
+      <Alert variant="destructive">
+        <ShieldAlert aria-hidden />
+        <AlertDescription>{error}</AlertDescription>
+      </Alert>
+    ) : (
+      <Skeleton className="h-40 w-full" />
+    )
+  }
+
+  /** Why this entry can't be revoked here, or null. */
+  function blockedReason(entry: AccessEntry): string | null {
+    if (!entry.revocable) return 'Managed in SharePoint'
+    if (entry.role === 'Owner' && owners.size - 1 < access!.minimumOwners) {
+      return access!.minimumOwners > 1
+        ? `POL-003: needs ${access!.minimumOwners} owners. Add another owner first.`
+        : 'Every workspace needs an owner. Add another owner first.'
+    }
+    return null
+  }
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="workspace-access">
+      {!access.live && (
+        <Alert>
+          <ShieldAlert aria-hidden />
+          <AlertDescription>{displayText(access.note) ?? 'Microsoft 365 could not be read.'} Access can’t be changed until it can.</AlertDescription>
+        </Alert>
+      )}
+      {access.live && !access.canManage && (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Lock className="size-4 shrink-0" aria-hidden />
+          Only the workspace’s owners can add or revoke access.
+        </p>
+      )}
+      {error && (
+        <Alert variant="destructive">
+          <ShieldAlert aria-hidden />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {access.canManage && (
+        <AddAccess
+          access={access}
+          onGranted={(next) => {
+            setAccess(next)
+            setError(null)
+            onChanged?.()
+          }}
+          onError={setError}
+        />
+      )}
+
+      {SECTIONS.map(({ title, match }) => {
+        const entries = access.entries.filter(match)
+        if (entries.length === 0) return null
+        return (
+          <section key={title} className="flex flex-col gap-2">
+            <h4 className="text-xs font-medium text-muted-foreground">
+              {title} · {entries.length}
+            </h4>
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {entries.map((entry) => {
+                const p = entry.principal
+                const key = `${p.id}-${entry.source}`
+                const blocked = blockedReason(entry)
+                const isBusy = busy === p.id
+                return (
+                  <li key={key} className="flex flex-wrap items-center gap-3 px-3 py-2.5" data-testid="access-entry">
+                    <PrincipalIcon kind={p.kind} />
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="flex items-center gap-2 truncate text-sm font-medium text-foreground">
+                        {p.displayName}
+                        {p.guest && <Badge variant="outline">Guest</Badge>}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {[p.email, p.kind === 'group' ? p.groupType ?? 'Group' : p.jobTitle, entry.source]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </div>
+                    {p.kind === 'group' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setOpenGroup({ ref: p.id, name: p.displayName })}
+                        aria-label={`Members of ${p.displayName}`}
+                      >
+                        <Users aria-hidden />
+                        Members
+                      </Button>
+                    )}
+                    <Badge variant="secondary" title={ROLE_HINT[entry.role]}>
+                      {entry.role}
+                    </Badge>
+                    {access.canManage &&
+                      (confirming === key ? (
+                        <span className="flex items-center gap-1">
+                          <Button size="sm" variant="destructive" disabled={isBusy} onClick={() => revoke(p)}>
+                            {isBusy && <Loader2 className="animate-spin" aria-hidden />}
+                            Revoke now
+                          </Button>
+                          <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => setConfirming(null)}>
+                            Cancel
+                          </Button>
+                        </span>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={blocked !== null || busy !== null}
+                          title={blocked ?? `Remove ${p.displayName}'s access`}
+                          aria-label={`Revoke ${p.displayName}`}
+                          onClick={() => setConfirming(key)}
+                        >
+                          <UserMinus aria-hidden />
+                          Revoke
+                        </Button>
+                      ))}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )
+      })}
+      {access.entries.length === 0 && (
+        <p className="text-sm text-muted-foreground">Nobody has access through anything PolarisX manages.</p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        {access.minimumOwners > 1
+          ? `POL-003: this workspace keeps at least ${access.minimumOwners} owners.`
+          : 'Every workspace keeps at least one owner.'}{' '}
+        Changes apply in Microsoft 365 straight away and are audited.
+      </p>
+      <GroupMembersDialog
+        workspaceId={access.workspaceId}
+        groupRef={openGroup?.ref ?? null}
+        fallbackName={openGroup?.name}
+        onOpenChange={(open) => !open && setOpenGroup(null)}
+      />
+    </div>
+  )
+}
+
+
+function AddAccess({
+  access,
+  onGranted,
+  onError,
+}: {
+  access: WorkspaceAccess
+  onGranted: (next: WorkspaceAccess) => void
+  onError: (message: string | null) => void
+}) {
+  const [selected, setSelected] = useState<DirectoryPrincipal | null>(null)
+  const [role, setRole] = useState<AccessRole | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const existing = useMemo(() => new Set(access.entries.map((e) => e.principal.id)), [access])
+  const roles = selected ? access.roles[selected.kind] : []
+  const guestBlocked = selected?.guest && access.externalSharing === 'Disabled'
+
+  function choose(p: DirectoryPrincipal | null) {
+    setSelected(p)
+    setRole(p ? (p.kind === 'group' ? 'Read' : 'Member') : null)
+    onError(null)
+  }
+
+  async function add() {
+    if (!selected || !role) return
+    setSaving(true)
+    try {
+      onGranted(await grantWorkspaceAccess(access.workspaceId, selected.id, selected.kind, role))
+      setSelected(null)
+      setRole(null)
+    } catch (cause) {
+      onError(message(cause, `Could not add ${selected.displayName}.`))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+        <PrincipalPicker value={selected} onChange={choose} existing={existing} />
+
+        <ToggleGroup
+          variant="outline"
+          size="sm"
+          value={role ? [role] : []}
+          onValueChange={(v: string[]) => v[0] && setRole(v[0] as AccessRole)}
+          aria-label="Role"
+          disabled={!selected}
+        >
+          {(roles.length ? roles : access.roles.user).map((r) => (
+            <ToggleGroupItem key={r} value={r} title={ROLE_HINT[r]}>
+              {r}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+
+        <Button size="sm" onClick={add} disabled={!selected || !role || saving || !!guestBlocked}>
+          {saving ? <Loader2 className="animate-spin" aria-hidden /> : <UserPlus aria-hidden />}
+          Add
+        </Button>
+      </div>
+      <p className={cn('text-xs', guestBlocked ? 'text-destructive' : 'text-muted-foreground')}>
+        {guestBlocked
+          ? `${selected!.displayName} is a guest, and external sharing is disabled for this workspace.`
+          : selected?.kind === 'group'
+            ? 'Groups get access to the document library. Microsoft 365 groups can’t contain other groups, so a group can’t be an owner or member.'
+            : selected
+              ? `${role ? ROLE_HINT[role] : 'Choose a role'}. They join the workspace’s Microsoft 365 group.`
+              : 'Pick a person or a group, then a role.'}
+      </p>
+    </div>
+  )
+}
