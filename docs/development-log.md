@@ -278,6 +278,31 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-09-29 · Guided create flow restyled to the new design
+
+The guided "Create a workspace" flow (after the type picker) now matches the
+redesigned pages. The conversation, questions, policy calls and provisioning
+are unchanged.
+- **`chat.tsx`:**
+  - `FlowHeader` is 64 px with a larger PolarisX mark and title, plus an
+    optional `badge`. The flow shows the chosen workspace type there as a
+    chip with its mark.
+  - Assistant messages are white card bubbles with a border and a light
+    shadow on a soft canvas; user messages are solid blue. Text is 15 px.
+- **`live-create-flow.tsx`:** a wider conversation column (max 3xl), a
+  canvas background, a larger answer box, and a slightly wider right panel.
+- **`live-summary-panel.tsx`:** "Live summary", "Policy checks" and
+  "Provisioning" are separate cards.
+  - The summary and policy cards have round shield tiles, and the
+    completeness bar has progressbar semantics.
+  - The Workspace type row shows the type mark.
+  - Each rule shows its icon (new shared `rule-icon.tsx`, now also used by
+    Create Workspace). Failing rules show a red Blocking or amber Warning pill
+    with the reason; passed rules show a green tick.
+- **Wording unchanged:** "Policy checks", the single "Passed" pill, the
+  failure texts and the provisioning steps keep their exact wording, which
+  the E2E test relies on.
+
 ### 2026-09-29 · Ship the redesign on a branch, through a pull request
 
 Everything is committed together (the UI redesign, the Last activity and
@@ -3458,6 +3483,39 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-29 — Guided create flow restyle (frontend only; not committed)
+
+- **Request:** bring the guided Create a workspace page (screenshot) into
+  the new design.
+- **Added:** `components/workspace/rule-icon.tsx`.
+- **Edited:**
+  - `components/workspace/chat.tsx`;
+  - `components/workspace/live-create-flow.tsx`;
+  - `components/workspace/live-summary-panel.tsx`;
+  - `components/workspace/create-workspace-page.tsx` (uses the shared
+    `RuleIcon`);
+  - this log.
+- **Tried:** the first patch script failed on a literal newline inside a
+  string; it was fixed and re-run. No files changed in the failed run.
+- **Visual QA:** Microsoft Team → Continue at 1920, 1440 and 390 px, and
+  after answering the name at 1440. The summary and checks update live; no
+  horizontal scroll; no page errors.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E: 6 passed, 1 skipped (the existing skip); this includes the full
+  governed create path through this flow. The local API was reset.
+- **Not done:** no commit or push. This sits uncommitted on the
+  `ui-redesign` branch.
+
+### 2026-09-29 — Push result for `ui-redesign`
+
+- **Committed:** `20741b5` "UI redesign across PolarisX; last activity and
+  per-user favourites", 83 files, on the new branch `ui-redesign`.
+- **Pushed:** to `origin/ui-redesign` (new remote branch, tracking set).
+  GitHub offered a pull request at
+  https://github.com/njohnpaull1999/polaris/pull/new/ui-redesign.
+- **Not done:** no pull request opened, no merge into `master`, no
+  deployment. Only this log entry is uncommitted.
 
 ### 2026-09-29 — Commit and push the redesign (branch `ui-redesign`)
 

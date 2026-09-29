@@ -19,6 +19,8 @@ import type {
   WorkspaceTypeSpec,
 } from '@/lib/api/types'
 import { displayText } from '@/lib/branding'
+import { WorkspaceTypeMark } from '@/components/shared/product-marks'
+import { RuleIcon } from '@/components/workspace/rule-icon'
 
 /**
  * The governed workspace summary, populated from the service rather than from
@@ -90,84 +92,81 @@ export function LiveSummaryPanel({
   const complete = request?.status === 'Completed'
 
   return (
-    <aside className="flex h-full flex-col bg-muted/40">
-      <div className="flex items-center gap-2 border-b border-border px-6 py-4">
-        <ShieldCheck className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <div className="flex flex-col">
-          <span className="text-sm font-semibold text-foreground">
-            Live summary
-          </span>
-          <span className="text-xs text-muted-foreground">
-            Checked against policy by the governance service
-          </span>
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-auto px-6 py-5">
-        <div className="mb-5 flex flex-col gap-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-muted-foreground">
-              {complete ? 'Complete' : 'Completeness'}
+    <aside className="flex h-full flex-col overflow-auto p-4">
+      <div className="flex flex-col gap-4">
+        <section aria-label="Live summary" className="flex flex-col rounded-xl border border-border/70 bg-card shadow-xs">
+          <header className="flex items-center gap-3 border-b border-border/70 px-4 py-3.5">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-muted text-primary" aria-hidden>
+              <ShieldCheck className="size-5" />
             </span>
-            <span className="tabular-nums text-muted-foreground">
-              {filled}/{total}
-            </span>
-          </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-border">
-            <div
-              className={cn(
-                'h-full rounded-full transition-all duration-500',
-                complete ? 'bg-success' : 'bg-primary',
-              )}
-              style={{ width: `${complete ? 100 : pct}%` }}
-            />
-          </div>
-        </div>
-
-        <dl className="flex flex-col">
-          {slots.map((slot) => (
-            <div
-              key={slot.label}
-              className="flex items-start justify-between gap-4 border-b border-border/60 py-2.5 last:border-b-0"
-            >
-              <dt className="text-xs font-medium text-muted-foreground">
-                {slot.label}
-              </dt>
-              <dd
-                className={cn(
-                  'max-w-[60%] text-right text-sm break-words',
-                  slot.value
-                    ? 'font-medium text-foreground'
-                    : 'text-muted-foreground/50',
-                )}
-              >
-                {slot.value ? (
-                  <span className="animate-in fade-in slide-in-from-bottom-1 duration-300">
-                    {slot.value}
-                  </span>
-                ) : (
-                  'Awaiting…'
-                )}
-              </dd>
+            <div className="flex flex-col">
+              <span className="text-base font-semibold text-foreground">Live summary</span>
+              <span className="text-xs text-muted-foreground">Checked against policy by the governance service</span>
             </div>
-          ))}
-        </dl>
+          </header>
+
+          <div className="flex flex-col gap-2 px-4 pt-3.5">
+            <div className="flex items-center justify-between text-[13px] font-medium text-foreground">
+              {complete ? 'Complete' : 'Completeness'}
+              <span className="tabular-nums text-muted-foreground">
+                {filled}/{total}
+              </span>
+            </div>
+            <div
+              className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-label="Request completeness"
+              aria-valuemin={0}
+              aria-valuemax={total}
+              aria-valuenow={complete ? total : filled}
+            >
+              <div
+                className={cn('h-full rounded-full transition-all duration-500', complete ? 'bg-success' : 'bg-primary')}
+                style={{ width: `${complete ? 100 : pct}%` }}
+              />
+            </div>
+          </div>
+
+          <dl className="flex flex-col px-4 py-2.5">
+            {slots.map((slot) => (
+              <div
+                key={slot.label}
+                className="flex items-start justify-between gap-4 border-b border-border/50 py-2 last:border-b-0"
+              >
+                <dt className="shrink-0 text-[13px] text-muted-foreground">{slot.label}</dt>
+                <dd
+                  className={cn(
+                    'flex max-w-[62%] items-center justify-end gap-1.5 text-right text-[13px] break-words',
+                    slot.value ? 'font-medium text-foreground' : 'text-muted-foreground/60',
+                  )}
+                >
+                  {slot.value ? (
+                    <span className="flex items-center gap-1.5 animate-in fade-in slide-in-from-bottom-1 duration-300">
+                      {slot.label === 'Workspace type' && (
+                        <WorkspaceTypeMark type={slot.value} className="size-4 shrink-0" aria-hidden />
+                      )}
+                      {slot.value}
+                    </span>
+                  ) : (
+                    'Awaiting…'
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
 
         {evaluation && <PolicyChecklist evaluation={evaluation} />}
 
         {request && request.steps.some((s) => s.status !== 'Pending') && (
-          <div className="mt-4 flex flex-col gap-2.5 rounded-lg border border-border bg-card p-4">
-            <span className="mb-1 text-xs font-semibold tracking-wide text-foreground">
-              Provisioning
-            </span>
+          <section aria-label="Provisioning" className="flex flex-col gap-2.5 rounded-xl border border-border/70 bg-card p-4 shadow-xs">
+            <span className="mb-1 text-base font-semibold text-foreground">Provisioning</span>
             {request.steps.map((step) => (
               <div
                 key={step.key}
                 className={cn(
-                  'flex items-start gap-2.5 text-xs',
-                  step.status === 'Pending'
-                    ? 'text-muted-foreground/50'
-                    : 'text-foreground',
+                  'flex items-start gap-2.5 text-[13px]',
+                  step.status === 'Pending' ? 'text-muted-foreground/50' : 'text-foreground',
                   step.status === 'Skipped' && 'text-warning-foreground',
                 )}
               >
@@ -175,14 +174,12 @@ export function LiveSummaryPanel({
                 <div className="flex min-w-0 flex-col">
                   <span>{displayText(step.label)}</span>
                   {step.detail && step.status !== 'Pending' && (
-                    <span className="text-muted-foreground/70 break-words">
-                      {displayText(step.detail)}
-                    </span>
+                    <span className="text-xs break-words text-muted-foreground">{displayText(step.detail)}</span>
                   )}
                 </div>
               </div>
             ))}
-          </div>
+          </section>
         )}
       </div>
     </aside>
@@ -221,25 +218,31 @@ function PolicyChecklist({ evaluation }: { evaluation: PolicyEvaluation }) {
   const passed = evaluation.findings.filter((f) => f.passed)
 
   return (
-    <div className="mt-6 rounded-lg border border-border bg-card p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-foreground">
-          Policy checks
-        </span>
+    <section aria-label="Policy checks" className="flex flex-col rounded-xl border border-border/70 bg-card shadow-xs">
+      <header className="flex items-center gap-3 border-b border-border/70 px-4 py-3.5">
         <span
           className={cn(
-            'rounded-full px-2 py-0.5 text-xs font-medium',
-            evaluation.passed
-              ? 'bg-success-muted text-success-foreground'
-              : 'bg-destructive/10 text-destructive',
+            'flex size-10 shrink-0 items-center justify-center rounded-full',
+            evaluation.passed ? 'bg-success-muted text-success' : 'bg-destructive-muted text-destructive',
+          )}
+          aria-hidden
+        >
+          <ShieldCheck className="size-5" />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="text-base font-semibold text-foreground">Policy checks</span>
+          <span className="text-xs text-muted-foreground">Validated again as you answer each question</span>
+        </div>
+        <span
+          className={cn(
+            'shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold',
+            evaluation.passed ? 'bg-success-muted text-success' : 'bg-destructive-muted text-destructive',
           )}
         >
-          {evaluation.passed
-            ? 'Passed'
-            : `${evaluation.blockingCount} blocking`}
+          {evaluation.passed ? 'Passed' : `${evaluation.blockingCount} blocking`}
         </span>
-      </div>
-      <ul className="flex flex-col gap-2">
+      </header>
+      <ul className="flex flex-col px-4 py-1.5">
         {failed.map((finding) => (
           <FindingRow key={finding.ruleId} finding={finding} />
         ))}
@@ -247,7 +250,7 @@ function PolicyChecklist({ evaluation }: { evaluation: PolicyEvaluation }) {
           <FindingRow key={finding.ruleId} finding={finding} />
         ))}
       </ul>
-    </div>
+    </section>
   )
 }
 
@@ -256,37 +259,33 @@ function FindingRow({ finding }: { finding: PolicyFinding }) {
   const warning = !finding.passed && finding.severity === 'Warning'
 
   return (
-    <li className="flex items-start gap-2 text-xs">
+    <li className="flex items-start gap-2.5 border-b border-border/50 py-2 text-[13px] last:border-b-0">
+      <RuleIcon
+        ruleId={finding.ruleId}
+        className={cn('mt-0.5', blocking ? 'text-destructive' : warning ? 'text-warning' : 'text-primary')}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className={cn(finding.passed ? 'text-foreground/85' : 'font-medium text-foreground')}>{finding.title}</span>
+        {!finding.passed && (
+          <span className="text-xs break-words text-muted-foreground">{displayText(finding.detail)}</span>
+        )}
+        {warning && (
+          <span className="text-xs text-muted-foreground/80">Warning — does not block provisioning</span>
+        )}
+      </div>
       {finding.passed ? (
         <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-label="Passed" />
       ) : blocking ? (
-        <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" aria-label="Blocking" />
-      ) : (
-        <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-label="Warning" />
-      )}
-      <div className="flex min-w-0 flex-col">
-        <span
-          className={cn(
-            finding.passed
-              ? 'text-muted-foreground'
-              : blocking
-                ? 'font-medium text-destructive'
-                : 'font-medium text-warning-foreground',
-          )}
-        >
-          {finding.title}
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive-muted px-2 py-0.5 text-xs font-semibold text-destructive">
+          <CircleX className="size-3.5" aria-hidden />
+          Blocking
         </span>
-        {!finding.passed && (
-          <span className="text-muted-foreground break-words">
-            {displayText(finding.detail)}
-          </span>
-        )}
-        {warning && (
-          <span className="text-xs text-muted-foreground/70">
-            Warning — does not block provisioning
-          </span>
-        )}
-      </div>
+      ) : (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning-muted px-2 py-0.5 text-xs font-semibold text-warning-foreground">
+          <CircleAlert className="size-3.5" aria-hidden />
+          Warning
+        </span>
+      )}
     </li>
   )
 }

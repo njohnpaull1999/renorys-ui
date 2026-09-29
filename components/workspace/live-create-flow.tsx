@@ -19,6 +19,7 @@ import {
   type ChatMessage,
 } from '@/components/workspace/chat'
 import { ChoicePicker } from '@/components/workspace/choice-picker'
+import { WorkspaceTypeMark } from '@/components/shared/product-marks'
 import { LiveSummaryPanel } from '@/components/workspace/live-summary-panel'
 import { usePolling } from '@/hooks/use-api'
 import {
@@ -596,18 +597,26 @@ export function LiveCreateFlow({
         title="Create a workspace"
         subtitle="Guided by PolarisX · checked by the governance service"
         onClose={onClose}
+        badge={
+          body.workspaceType ? (
+            <span className="ml-2 inline-flex h-8 items-center gap-2 rounded-full border border-border/70 bg-background px-3 text-[13px] font-semibold text-foreground">
+              <WorkspaceTypeMark type={body.workspaceType} className="size-5" aria-hidden />
+              {body.workspaceType}
+            </span>
+          ) : undefined
+        }
       >
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close">
           <X className="size-4" />
         </Button>
       </FlowHeader>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 bg-muted/30">
         <div className="flex min-w-0 flex-1 flex-col">
           <ScrollArea className="min-h-0 flex-1">
             <div
               ref={scrollRef}
-              className="mx-auto flex h-full max-w-2xl flex-col gap-4 px-4 py-6 md:px-6"
+              className="mx-auto flex h-full max-w-3xl flex-col gap-5 px-4 py-8 md:px-8"
             >
               {messages.map((msg) => (
                 <ChatBubble key={msg.id} role={msg.role} text={msg.text} />
@@ -616,8 +625,8 @@ export function LiveCreateFlow({
             </div>
           </ScrollArea>
 
-          <div className="shrink-0 border-t border-border bg-card/60 px-4 py-4 md:px-6">
-            <div className="mx-auto flex max-w-2xl flex-col gap-3">
+          <div className="shrink-0 border-t border-border/70 bg-card px-4 py-4 md:px-8">
+            <div className="mx-auto flex max-w-3xl flex-col gap-3">
               {actionError && (
                 <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
                   {actionError}
@@ -635,7 +644,7 @@ export function LiveCreateFlow({
               )}
 
               {showComposer && (
-                <InputGroup className="h-auto rounded-xl bg-background">
+                <InputGroup className="h-auto rounded-xl bg-background shadow-xs">
                   <InputGroupTextarea
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
@@ -651,7 +660,7 @@ export function LiveCreateFlow({
                       }
                     }}
                     placeholder={currentStep?.placeholder}
-                    className="min-h-11 py-3"
+                    className="min-h-12 py-3.5 text-[15px]"
                     autoFocus
                   />
                   <InputGroupAddon align="inline-end">
@@ -784,7 +793,7 @@ export function LiveCreateFlow({
           </div>
         </div>
 
-        <div className="hidden w-[380px] shrink-0 border-l border-border md:block lg:w-[420px]">
+        <div className="hidden w-[400px] shrink-0 border-l border-border/70 md:block lg:w-[440px]">
           <LiveSummaryPanel
             body={body}
             preview={preview}
