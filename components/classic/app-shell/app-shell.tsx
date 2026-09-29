@@ -1,0 +1,145 @@
+'use client'
+// Polaris Classic: the origin/master version of components/app-shell/app-shell.tsx, kept for the Classic theme.
+
+import { useState } from 'react'
+import { Compass } from 'lucide-react'
+
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { AppSidebar } from '@/components/classic/app-shell/app-sidebar'
+import { TopBar } from '@/components/classic/app-shell/top-bar'
+import { allNavPages } from '@/components/classic/app-shell/nav-config'
+import { NewMigrationPage } from '@/components/classic/operations/new-migration-page'
+import { MigrationHistoryPage } from '@/components/classic/operations/migration-history-page'
+import { ArchiveRestorePage } from '@/components/classic/operations/archive-restore-page'
+import { isApiConfigured } from '@/lib/api/client'
+import { CreateFlow } from '@/components/classic/workspace/create-flow'
+import { WorkspaceCatalogPage } from '@/components/classic/workspace/workspace-catalog-page'
+import { CreateWorkspacePage } from '@/components/classic/workspace/create-workspace-page'
+import { ManageWorkspacePage } from '@/components/classic/workspace/manage-workspace-page'
+import { TemplatesPage } from '@/components/classic/administration/templates-page'
+import { PoliciesPage } from '@/components/classic/administration/policies-page'
+import { CertificationsPage } from '@/components/classic/governance/certifications-page'
+import { RecertifyRenewPage } from '@/components/classic/governance/recertify-renew-page'
+
+function titleFor(id: string) {
+  return allNavPages.find((i) => i.id === id)?.label ?? 'Home'
+}
+
+interface FlowState {
+  key: number
+  intent: string
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const [activeItem, setActiveItem] = useState('home')
+  // One flow overlay for the whole shell, not one per page that can trigger
+  // it — Home's AI panel, the workspace catalog's row menu, and the
+  // dedicated Create Workspace page all end up calling the same `startFlow`.
+  const [flow, setFlow] = useState<FlowState | null>(null)
+  // Bumped whenever a flow closes so pages that list workspaces (the catalog
+  // page here; Home does this itself) refetch — a workspace just created or
+  // reviewed should show up without a manual refresh.
+  const [refreshKey, setRefreshKey] = useState(0)
+  // The migration just started from New migration, marked on Migration
+  // history until the user navigates elsewhere.
+  const [startedMigrationId, setStartedMigrationId] = useState<string | null>(null)
+
+  function navigate(id: string) {
+    setStartedMigrationId(null)
+    setActiveItem(id)
+  }
+
+  function startFlow(intent: string) {
+    // Migration has its own page rather than a conversational flow.
+    if (intent === 'migrate' && isApiConfigured) {
+      setActiveItem('migrations')
+      return
+    }
+    setFlow({ key: Date.now(), intent })
+  }
+
+  function closeFlow() {
+    setFlow(null)
+    setRefreshKey((k) => k + 1)
+  }
+
+  let content: React.ReactNode
+  if (activeItem === 'home') {
+    content = children
+  } else if (activeItem === 'migrations') {
+    content = (
+      <NewMigrationPage
+        onStarted={(job) => {
+          setStartedMigrationId(job.id)
+          setActiveItem('migration-history')
+        }}
+      />
+    )
+  } else if (activeItem === 'migration-history') {
+    content = (
+      <MigrationHistoryPage
+        highlightId={startedMigrationId}
+        onNewMigration={() => navigate('migrations')}
+      />
+    )
+  } else if (activeItem === 'archive-restore') {
+    // A restore is a file-share migration, so its progress is on Migration
+    // history like any other.
+    content = (
+      <ArchiveRestorePage
+        onStarted={(job) => {
+          setStartedMigrationId(job.id)
+          setActiveItem('migration-history')
+        }}
+      />
+    )
+  } else if (activeItem === 'my-workspaces') {
+    content = <WorkspaceCatalogPage key={refreshKey} onManage={startFlow} />
+  } else if (activeItem === 'create-workspace') {
+    content = <CreateWorkspacePage onStart={() => startFlow('create')} />
+  } else if (activeItem === 'manage-workspace') {
+    content = <ManageWorkspacePage key={refreshKey} />
+  } else if (activeItem === 'templates') {
+    content = <TemplatesPage />
+  } else if (activeItem === 'policies') {
+    content = <PoliciesPage />
+  } else if (activeItem === 'certifications') {
+    content = <CertificationsPage />
+  } else if (activeItem === 'recertify-renew') {
+    content = <RecertifyRenewPage />
+  } else {
+    content = <ComingSoon label={titleFor(activeItem)} />
+  }
+
+  return (
+    <SidebarProvider>
+      <AppSidebar activeItem={activeItem} onNavigate={navigate} />
+      {/* min-w-0: a wide table scrolls inside its own box instead of pushing
+          the whole page sideways under the sidebar. */}
+      <SidebarInset className="min-w-0 bg-background">
+        <TopBar title={titleFor(activeItem)} />
+        {content}
+      </SidebarInset>
+      {flow && (
+        <CreateFlow key={flow.key} intent={flow.intent} onClose={closeFlow} />
+      )}
+    </SidebarProvider>
+  )
+}
+
+function ComingSoon({ label }: { label: string }) {
+  return (
+    <Empty className="flex-1 py-24">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <Compass />
+        </EmptyMedia>
+        <EmptyTitle>{label}</EmptyTitle>
+        <EmptyDescription>
+          Not available in this release. Start any task from the task box on Home.
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  )
+}

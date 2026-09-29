@@ -11,6 +11,7 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  LayoutGrid,
   Link2,
   Loader2,
   MoreHorizontal,
@@ -40,10 +41,9 @@ import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { DataSourceBanner } from '@/components/shared/data-source'
 import { Button } from '@/components/ui/button'
-import { StatusIndicator, type Tone } from '@/components/shared/status'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SensitivityBadge, WorkspaceStatusIndicator } from '@/components/shared/status-badge'
-import { WorkspaceTypeMark } from '@/components/shared/product-marks'
+import { WorkspaceTypeChip } from '@/components/shared/product-marks'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import {
   Dialog,
@@ -241,16 +241,13 @@ export function ManageWorkspacePage() {
                     )}
                   >
                     {isSelected && <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden />}
-                    <WorkspaceTypeMark type={w.type} className="size-8 shrink-0" aria-hidden /> {/* design-ok: workspace type mark */}
-                    <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className={cn('truncate text-sm font-semibold', isSelected ? 'text-primary' : 'text-foreground')}>
                         {w.displayName}
                       </span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {w.divisionCode} · {w.type}
-                      </span>
+                      <span className="truncate text-xs text-muted-foreground">{w.division}</span>
                     </span>
-                    <ScanStatus workspace={w} scan={scans[w.id]} />
+                    <WorkspaceTypeChip type={w.type} />
                     <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
                   </button>
                 </li>
@@ -287,23 +284,6 @@ const FILTERS: { id: Filter; label: string; title?: string }[] = [
   { id: 'unscanned', label: 'Not scanned' },
 ]
 
-/** One status per row: what most needs looking at first. */
-function ScanStatus({ workspace, scan }: { workspace: ApiWorkspace; scan?: PermissionScanSummary }) {
-  let tone: Tone
-  let label: string
-  if (scan && scan.uniqueCount > 0) [tone, label] = ['warning', `${scan.uniqueCount} unique`]
-  else if (workspace.status === 'Policy Violation') [tone, label] = ['danger', 'Policy violation']
-  else if (scan?.status === 'running') [tone, label] = ['info', 'Scanning']
-  else if (scan?.status === 'failed') [tone, label] = ['danger', 'Scan failed']
-  else if (scan) [tone, label] = ['success', 'Scanned']
-  else [tone, label] = ['governance', 'Not scanned']
-  return (
-    <StatusIndicator tone={tone} pill className="shrink-0">
-      {label}
-    </StatusIndicator>
-  )
-}
-
 type Tab = 'overview' | 'members' | 'access'
 
 const TABS: { id: Tab | 'policies' | 'activity' | 'settings'; label: string; available: boolean }[] = [
@@ -314,15 +294,6 @@ const TABS: { id: Tab | 'policies' | 'activity' | 'settings'; label: string; ava
   { id: 'activity', label: 'Activity', available: false },
   { id: 'settings', label: 'Settings', available: false },
 ]
-
-/** Tints for the type mark's tile, by type. */
-const markTile: Record<string, string> = {
-  'SharePoint Site': 'bg-teal-muted',
-  'Microsoft Team': 'bg-governance-muted',
-  'External Collaboration': 'bg-brand-muted',
-  'GADD Deal Site': 'bg-warning-muted',
-  'Five Arrows Deal Site': 'bg-brand-muted',
-}
 
 function WorkspaceDetail({
   workspace,
@@ -345,12 +316,6 @@ function WorkspaceDetail({
     <div className="flex flex-col gap-3">
       <section className="rounded-xl border border-border/70 bg-card shadow-xs">
         <div className="flex flex-wrap items-center gap-4 px-5 pt-4">
-          <span
-            className={cn('flex size-14 shrink-0 items-center justify-center rounded-xl', markTile[workspace.type] ?? 'bg-brand-muted')} // design-ok: workspace type mark tile
-            aria-hidden
-          >
-            <WorkspaceTypeMark type={workspace.type} className="size-9" /> {/* design-ok: workspace type mark */}
-          </span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <h2 className="truncate text-xl font-semibold text-foreground">{workspace.displayName}</h2>
             <p className="truncate text-sm text-muted-foreground">
@@ -412,8 +377,8 @@ function WorkspaceDetail({
           <div className="flex flex-col gap-3">
             <h3 className="text-base font-semibold text-foreground">Key information</h3>
             <dl className="grid gap-x-10 gap-y-2.5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-              <InfoRow icon={<WorkspaceTypeMark type={workspace.type} className="size-4" aria-hidden />} label="Type">
-                {workspace.type}
+              <InfoRow icon={LayoutGrid} label="Type">
+                <WorkspaceTypeChip type={workspace.type} size="sm" full />
               </InfoRow>
               <InfoRow icon={UserRound} label="Your role">{workspace.role}</InfoRow>
               <InfoRow icon={Share2} label="External sharing">{workspace.externalSharing}</InfoRow>

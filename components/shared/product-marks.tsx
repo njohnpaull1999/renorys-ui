@@ -1,5 +1,6 @@
 import type * as React from 'react'
 
+import { cn } from '@/lib/utils'
 import { SharePointLogo } from '@/components/shared/sharepoint-logo'
 
 /**
@@ -30,34 +31,43 @@ export function TeamsLogo({ className, ...props }: MarkProps) {
   )
 }
 
-/** External collaboration: a solid handshake between two cuffs. */
+/**
+ * External collaboration: a handshake in blue, the arms in a deeper blue.
+ * Based on the Lucide handshake outline (the app's icon set), drawn bold and
+ * cropped to fill the same square as the other marks.
+ */
 export function HandshakeMark({ className, ...props }: MarkProps) {
-  const line = { stroke: 'white', strokeWidth: 1.4, strokeLinecap: 'round', fill: 'none' } as const
+  const stroke = (token: string) =>
+    ({
+      fill: 'none',
+      stroke: `var(--mark-${token})`,
+      strokeWidth: 2.2,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+    }) as const
   return (
-    <svg viewBox="0 0 32 32" className={className} role="img" aria-label="External collaboration" {...props}>
-      <path d="M1 12.5 5.5 9.5 11.5 20.5 7 23.5z" style={fill('orange-deep')} />
-      <path d="M31 12.5 26.5 9.5 20.5 20.5 25 23.5z" style={fill('orange-deep')} />
+    <svg viewBox="1 1.5 22 21" className={className} role="img" aria-label="External collaboration" {...props}>
+      <path d="m21 3 1 11h-2" style={stroke('blue-deep')} />
+      <path d="M3 4h8" style={stroke('blue-deep')} />
+      <path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3" style={stroke('blue')} />
+      <path d="m11 17 2 2a1 1 0 1 0 3-3" style={stroke('blue')} />
       <path
-        d="M7.5 12.5 13 9.2c1.8-1 3.9-1 5.7 0l6.3 3.4-5.2 9.4c-.9 1.5-2.7 1.9-4.1.9l-5.6-4.2z"
-        style={fill('orange')}
+        d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"
+        style={stroke('blue')}
       />
-      <path d="M12.4 13.4 16 11.2l4.6 2.8" {...line} />
-      <path d="M12.6 18.6l2.2 1.7M14.6 16.6l2.6 2M16.8 14.8l2.5 2" {...line} />
     </svg>
   )
 }
 
-/** GADD (Global Advisory) deal sites: the deal team, three people in rose. */
+/** GADD (Global Advisory) deal sites: the deal team, two people in blue. */
 export function GaddMark({ className, ...props }: MarkProps) {
   const edge = { stroke: 'var(--card)', strokeWidth: 1.4 } as const
   return (
     <svg viewBox="0 0 32 32" className={className} role="img" aria-label="Global Advisory deal site" {...props}>
-      <circle cx="8" cy="10.5" r="3.6" style={fill('rose-light')} />
-      <path d="M1.5 25.5a6.5 6 0 0 1 13 0V27h-13z" style={fill('rose-light')} />
-      <circle cx="24" cy="10.5" r="3.6" style={fill('rose-light')} />
-      <path d="M17.5 25.5a6.5 6 0 0 1 13 0V27h-13z" style={fill('rose-light')} />
-      <circle cx="16" cy="12" r="4.6" style={{ ...fill('rose'), ...edge }} />
-      <path d="M7.5 28.5a8.5 7.5 0 0 1 17 0V30h-17z" style={{ ...fill('rose'), ...edge }} />
+      <circle cx="22" cy="10" r="4.6" style={fill('blue-deep')} />
+      <path d="M13 26a9 8 0 0 1 18 0v2H13z" style={fill('blue-deep')} />
+      <circle cx="11.5" cy="11.5" r="5.4" style={{ ...fill('blue'), ...edge }} />
+      <path d="M1 28.5a10.5 9.5 0 0 1 21 0V30H1z" style={{ ...fill('blue'), ...edge }} />
     </svg>
   )
 }
@@ -114,4 +124,45 @@ export const workspaceTypeMarks: Record<string, (props: MarkProps) => React.JSX.
 export function WorkspaceTypeMark({ type, ...props }: MarkProps & { type: string }) {
   const Mark = workspaceTypeMarks[type] ?? SharePointLogo
   return <Mark {...props} />
+}
+
+/** Each workspace type's short label and chip tint, for Type columns and fields. */
+const typeChip: Record<string, { label: string; tint: string }> = {
+  'SharePoint Site': { label: 'SharePoint', tint: 'bg-teal-muted text-teal' },
+  'Microsoft Team': { label: 'Teams', tint: 'bg-governance-muted text-governance' },
+  'External Collaboration': { label: 'External', tint: 'bg-brand-muted text-primary' },
+  'GADD Deal Site': { label: 'GADD', tint: 'bg-brand-muted text-primary' },
+  'Five Arrows Deal Site': { label: 'Five Arrows', tint: 'bg-brand-muted text-primary' },
+}
+
+export const workspaceTypeLabel = (type: string) => typeChip[type]?.label ?? type
+
+/**
+ * The one place a row identifies its workspace type: the type's mark and a
+ * short label, on a soft tint. Never shown beside the workspace name as well.
+ */
+export function WorkspaceTypeChip({
+  type,
+  size = 'md',
+  full = false,
+}: {
+  type: string
+  size?: 'sm' | 'md'
+  /** The full type name instead of the short label, for detail fields. */
+  full?: boolean
+}) {
+  const view = typeChip[type] ?? { label: type, tint: 'bg-muted text-foreground/85' }
+  return (
+    <span
+      title={type}
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1.5 rounded-md font-semibold whitespace-nowrap',
+        size === 'sm' ? 'h-5 px-1.5 text-[11px]' : 'h-7 px-2.5 text-[13px]',
+        view.tint,
+      )}
+    >
+      <WorkspaceTypeMark type={type} className={size === 'sm' ? 'size-3.5' : 'size-4'} aria-hidden />
+      {full ? type : view.label}
+    </span>
+  )
 }

@@ -1,10 +1,5 @@
-import { AppShell } from '@/components/app-shell/app-shell'
-import { HomeDashboard } from '@/components/dashboard/home-dashboard'
+import { ThemedApp } from '@/components/themed-app'
 
 export default function Page() {
-  return (
-    <AppShell>
-      <HomeDashboard />
-    </AppShell>
-  )
+  return <ThemedApp />
 }

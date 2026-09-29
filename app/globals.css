@@ -110,6 +110,7 @@
   --mark-indigo-deep: oklch(0.46 0.16 276);
   --mark-blue: oklch(0.6 0.17 252);
   --mark-blue-light: oklch(0.77 0.1 245);
+  --mark-blue-deep: oklch(0.47 0.19 262);
   --mark-orange: oklch(0.74 0.17 58);
   --mark-orange-deep: oklch(0.62 0.18 45);
   --mark-amber: oklch(0.85 0.14 85);
@@ -198,4 +199,21 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/* Polaris Classic (components/ui-theme.tsx): the released interface's
+   colours and typeface, restored while it is the chosen theme. The Modern
+   values above stay the defaults for the redesign. */
+:root[data-ui='classic'] {
+  --primary: oklch(0.52 0.13 254);
+  --brand: oklch(0.52 0.13 254);
+  --ring: oklch(0.52 0.13 254);
+  --sidebar: oklch(0.24 0.035 262);
+  --sidebar-foreground: oklch(0.86 0.015 258);
+  --sidebar-primary: oklch(0.62 0.13 254);
+  --sidebar-accent: oklch(0.31 0.04 262);
+  --sidebar-border: oklch(0.32 0.035 262);
+}
+:root[data-ui='classic'] body {
+  font-family: 'Geist', var(--font-geist-sans), 'Geist Fallback', ui-sans-serif, system-ui, sans-serif;
 }

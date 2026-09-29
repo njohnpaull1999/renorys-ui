@@ -278,6 +278,198 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-09-30 · Modern: the External Collaboration mark redrawn to match the others' size
+
+The hand-drawn handshake was wide and short (about 30×15 in the 32 box), so
+it looked smaller than the Teams, SharePoint, Five Arrows and GADD marks.
+Taller hand-drawn versions read as a shield.
+- **New `HandshakeMark`:** the Lucide handshake outline (the app's icon
+  set), drawn bold (2.2 stroke) in `--mark-blue`, with the arms in
+  `--mark-blue-deep`. Its viewBox is cropped to the drawing, so it fills
+  the square like the other marks.
+- **Where it shows:** everywhere the External Collaboration mark appears in
+  Modern: Templates cards and chips, type chips, the create flow and the
+  lists. Classic is unaffected.
+
+### 2026-09-30 · Modern: blue type marks; Type instead of scan and policy state in the Manage list
+
+Polaris Modern only; Classic (`components/classic/`) doesn't use these marks
+and is unchanged.
+- **Marks:** External Collaboration's handshake is now blue (a blue hand
+  with deeper-blue cuffs, new `--mark-blue-deep` token). GADD is a blue
+  two-person deal team (it was three rose people). Five Arrows was already
+  blue; the SharePoint and Teams logos are unchanged.
+- **Tints:** `WorkspaceTypeChip` for External and GADD, and the Templates
+  card headers for both, are now blue (`bg-brand-muted` /
+  `from-brand-muted`), replacing orange and rose.
+- **Manage Workspace list rows:** the per-row policy and scan status pill
+  (`ScanStatus`, now removed) is replaced by the Type chip on the right; the
+  division sits under the name.
+  - Kept: the list's Unique perms and Not scanned filters, the Scan all
+    action, and the workspace's status in the detail header.
+
+### 2026-09-30 · Two selectable themes: Polaris Classic (default) and Polaris Modern
+
+The user asked that the interface live on polaris.renit.co.uk be kept as
+"Polaris Classic", and the redesign offered as "Polaris Modern", chosen by
+each user. They chose a full switch in one app (not colours only, and not
+two sites), with Classic as the default.
+
+**How:**
+- **`components/classic/`:** the `origin/master` (`eb6ac90`) versions of
+  every component the redesign changed or deleted. That includes unchanged
+  components that import them (site-access, exception-groups-card,
+  migration-details-sheet, plan-review-sheet, stat, group-members-dialog),
+  40 files in all, extracted by script with imports rewritten to the Classic
+  copies. Everything else (`components/ui`, `lib`, hooks, the API) is shared.
+- **`components/ui-theme.tsx`:** the theme store (a per-browser
+  localStorage preference, `polaris-ui-theme`, default `classic`),
+  `useUiTheme()` and `ThemeMenuGroup`.
+- **`components/themed-app.tsx`:** renders the Classic or Modern app shell
+  and home. It shows a blank frame until the preference is read, so neither
+  theme flashes.
+- **`app/page.tsx`** renders `ThemedApp`. **`app/layout.tsx`** sets
+  `data-ui` on `<html>` from storage before paint.
+- **`app/globals.css`:** `:root[data-ui='classic']` restores the released
+  primary blue, sidebar navy and Geist typeface; the Modern values stay the
+  defaults.
+- **Picker:** a Theme group (radio: Polaris Classic / Polaris Modern) in
+  the Classic sidebar account menu, and in the Modern sidebar and top-bar
+  account menus.
+- **Fixed in Classic:** the released sidebar account menu had a
+  `DropdownMenuLabel` outside a group, which Base UI rejects, so the menu
+  could not open. It is now wrapped in a group.
+- **E2E:** `playwright.config.ts` presets `polaris-ui-theme=modern` through
+  `storageState`, because the specs drive Modern.
+
+**Trade-offs:**
+- Every page change must now be made per theme, or Classic stays frozen at
+  the release.
+- The preference is per browser, not per account. A server-side preference
+  would need an API change; left for approval.
+
+**Rejected:**
+- A colours-only Classic, which would not look like the released layouts.
+- Two deployments with no in-app picker.
+
+### 2026-09-30 · Demo migration history in the local in-memory store; scheduled jobs are not "stuck"
+
+- **`services/api/app/store/seed.py`:** new `seed_migrations()`, 9 demo
+  jobs across every state (Queued scheduled for tomorrow, Copying, Awaiting
+  approval, Succeeded ×3 including a dry run, Partially succeeded, Failed,
+  Cancelled). They use SharePoint and File share sources and point at the
+  seeded workspaces.
+- **Scope:** `MigrationRepository` (in-memory) now takes a seed, and the
+  in-memory container passes `seed_migrations()`. It is loaded only when the
+  API runs without a database (local development and demos), like the
+  existing seeded workspaces. The Postgres repository and deployed
+  environments are untouched; nothing here ran anywhere.
+- **`migration-shared.tsx`, `isStale`:** a job scheduled for later is not
+  flagged "may be stuck".
+- **Known:** the seeded Copying job has no engine behind it, so after 5
+  minutes the page truthfully warns that it has had no update.
+
+### 2026-09-29 · Migration History: name first, kind underneath, smaller marks
+
+In the Source → Destination column, each endpoint now shows the site, share
+or workspace name on top (14 px medium), with "SharePoint" or "File Share"
+below it (11 px muted). It was the other way round. If there is no name,
+only the kind shows. Endpoint marks are 20 px (they were 24), and the
+Migration column mark is 24 px (it was 28).
+
+### 2026-09-29 · New Migration: cards open their form directly; no checklists, no Continue
+
+As the user asked, the picker works like the original version again.
+Clicking a card opens that migration's form directly: SharePoint and File
+share open their forms, and On-Premises opens its connector-required
+screen.
+- **Removed:** the per-card feature checklists (the `features` data and
+  `Tick`), the select-then-Continue step and its
+  `migration-type-continue` button.
+- **Kept:** Back, which stays when the picker has somewhere to return to.
+- **Cards:** they now highlight on hover.
+- **E2E:** `e2e/tests/migration.spec.ts` no longer clicks Continue.
+
+### 2026-09-29 · Restore Audit, Settings and the signed-in user card in the sidebar
+
+All three were removed in the Home redesign: Audit and Settings because they
+open only a "Not available" page, and the user card because the top bar has
+an account menu. The user wants them.
+- **`nav-config.ts`:** Audit and Settings are back under Administration.
+  They open the existing `ComingSoon` page, whose text now reads "Not
+  available in this release yet." The old text pointed to the Home task box,
+  which no longer exists.
+- **`app-sidebar.tsx`:** `SignedInUser` at the foot of the sidebar shows the
+  initials, name, and division · job title, with a menu (name and UPN).
+  "Account & preferences" and "Sign out" are shown disabled: they did
+  nothing before, and a working-looking sign-out that does nothing would
+  mislead. The REN-IT line stays under it. It collapses to the initials in
+  icon mode.
+
+### 2026-09-29 · Create Workspace: start card straight into the guided conversation (option 2)
+
+The user chose option 2 of the three offered.
+- **`CreateWorkspacePage`:** now only the start card. "Start workspace
+  request" opens the guided flow with no type preselected, so the
+  conversation's first question is the workspace type.
+  - The separate type-picker page (its type rows, live summary and policy
+    checks) was removed from this page. It is in git history (`20741b5`).
+    The flow's own Live summary and Policy checks still show beside the
+    conversation.
+- **`ChoicePicker`:** options take an optional `mark`. The workspace-type
+  step passes each type's `WorkspaceTypeMark` (the SharePoint logo, Teams
+  logo, handshake, GADD people and Five Arrows chart), so the dropdown
+  shows the same logos as the old type cards.
+
+### 2026-09-29 · Create Workspace: start card before the type picker (mock for review)
+
+Built the user's mock-up into the real page so it can be judged in place.
+`CreateWorkspacePage` now opens on a `StartRequest` card: the PolarisX star
+tile, "New workspace request", a "Start workspace request" button
+(`data-testid="start-workspace-request"`), and the Governed / Policy checked
+/ Approval controlled ticks. The button shows the existing type picker, which
+is unchanged. This is option 3 of the three offered.
+
+**Pending:** the user's choice. Option 3 (keep as is), option 2 (the button
+goes straight into the guided conversation), or option 1 (remove the card).
+
+### 2026-09-29 · Hide the scrollbar on the count-tab row
+
+On Windows, the `CountTabs` row (My Workspaces) showed scrollbar arrows next
+to "Needs attention": its `overflow-x-auto` gave the row a scrollbar even
+when nothing overflowed. The row now hides its scrollbar
+(`scrollbar-width: none`, a hidden WebKit scrollbar, and
+`overflow-y: hidden`). It can still be swiped or scrolled on narrow screens.
+
+### 2026-09-29 · Workspace type shown once per row, only in the Type column or field
+
+**Rule:** Workspace = identity (the name), Division = ownership, Type = mark
+plus type, Sensitivity = classification, Status = governance state. A row
+never shows the same type mark twice.
+- **New `WorkspaceTypeChip`** (`product-marks.tsx`): the type's mark and a
+  short label (SharePoint, Teams, External, GADD, Five Arrows) on a soft
+  tint. `size="sm"` gives a compact chip; `full` shows the full type name.
+- **My Workspaces:**
+  - no mark beside the name; the line under it is the governed site name
+    from the site URL, or the division if there is no site;
+  - the Type column uses the chip and now shows from xl (it was 2xl);
+  - Role moved to 2xl so Last activity fits at 1366–1440.
+  - The old `platform()` mapping (with its "Deal site" label) was removed.
+- **Manage Workspace:**
+  - list rows start with the name, with the compact Type chip and the
+    division under it; the status stays on the right;
+  - the large type tile in the detail header was removed;
+  - the Key information Type field shows the full-name chip, with a plain
+    field icon like the other fields.
+- **Marks:** the current marks are kept (the Microsoft-style SharePoint and
+  Teams logos; the orange handshake for External, the rose deal team for
+  GADD, the blue chart for Five Arrows). The request mentioned a blue
+  handshake and GA/FA marks but also said to keep the current marks, so
+  nothing was redrawn.
+
+**No behaviour changed:** filters, status, scanning, navigation and APIs are
+as before.
+
 <<<<<<< HEAD
 ### 2026-10-03 · Failed provisioning requests can be retried or discarded
 

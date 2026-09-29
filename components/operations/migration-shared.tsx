@@ -167,6 +167,8 @@ const STALE_AFTER_MS = 5 * 60 * 1000
 
 export function isStale(job: MigrationJob): boolean {
   if (job.isTerminal) return false
+  // A job scheduled for later is waiting on purpose, not stuck.
+  if (job.scheduledAt && new Date(job.scheduledAt).getTime() > Date.now()) return false
   const updated = new Date(job.updatedAt).getTime()
   if (Number.isNaN(updated)) return false
   return Date.now() - updated > STALE_AFTER_MS

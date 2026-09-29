@@ -129,9 +129,9 @@ function IconFact({ icon: Icon, label, value }: { icon: LucideIcon; label: strin
 const typeView: Record<string, { short: string; tint: string }> = {
   'Microsoft Team': { short: 'Team', tint: 'from-governance-muted' },
   'SharePoint Site': { short: 'SharePoint', tint: 'from-teal-muted' },
-  'External Collaboration': { short: 'External', tint: 'from-warning-muted' },
+  'External Collaboration': { short: 'External', tint: 'from-brand-muted' },
   'Five Arrows Deal Site': { short: 'Five Arrows', tint: 'from-brand-muted' },
-  'GADD Deal Site': { short: 'GADD', tint: 'from-mark-rose-muted' },
+  'GADD Deal Site': { short: 'GADD', tint: 'from-brand-muted' },
 }
 
 export function TemplatesPage() {

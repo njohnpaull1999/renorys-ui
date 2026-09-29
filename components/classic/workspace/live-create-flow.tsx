@@ -1,0 +1,786 @@
+'use client'
+// Polaris Classic: the origin/master version of components/workspace/live-create-flow.tsx, kept for the Classic theme.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUp, Check, ExternalLink, TriangleAlert, X } from 'lucide-react'
+
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupTextarea,
+} from '@/components/ui/input-group'
+import {
+  ChatBubble,
+  FlowHeader,
+  TypingBubble,
+  type ChatMessage,
+} from '@/components/classic/workspace/chat'
+import { ChoicePicker } from '@/components/classic/workspace/choice-picker'
+import { LiveSummaryPanel } from '@/components/classic/workspace/live-summary-panel'
+import { usePolling } from '@/hooks/use-api'
+import {
+  ACTING_USER,
+  ApiError,
+  approveRequest,
+  getRequest,
+  getUsers,
+  getWorkspace,
+  getWorkspaceTypes,
+  policyCheck,
+  previewName,
+  submitWorkspace,
+} from '@/lib/api/client'
+import type {
+  Division,
+  NamePreview,
+  PolicyEvaluation,
+  Principal,
+  ProvisioningRequest,
+  WorkspaceRequestBody,
+  WorkspaceTypeSpec,
+} from '@/lib/api/types'
+import { getDivisions } from '@/lib/api/client'
+import { displayText } from '@/lib/branding'
+
+/**
+ * The create-workspace conversation, driven by the governance service.
+ *
+ * The questions are still a fixed sequence — turning free text into a typed
+ * request is a later phase — but everything the sequence produces is real: the
+ * options come from the service's workspace-type catalogue, the governed name
+ * and policy verdict are recomputed server-side on every answer, and
+ * submitting provisions through the same pipeline the API exposes.
+ *
+ * The step list is derived from the selected type rather than fixed, so a deal
+ * site is asked for its deal code and a plain SharePoint site is not.
+ */
+
+/** Asked both by the opener and by the first step, so it lives in one place —
+ *  the duplicate-question guard compares prompt text exactly. */
+const TYPE_QUESTION = 'What type of workspace are you setting up?'
+
+type StepKey =
+  | 'type'
+  | 'name'
+  | 'division'
+  | 'sensitivity'
+  | 'dealCode'
+  | 'secondaryOwner'
+  | 'externalSharing'
+  | 'guestDomains'
+  | 'justification'
+
+interface Choice {
+  label: string
+  hint?: string
+}
+
+interface StepDef {
+  key: StepKey
+  prompt: string
+  kind: 'choice' | 'text'
+  /** Composer placeholder for text steps; search placeholder for choices. */
+  placeholder?: string
+  choices?: Choice[]
+  /** Turns the chosen or typed answer into a patch on the request. */
+  apply: (answer: string) => Partial<WorkspaceRequestBody>
+  /** What the user's reply reads as in the transcript. */
+  echo?: (answer: string) => string
+}
+
+type Phase =
+  | 'loading'
+  | 'collecting'
+  | 'ready'
+  | 'submitting'
+  | 'awaiting-approval'
+  | 'provisioning'
+  | 'done'
+  | 'blocked'
+  | 'failed'
+
+function buildSteps(
+  body: WorkspaceRequestBody,
+  specs: WorkspaceTypeSpec[],
+  spec: WorkspaceTypeSpec | null,
+  divisions: Division[],
+  people: Principal[],
+): StepDef[] {
+  const steps: StepDef[] = [
+    {
+      key: 'type',
+      prompt: TYPE_QUESTION,
+      kind: 'choice',
+      placeholder: 'Search workspace types…',
+      choices: specs.map((s) => ({ label: s.type, hint: s.description })),
+      apply: (answer) => {
+        const chosen = specs.find((s) => s.type === answer)
+        return {
+          workspaceType: answer as WorkspaceRequestBody['workspaceType'],
+          templateId: chosen?.templateId ?? null,
+          // A locked type carries its own division; anything else is asked.
+          divisionCode: chosen?.lockedDivisionCode ?? null,
+          sensitivity: null,
+          externalSharing: null,
+        }
+      },
+      echo: (answer) => `A ${answer.toLowerCase()}.`,
+    },
+    {
+      key: 'name',
+      prompt:
+        'What should the workspace be called? I’ll compose the governed name and reserve the URL.',
+      kind: 'text',
+      placeholder: 'e.g. Project Northwind',
+      apply: (answer) => ({ name: answer }),
+      echo: (answer) => `Call it ${answer}.`,
+    },
+  ]
+
+  if (spec && !spec.lockedDivisionCode) {
+    steps.push({
+      key: 'division',
+      prompt: 'Which division owns this workspace?',
+      kind: 'choice',
+      placeholder: 'Search divisions by name or code…',
+      choices: divisions.map((d) => ({
+        label: `${d.name} (${d.code})`,
+        hint: `Short code ${d.code}`,
+      })),
+      apply: (answer) => {
+        const match = answer.match(/\(([^)]+)\)\s*$/)
+        return { divisionCode: match ? match[1] : answer }
+      },
+    })
+  }
+
+  if (spec) {
+    steps.push({
+      key: 'sensitivity',
+      prompt:
+        'What is the sensitivity classification? This drives the label, encryption and sharing controls.',
+      kind: 'choice',
+      placeholder: 'Choose a classification…',
+      // Only the classifications this type actually permits are offered, so
+      // the user cannot pick one the policy engine will reject.
+      choices: spec.allowedSensitivities.map((s) => ({ label: s })),
+      apply: (answer) => ({
+        sensitivity: answer as WorkspaceRequestBody['sensitivity'],
+      }),
+    })
+  }
+
+  if (spec?.requiresDealCode) {
+    steps.push({
+      key: 'dealCode',
+      prompt:
+        'Which deal code should this site be registered against? Deal sites cannot be provisioned without one.',
+      kind: 'text',
+      placeholder: 'e.g. GADD-2026-0142',
+      apply: (answer) => ({ dealCode: answer }),
+      echo: (answer) => `Deal code ${answer}.`,
+    })
+  }
+
+  if (spec?.requiresSecondaryOwner) {
+    steps.push({
+      key: 'secondaryOwner',
+      prompt:
+        'Governance requires two named owners. Who should be the secondary owner alongside you?',
+      kind: 'choice',
+      placeholder: 'Search people by name or email…',
+      choices: people
+        .filter((p) => p.upn !== ACTING_USER)
+        .map((p) => ({ label: p.displayName, hint: p.upn })),
+      apply: (answer) => ({
+        secondaryOwner:
+          people.find((p) => p.displayName === answer)?.upn ?? answer,
+      }),
+    })
+  }
+
+  if (spec) {
+    steps.push({
+      key: 'externalSharing',
+      prompt: 'Will external guests need access?',
+      kind: 'choice',
+      placeholder: 'Choose a sharing option…',
+      choices: spec.allowedExternalSharing.map((option) => ({
+        label: option,
+        hint:
+          option === 'Disabled'
+            ? 'Internal only'
+            : 'Guests from named, approved domains',
+      })),
+      // Domains are cleared here and collected by the guestDomains step that
+      // this answer may add.
+      apply: (answer) => ({
+        externalSharing: answer as WorkspaceRequestBody['externalSharing'],
+        guestDomains: [],
+      }),
+    })
+  }
+
+  if (body.externalSharing === 'Approved Domains') {
+    steps.push({
+      key: 'guestDomains',
+      prompt:
+        'Which partner domains should be allowed? Separate multiple domains with commas.',
+      kind: 'text',
+      placeholder: 'e.g. partner.com, advisers.co.uk',
+      apply: (answer) => ({
+        guestDomains: answer
+          .split(',')
+          .map((d) => d.trim())
+          .filter(Boolean),
+      }),
+    })
+  }
+
+  if (spec?.requiresJustification) {
+    steps.push({
+      key: 'justification',
+      prompt: 'Finally, what is the business justification for this workspace?',
+      kind: 'text',
+      placeholder: 'e.g. Buy-side advisory mandate for a live transaction.',
+      apply: (answer) => ({ justification: answer }),
+    })
+  }
+
+  return steps
+}
+
+export function LiveCreateFlow({
+  seedPrompt,
+  onClose,
+}: {
+  seedPrompt?: string
+  onClose: () => void
+}) {
+  const [specs, setSpecs] = useState<WorkspaceTypeSpec[]>([])
+  const [divisions, setDivisions] = useState<Division[]>([])
+  const [people, setPeople] = useState<Principal[]>([])
+  const [catalogError, setCatalogError] = useState<string | null>(null)
+
+  const [body, setBody] = useState<WorkspaceRequestBody>({
+    workspaceType: 'SharePoint Site',
+    primaryOwner: ACTING_USER,
+  })
+  // Which step the conversation is on. `answered` guards the very first
+  // question, before which the type in `body` is only a placeholder.
+  const [stepIndex, setStepIndex] = useState(0)
+  const [answered, setAnswered] = useState(false)
+
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [typing, setTyping] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [phase, setPhase] = useState<Phase>('loading')
+
+  const [preview, setPreview] = useState<NamePreview | null>(null)
+  const [evaluation, setEvaluation] = useState<PolicyEvaluation | null>(null)
+  const [request, setRequest] = useState<ProvisioningRequest | null>(null)
+  // The provisioned site's real URL, read from the workspace once the run
+  // completes. Not the name preview's guess: SharePoint may have adjusted it.
+  const [siteUrl, setSiteUrl] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  // True when the last preview/policy call failed, so `evaluation` describes an
+  // older, less complete request than the one on screen.
+  const [policyStale, setPolicyStale] = useState(false)
+
+  const idRef = useRef(0)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  // Held so it can be cancelled on unmount and never outlives the component.
+  const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(
+    () => () => {
+      if (advanceTimer.current) clearTimeout(advanceTimer.current)
+    },
+    [],
+  )
+
+  const say = useCallback((role: 'assistant' | 'user', text: string) => {
+    setMessages((m) => [...m, { id: ++idRef.current, role, text }])
+  }, [])
+
+  const spec = useMemo(
+    () => (answered ? (specs.find((s) => s.type === body.workspaceType) ?? null) : null),
+    [answered, specs, body.workspaceType],
+  )
+
+  const steps = useMemo(
+    () => buildSteps(body, specs, spec, divisions, people),
+    [body, specs, spec, divisions, people],
+  )
+  const currentStep = steps[stepIndex]
+
+  // --- load the catalogue -------------------------------------------------
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.all([
+      getWorkspaceTypes(controller.signal),
+      getDivisions(controller.signal),
+      getUsers(undefined, controller.signal),
+    ])
+      .then(([typeSpecs, divs, users]) => {
+        if (controller.signal.aborted) return
+        setSpecs(typeSpecs)
+        setDivisions(divs)
+        setPeople(users)
+        setPhase('collecting')
+        say(
+          'assistant',
+          'I’ll guide you through provisioning a governed workspace. Every answer is checked against your organisation’s policies as we go.',
+        )
+        if (seedPrompt?.trim()) say('user', seedPrompt.trim())
+        say('assistant', TYPE_QUESTION)
+      })
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return
+        setCatalogError(
+          cause instanceof ApiError
+            ? cause.message
+            : 'Could not load the workspace catalogue.',
+        )
+      })
+    return () => controller.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // --- keep the summary panel in step with the request --------------------
+  useEffect(() => {
+    if (!answered) return
+    const controller = new AbortController()
+    Promise.all([
+      previewName(body, controller.signal),
+      policyCheck(body, controller.signal),
+    ])
+      .then(([namePreview, verdict]) => {
+        if (controller.signal.aborted) return
+        setPreview(namePreview)
+        setEvaluation(verdict)
+        setPolicyStale(false)
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        // Do not silently keep showing the previous verdict: it was computed
+        // for a less complete request, and gating the submit button on it
+        // would either block a valid request or admit an invalid one.
+        setPolicyStale(true)
+      })
+    return () => controller.abort()
+  }, [body, answered])
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+  }, [messages, typing, phase])
+
+  // --- follow a provisioning run ------------------------------------------
+  usePolling(
+    (signal) => getRequest(request!.id, signal),
+    {
+      enabled: request !== null && phase === 'provisioning',
+      done: (value) => value.status !== 'Provisioning',
+      onUpdate: (value) => {
+        setRequest(value)
+        if (value.status === 'Completed') {
+          setPhase('done')
+          if (value.workspaceId) {
+            // Best effort: without it the flow still completes, just without the link.
+            getWorkspace(value.workspaceId)
+              .then((workspace) => {
+                if (!workspace.siteUrl) return
+                setSiteUrl(workspace.siteUrl)
+                say('assistant', `The SharePoint site is ready at ${workspace.siteUrl}`)
+              })
+              .catch(() => undefined)
+          }
+          // "Fully governed" is only true when every control applied. Saying it
+          // over a workspace with an unapplied sensitivity label would be the
+          // most damaging sentence this product could print.
+          const gaps = value.steps.filter((s) => s.status === 'Skipped')
+          if (gaps.length > 0) {
+            say(
+              'assistant',
+              `${value.displayName} is provisioned, but ${gaps.length} governance ` +
+                `${gaps.length === 1 ? 'control was' : 'controls were'} not applied: ` +
+                `${gaps.map((s) => displayText(s.label)).join(', ')}. It is recorded as being in ` +
+                `policy violation until they are resolved.`,
+            )
+          } else {
+            say(
+              'assistant',
+              `${value.displayName} is provisioned and fully governed. Owners have been notified and the first certification is scheduled.`,
+            )
+          }
+        } else if (value.status === 'Failed') {
+          setPhase('failed')
+          say('assistant', `Provisioning failed: ${value.error ?? 'unknown error'}`)
+        }
+      },
+      onError: (message) => {
+        setActionError(message)
+        setPhase('failed')
+      },
+    },
+  )
+
+  function advance(answer: string, step: StepDef) {
+    say('user', step.echo ? step.echo(answer) : answer)
+    const patch = step.apply(answer)
+    setBody((b) => ({ ...b, ...patch }))
+    setAnswered(true)
+
+    const nextIndex = stepIndex + 1
+    setTyping(true)
+    if (advanceTimer.current) clearTimeout(advanceTimer.current)
+    advanceTimer.current = setTimeout(() => {
+      // These two updates MUST land in the same commit. The effect that asks
+      // the next question runs on `typing` going false, and if it saw the old
+      // stepIndex it would re-ask the question just answered. React batches
+      // timer callbacks, so this holds — but do not separate them with an
+      // await or a flushSync.
+      //
+      // `steps` is recomputed from the patched body, so a type that adds a
+      // deal-code question grows the list before we read the next prompt.
+      setTyping(false)
+      setStepIndex(nextIndex)
+    }, 450)
+  }
+
+  /** Return to the first question, keeping the conversation transcript. */
+  function restart() {
+    if (advanceTimer.current) clearTimeout(advanceTimer.current)
+    setBody({ workspaceType: 'SharePoint Site', primaryOwner: ACTING_USER })
+    setStepIndex(0)
+    setAnswered(false)
+    setPreview(null)
+    setEvaluation(null)
+    setRequest(null)
+    setSiteUrl(null)
+    setActionError(null)
+    setPolicyStale(false)
+    setPhase('collecting')
+    say('assistant', `Let's start again. ${TYPE_QUESTION}`)
+  }
+
+  // Once the index runs past the (possibly grown) step list, collection is done.
+  useEffect(() => {
+    if (phase !== 'collecting' || typing || !answered) return
+    if (stepIndex < steps.length) {
+      const prompt = steps[stepIndex]?.prompt
+      const alreadyAsked = messages[messages.length - 1]?.text === prompt
+      if (prompt && !alreadyAsked) say('assistant', prompt)
+      return
+    }
+    setPhase('ready')
+    say(
+      'assistant',
+      'That’s everything I need. Review the governed summary on the right — when you’re happy, I’ll submit it.',
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepIndex, steps.length, typing, phase, answered])
+
+  function handleTextSubmit() {
+    const value = draft.trim()
+    if (!value || !currentStep || currentStep.kind !== 'text') return
+    setDraft('')
+    advance(value, currentStep)
+  }
+
+  async function handleSubmit() {
+    setPhase('submitting')
+    setActionError(null)
+    try {
+      const created = await submitWorkspace(body)
+      setRequest(created)
+      if (created.status === 'Policy Blocked') {
+        setPhase('blocked')
+        const reasons = (created.evaluation?.findings ?? [])
+          .filter((f) => !f.passed && f.severity === 'Blocking')
+          .map((f) => `• ${displayText(f.detail)}`)
+          .join('\n')
+        say('assistant', `Policy blocked this request:\n${reasons}`)
+      } else if (created.status === 'Awaiting Approval') {
+        setPhase('awaiting-approval')
+        say(
+          'assistant',
+          'Submitted. This workspace type needs approval from a second person before anything is provisioned — you cannot approve your own request.',
+        )
+      } else {
+        setPhase('provisioning')
+        say('assistant', 'Approved automatically. Provisioning now…')
+      }
+    } catch (cause: unknown) {
+      setActionError(
+        cause instanceof ApiError ? cause.message : 'Could not submit the request.',
+      )
+      setPhase('ready')
+    }
+  }
+
+  /**
+   * Approve as the nominated secondary owner.
+   *
+   * Standing in for that person is a demo affordance and is labelled as one.
+   * The service still enforces segregation of duties, so approving as the
+   * requester is refused with a 409 — the rule is not being bypassed here.
+   */
+  async function handleApprove() {
+    const approver = body.secondaryOwner
+    if (!request || !approver) return
+    setActionError(null)
+    try {
+      const updated = await approveRequest(request.id, approver)
+      setRequest(updated)
+      setPhase('provisioning')
+      say('user', `Approved by ${approver}.`)
+    } catch (cause: unknown) {
+      setActionError(
+        cause instanceof ApiError ? cause.message : 'Could not approve the request.',
+      )
+    }
+  }
+
+  const showPicker =
+    phase === 'collecting' && !typing && currentStep?.kind === 'choice'
+  const showComposer =
+    phase === 'collecting' && !typing && currentStep?.kind === 'text'
+
+  if (catalogError) {
+    return (
+      <div className="fixed inset-0 z-50 flex flex-col bg-background">
+        <FlowHeader
+          title="Create a workspace"
+          subtitle="Governance service unavailable"
+          onClose={onClose}
+        >
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close">
+            <X className="size-4" />
+          </Button>
+        </FlowHeader>
+        <div className="flex flex-1 items-center justify-center p-8">
+          <div className="max-w-md rounded-xl border border-destructive/20 bg-destructive/5 p-6 text-center">
+            <TriangleAlert className="mx-auto mb-3 size-5 text-destructive" aria-hidden />
+            <p className="text-sm font-medium text-foreground">
+              Could not reach the governance service
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">{catalogError}</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-background animate-in fade-in duration-200">
+      <FlowHeader
+        title="Create a workspace"
+        subtitle="Guided by PolarisX · checked by the governance service"
+        onClose={onClose}
+      >
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close">
+          <X className="size-4" />
+        </Button>
+      </FlowHeader>
+
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <ScrollArea className="min-h-0 flex-1">
+            <div
+              ref={scrollRef}
+              className="mx-auto flex h-full max-w-2xl flex-col gap-4 px-4 py-6 md:px-6"
+            >
+              {messages.map((msg) => (
+                <ChatBubble key={msg.id} role={msg.role} text={msg.text} />
+              ))}
+              {(typing || phase === 'loading') && <TypingBubble />}
+            </div>
+          </ScrollArea>
+
+          <div className="shrink-0 border-t border-border bg-card/60 px-4 py-4 md:px-6">
+            <div className="mx-auto flex max-w-2xl flex-col gap-3">
+              {actionError && (
+                <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                  {actionError}
+                </p>
+              )}
+
+              {showPicker && currentStep?.choices && (
+                <ChoicePicker
+                  // Keyed by step so each question starts with a fresh search.
+                  key={currentStep.key}
+                  choices={currentStep.choices}
+                  placeholder={currentStep.placeholder}
+                  onChoose={(label) => advance(label, currentStep)}
+                />
+              )}
+
+              {showComposer && (
+                <InputGroup className="h-auto rounded-xl bg-background">
+                  <InputGroupTextarea
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === 'Enter' &&
+                        !e.shiftKey &&
+                        !e.nativeEvent.isComposing &&
+                        e.keyCode !== 229
+                      ) {
+                        e.preventDefault()
+                        handleTextSubmit()
+                      }
+                    }}
+                    placeholder={currentStep?.placeholder}
+                    className="min-h-11 py-3"
+                    autoFocus
+                  />
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      variant="default"
+                      size="icon-sm"
+                      onClick={handleTextSubmit}
+                      disabled={!draft.trim()}
+                      aria-label="Send"
+                    >
+                      <ArrowUp className="size-4" />
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                </InputGroup>
+              )}
+
+              {phase === 'ready' && (
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm text-muted-foreground">
+                    {policyStale
+                      ? 'Could not confirm the policy verdict — retrying.'
+                      : evaluation?.passed
+                        ? 'All policy checks passed.'
+                        : `${evaluation?.blockingCount ?? 0} policy check(s) failing — see the summary.`}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    {/* Blocking findings are reachable through choices the UI
+                        itself offers, so there has to be a way back. Without
+                        this the only exit is closing the window. */}
+                    <Button variant="ghost" onClick={restart}>
+                      Start over
+                    </Button>
+                    <Button
+                      onClick={handleSubmit}
+                      disabled={!evaluation?.passed || policyStale}
+                    >
+                      Provision workspace
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {phase === 'submitting' && (
+                <p className="text-center text-sm text-muted-foreground">
+                  Submitting to the governance service…
+                </p>
+              )}
+
+              {phase === 'awaiting-approval' && (
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm text-muted-foreground">
+                    {body.secondaryOwner
+                      ? `Awaiting approval from ${body.secondaryOwner}.`
+                      : 'Awaiting approval from a governance approver. No secondary owner was nominated, so this cannot be approved from here.'}
+                  </p>
+                  {body.secondaryOwner && (
+                    <Button variant="outline" onClick={handleApprove}>
+                      Approve as {body.secondaryOwner} (demo)
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {phase === 'provisioning' && (
+                <p className="text-center text-sm text-muted-foreground">
+                  Provisioning — following progress on the right…
+                </p>
+              )}
+
+              {phase === 'blocked' && (
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm text-destructive">
+                    Blocked by policy. Nothing was created.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button variant="outline" onClick={restart}>
+                      Start over
+                    </Button>
+                    <Button variant="ghost" onClick={onClose}>
+                      Close
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {(phase === 'done' || phase === 'failed') && (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <p
+                      className={cn(
+                        'flex items-center gap-2 text-sm font-medium',
+                        phase === 'done' ? 'text-success' : 'text-destructive',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'flex size-5 items-center justify-center rounded-full',
+                          phase === 'done'
+                            ? 'bg-success text-success-foreground'
+                            : 'bg-destructive text-white',
+                        )}
+                      >
+                        {phase === 'done' ? (
+                          <Check className="size-3.5" />
+                        ) : (
+                          <X className="size-3.5" />
+                        )}
+                      </span>
+                      {phase === 'done' ? 'Workspace provisioned' : 'Provisioning failed'}
+                    </p>
+                    {phase === 'done' && siteUrl && (
+                      <a
+                        href={siteUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        data-testid="provisioned-site-url"
+                        className="inline-flex min-w-0 items-center gap-1 pl-7 text-sm text-primary hover:underline"
+                      >
+                        <span className="truncate">{siteUrl}</span>
+                        <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+                      </a>
+                    )}
+                  </div>
+                  <Button variant="outline" className="shrink-0" onClick={onClose}>
+                    Back to Home
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="hidden w-[380px] shrink-0 border-l border-border md:block lg:w-[420px]">
+          <LiveSummaryPanel
+            body={body}
+            preview={preview}
+            spec={spec}
+            evaluation={evaluation}
+            request={request}
+          />
+        </div>
+      </div>
+    </div>
+  )
+}

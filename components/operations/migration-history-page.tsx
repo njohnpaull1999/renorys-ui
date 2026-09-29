@@ -206,7 +206,7 @@ export function MigrationHistoryPage({
         const Mark = kindView[m.sourceKind].mark
         return (
           <div className="flex items-center gap-3 py-1">
-            <Mark className="size-7 shrink-0" aria-hidden /> {/* design-ok: migration source mark */}
+            <Mark className="size-6 shrink-0" aria-hidden /> {/* design-ok: migration source mark */}
             <div className="flex min-w-0 flex-col">
               <span className="text-sm font-semibold text-foreground">
                 {m.displayName}
@@ -536,10 +536,12 @@ function Endpoint({ view, name }: ReturnType<typeof endpoint>) {
   const Mark = view.mark
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <Mark className="size-6 shrink-0" aria-hidden /> {/* design-ok: location mark */}
+      <Mark className="size-5 shrink-0" aria-hidden /> {/* design-ok: location mark */}
       <span className="flex min-w-0 flex-col leading-tight">
-        <span className="text-[13px] font-medium text-foreground">{view.label}</span>
-        {name && <span className="max-w-[9rem] truncate text-xs text-muted-foreground">{name}</span>}
+        <span className="max-w-[11rem] truncate text-sm font-medium text-foreground" title={name ?? view.label}>
+          {name ?? view.label}
+        </span>
+        {name && <span className="text-[11px] text-muted-foreground">{view.label}</span>}
       </span>
     </span>
   )

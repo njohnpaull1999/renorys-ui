@@ -32,8 +32,19 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-ui="classic"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} bg-background`}
     >
+      <head>
+        {/* The chosen theme (components/ui-theme.tsx), applied before paint. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('polaris-ui-theme');if(t==='modern'||t==='classic')document.documentElement.dataset.ui=t}catch(e){}",
+          }}
+        />
+      </head>
       <body className="font-sans antialiased">
         <AuthProvider>
           <TooltipProvider>

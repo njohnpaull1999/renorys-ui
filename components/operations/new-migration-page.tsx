@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
-  Check,
   ChevronLeft,
   ChevronRight,
   Database,
@@ -79,8 +78,6 @@ interface MigrationTypeOption {
   icon: React.ComponentType<React.SVGProps<SVGSVGElement>>
   /** The soft tint behind the mark. */
   tile: string
-  /** What this migration actually does: only what the engine delivers. */
-  features: string[]
   /** Set while the backend can't run this type yet: shown instead of a form. */
   unavailable?: { status: string; requirement: string }
 }
@@ -92,12 +89,6 @@ const migrationTypes: MigrationTypeOption[] = [
     description: 'Migrate a SharePoint Online library, or a folder in it, into a governed workspace.',
     icon: SharePointLogo,
     tile: 'bg-teal-muted',
-    features: [
-      'Document libraries and folders',
-      'Created and modified dates preserved',
-      'Every file verified against the source',
-      'Governed by PolarisX policies',
-    ],
   },
   {
     id: 'fileShare',
@@ -105,12 +96,6 @@ const migrationTypes: MigrationTypeOption[] = [
     description: 'Migrate files and folders, with their permissions, from an Azure file share.',
     icon: FileShareMark,
     tile: 'bg-warning-muted',
-    features: [
-      'Files and folders',
-      'Permissions carried over; access never widens',
-      'Plan and loss report before anything moves',
-      'To a governed workspace or another file share',
-    ],
   },
   {
     id: 'onPremises',
@@ -118,11 +103,6 @@ const migrationTypes: MigrationTypeOption[] = [
     description: 'Migrate content from an on-premises SharePoint environment.',
     icon: OnPremisesMark,
     tile: 'bg-brand-muted',
-    features: [
-      'Requires the PolarisX On-Premises Connector',
-      'SharePoint Server libraries and folders',
-      'Into a governed PolarisX workspace',
-    ],
     unavailable: {
       status: 'Coming soon',
       requirement: 'SharePoint On-Premises migration requires the PolarisX On-Premises Connector.',
@@ -205,8 +185,6 @@ function MigrationTypePicker({
   onSelect: (type: MigrationType) => void
   onBack?: () => void
 }) {
-  const [selected, setSelected] = useState<MigrationType>('sharepoint')
-
   return (
     <section aria-labelledby="migration-type-heading" className="flex flex-col gap-5">
       <div className="flex items-center gap-4 rounded-xl border border-primary/20 bg-brand-muted/50 px-5 py-4">
@@ -227,21 +205,13 @@ function MigrationTypePicker({
       <div className="grid gap-4 lg:grid-cols-3">
         {migrationTypes.map((t) => {
           const Icon = t.icon
-          const isSelected = selected === t.id
           return (
             <button
               key={t.id}
               type="button"
-              aria-pressed={isSelected}
               data-testid={`migration-type-${t.id}`}
-              onClick={() => setSelected(t.id)}
-              onDoubleClick={() => onSelect(t.id)}
-              className={cn(
-                'group flex flex-col rounded-xl border bg-card p-6 text-left shadow-xs transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none',
-                isSelected
-                  ? 'border-primary/60 bg-brand-muted/40 ring-1 ring-primary/30'
-                  : 'border-border/80 hover:border-primary/35',
-              )}
+              onClick={() => onSelect(t.id)}
+              className="group flex flex-col rounded-xl border border-border/80 bg-card p-6 text-left shadow-xs transition-all duration-150 hover:border-primary/50 hover:bg-brand-muted/30 hover:shadow-sm focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
             >
               <span className="flex items-start justify-between gap-2">
                 <span
@@ -260,39 +230,19 @@ function MigrationTypePicker({
               </span>
               <span className="mt-4 text-lg font-bold tracking-tight text-foreground">{t.label}</span>
               <span className="mt-1 text-sm text-muted-foreground">{t.description}</span>
-              <span className="my-5 h-px w-full bg-border/70" aria-hidden />
-              <ul className="flex flex-col gap-3">
-                {t.features.map((f) => (
-                  <li key={f} className="flex items-start gap-2.5 text-sm">
-                    <Tick />
-                    <span className="text-foreground/85">{f}</span>
-                  </li>
-                ))}
-              </ul>
             </button>
           )
         })}
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-5">
-        {onBack ? (
+      {onBack && (
+        <div className="flex items-center border-t border-border/70 pt-5">
           <Button variant="outline" size="lg" onClick={onBack} className="bg-card px-4">
             <ChevronLeft data-icon="inline-start" />
             Back
           </Button>
-        ) : (
-          <span />
-        )}
-        <Button
-          size="lg"
-          className="px-4"
-          data-testid="migration-type-continue"
-          onClick={() => onSelect(selected)}
-        >
-          Continue
-          <ArrowRight data-icon="inline-end" />
-        </Button>
-      </div>
+        </div>
+      )}
     </section>
   )
 }
@@ -885,18 +835,5 @@ function ConnectorRequired({
         </Button>
       </div>
     </div>
-  )
-}
-
-/** A solid, bright tick: white on the bright mark blue. */
-function Tick() {
-  return (
-    <span
-      className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full"
-      style={{ background: 'var(--mark-blue)' }}
-      aria-hidden
-    >
-      <Check className="size-3 text-white" strokeWidth={3.5} /> {/* design-ok: tick inside its dot */}
-    </span>
   )
 }

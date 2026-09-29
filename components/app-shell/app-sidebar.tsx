@@ -1,10 +1,21 @@
 'use client'
 
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, UserCog } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { ThemeMenuGroup } from '@/components/ui-theme'
 import { getMetrics } from '@/lib/api/client'
 import { useApi } from '@/hooks/use-api'
+import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { PolarisXMark, PolarisXWordmark } from '@/components/shared/polaris-mark'
 import {
   Sidebar,
@@ -141,13 +152,69 @@ export function AppSidebar({
         ))}
       </SidebarContent>
 
-      <SidebarFooter className="px-4 pt-2 pb-4 group-data-[collapsible=icon]:hidden">
-        <p className="text-[11px] leading-snug text-sidebar-foreground/45">
+      <SidebarFooter className="gap-2 p-2 pb-4">
+        <SignedInUser />
+        <p className="border-t border-sidebar-border px-2 pt-2 text-[11px] leading-snug text-sidebar-foreground/45 group-data-[collapsible=icon]:hidden">
           by <span className="font-semibold tracking-wide text-sidebar-foreground/70">REN-IT</span>
           <br />
           Create. Govern. Protect.
         </p>
       </SidebarFooter>
     </Sidebar>
+  )
+}
+
+/**
+ * Who is signed in, at the foot of the navigation. Account settings and sign
+ * out aren't built yet, so the menu shows them disabled rather than doing
+ * nothing.
+ */
+function SignedInUser() {
+  const { user } = useCurrentUser()
+  const name = user?.displayName ?? 'Not signed in'
+  const subtitle = user ? [user.division, user.jobTitle].filter(Boolean).join(' · ') : ''
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            className="flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-1"
+          />
+        }
+      >
+        <span
+          className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary/25 text-xs font-semibold text-sidebar-accent-foreground" // design-ok: initials avatar, not an icon tile
+        >
+          {initialsOf(user)}
+        </span>
+        <span className="grid min-w-0 flex-1 leading-tight group-data-[collapsible=icon]:hidden">
+          <span className="truncate text-sm font-semibold text-sidebar-accent-foreground">{name}</span>
+          {subtitle && <span className="truncate text-xs text-sidebar-foreground/60">{subtitle}</span>}
+        </span>
+        <ChevronsUpDown className="size-4 shrink-0 text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="w-64" sideOffset={8}>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="flex flex-col gap-0.5">
+            <span className="text-sm font-medium text-foreground">{name}</span>
+            <span className="text-xs font-normal text-muted-foreground">{user?.upn ?? '—'}</span>
+          </DropdownMenuLabel>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <ThemeMenuGroup />
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem disabled title="Not available in this release yet">
+            <UserCog />
+            Account &amp; preferences
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled title="Not available in this release yet">
+            <LogOut />
+            Sign out
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
