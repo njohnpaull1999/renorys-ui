@@ -278,6 +278,13 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-09-30 · Modern sidebar: Operations above Governance
+
+`components/app-shell/nav-config.ts` (Modern only): the Operations group
+(Migrations, Archive & Restore) now comes before Governance. The order is
+Home, Workspaces, Operations, Governance, Administration. Classic's
+navigation (`components/classic/app-shell/nav-config.ts`) is unchanged.
+
 ### 2026-09-30 · Modern: the External Collaboration mark redrawn to match the others' size
 
 The hand-drawn handshake was wide and short (about 30×15 in the 32 box), so
@@ -3793,125 +3800,254 @@ does not guarantee order). Schema migration `0007`.
 
 ## Audit log
 
-<<<<<<< HEAD
-### 2026-10-03 — Retry/discard (backend); found the API tests write to production
+### 2026-09-30 — Local servers restarted detached (no code change)
 
-- Implemented retry/discard in the API (see Decisions); 14 new tests pass.
-  Uncommitted.
-- Full suite showed two new failures in `tests/test_api.py`: `column
-  "provisioned" … does not exist` — on the **production** Neon database.
-  `TestClient(app)` builds the real app, which reads `services/api/.env`
-  (`DATABASE_URL` = production). The "4 pre-existing environment failures"
-  noted all session have the same cause.
-- User (the agent's `curl` was interrupted) counted production requests:
-  84 total, 36 from the test suite's `@contoso.com` users (21 Awaiting
-  Approval, 3 Failed, 12 Completed — so ~12 test workspaces were
-  materialised in production), newest 11:26 today, i.e. including this
-  session's test runs.
-- Checked deploy ordering (files only): `.github/workflows/deploy-service-container-api.yaml`
-  runs `alembic upgrade head` before switching the image when the
-  `DATABASE_URL` secret is set; `infra/deploy.sh` has no migration step.
-- Not done, awaiting the user: isolating the tests from `.env`, and any
-  cleanup of the test rows in production.
+- **Event:** the background API and dev-server tasks were stopped at the
+  tool's background time limit.
+- **Done:** both restarted as detached processes (`nohup … &`), so they
+  outlive the task limit: the API on :8000, and the dev server on :3000
+  with the local dev user. Both answer 200.
 
-### 2026-10-03 — Question: should a failed provisioning run destroy its container?
+### 2026-09-30 — Move Operations above Governance in the sidebar (frontend only; not committed)
 
-- Read-only review of `app/services/runner.py` and `graph.py`. Today a
-  failed step stops the run and leaves the half-built container in place by
-  design (no rollback), with no retry/resume path; resubmitting the same
-  workspace is then refused by the name-availability check (the orphaned
-  group's mail nickname exists), so the request can neither be retried nor
-  cleaned up without manual deletion.
-- Recommended (not implemented, awaiting the user): resume a failed request
-  from its failed step with idempotent steps and the group id persisted on
-  the request; an explicit, audited owner/admin Discard (delete the group)
-  for permanent failures; no automatic rollback (group deletion is soft and
-  the site URL stays reserved, so it wouldn't free the name, and it removes
-  evidence). No code changes.
+- **Request:** bring Operations up and push Governance down (a screenshot
+  of the Modern sidebar).
+- **Edited:** `components/app-shell/nav-config.ts` and this log.
+- **Checks:** `tsc` clean and `pnpm check:design` passed. A Modern sidebar
+  screenshot shows the new order; no page errors.
+- **Not done:** no commit or push.
 
-### 2026-10-03 — No backfill; hardened the label step for new sites
+### 2026-09-30 — Restart localhost:3000 (no code change)
 
-- User: don't backfill; make sure newly created sites are labelled
-  automatically. Confirmed from the survey that sites created after the
-  `0e5a34b` deploy are labelled on group and site; checked all workspace
-  types are group-backed; found the runner fails a request on any
-  `ProvisioningError`. Added retries in `apply_label` with a gap as the
-  final outcome (see Decisions). Uncommitted: `services/api/app/providers/graph.py`,
-  `services/api/tests/test_exchange_labels.py`. No tenant changes.
+- **Request:** get localhost:3000 back.
+- **Found:** the dev server (and the local API) had stopped (exit code 4, no
+  error in its log; likely stopped externally). The branch was
+  `ui-redesign` at `a03c8ab`, with a clean tree.
+- **Done:** restarted the API (:8000, in-memory, demo data) and the dev
+  server (:3000, local dev user). Both answer 200.
+- **Not done:** no code change, commit or push.
 
-### 2026-10-03 — Survey: which Polaris sites carry their sensitivity label
+### 2026-09-30 — Commit the pending work on `ui-redesign`
 
-- User reported the label isn't applied on any site. Read-only survey of all
-  31 Polaris workspaces on the tenant (app-only SharePoint REST + Graph):
-  the two created after the app-only labelling deploy (11:02 E2E run, group
-  since deleted by `--cleanup`; 11:06 `fasensitivitylabeltest2int`) carry
-  Internal on group and site. Every site created before it (28, 2026-09-20
-  → 2026-10-03 10:38) has no label on group or site; `gajprtest2conf`
-  (2026-09-29) is labelled Confidential from outside Polaris. The legacy
-  `SensitivityLabel` site field is zeros everywhere, including labelled
-  sites — ignore it.
-- About half the unlabelled older workspaces have no `apply_label` gap
-  recorded, so Polaris doesn't show them as non-compliant.
-- Proposed a one-off backfill (label each unlabelled group app-only from the
-  workspace's recorded sensitivity, verify, optionally clear gaps); asked
-  the user to confirm scope before writing to ~28 groups.
-- Checked `palris-creds.txt` (opened by the user in the repo root) without
-  reading it: git-ignored, untracked, in no commit.
+- **Request:** "commit".
+- **Done:** staged all pending changes on the `ui-redesign` branch and
+  committed them. They are:
+  - the guided-flow restyle;
+  - the Type column rule and the tab scrollbar fix;
+  - the Create Workspace start card leading into the guided flow;
+  - Audit, Settings and the user card restored;
+  - the New Migration picker simplification and Migration History tweaks;
+  - the local demo migrations and the `isStale` fix;
+  - the Polaris Classic / Polaris Modern theme switch;
+  - the blue marks, the Type chip in the Manage list and the new
+    handshake mark.
+- **Not done:** not pushed (the request was commit only); no merge; no
+  deployment.
 
-### 2026-10-03 — "Label not shown" on fasensitivitylabeltest2int: applied on group and site
+### 2026-09-30 — Equalise the template type icons (frontend only; not committed)
 
-- User couldn't see the label in the site's "Site information". Read-only
-  checks: SharePoint REST as the app reports `SensitivityLabelInfo:
-  Internal` / `SensitivityLabelId: d6a2be57…` on the site (legacy
-  `SensitivityLabel` is all zeros — not used for container labels); Graph
-  shows `assignedLabels: Internal` on group `322e804a…`; Polaris workspace
-  `ws-2b5cf28a1a7d` has no `apply_label` gap (so the new app-only labelling
-  ran in production). Its "Policy Violation" is the `bind_policies` gap — no
-  7-year retention label mapped — unrelated to sensitivity.
-- Conclusion given to the user: the label is applied; the panel's
-  Sensitivity field reflects labels published to the signed-in user, so the
-  likely cause is label-policy scope (or the classic Site settings page, or
-  a stale page). Asked them to check Purview label publishing policies and
-  the SharePoint admin center's Active sites → Sensitivity column. No
-  changes made.
+- **Request:** the External icon was inconsistent; make all the icons the
+  same size on the Modern templates.
+- **Tried:**
+  - a taller hand-drawn handshake (30×20);
+  - then stretched to 1.25×, which read as a shield;
+  - then a gentler 1.12×, still abstract.
+  Replaced with the Lucide-based bold handshake.
+- **Edited:** `components/shared/product-marks.tsx` and this log.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  3× close-ups of the Templates chips and card tiles.
+- **Not done:** no commit or push; E2E not re-run (a presentation-only SVG
+  change).
 
-### 2026-10-03 — Sensitivity labels app-only: tenant re-checked, capability proven on a probe group
+### 2026-09-30 — Modern: blue marks; Type chip in the Manage list (frontend only; not committed)
 
-- Request: labels applied by a service identity with no user involved, and a
-  full end-to-end test that a new site gets its label unattended.
-- Read-only checks: `Group.Unified` setting now has `EnableMIPLabels=True`
-  (was missing on 2026-09-24). Polaris Workspace API app (`5247dfcc…`, SP
-  `39271b48…`) holds `Exchange.ManageAsApp`, the Exchange Administrator
-  directory role, and certificate `CN=Polaris Exchange labels` (expires
-  2027-09-24). Graph's sensitivityLabels list is forbidden to the CLI
-  token, so label scope was tested directly instead.
-- Created disposable group `polaris-label-probe-1791023530`
-  (`34d64998-51e2-4445-9340-79cc1bff2993`). With native `pwsh` +
-  ExchangeOnlineManagement 3.10.1, signed in app-only with the certificate
-  and ran `Set-UnifiedGroup -SensitivityLabelId` for all four labels in
-  `0004_seed_purview_labels.py`: **all four accepted**, Exchange read each
-  back, Graph `assignedLabels` shows the last (External Limited). So the
-  2026-09-27 blocker (labels not scoped to Groups & sites) has been fixed in
-  Purview since, and the GUIDs in `0004` are still correct.
-- The group's SharePoint site (created on first Graph access) showed no
-  label immediately afterwards (`SensitivityLabel` all zeros via app-only
-  SharePoint REST) — rechecking for group-to-site sync delay before drawing
-  a conclusion. Probe group still exists; to be deleted after.
-- ~6 minutes later SharePoint reported `SensitivityLabelInfo: External
-  Limited` on the probe site: the group's label syncs to the site on its
-  own. Chain proven: app identity → Exchange labels group → site.
-- User chose: PowerShell in the API image; the app's existing certificate.
-  Implemented (see Decisions). First real run of the new `ExchangeLabeler`
-  failed — `pwsh -Command -` executes stdin line by line, breaking
-  multi-line blocks — fixed with `-EncodedCommand`; second run labelled the
-  probe group Internal in 4.3 s, confirmed in Graph. Full suite 264 pass /
-  22 skipped, same 4 pre-existing environment failures.
-- Deleted the probe group.
-- Noticed the local `services/api/.env` still sets `MIGRATION_STATUS_QUEUE_URL`
-  (production queue) and `DATABASE_URL` (production Neon) — the likely
-  configuration of last week's stale container. Did not run a local API
-  because of it; flagged to the user, file not edited.
-=======
+- **Request:** update Templates and the other type icons to the new blue
+  set, and remove the policy and scanned state in favour of Type with icons.
+  The user added: Modern only, not Classic.
+- **Note:** the three attached screenshots were identical (Templates); the
+  third was read as the Manage Workspace list, the only list showing policy
+  and scan states.
+- **Edited:**
+  - `components/shared/product-marks.tsx`;
+  - `components/administration/templates-page.tsx`;
+  - `components/workspace/manage-workspace-page.tsx`;
+  - `app/globals.css`;
+  - this log.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  - E2E: 6 passed, 1 skipped (the existing skip).
+  - Modern screenshots of Templates, Manage Workspace and My Workspaces;
+    Classic Templates still opens; no page errors.
+  - The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-30 — Where is the theme picker? (no code change)
+
+- **Request:** where is the option to select the theme?
+- **Answered:** in the account menus: the name at the foot of the sidebar
+  (both themes) and the initials button in the Modern top bar. It is only
+  on localhost:3000; nothing has been committed or deployed, so staging and
+  polaris.renit.co.uk don't have it. The dev server answers 200.
+- **Offered:** also put the choice on the Settings page.
+
+### 2026-09-30 — Polaris Classic / Polaris Modern theme switch (frontend only; not committed)
+
+- **Request:** keep the UI changes, but name the live interface "Polaris
+  Classic" and the redesign "Polaris Modern", selectable by users.
+- **Asked:** full switch vs colours-only vs two sites, and the default.
+  Answer: full switch, Classic default.
+- **Added:**
+  - `components/classic/**` (40 files from `origin/master`);
+  - `components/ui-theme.tsx`;
+  - `components/themed-app.tsx`.
+- **Edited:**
+  - `app/page.tsx`, `app/layout.tsx`, `app/globals.css`;
+  - `components/app-shell/app-sidebar.tsx` and `top-bar.tsx` (the picker);
+  - `components/classic/app-shell/app-sidebar.tsx` (the picker and the
+    menu-group fix);
+  - `e2e/playwright.config.ts`;
+  - this log.
+- **Fixed during QA:** the Classic account menu crashed on open (a Base UI
+  menu-group rule); it is fixed as above.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  - E2E (Modern): 6 passed, 1 skipped (the existing skip).
+  - Browser: the default is Classic; switching to Modern persists across a
+    reload; switching back works. All 16 Classic navigation pages open with
+    no page errors.
+  - The local API was reset.
+- **Not done:** no commit or push; nothing deployed.
+
+### 2026-09-30 — Add local demo data to Migration History
+
+- **Request:** the page has no data locally; add some.
+- **Edited:**
+  - `services/api/app/store/seed.py`;
+  - `services/api/app/store/memory.py`;
+  - `services/api/app/api/deps.py`;
+  - `components/operations/migration-shared.tsx`;
+  - this log.
+- **Checks:**
+  - API tests: 273 passed, 22 skipped.
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  - E2E: 6 passed, 1 skipped (the existing skip).
+  - The local API was restarted: `/migrations` returns 9. Screenshot at
+    1920.
+- **Not done:** no commit or push; no Azure or database changes.
+
+### 2026-09-29 — Migration History endpoint text order and icon size (frontend only; not committed)
+
+- **Request:** smaller icons; the static words (SharePoint, File Share)
+  below in a smaller font, and the names on top at normal size; show a mock.
+- **Edited:** `components/operations/migration-history-page.tsx` (`Endpoint`
+  and the Migration column mark) and this log.
+- **Checks:** `tsc` clean and `pnpm check:design` passed. Screenshot at 1920
+  with the Playwright-only fixture; no page errors.
+- **Not done:** no commit or push; build and E2E not re-run for this
+  presentation-only change.
+
+### 2026-09-29 — New Migration picker: remove checklists and Continue (frontend only; not committed)
+
+- **Request:** remove the boxed checklists and the Continue button; clicking
+  a migration should go to it, like the original.
+- **Edited:**
+  - `components/operations/new-migration-page.tsx`;
+  - `e2e/tests/migration.spec.ts`;
+  - this log.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  - Each card opens the right form (File share, SharePoint, On-Premises).
+  - E2E: 6 passed, 1 skipped (the existing skip). The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Restore Audit, Settings and the user card (frontend only; not committed)
+
+- **Request:** why is this (Audit, Settings and the user name in the
+  sidebar) missing?
+- **Found:** removed in the Home redesign (the `nav-config.ts` diff and the
+  `SidebarFooter` against `eb6ac90`).
+- **Edited:**
+  - `components/app-shell/nav-config.ts`;
+  - `components/app-shell/app-sidebar.tsx`;
+  - `components/app-shell/app-shell.tsx` (the ComingSoon text);
+  - this log.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed (the avatar is annotated as
+    design-ok), `pnpm build` passed.
+  - E2E: 6 passed, 1 skipped (the existing skip).
+  - Sidebar screenshot; the Audit page opens. The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Start card opens the guided flow; type logos in its dropdown (frontend only; not committed)
+
+- **Request:** clicking should go to the guided page, with the type icons as
+  on the first page.
+- **Edited:**
+  - `components/workspace/create-workspace-page.tsx` (start card only);
+  - `components/workspace/choice-picker.tsx` (an optional mark per option);
+  - `components/workspace/live-create-flow.tsx` (type marks on the type
+    step);
+  - this log.
+- **Visual QA:** Create Workspace → Start workspace request → the type
+  dropdown with logos; choosing GADD continues the flow. No page errors.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E: 6 passed, 1 skipped (the existing skip). The local API was reset.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Show the start-card mock in the UI (frontend only; not committed)
+
+- **Request:** show the options in the UI.
+- **Edited:** `components/workspace/create-workspace-page.tsx` (the
+  `StartRequest` card and a `started` state) and this log.
+- **Checks:** `tsc` clean and `pnpm check:design` passed. Screenshots at
+  1440 of the start card and, after the button, the type picker; no page
+  errors.
+- **Not done:** no commit or push; build and E2E not re-run (awaiting the
+  user's choice).
+
+### 2026-09-29 — "Update this page" (Create Workspace start card): investigated, awaiting a decision
+
+- **Request:** update the Create Workspace page shown in a screenshot of
+  staging ("New workspace request" card, "Start workspace request" button).
+- **Found:** staging runs `master`, whose Create Workspace page is the old
+  one ("The same governed conversation as the task box on Home, started
+  directly."). The card's body text is in no commit, so the screenshot is a
+  mock-up of that old page. Locally, and on the pushed `ui-redesign`
+  branch, Create Workspace is already the approved redesign: a type picker
+  with a live summary and policy checks.
+- **Not done:** no code change. Asked the user whether to replace the type
+  picker with this simpler start card, or keep the redesign and publish it
+  to staging.
+
+### 2026-09-29 — Remove the arrows beside the tabs (frontend only; not committed)
+
+- **Request:** remove the arrows next to "Needs attention" (screenshot).
+- **Edited:** `components/shared/list-page.tsx` (`CountTabs`) and this log.
+- **Checks:** `tsc` clean and `pnpm check:design` passed. A 1440 screenshot
+  shows no arrows; the computed style is `scrollbar-width: none`.
+- **Not done:** no commit or push.
+
+### 2026-09-29 — Type column as the single place for type marks (frontend only; not committed)
+
+- **Request:** type icons only in the Type column or field on Manage
+  Workspace and My Workspaces, never beside the name; apply consistently;
+  UI only.
+- **Edited:**
+  - `components/shared/product-marks.tsx`;
+  - `components/dashboard/my-workspaces-table.tsx`;
+  - `components/workspace/manage-workspace-page.tsx`;
+  - this log.
+- **Fixed during QA:**
+  - the line under the name showed the division code, so it now shows the
+    governed site name;
+  - Last activity was clipped at 1440, so Role moved to 2xl;
+  - the detail Type field repeated itself, so it uses the full-name chip.
+- **Visual QA:** screenshots at 1920, 1440, 1366 and 390 px; no horizontal
+  scroll; no page errors.
+- **Checks:** `tsc` clean, `pnpm check:design` passed, `pnpm build` passed.
+  E2E: 6 passed, 1 skipped (the existing skip). The local API was reset.
+- **Not done:** no commit or push. This sits uncommitted on `ui-redesign`.
+
 ### 2026-09-29 — Guided create flow restyle (frontend only; not committed)
 
 - **Request:** bring the guided Create a workspace page (screenshot) into
