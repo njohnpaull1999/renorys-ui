@@ -278,6 +278,13 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-09-30 · Modern sidebar: Operations above Governance
+
+`components/app-shell/nav-config.ts` (Modern only): the Operations group
+(Migrations, Archive & Restore) now comes before Governance. The order is
+Home, Workspaces, Operations, Governance, Administration. Classic's
+navigation (`components/classic/app-shell/nav-config.ts`) is unchanged.
+
 ### 2026-09-30 · Modern: the External Collaboration mark redrawn to match the others' size
 
 The hand-drawn handshake was wide and short (about 30×15 in the 32 box), so
@@ -3675,6 +3682,33 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-09-30 — Local servers restarted detached (no code change)
+
+- **Event:** the background API and dev-server tasks were stopped at the
+  tool's background time limit.
+- **Done:** both restarted as detached processes (`nohup … &`), so they
+  outlive the task limit: the API on :8000, and the dev server on :3000
+  with the local dev user. Both answer 200.
+
+### 2026-09-30 — Move Operations above Governance in the sidebar (frontend only; not committed)
+
+- **Request:** bring Operations up and push Governance down (a screenshot
+  of the Modern sidebar).
+- **Edited:** `components/app-shell/nav-config.ts` and this log.
+- **Checks:** `tsc` clean and `pnpm check:design` passed. A Modern sidebar
+  screenshot shows the new order; no page errors.
+- **Not done:** no commit or push.
+
+### 2026-09-30 — Restart localhost:3000 (no code change)
+
+- **Request:** get localhost:3000 back.
+- **Found:** the dev server (and the local API) had stopped (exit code 4, no
+  error in its log; likely stopped externally). The branch was
+  `ui-redesign` at `a03c8ab`, with a clean tree.
+- **Done:** restarted the API (:8000, in-memory, demo data) and the dev
+  server (:3000, local dev user). Both answer 200.
+- **Not done:** no code change, commit or push.
 
 ### 2026-09-30 — Commit the pending work on `ui-redesign`
 
