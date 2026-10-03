@@ -138,6 +138,39 @@ export interface ApiWorkspace {
   lastActivityAt?: string | null
   /** Whether the signed-in user has starred this workspace. */
   isFavourite?: boolean
+  /** Microsoft 365 Archive state; absent from older services. */
+  archive?: ArchiveInfo | null
+  /** No activity for long enough to suggest archiving (never automatic). */
+  archiveCandidate?: boolean
+}
+
+/** Microsoft 365 Archive (docs/specs/m365-archive). */
+export type ArchiveState = 'Active' | 'Archiving' | 'Recently archived' | 'Archived' | 'Reactivating'
+
+export interface ArchiveInfo {
+  state: ArchiveState
+  archivedAt: string | null
+  archivedBy: string | null
+  reason: string | null
+  reactivatedAt: string | null
+  reactivatedBy: string | null
+  /** Microsoft 365 refuses to archive it again before this. */
+  rearchiveAfter: string | null
+  suggestionSnoozedUntil: string | null
+}
+
+export interface ArchiveEligibility {
+  workspaceId: string
+  /** False while archiving isn't enabled for this organisation. */
+  configured: boolean
+  canArchive: boolean
+  canReactivate: boolean
+  candidate: boolean
+  /** Every reason it can't be archived now, in words. */
+  blockers: { code: string; message: string }[]
+  /** How long reactivation takes from the current state. */
+  reactivation: string | null
+  archive: ArchiveInfo
 }
 
 /** Drives the conversation's options: which sensitivities a type permits, what
@@ -219,6 +252,8 @@ export interface Health {
    *  armed. Absent on deployments older than this field. */
   graphCredentialsPresent?: boolean
   version: string
+  /** True when archiving to Microsoft 365 Archive is switched on. */
+  m365ArchiveConfigured?: boolean
 }
 
 // --- migrations ------------------------------------------------------------

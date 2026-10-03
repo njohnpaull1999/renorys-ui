@@ -43,6 +43,8 @@ export function toWorkspace(api: ApiWorkspace): Workspace {
     owners: api.owners ?? [],
     lastActivityAt: api.lastActivityAt ?? null,
     isFavourite: api.isFavourite ?? false,
+    archive: api.archive ?? null,
+    archiveCandidate: api.archiveCandidate ?? false,
   }
 }
 

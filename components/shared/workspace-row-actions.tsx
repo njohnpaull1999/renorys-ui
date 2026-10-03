@@ -1,6 +1,7 @@
 'use client'
 
-import { ExternalLink, MoreHorizontal, TriangleAlert } from 'lucide-react'
+import { useState } from 'react'
+import { Archive, ExternalLink, MoreHorizontal, RotateCcw, TriangleAlert } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { ConceptIcon as I } from '@/lib/icons'
@@ -14,6 +15,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
+import { WorkspaceArchiveDialog, isArchived } from '@/components/shared/workspace-archive'
+import type { ArchiveEligibility } from '@/lib/api/types'
 
 /**
  * A workspace's name in a My Workspaces list, as a link to its page on Manage
@@ -54,16 +57,23 @@ export function WorkspaceRowActions({
   canResolve,
   resolvingKey,
   onMarkApplied,
+  archiveConfigured = false,
+  onArchiveChange,
 }: {
   workspace: Workspace
   onMigrate: () => void
-  /** Whether the signed-in user may confirm this workspace's controls. */
+  /** Whether the signed-in user may confirm this workspace's controls (an owner). */
   canResolve: boolean
   /** `${workspaceId}:${stepKey}` of the confirmation in flight, if any. */
   resolvingKey: string | null
   onMarkApplied: (stepKey: string) => void
+  /** Microsoft 365 Archive is switched on; owners get Archive / Reactivate. */
+  archiveConfigured?: boolean
+  onArchiveChange?: (eligibility: ArchiveEligibility) => void
 }) {
   const openWorkspace = useOpenWorkspace()
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const archived = isArchived(w.archive)
   return (
     <div className="flex items-center justify-end gap-1">
       <Button
@@ -99,10 +109,18 @@ export function WorkspaceRowActions({
               Open in SharePoint
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onClick={onMigrate}>
-            <I.migration />
-            Migrate content
-          </DropdownMenuItem>
+          {!archived && (
+            <DropdownMenuItem onClick={onMigrate}>
+              <I.migration />
+              Migrate content
+            </DropdownMenuItem>
+          )}
+          {archiveConfigured && canResolve && (
+            <DropdownMenuItem onClick={() => setArchiveOpen(true)}>
+              {archived ? <RotateCcw /> : <Archive />}
+              {archived ? 'Reactivate…' : 'Archive…'}
+            </DropdownMenuItem>
+          )}
           {w.controlGaps.length > 0 && <DropdownMenuSeparator />}
           {w.controlGaps.map((gap) => {
             const key = `${w.id}:${gap.stepKey}`
@@ -119,6 +137,26 @@ export function WorkspaceRowActions({
           })}
         </DropdownMenuContent>
       </DropdownMenu>
+      {archiveOpen && (
+        <WorkspaceArchiveDialog
+          workspaceId={w.id}
+          workspaceName={w.name}
+          open={archiveOpen}
+          onOpenChange={setArchiveOpen}
+          onChanged={onArchiveChange}
+        />
+      )}
     </div>
   )
+}
+
+/** A workspace row after an archive or reactivation, without refetching the list. */
+export function withArchive(w: Workspace, e: ArchiveEligibility): Workspace {
+  const archived = e.archive.state !== 'Active'
+  return {
+    ...w,
+    archive: e.archive,
+    archiveCandidate: e.candidate,
+    status: archived ? 'Archived' : w.status === 'Archived' ? (w.controlGaps.length ? 'Policy Violation' : 'Active') : w.status,
+  }
 }

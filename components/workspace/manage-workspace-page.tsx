@@ -16,6 +16,7 @@ import {
   Loader2,
   MoreHorizontal,
   Plus,
+  RotateCcw,
   Search,
   Share2,
   Tag,
@@ -63,6 +64,13 @@ import { UniquePermissions, formatScanTime } from '@/components/workspace/unique
 import { WorkspaceAccessPanel } from '@/components/workspace/workspace-access-panel'
 import { displayText } from '@/lib/branding'
 import { useScrollIntoViewOnce } from '@/components/shared/workspace-navigation'
+import {
+  ArchiveBanner,
+  ArchiveSuggestion,
+  WorkspaceArchiveDialog,
+  isArchived,
+  useArchiveConfigured,
+} from '@/components/shared/workspace-archive'
 
 /**
  * Per-workspace management: a catalog to pick from, a detail pane for the
@@ -316,9 +324,16 @@ function WorkspaceDetail({
 }) {
   const BrokenIcon = ConceptIcon.brokenInheritance
   const [gapsOpen, setGapsOpen] = useState(false)
+  const [archiveOpen, setArchiveOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('overview')
   const hasGaps = workspace.status === 'Policy Violation' && workspace.controlGaps.length > 0
   const created = formatDate(workspace.createdAt)
+  const archiveConfigured = useArchiveConfigured()
+  const archived = isArchived(workspace.archive)
+  const owner = workspace.role === 'Owner' || workspace.role === 'Secondary Owner'
+  const refresh = () => {
+    getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -331,7 +346,11 @@ function WorkspaceDetail({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <WorkspaceActions workspace={workspace} onReviewGaps={hasGaps ? () => setGapsOpen(true) : undefined} />
+            <WorkspaceActions
+              workspace={workspace}
+              onReviewGaps={hasGaps ? () => setGapsOpen(true) : undefined}
+              archive={{ configured: archiveConfigured, archived, owner, open: () => setArchiveOpen(true) }}
+            />
             <SensitivityBadge sensitivity={workspace.sensitivity} />
             {hasGaps ? (
               <Button
@@ -379,6 +398,31 @@ function WorkspaceDetail({
         onOpenChange={setGapsOpen}
         onWorkspaceUpdated={onWorkspaceUpdated}
       />
+
+      {archived && workspace.archive && (
+        <ArchiveBanner
+          archive={workspace.archive}
+          canReactivate={archiveConfigured && owner}
+          onReactivate={() => setArchiveOpen(true)}
+        />
+      )}
+      {!archived && archiveConfigured && owner && workspace.archiveCandidate && (
+        <ArchiveSuggestion
+          workspaceId={workspace.id}
+          lastActivityAt={workspace.lastActivityAt}
+          onArchive={() => setArchiveOpen(true)}
+          onKept={refresh}
+        />
+      )}
+      {archiveOpen && (
+        <WorkspaceArchiveDialog
+          workspaceId={workspace.id}
+          workspaceName={workspace.displayName}
+          open={archiveOpen}
+          onOpenChange={setArchiveOpen}
+          onChanged={refresh}
+        />
+      )}
 
       <section className="flex flex-col gap-5 rounded-xl border border-border/70 bg-card px-5 py-4 shadow-xs">
         {tab === 'overview' && (
@@ -434,7 +478,8 @@ function WorkspaceDetail({
         {(tab === 'overview' || tab === 'access') && (
           <UniquePermissions
             workspaceId={workspace.id}
-            hasSite={!!workspace.siteUrl}
+            // An archived site can't be read, so it isn't offered for scanning.
+            hasSite={!!workspace.siteUrl && !archived}
             summary={scan}
             onSummary={onScan}
             heading={
@@ -462,9 +507,11 @@ function WorkspaceDetail({
 function WorkspaceActions({
   workspace,
   onReviewGaps,
+  archive,
 }: {
   workspace: ApiWorkspace
   onReviewGaps?: () => void
+  archive: { configured: boolean; archived: boolean; owner: boolean; open: () => void }
 }) {
   const [copied, setCopied] = useState(false)
   return (
@@ -509,11 +556,17 @@ function WorkspaceActions({
             <span className="text-xs text-muted-foreground">No service endpoint yet</span>
           </span>
         </DropdownMenuItem>
-        <DropdownMenuItem disabled>
-          <Archive aria-hidden />
+        <DropdownMenuItem disabled={!archive.configured || !archive.owner} onClick={archive.open}>
+          {archive.archived ? <RotateCcw aria-hidden /> : <Archive aria-hidden />}
           <span className="flex flex-col">
-            Archive workspace
-            <span className="text-xs text-muted-foreground">Available once Archive &amp; Restore is enabled</span>
+            {archive.archived ? 'Reactivate workspace…' : 'Archive workspace…'}
+            {!archive.configured ? (
+              <span className="text-xs text-muted-foreground">Not enabled for this organisation</span>
+            ) : !archive.owner ? (
+              <span className="text-xs text-muted-foreground">Owners only</span>
+            ) : (
+              <span className="text-xs text-muted-foreground">Microsoft 365 Archive</span>
+            )}
           </span>
         </DropdownMenuItem>
       </DropdownMenuContent>

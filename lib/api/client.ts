@@ -21,6 +21,7 @@ import { displayText } from '@/lib/branding'
 import type {
   AccessRole,
   ApiWorkspace,
+  ArchiveEligibility,
   AuditEvent,
   DirectoryPrincipal,
   GroupDetail,
@@ -291,6 +292,31 @@ export const getWorkspace = (id: string, signal?: AbortSignal) =>
  *  `Active` once no gaps remain. */
 export const resolveControlGap = (workspaceId: string, stepKey: string, signal?: AbortSignal) =>
   request<ApiWorkspace>(v1(`/workspaces/${workspaceId}/control-gaps/${stepKey}/resolve`), {
+    method: 'POST',
+    signal,
+  })
+
+// --- Microsoft 365 Archive (docs/specs/m365-archive) ---------------------
+
+/** Whether the workspace can be archived or reactivated now, and why not. */
+export const getArchiveEligibility = (workspaceId: string, signal?: AbortSignal) =>
+  request<ArchiveEligibility>(v1(`/workspaces/${workspaceId}/archive`), { signal })
+
+/** Archive the workspace's site (owners). 409 lists every reason it can't. */
+export const archiveWorkspace = (workspaceId: string, reason?: string, signal?: AbortSignal) =>
+  request<ArchiveEligibility>(v1(`/workspaces/${workspaceId}/archive`), {
+    method: 'POST',
+    body: { reason: reason || null },
+    signal,
+  })
+
+/** Bring an archived workspace back (owners). */
+export const reactivateWorkspace = (workspaceId: string, signal?: AbortSignal) =>
+  request<ArchiveEligibility>(v1(`/workspaces/${workspaceId}/reactivate`), { method: 'POST', signal })
+
+/** "Keep active": stop suggesting this workspace for archiving for a while. */
+export const snoozeArchiveSuggestion = (workspaceId: string, signal?: AbortSignal) =>
+  request<ArchiveEligibility>(v1(`/workspaces/${workspaceId}/archive-suggestion/snooze`), {
     method: 'POST',
     signal,
   })

@@ -22,9 +22,10 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { SensitivityBadge, StatusBadge } from '@/components/classic/shared/status-badge'
-import { WorkspaceNameLink, WorkspaceRowActions } from '@/components/shared/workspace-row-actions'
+import { WorkspaceNameLink, WorkspaceRowActions, withArchive } from '@/components/shared/workspace-row-actions'
+import { useArchiveConfigured } from '@/components/shared/workspace-archive'
 
-type Filter = 'all' | 'owned' | 'attention'
+type Filter = 'all' | 'owned' | 'attention' | 'candidates'
 
 const filters: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -61,6 +62,7 @@ export function MyWorkspacesTable({
   const { user } = useCurrentUser()
   const [overrides, setOverrides] = useState<Record<string, Workspace>>({})
   const [resolving, setResolving] = useState<string | null>(null)
+  const archiveConfigured = useArchiveConfigured()
 
   const merged = items.map((w) => overrides[w.id] ?? w)
 
@@ -87,6 +89,7 @@ export function MyWorkspacesTable({
   const rows = merged.filter((w) => {
     if (filter === 'owned') return w.role === 'Owner' || w.role === 'Secondary Owner'
     if (filter === 'attention') return attentionStatuses.includes(w.status)
+    if (filter === 'candidates') return Boolean(w.archiveCandidate)
     return true
   })
 
@@ -94,7 +97,13 @@ export function MyWorkspacesTable({
     <div className="flex flex-col gap-4">
       <Tabs value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
         <TabsList>
-          {filters.map((f) => (
+          {[
+            ...filters,
+            // Only when archiving is on and there's something to suggest.
+            ...(archiveConfigured && merged.some((w) => w.archiveCandidate)
+              ? [{ id: 'candidates' as const, label: 'Archive candidates' }]
+              : []),
+          ].map((f) => (
             <TabsTrigger key={f.id} value={f.id} className="px-3">
               {f.label}
             </TabsTrigger>
@@ -181,6 +190,8 @@ export function MyWorkspacesTable({
                     canResolve={Boolean(user) && (w.role === 'Owner' || w.role === 'Secondary Owner')}
                     resolvingKey={resolving}
                     onMarkApplied={(stepKey) => markApplied(w, stepKey)}
+                    archiveConfigured={archiveConfigured}
+                    onArchiveChange={(e) => setOverrides((prev) => ({ ...prev, [w.id]: withArchive(w, e) }))}
                   />
                 </TableCell>
               </TableRow>

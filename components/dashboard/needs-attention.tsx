@@ -12,7 +12,7 @@ import { Panel } from '@/components/shared/panel'
 import type { Tone } from '@/components/shared/status'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 
-type Kind = 'violation' | 'approval' | 'certification'
+type Kind = 'violation' | 'approval' | 'certification' | 'archive'
 
 interface AttentionItem {
   key: string
@@ -30,6 +30,7 @@ const kindView: Record<Kind, { label: string; icon: LucideIcon; tone: Tone; acti
   violation: { label: 'Policy violation', icon: I.violation, tone: 'danger', action: 'Remediate' },
   approval: { label: 'Pending approval', icon: I.approval, tone: 'warning', action: 'Review' },
   certification: { label: 'Certification due', icon: I.certification, tone: 'governance', action: 'Review' },
+  archive: { label: 'Archive candidate', icon: I.archive, tone: 'neutral', action: 'Review' },
 }
 
 const toneText: Partial<Record<Tone, string>> = {
@@ -44,7 +45,7 @@ const iconTint: Partial<Record<Tone, string>> = {
   governance: 'bg-governance-muted text-governance',
 }
 
-const order: Record<Kind, number> = { violation: 0, approval: 1, certification: 2 }
+const order: Record<Kind, number> = { violation: 0, approval: 1, certification: 2, archive: 3 }
 
 /**
  * What needs the user's attention, derived from their own workspaces as the
@@ -93,6 +94,24 @@ export function attentionItems(workspaces: Workspace[]): AttentionItem[] {
         status: 'Due',
         when: w.certificationDue,
         intent: 'review',
+      })
+    }
+  }
+  for (const w of workspaces) {
+    // Suggested to owners only: they're the ones who can archive it (spec R5.2).
+    if (w.archiveCandidate && (w.role === 'Owner' || w.role === 'Secondary Owner')) {
+      const since = w.lastActivityAt
+        ? new Date(w.lastActivityAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+        : null
+      items.push({
+        key: `${w.id}:archive`,
+        kind: 'archive',
+        workspaceId: w.id,
+        workspace: w.name,
+        reason: since ? `No activity since ${since}` : 'No recent activity',
+        status: 'Suggested',
+        when: null,
+        intent: 'manage',
       })
     }
   }

@@ -25,9 +25,10 @@ import { SensitivityBadge, WorkspaceStatusIndicator } from '@/components/shared/
 import { DataTable, type DataTableColumn } from '@/components/shared/data-table'
 import { CountTabs, ExportButton, ListSearch } from '@/components/shared/list-page'
 import { WorkspaceTypeChip, workspaceTypeLabel } from '@/components/shared/product-marks'
-import { WorkspaceNameLink, WorkspaceRowActions } from '@/components/shared/workspace-row-actions'
+import { WorkspaceNameLink, WorkspaceRowActions, withArchive } from '@/components/shared/workspace-row-actions'
+import { useArchiveConfigured } from '@/components/shared/workspace-archive'
 
-type Filter = 'all' | 'owned' | 'attention'
+type Filter = 'all' | 'owned' | 'attention' | 'candidates'
 
 const attentionStatuses: Workspace['status'][] = [
   'Certification Due',
@@ -71,6 +72,7 @@ export function MyWorkspacesTable({
   const { user } = useCurrentUser()
   const [overrides, setOverrides] = useState<Record<string, Workspace>>({})
   const [resolving, setResolving] = useState<string | null>(null)
+  const archiveConfigured = useArchiveConfigured()
 
   const merged = items.map((w) => overrides[w.id] ?? w)
 
@@ -98,6 +100,7 @@ export function MyWorkspacesTable({
     all: merged.length,
     owned: merged.filter(isOwned).length,
     attention: merged.filter((w) => attentionStatuses.includes(w.status)).length,
+    candidates: merged.filter((w) => w.archiveCandidate).length,
   }
 
   // Filter choices are the values actually present, never a fixed list.
@@ -111,6 +114,7 @@ export function MyWorkspacesTable({
   const rows = merged.filter((w) => {
     if (filter === 'owned' && !isOwned(w)) return false
     if (filter === 'attention' && !attentionStatuses.includes(w.status)) return false
+    if (filter === 'candidates' && !w.archiveCandidate) return false
     if (statuses.size > 0 && !statuses.has(w.status)) return false
     if (sensitivities.size > 0 && !sensitivities.has(w.sensitivity)) return false
     if (!needle) return true
@@ -215,6 +219,8 @@ export function MyWorkspacesTable({
           canResolve={Boolean(user) && isOwned(w)}
           resolvingKey={resolving}
           onMarkApplied={(stepKey) => markApplied(w, stepKey)}
+          archiveConfigured={archiveConfigured}
+          onArchiveChange={(e) => setOverrides((prev) => ({ ...prev, [w.id]: withArchive(w, e) }))}
         />
       ),
     },
@@ -231,6 +237,10 @@ export function MyWorkspacesTable({
             { id: 'all', label: 'All', count: counts.all },
             { id: 'owned', label: 'Owned by me', count: counts.owned },
             { id: 'attention', label: 'Needs attention', count: counts.attention, tone: 'danger' },
+            // Only when archiving is on and there's something to suggest.
+            ...(archiveConfigured && counts.candidates > 0
+              ? [{ id: 'candidates' as const, label: 'Archive candidates', count: counts.candidates }]
+              : []),
           ]}
         />
         <div className="flex flex-wrap items-center gap-2 pb-2 sm:pb-0">

@@ -38,6 +38,13 @@ import { UniquePermissions, formatScanTime } from '@/components/classic/workspac
 import { WorkspaceAccessPanel } from '@/components/classic/workspace/workspace-access-panel'
 import { displayText } from '@/lib/branding'
 import { useScrollIntoViewOnce } from '@/components/shared/workspace-navigation'
+import {
+  ArchiveBanner,
+  ArchiveSuggestion,
+  WorkspaceArchiveDialog,
+  isArchived,
+  useArchiveConfigured,
+} from '@/components/shared/workspace-archive'
 
 /**
  * Per-workspace management: a catalog to pick from, a detail pane for the
@@ -235,6 +242,13 @@ function WorkspaceDetail({
 }) {
   const BrokenIcon = ConceptIcon.brokenInheritance
   const [gapsOpen, setGapsOpen] = useState(false)
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const archiveConfigured = useArchiveConfigured()
+  const archived = isArchived(workspace.archive)
+  const owner = workspace.role === 'Owner' || workspace.role === 'Secondary Owner'
+  const refresh = () => {
+    getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
+  }
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -269,6 +283,31 @@ function WorkspaceDetail({
         onOpenChange={setGapsOpen}
         onWorkspaceUpdated={onWorkspaceUpdated}
       />
+
+      {archived && workspace.archive && (
+        <ArchiveBanner
+          archive={workspace.archive}
+          canReactivate={archiveConfigured && owner}
+          onReactivate={() => setArchiveOpen(true)}
+        />
+      )}
+      {!archived && archiveConfigured && owner && workspace.archiveCandidate && (
+        <ArchiveSuggestion
+          workspaceId={workspace.id}
+          lastActivityAt={workspace.lastActivityAt}
+          onArchive={() => setArchiveOpen(true)}
+          onKept={refresh}
+        />
+      )}
+      {archiveOpen && (
+        <WorkspaceArchiveDialog
+          workspaceId={workspace.id}
+          workspaceName={workspace.displayName}
+          open={archiveOpen}
+          onOpenChange={setArchiveOpen}
+          onChanged={refresh}
+        />
+      )}
 
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Type" value={workspace.type} />
@@ -325,19 +364,29 @@ function WorkspaceDetail({
         </p>
         <UniquePermissions
           workspaceId={workspace.id}
-          hasSite={!!workspace.siteUrl}
+          // An archived site can't be read, so it isn't offered for scanning.
+          hasSite={!!workspace.siteUrl && !archived}
           summary={scan}
           onSummary={onScan}
         />
       </div>
 
-      <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0" />
-        <span>
-          Reclassification and lifecycle actions (archive, extend, retire) have
-          no service endpoint yet, so there is nothing here that could honestly
-          submit them.
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
+        <span className="flex items-start gap-2">
+          <Info className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {archiveConfigured
+              ? owner
+                ? 'Archive the workspace to Microsoft 365 Archive when it is no longer used. Reclassify, extend and retire have no service endpoint yet.'
+                : "Only the workspace's owners can archive it. Reclassify, extend and retire have no service endpoint yet."
+              : "Archiving isn't enabled for this organisation. Reclassify, extend and retire have no service endpoint yet."}
+          </span>
         </span>
+        {archiveConfigured && owner && (
+          <Button size="sm" variant="outline" onClick={() => setArchiveOpen(true)}>
+            {archived ? 'Reactivate…' : 'Archive…'}
+          </Button>
+        )}
       </div>
     </div>
   )

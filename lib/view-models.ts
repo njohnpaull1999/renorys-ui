@@ -10,6 +10,8 @@
  * what components consume; `lib/api/adapters.ts` maps between the two.
  */
 
+import type { ArchiveInfo } from '@/lib/api/types'
+
 export type Sensitivity = 'Internal' | 'Confidential' | 'Strictly Confidential'
 
 export type WorkspaceStatus =
@@ -18,6 +20,8 @@ export type WorkspaceStatus =
   | 'Certification Due'
   | 'Policy Violation'
   | 'Migration In Progress'
+  /** In Microsoft 365 Archive (archiving, archived or reactivating). */
+  | 'Archived'
 
 export type WorkspaceType =
   | 'SharePoint Site'
@@ -55,6 +59,10 @@ export interface Workspace {
   /** When a person last changed content on the site; null until read. */
   lastActivityAt?: string | null
   isFavourite?: boolean
+  /** Microsoft 365 Archive state and history. */
+  archive?: ArchiveInfo | null
+  /** Unused long enough to suggest archiving to its owners. */
+  archiveCandidate?: boolean
 }
 
 export type PendingActionKind =
@@ -62,6 +70,7 @@ export type PendingActionKind =
   | 'access-review'
   | 'certification'
   | 'violation'
+  | 'archive-candidate'
 
 export interface PendingAction {
   id: string

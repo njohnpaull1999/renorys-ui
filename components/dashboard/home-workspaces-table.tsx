@@ -31,9 +31,10 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type DataTableColumn } from '@/components/shared/data-table'
 import { Panel } from '@/components/shared/panel'
 import { SensitivityBadge, WorkspaceStatusIndicator } from '@/components/shared/status-badge'
-import { WorkspaceNameLink, WorkspaceRowActions } from '@/components/shared/workspace-row-actions'
+import { WorkspaceNameLink, WorkspaceRowActions, withArchive } from '@/components/shared/workspace-row-actions'
+import { useArchiveConfigured } from '@/components/shared/workspace-archive'
 
-type Tab = 'all' | 'owned' | 'attention'
+type Tab = 'all' | 'owned' | 'attention' | 'candidates'
 
 const attentionStatuses: Workspace['status'][] = [
   'Certification Due',
@@ -57,6 +58,7 @@ const statusLabel: Record<WorkspaceStatus, string> = {
   'Certification Due': 'Certification due',
   'Policy Violation': 'Policy violation',
   'Migration In Progress': 'Migration in progress',
+  Archived: 'Archived',
 }
 
 /**
@@ -88,6 +90,7 @@ export function HomeWorkspacesTable({
   const { user } = useCurrentUser()
   const [overrides, setOverrides] = useState<Record<string, Workspace>>({})
   const [resolving, setResolving] = useState<string | null>(null)
+  const archiveConfigured = useArchiveConfigured()
 
   const merged = useMemo(() => workspaces.map((w) => overrides[w.id] ?? w), [workspaces, overrides])
 
@@ -115,6 +118,7 @@ export function HomeWorkspacesTable({
     all: merged.length,
     owned: merged.filter(isOwner).length,
     attention: merged.filter(needsAttention).length,
+    candidates: merged.filter((w) => w.archiveCandidate).length,
   }
 
   // Filter choices are the values actually present, never a fixed list.
@@ -128,6 +132,7 @@ export function HomeWorkspacesTable({
   const rows = merged.filter((w) => {
     if (tab === 'owned' && !isOwner(w)) return false
     if (tab === 'attention' && !needsAttention(w)) return false
+    if (tab === 'candidates' && !w.archiveCandidate) return false
     if (statuses.size > 0 && !statuses.has(w.status)) return false
     if (sensitivities.size > 0 && !sensitivities.has(w.sensitivity)) return false
     if (!needle) return true
@@ -292,6 +297,8 @@ export function HomeWorkspacesTable({
           canResolve={Boolean(user) && isOwner(w)}
           resolvingKey={resolving}
           onMarkApplied={(stepKey) => markApplied(w, stepKey)}
+          archiveConfigured={archiveConfigured}
+          onArchiveChange={(e) => setOverrides((prev) => ({ ...prev, [w.id]: withArchive(w, e) }))}
         />
       ),
     },
@@ -409,6 +416,10 @@ export function HomeWorkspacesTable({
                 ['all', 'All', counts.all],
                 ['owned', 'Owned by me', counts.owned],
                 ['attention', 'Needs attention', counts.attention],
+                // Only when archiving is on and there's something to suggest.
+                ...(archiveConfigured && counts.candidates > 0
+                  ? ([['candidates', 'Archive candidates', counts.candidates]] as const)
+                  : []),
               ] as const
             ).map(([value, label, count]) => (
               <TabsTrigger

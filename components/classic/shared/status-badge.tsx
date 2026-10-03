@@ -11,6 +11,7 @@ const statusTone: Record<WorkspaceStatus, Tone> = {
   'Certification Due': 'warning',
   'Policy Violation': 'danger',
   'Migration In Progress': 'info',
+  Archived: 'neutral',
 }
 
 // The service types these fields as plain strings, so a value added

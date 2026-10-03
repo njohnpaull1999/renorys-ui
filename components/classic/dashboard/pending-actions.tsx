@@ -19,6 +19,7 @@ const iconMap: Record<PendingAction['kind'], LucideIcon> = {
   'access-review': ConceptIcon.accessReview,
   certification: ConceptIcon.certification,
   violation: ConceptIcon.violation,
+  'archive-candidate': ConceptIcon.archive,
 }
 
 // The icon names the kind of task; only the count carries urgency.
@@ -67,7 +68,7 @@ export function PendingActions({
         const intent =
           action.kind === 'access-review'
             ? 'review'
-            : action.kind === 'violation'
+            : action.kind === 'violation' || action.kind === 'archive-candidate'
               ? 'manage'
               : 'review'
         return (
