@@ -278,6 +278,124 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-03 · Sensitivity labels go on the site first; Exchange is the fallback
+
+**What.** `apply_label` now stamps the label on the site through the
+SharePoint tenant admin API (`app/providers/site_labels.py`:
+`PATCH https://<tenant>-admin.sharepoint.com/_api/SPO.Tenant/sites('<site id>')`
+with `SensitivityLabel2`, then reads the site's `SensitivityLabelInfo` back,
+up to 3 reads 5 s apart). The admin URL is derived from `SHAREPOINT_HOST`
+(nothing guessed for the contoso placeholder or non-`sharepoint.com` hosts).
+If the write is refused or doesn't read back, it falls back to the existing
+Exchange `Set-UnifiedGroup` route with its retries, and the step detail says
+the site now depends on Microsoft's sync; if both fail it's a control gap
+naming both. Also removed duplicated assignments the rebase left in
+`GraphProvisioner.__init__`.
+
+**Why.** The lab (Audit log, "Sensitivity-label lab") showed the site write
+labels the site immediately and the group within ~30 s — Teams-enabled groups
+too — using only `Sites.FullControl.All`, which the app already has. The
+Exchange route waits on Microsoft's group→site sync: 4–6 minutes when it
+worked, and once (`wmsensitivitylabeltest3int`) never. The user approved the
+change ("Yes to all").
+
+**Risk.** `SPO.Tenant/sites` is what SharePoint's admin center uses, not a
+documented public endpoint; hence the read-back and the Exchange fallback.
+
+**Alternatives rejected.** Creating the group in Exchange with the label
+(`New-UnifiedGroup -SensitivityLabelId`) — also immediate, but moves group
+creation off Graph and Graph can't see the group for some seconds; the site's
+own `PATCH /_api/site` (403 app-only); Graph `assignedLabels` (refuses app-only).
+
+### 2026-10-03 · Retention labels are chosen by workspace type, checked, then read back
+
+**What.** `bind_policies` now picks the retention label by **workspace type**
+(`RETENTION_LABELS`, e.g. `SharePoint Site=7-year`) instead of by years
+(`RETENTION_LABEL_NAMES`, removed — it was never set in any deployment). Before
+binding it reads the label as SharePoint publishes it
+(`GetAvailableTagsForSite` → `PublishedLabel`: days, what the period counts
+from, whether content is deleted at the end) and refuses a label whose length
+doesn't match the type's `retention_years` (±1 day per year). After binding it
+reads the library's tag back and records a control gap if it didn't stick. The
+step detail now says what the label does, e.g. "kept 2555 days from creation,
+then deleted". Retention is not part of any site template: it stays its own
+step after `apply_template`, as the user asked.
+
+**Why.** The user: retention should follow the kind of workspace; a SharePoint
+Site gets 7 years; not via templates. Keying by type means a Microsoft Team
+(also 7 years) doesn't silently borrow the SharePoint Site's label — a type
+left out is a visible gap. The duration check makes a mis-mapped name fail
+loudly instead of binding the wrong schedule. The read-back found a real bug
+immediately: `current_tag` returned SharePoint's whole tag object instead of
+its name (the test fake had returned `{"value": name}`, a shape the tenant
+never sends); fixed, and the fake now returns the real shape.
+
+**Tenant state.** Purview already publishes one retention label to SharePoint:
+`7-year` (2555 days from creation, then **deleted** — `AutoDelete: true`,
+not a record). Nothing was mapped, so every request so far recorded
+"No retention label is mapped" and bound nothing.
+
+**Alternatives rejected.** Keep the years map (the user asked for type-based,
+and it can't tell a Team from a Site); Purview retention *policies* scoped to
+sites (needs a Compliance role the app lacks, and per-site static scopes are
+capped); binding through the site template (user: not for now).
+
+**Follow-ups.** Set `RETENTION_LABELS=SharePoint Site=7-year` on the API's
+app settings. Other types stay gaps until labels are chosen for them (10-year
+deal sites need a 10-year label published first).
+
+### 2026-10-03 · Duplicate migration revision "0011" renumbered to an idempotent 0012
+
+**What.** `0011_request_provisioned_ids.py` became `0012_request_provisioned_ids.py`
+(`down_revision = "0011"`). Its statements are idempotent and it also creates
+0011's `workspace_favourites` table and `last_activity_*` columns if missing.
+
+**Why.** The rebase onto the UI redesign left two revisions with id "0011".
+Alembic warns "Revision 0011 is present more than once" and keeps only one —
+here ours — so the favourites migration silently never runs, and a database
+already stamped "0011" may have either one. Idempotent catch-up makes every
+starting point end in the same schema. Verified on a disposable Postgres 16:
+fresh database → 0012 with everything; "production-like" (provisioned column
+only, stamped 0011, favourites missing) → 0012 adds favourites and
+last-activity; downgrade to 0011 and back works.
+
+### 2026-10-03 · `GraphProvisioner` compiled again (rebase duplicated a parameter)
+
+**What.** Removed a second `exchange_labels=None` from
+`GraphProvisioner.__init__` — a `SyntaxError: duplicate argument` the rebase
+introduced (blame: the same line from 0e5a34b and its rebased copy 41a6f22).
+Committed `master` didn't compile; the 12:11Z deploy of 560e3bd failed in its
+test step on exactly this, so production kept running 1fdfa5f.
+
+### 2026-10-03 · Retry and Discard in the create flow
+
+**What.** When a run ends `Failed`, the create flow's footer offers **Retry**
+and **Discard** next to *Back to Home*. Retry calls
+`POST /requests/{id}/retry` and goes back to following progress. Discard opens
+a confirm dialog that lists what the run recorded as created (`provisioned`:
+group with its site URL, Team, owners/members access groups), says Microsoft
+365 keeps them restorable for 30 days so the site address stays taken, and
+takes an optional reason recorded in the audit log; it calls
+`POST /requests/{id}/discard`. A new `discarded` phase offers *Start over*.
+`RequestStatus` gains `Discarded`; `ProvisioningRequest` gains `provisioned`.
+Files: `components/workspace/live-create-flow.tsx`, `lib/api/client.ts`,
+`lib/api/types.ts`.
+
+**Why.** The backend's retry/discard is only useful if a requester can reach
+it at the moment a run fails. Buttons appear only when the service reports the
+request as `Failed` — the flow also enters its failed phase when polling loses
+contact, and then the run may still be going. A refused delete (502) keeps the
+dialog open with the error so discarding again resumes.
+
+**Alternatives rejected.** Discard without confirmation (it deletes tenant
+objects); a generic "are you sure" (does not say what is deleted or that the
+name stays reserved).
+
+**Follow-ups.** A failed request is only reachable from the create flow; once
+the flow is closed there is no list of failed requests to retry from (the
+dashboard lists workspaces, not requests). Audit detail for a retry prints raw
+keys (`group_id, site_url`).
+
 ### 2026-10-03 · Failed provisioning requests can be retried or discarded
 
 **What.** A Failed request can now be **retried** (`POST /requests/{id}/retry`)
@@ -592,122 +710,6 @@ never shows the same type mark twice.
 **No behaviour changed:** filters, status, scanning, navigation and APIs are
 as before.
 
-<<<<<<< HEAD
-### 2026-10-03 · Failed provisioning requests can be retried or discarded
-
-**What.** A Failed request can now be **retried** (`POST /requests/{id}/retry`)
-— it re-runs every step that didn't succeed, reusing what the earlier attempt
-created — or **discarded** (`POST /requests/{id}/discard`, optional reason) —
-the Microsoft 365 group (site and Team with it) and the two access groups are
-deleted and the request becomes `Discarded`. Only the requester, the named
-owners or the approver may do either; both are audited.
-
-**How.**
-- `ProvisioningRequest.provisioned` holds the ids minted so far (group, site,
-  team, access groups), copied from the run context after every step —
-  including the one that fails (`runner.py`, `try/finally`) — and persisted in
-  a new `provisioning_requests.provisioned` jsonb column (migration `0011`).
-  The runner restores them on a retry.
-- Graph steps made safe to repeat: `create_container` adopts a group whose
-  description names this request (others still conflict); `provision_access_group`
-  records each id as it's created and adopts its own groups (security-group
-  names aren't unique, so Graph wouldn't stop duplicates) — new access groups
-  now carry the request id in their description; `enable_team` skips an
-  existing team; `assign_owners` treats "already exist" as done.
-- `GraphProvisioner.discard` deletes by recorded id or by name + this
-  request's mark; 404 counts as already gone, so it's safe to repeat; a
-  refused delete leaves the request Failed (API 502) and is audited.
-- Interrupted-run message now points at Retry/Discard.
-
-**Why.** Previously a failed run left a half-built container with no way
-forward: resubmitting was refused by the name check (the orphaned group
-holds the mail nickname), and nothing recorded which group to clean up.
-
-**Alternatives rejected.** Automatic rollback: deletion is soft and the site
-URL stays reserved, so it doesn't free the name; it can itself fail midway;
-and it destroys evidence in a regulated tenant. Discard is deliberate and
-audited instead.
-
-**Known limits.** Discard is soft (restorable 30 days), so the name and
-site URL may stay taken; resubmit under a new name. Deployment must apply
-migration `0011` before the new image serves traffic (the GitHub deploy
-does, if its `DATABASE_URL` secret is set; `infra/deploy.sh` doesn't).
-
-**Tests.** `tests/test_retry_discard.py` (14: use cases via a fault-injecting
-mock provisioner, Graph steps via a fake Graph; a mutation check confirmed
-the resume test fails if resume is broken). UI not yet done.
-
-### 2026-10-03 · Labelling retries in the step; a persistent failure is a gap, not a failed request
-
-**What.** `GraphProvisioner.apply_label` now retries Exchange labelling up
-to 3 times (30 s, 60 s apart) on a `ProvisioningError`; if it still fails it
-raises `ControlUnavailable`, so the workspace completes with a recorded
-label gap and a `Set-UnifiedGroup` remedy.
-
-**Why.** User asked that every newly provisioned site gets its label
-automatically (no backfill of older sites). Checked the workflow for ways
-it could miss one: all five workspace types are group-backed, so all can
-inherit the group's label; but the runner has no retry and turns *any*
-`ProvisioningError` (even `retryable=True`) into a Failed request. Before
-`0e5a34b` the label step could only ever raise `ControlUnavailable`; the
-Exchange path introduced transient failures (throttling, slow sign-in, a
-group still replicating) that would have failed whole requests for
-containers that exist. Retrying absorbs those; the gap keeps a persistent
-failure visible (workspace not Active) without abandoning the container.
-
-**Alternatives.** Retrying in the runner for every step — broader change,
-and other steps' retry safety isn't established. Letting the request fail —
-hides a usable container behind a "Failed" status.
-
-**Tests.** Two added to `tests/test_exchange_labels.py` (transient fault
-retried to success; persistent fault → gap after 3 attempts). Full suite
-266 pass / 22 skipped, same 4 pre-existing environment failures.
-
-### 2026-10-03 · Sensitivity labels applied app-only through Exchange Online
-
-**What.** The provisioning step `apply_label` now labels the workspace's
-Microsoft 365 group with `Set-UnifiedGroup -SensitivityLabelId`, run by
-PowerShell as the Polaris Workspace API app with its certificate — no user,
-no delegated token. Microsoft syncs the group's label to the SharePoint
-site on its own (observed ~6 min). New `app/providers/exchange_labels.py`
-(`ExchangeLabeler`, `build_labeler`); `GraphProvisioner` takes it as
-`exchange_labels`; `Dockerfile.functions` installs PowerShell and
-ExchangeOnlineManagement 3.10.1 (pinned); optional `EXCHANGE_ORGANIZATION`
-setting, derived from `SHAREPOINT_HOST` when unset. The certificate is the
-one already deployed for SharePoint REST (`SHAREPOINT_CERT_PEM`/`_KEY_PEM`);
-`sharepoint_rest.certificate_pems` now loads it for both.
-
-**Why.** Graph's `assignedLabels` rejects app-only tokens outright, so the
-old step could only ever record "a human must apply this label". Proven on
-the tenant today that the app identity can label groups through Exchange
-for all four labels (they were republished with Groups & sites scope after
-2026-09-27) and that the label reaches the site.
-
-**Alternatives (user's choice, 2026-10-03).** Calling Exchange's internal
-REST endpoint from Python (fast, no new runtime, but undocumented); a
-separate queue-fed PowerShell function (lean API image, but new
-infrastructure and asynchronous); a user-assigned managed identity instead
-of the certificate (nothing to rotate, but unproven in this hosting setup).
-Chose the supported cmdlet in the API image, with the proven certificate.
-
-**Details worth knowing.** Secrets go to pwsh in environment variables;
-the script goes by `-EncodedCommand` (not `-Command -`, which runs stdin a
-line at a time). The certificate is round-tripped through PKCS#12 so its
-key can sign on Linux. A new group can take minutes to reach Exchange, so
-the script waits up to 8 minutes for it. An unscoped/unknown label or a
-sign-in failure is a control gap with a remedy; a slow group, a timeout or
-a mismatched read-back is a retryable failure. Removed the Graph write.
-
-**Tests.** `tests/test_exchange_labels.py` (13). End to end:
-`scripts/e2e_sensitivity_label.py` submits a real workspace through the
-API, checks the label step succeeded, then — as the app, no user — reads
-the group's label from Graph and polls the site's label in SharePoint.
-
-**Follow-ups.** Deploy (image must be rebuilt), then run the E2E against
-the deployed API. Certificate expires 2027-09-24; Key Vault is the target
-home for it. The Exchange Administrator role is broader than labelling
-needs — narrow it if a scoped Exchange role covers `Set-UnifiedGroup`.
-=======
 ### 2026-09-29 · Guided create flow restyled to the new design
 
 The guided "Create a workspace" flow (after the type picker) now matches the
@@ -732,7 +734,6 @@ are unchanged.
 - **Wording unchanged:** "Policy checks", the single "Passed" pill, the
   failure texts and the provisioning steps keep their exact wording, which
   the E2E test relies on.
->>>>>>> 27c035b (UI Redesign)
 
 ### 2026-09-29 · Ship the redesign on a branch, through a pull request
 
@@ -1625,7 +1626,6 @@ same structure. The new profile menu wraps it.
 - Rewriting `MyWorkspacesTable`: the My Workspaces page still uses it, so
   Home got its own table.
 
-<<<<<<< HEAD
 ### 2026-09-27 · Create flow shows the provisioned site's URL in the conversation panel
 
 **What.** `components/workspace/live-create-flow.tsx` only.
@@ -2066,47 +2066,6 @@ none, so it is honest about that rather than simulated.
 - An archive API and job type.
 - Then wire `ArchiveForm`'s submit and set `archiveAvailable = true`.
 
-### 2026-09-26 · Migration history: full source/destination paths move to the Details panel
-
-**What.** In `components/operations/migration-history-page.tsx`:
-- The **Source → Destination** column is removed from the table.
-- Under each migration name there is one short muted line,
-  `routeSummary()`: "SharePoint → <workspace>" or "File share →
-  <workspace | account / share>". It is truncated, with the full line on
-  hover.
-- The full source and destination paths are in the Details side panel,
-  which already showed them.
-- The Migration column is 12–18rem wide. Started shows from `lg` (1024px)
-  again.
-- **Measured** with realistic data: the table fits its card at 1024, 1263,
-  1366 and 1920px with all five columns visible.
-
-**Why.** The user asked for the long paths to live in the sliding panel, to
-unclutter the page and narrow the table.
-
-**Rejected:** keeping the column truncated to one line. It still costs
-width and hides the part of the path people need, which the panel shows
-in full.
-
-### 2026-09-26 · Migration history fits the page, Actions included, from 1024px
-
-**What.** In `components/operations/migration-history-page.tsx`:
-- **Source → Destination** now wraps anywhere (`wrap-anywhere`,
-  `whitespace-normal`, minimum width 10rem, instead of a 22rem max-width with
-  unbreakable text). Long site URLs and storage account names no longer set
-  the table's width.
-- **Minimum widths:** Migration drops from 11rem to 9rem, and Progress from
-  9rem to 8rem.
-- **Started** shows from 1120px (was `lg`, 1024px). Below that it is still
-  in the Details panel.
-- **Measured** with realistic long names (`polmigsrcqhcnxibi`, "Scanning
-  source"): the table fits its card with no inner scroll at 1024, 1100,
-  1119, 1120, 1200, 1263, 1366 and 1920px.
-
-**Why.** The deployed site showed Actions cut off at about 1263px of usable
-width (a 1918px screen at 150% zoom, with a scrollbar). The earlier fix was
-exact at 1280px without a scrollbar, so it had no margin.
-=======
 ### 2026-09-27 · Found the real bug: `PlanDecision` external events were never valid — a genuine code fix, not hosting
 
 **What.** After fixing both hosting-level restart loops, an approved plan
@@ -2273,7 +2232,6 @@ workaround — it depends on `MIGRATION_STATUS_QUEUE_URL`, which
 polling loop it drives doesn't run redundantly alongside the queue
 trigger); the endpoint is a no-op here by design, not a fallback.
 
->>>>>>> 838201ce0a536b0d63ce037f087fbef20ade97b0
 ### 2026-09-27 · Policy violations moved from an inline panel to a modal
 
 **What.** Manage Workspace no longer shows a permanent "Policy violation"
@@ -2391,6 +2349,47 @@ republish) and rerun `services/api/scripts/test_exchange_label.sh` (or the
 native `pwsh` equivalent, since the published Docker image segfaults under
 QEMU emulation on Apple Silicon) to confirm before wiring it into
 `apply_label`.
+
+### 2026-09-26 · Migration history: full source/destination paths move to the Details panel
+
+**What.** In `components/operations/migration-history-page.tsx`:
+- The **Source → Destination** column is removed from the table.
+- Under each migration name there is one short muted line,
+  `routeSummary()`: "SharePoint → <workspace>" or "File share →
+  <workspace | account / share>". It is truncated, with the full line on
+  hover.
+- The full source and destination paths are in the Details side panel,
+  which already showed them.
+- The Migration column is 12–18rem wide. Started shows from `lg` (1024px)
+  again.
+- **Measured** with realistic data: the table fits its card at 1024, 1263,
+  1366 and 1920px with all five columns visible.
+
+**Why.** The user asked for the long paths to live in the sliding panel, to
+unclutter the page and narrow the table.
+
+**Rejected:** keeping the column truncated to one line. It still costs
+width and hides the part of the path people need, which the panel shows
+in full.
+
+### 2026-09-26 · Migration history fits the page, Actions included, from 1024px
+
+**What.** In `components/operations/migration-history-page.tsx`:
+- **Source → Destination** now wraps anywhere (`wrap-anywhere`,
+  `whitespace-normal`, minimum width 10rem, instead of a 22rem max-width with
+  unbreakable text). Long site URLs and storage account names no longer set
+  the table's width.
+- **Minimum widths:** Migration drops from 11rem to 9rem, and Progress from
+  9rem to 8rem.
+- **Started** shows from 1120px (was `lg`, 1024px). Below that it is still
+  in the Details panel.
+- **Measured** with realistic long names (`polmigsrcqhcnxibi`, "Scanning
+  source"): the table fits its card with no inner scroll at 1024, 1100,
+  1119, 1120, 1200, 1263, 1366 and 1920px.
+
+**Why.** The deployed site showed Actions cut off at about 1263px of usable
+width (a 1918px screen at 150% zoom, with a scrollbar). The earlier fix was
+exact at 1280px without a scrollbar, so it had no margin.
 
 ### 2026-09-26 · Interrupted provisioning runs are closed, and deploys wait for runs
 
@@ -3915,9 +3914,306 @@ does not guarantee order). Schema migration `0007`.
 
 ## Audit log
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
+### 2026-10-03 — "Yes to all": site-first labels, log conflicts resolved, probe checked
+
+- Kept the `7-year` retention label's delete-at-end behaviour as configured
+  in Purview (user confirmed).
+- Probe group `polaris-label-probe-1791023530`
+  (`34d64998-51e2-4445-9340-79cc1bff2993`): already gone — Graph
+  `directory/deletedItems` shows it deleted 2026-10-03T10:48:13Z, earlier in
+  this session after its label had synced. Nothing further to delete.
+- Code: `app/providers/site_labels.py` (new), `app/providers/graph.py`
+  (`apply_label`, `__init__` duplicates), `app/api/deps.py`
+  (`_site_labels`), `tests/test_site_labels.py` (10 tests).
+- Tenant: ran the new `apply_label` through the real wiring on lab group
+  "Polaris Label Lab A 1350" (063ccd18-39bd-4ca4-917f-b8647d094b6c, previously
+  unlabelled): site labelled via SharePoint and read back; Graph showed the
+  group Internal 40 s later; Exchange not used.
+- Resolved this log's committed conflict blocks: removed 19 marker lines,
+  kept both sides, dropped 3 exact-duplicate Decisions entries, re-sorted each
+  section newest-first by date (stable within a day; 2 out-of-order spots per
+  section). Verified every non-blank line from before is still present. The
+  six 2026-09-27 entries and a "Testing 3" line above `## Decisions` were left
+  where they are. Backup of the pre-resolve file in the session scratchpad.
+- Not deployed; not committed.
+
+### 2026-10-03 — Retention by workspace type; build and migration repairs
+
+- Found the rebase onto 5e1fd03 left: duplicate migration revision "0011"
+  (Alembic resolves it to one file; favourites never runs); a duplicate
+  `exchange_labels` parameter in `graph.py` (committed `master` does not
+  compile — the 12:11Z deploy of 560e3bd failed its tests on it; production
+  still runs 1fdfa5f); and unresolved conflict blocks committed into this log
+  (around the lines marked `<<<<<<<`, in Decisions and Audit log). The log's
+  conflict blocks were left for the user to decide; entries here were added
+  outside them.
+- Renumbered the migration (Decisions); tested on a disposable local
+  `postgres:16` container (`polaris-mig-test`), confirming the URL resolved to
+  localhost before running. The user committed the renumber with the first
+  half of the config change as 64d6159 mid-task.
+- Retention (Decisions): `app/config.py` (`RETENTION_LABELS`,
+  `retention_label_map`), `app/providers/retention.py` (`PublishedLabel`,
+  `published`, `current_tag` fix), `app/providers/graph.py` (`bind_policies`,
+  duplicate parameter), `app/api/deps.py`, `README.md`,
+  `tests/test_retention.py` (16 tests; mutation-checked the read-back fix: the
+  old `current_tag` fails 3).
+- Full API suite run **from the repo root** so `services/api/.env`
+  (production database, Graph enabled) is not loaded: 306 passed, 22 skipped,
+  0 failed — the "environment-dependent" failures seen before were that file.
+- Tenant: read `GetAvailableTagsForSite` (one label, `7-year`). Ran the new
+  `bind_policies` against lab site `polarislablab-d2-1356`: a 7-year label
+  mapped to a GADD Deal Site was refused with nothing written; mapped to
+  SharePoint Site it bound and read back `7-year` (bound twice — the first
+  attempt's read-back failed on the `current_tag` bug after the write had
+  succeeded).
+- Not deployed. `RETENTION_LABELS` not set on the Function App.
+- Not acted on: an interrupted, earlier-session instruction to re-check and
+  delete the probe group `polaris-label-probe-1791023530`.
+
+### 2026-10-03 — Sensitivity-label lab: six ways to create and label a group site
+
+User asked for an investigation of ways to create workspaces and label them.
+Harness: scratchpad `lab/lab.py`, run locally as the Polaris app (certificate;
+Graph roles Group.ReadWrite.All, Sites.FullControl.All, SensitivityLabels.Read.All;
+SharePoint Sites.FullControl.All), local pwsh + ExchangeOnlineManagement 3.10.1.
+Each experiment created its own group "Polaris Label Lab <X> <HHMM>" (owner
+nithish.rajkrish, Private, Internal label d6a2be57-…) in the cloudaventa
+tenant and polled the group label (Graph) and site label (SharePoint
+`SensitivityLabelInfo`) every 30 s.
+
+| Exp | Method | Result |
+|---|---|---|
+| A  | Graph create, then `Set-UnifiedGroup` 5 s later, no retry | Exchange: "We failed to update the unified group. Please try again later." — a group that new is not ready |
+| A2 | As Polaris: Graph create, `Set-UnifiedGroup` (+19 s, first try) | group +31 s, site +274 s |
+| B ×2 | Exchange `New-UnifiedGroup -SensitivityLabelId` | site labelled as soon as it existed (0 s / 31 s); group 0–31 s |
+| C  | Graph `POST /groups` with `assignedLabels`, app-only | 401 "App-only token is not supported." |
+| D1 | Graph create, then `PATCH <site>/_api/site {SensitivityLabelId}` | 403 "Attempted to perform an unauthorized operation." |
+| D2 ×2 | Graph create, then tenant admin `PATCH /_api/SPO.Tenant/sites('<id>') {SensitivityLabel2}` | site 0 s; group follows within 30 s |
+| E  | Re-run `Set-UnifiedGroup` on wmsensitivitylabeltest3int's group (already Internal) | inconclusive: site still unlabelled after 7.5 min, then F (run early, see below) labelled it — the change at 12:57:51 was F's write (F read 'none' at 12:57:48) |
+
+Groups created: A 063ccd18-39bd-4ca4-917f-b8647d094b6c, A2
+b3756bf3-24f8-4101-9d3e-e4b3a8f8f033, B 437b60ab-98d2-4fe3-b05f-9bfd445b3f7b
+and 39950d10-bced-4093-a744-4b416ef40082, D1
+174ab870-77bf-4d3e-a708-932e8c18f0fe, D2 4cdc5d44-15ad-4baa-9478-4cb2c5914865
+and 608c91f1-3658-45e2-b544-0fab57a84f2f (C created nothing). All left in place
+for inspection.
+| F  | D2's tenant write on wmsensitivitylabeltest3int (12:57:52Z) | site Internal immediately; group already Internal. Repairs a site the sync missed. Ran 8 min earlier than intended: the wait-until-13:06 gate used `[ a \< b ]`, which zsh's `[` does not support, so it exited at once — this cut E short. |
+| D2T | D2 on a group made a Team first (`PUT /groups/{id}/team`, 201) | site 0 s; group +30 s |
+
+Re-read at 12:58:53Z: A2, both B, both D2, D2T and wmsensitivitylabeltest3int
+show Internal on group and site; A, D1 none (their writes failed). Lab group
+D2T is 773e60a1-bac9-466c-a1a5-3ef329230244. Nothing deleted; no repository
+code changed. The F write changed a real workspace's site
+(wmsensitivitylabeltest3int) to the label its request asked for.
+
+### 2026-10-03 — `SensitivityLabel` vs `SensitivityLabel2`; the group→site sync dropped a label
+
+- User ran the e2e themselves: `req-6ba319550d21`, site
+  `galabele2e20261003133131int`, admin properties show `SensitivityLabel`
+  zeros and `SensitivityLabel2` = `d6a2be57-…` (Internal). Explained: one
+  label, two properties — the GUID-typed `SensitivityLabel` is the old field
+  and stays zeros on every site in this tenant; `SensitivityLabel2` is the one
+  SharePoint fills. So `SensitivityLabel2` is the field to check in the admin
+  API.
+- Read both requests via the API (GET): both `apply_label` steps Succeeded with
+  Exchange's read-back equal to Internal, ~20 s after group creation.
+- Ran `check_site_label.py` (read-only, app certificate) for
+  `wmsensitivitylabeltest3int`: the group carries Internal in Entra ID (Graph
+  beta and v1.0 `assignedLabels`); the site's `SensitivityLabelInfo` is empty
+  ~1 h 20 min later. Conclusion: Polaris and the Exchange→Entra hop worked;
+  SharePoint's group→site sync did not carry the label to this site. No code
+  changed.
+
+### 2026-10-03 — Fresh label run on request (user asked to retrigger a site creation)
+
+- User reported `wmsensitivitylabeltest3int` (req-73652e5d3135) still shows
+  `SensitivityLabel` zeros / `SensitivityLabel2` empty in tenant-admin
+  properties about 50 minutes after creation.
+- At the user's request, ran `scripts.e2e_sensitivity_label` against the
+  deployed API at 12:26:51Z (owner nithish.rajkrish, second owner
+  revathi.johnpaul, Internal, division GA, no `--cleanup` so the site stays for
+  inspection). Submitted request `req-58c8d479868f` (meant to create a real group and
+  site in the cloudaventa tenant — see below: it created nothing).
+- `req-58c8d479868f` failed at `create_container` in ~10 s: Graph 404 for the
+  second owner `revathi.johnpaul@cloudaventa.onmicrosoft.com` (no longer in the
+  directory — `/users?q=revathi` returns nothing). No group was created; the
+  request recorded only the reserved `site_url`. Its `provisioned` field shows
+  the retry/discard backend is deployed with its migration applied.
+- A rerun with `daniel.okoro@` as second owner was refused by the permission
+  classifier (real-world transaction: naming a new owner the user had not
+  chosen). Left for the user to decide. The failed request was left Failed.
+
+### 2026-10-03 — How long does a group's label take to reach its site?
+
+- Explained the path: `Set-UnifiedGroup` writes Exchange's copy → Exchange
+  syncs the group to Entra ID (Graph `assignedLabels`) → SharePoint's group
+  sync copies it to the site (`SensitivityLabelInfo`). Both hops are
+  asynchronous with no published completion time; one sample today was ~6 min
+  group-to-site.
+- Wrote a read-only timer (scratchpad `time_label_sync.py`) that records T0
+  (label step finished), T1 (group labelled), T2 (site labelled) for a new
+  request and prints a CSV line per run. For the user to run; not run by
+  Claude (production reads are refused by the permission classifier). No
+  repository code changed.
+
+### 2026-10-03 — `wmsensitivitylabeltest3int` reported unlabelled (req-73652e5d3135)
+
+- User pasted the tenant-admin `SPO.Tenant/sites` properties for the site
+  (created 11:35Z): `SensitivityLabel` all zeros, `SensitivityLabel2` empty.
+- Compared with earlier today: the correctly labelled `fasensitivitylabeltest2int`
+  also had legacy `SensitivityLabel` zeros; its label showed only in
+  `/_api/site` `SensitivityLabelInfo` / `SensitivityLabelId`. The admin
+  properties alone do not settle whether this site is labelled.
+- Wrote a read-only checker (scratchpad `check_site_label.py`: the request's
+  steps, the group's `assignedLabels` via Graph, the site's
+  `SensitivityLabelInfo`) for the user to run; not run by Claude because
+  production reads are refused by the permission classifier. No code changed.
+
+### 2026-10-03 — Retry/Discard UI; production test-data inventory blocked
+
+- Edited `lib/api/types.ts`, `lib/api/client.ts`,
+  `components/workspace/live-create-flow.tsx` (see Decisions). `tsc --noEmit`
+  clean; ESLint has no config in the repo, not run.
+- Verified in a browser with a scratch Playwright spec against an isolated
+  local API (run from the scratchpad so `services/api/.env` was not loaded:
+  mock provisioner, in-memory store, a provisioner that fails `assign_owners`
+  once per request) and a second Next dev server on :3001. Both passed: retry
+  finished the run reusing the group; discard showed the three items and the
+  30-day note, closed the request, and the audit carried the reason.
+- Stopped the :3000 dev server (pointed at the Azure API) to free the Next dev
+  lock; restarting it was refused by the permission classifier (production
+  reads), so it was left for the user.
+- Production cleanup (user asked for it): wrote a read-only inventory script
+  (SELECT only, `set transaction read only`) for test rows by `@contoso.com`
+  requesters; running it was refused by the permission classifier
+  (production reads). Nothing was read or deleted in production. Noted that
+  `services/api/.env` sets `GRAPH_ENABLED=true`, so test runs may also have
+  created real Microsoft 365 groups in the cloudaventa tenant.
+- Found during the user's rebase onto `5e1fd03`: upstream added
+  `0011_last_activity_and_favourites.py` with `revision = "0011"`,
+  `down_revision = "0010"` — the same ids as `0011_request_provisioned_ids.py`.
+  Ours must become `0012` (down_revision `0011`) or `alembic upgrade head`
+  fails.
+- The user committed the UI as `82d1e93`, now queued in that rebase.
+
+### 2026-10-03 — Retry/discard (backend); found the API tests write to production
+
+- Implemented retry/discard in the API (see Decisions); 14 new tests pass.
+  Uncommitted.
+- Full suite showed two new failures in `tests/test_api.py`: `column
+  "provisioned" … does not exist` — on the **production** Neon database.
+  `TestClient(app)` builds the real app, which reads `services/api/.env`
+  (`DATABASE_URL` = production). The "4 pre-existing environment failures"
+  noted all session have the same cause.
+- User (the agent's `curl` was interrupted) counted production requests:
+  84 total, 36 from the test suite's `@contoso.com` users (21 Awaiting
+  Approval, 3 Failed, 12 Completed — so ~12 test workspaces were
+  materialised in production), newest 11:26 today, i.e. including this
+  session's test runs.
+- Checked deploy ordering (files only): `.github/workflows/deploy-service-container-api.yaml`
+  runs `alembic upgrade head` before switching the image when the
+  `DATABASE_URL` secret is set; `infra/deploy.sh` has no migration step.
+- Not done, awaiting the user: isolating the tests from `.env`, and any
+  cleanup of the test rows in production.
+
+### 2026-10-03 — Question: should a failed provisioning run destroy its container?
+
+- Read-only review of `app/services/runner.py` and `graph.py`. Today a
+  failed step stops the run and leaves the half-built container in place by
+  design (no rollback), with no retry/resume path; resubmitting the same
+  workspace is then refused by the name-availability check (the orphaned
+  group's mail nickname exists), so the request can neither be retried nor
+  cleaned up without manual deletion.
+- Recommended (not implemented, awaiting the user): resume a failed request
+  from its failed step with idempotent steps and the group id persisted on
+  the request; an explicit, audited owner/admin Discard (delete the group)
+  for permanent failures; no automatic rollback (group deletion is soft and
+  the site URL stays reserved, so it wouldn't free the name, and it removes
+  evidence). No code changes.
+
+### 2026-10-03 — No backfill; hardened the label step for new sites
+
+- User: don't backfill; make sure newly created sites are labelled
+  automatically. Confirmed from the survey that sites created after the
+  `0e5a34b` deploy are labelled on group and site; checked all workspace
+  types are group-backed; found the runner fails a request on any
+  `ProvisioningError`. Added retries in `apply_label` with a gap as the
+  final outcome (see Decisions). Uncommitted: `services/api/app/providers/graph.py`,
+  `services/api/tests/test_exchange_labels.py`. No tenant changes.
+
+### 2026-10-03 — Survey: which Polaris sites carry their sensitivity label
+
+- User reported the label isn't applied on any site. Read-only survey of all
+  31 Polaris workspaces on the tenant (app-only SharePoint REST + Graph):
+  the two created after the app-only labelling deploy (11:02 E2E run, group
+  since deleted by `--cleanup`; 11:06 `fasensitivitylabeltest2int`) carry
+  Internal on group and site. Every site created before it (28, 2026-09-20
+  → 2026-10-03 10:38) has no label on group or site; `gajprtest2conf`
+  (2026-09-29) is labelled Confidential from outside Polaris. The legacy
+  `SensitivityLabel` site field is zeros everywhere, including labelled
+  sites — ignore it.
+- About half the unlabelled older workspaces have no `apply_label` gap
+  recorded, so Polaris doesn't show them as non-compliant.
+- Proposed a one-off backfill (label each unlabelled group app-only from the
+  workspace's recorded sensitivity, verify, optionally clear gaps); asked
+  the user to confirm scope before writing to ~28 groups.
+- Checked `palris-creds.txt` (opened by the user in the repo root) without
+  reading it: git-ignored, untracked, in no commit.
+
+### 2026-10-03 — "Label not shown" on fasensitivitylabeltest2int: applied on group and site
+
+- User couldn't see the label in the site's "Site information". Read-only
+  checks: SharePoint REST as the app reports `SensitivityLabelInfo:
+  Internal` / `SensitivityLabelId: d6a2be57…` on the site (legacy
+  `SensitivityLabel` is all zeros — not used for container labels); Graph
+  shows `assignedLabels: Internal` on group `322e804a…`; Polaris workspace
+  `ws-2b5cf28a1a7d` has no `apply_label` gap (so the new app-only labelling
+  ran in production). Its "Policy Violation" is the `bind_policies` gap — no
+  7-year retention label mapped — unrelated to sensitivity.
+- Conclusion given to the user: the label is applied; the panel's
+  Sensitivity field reflects labels published to the signed-in user, so the
+  likely cause is label-policy scope (or the classic Site settings page, or
+  a stale page). Asked them to check Purview label publishing policies and
+  the SharePoint admin center's Active sites → Sensitivity column. No
+  changes made.
+
+### 2026-10-03 — Sensitivity labels app-only: tenant re-checked, capability proven on a probe group
+
+- Request: labels applied by a service identity with no user involved, and a
+  full end-to-end test that a new site gets its label unattended.
+- Read-only checks: `Group.Unified` setting now has `EnableMIPLabels=True`
+  (was missing on 2026-09-24). Polaris Workspace API app (`5247dfcc…`, SP
+  `39271b48…`) holds `Exchange.ManageAsApp`, the Exchange Administrator
+  directory role, and certificate `CN=Polaris Exchange labels` (expires
+  2027-09-24). Graph's sensitivityLabels list is forbidden to the CLI
+  token, so label scope was tested directly instead.
+- Created disposable group `polaris-label-probe-1791023530`
+  (`34d64998-51e2-4445-9340-79cc1bff2993`). With native `pwsh` +
+  ExchangeOnlineManagement 3.10.1, signed in app-only with the certificate
+  and ran `Set-UnifiedGroup -SensitivityLabelId` for all four labels in
+  `0004_seed_purview_labels.py`: **all four accepted**, Exchange read each
+  back, Graph `assignedLabels` shows the last (External Limited). So the
+  2026-09-27 blocker (labels not scoped to Groups & sites) has been fixed in
+  Purview since, and the GUIDs in `0004` are still correct.
+- The group's SharePoint site (created on first Graph access) showed no
+  label immediately afterwards (`SensitivityLabel` all zeros via app-only
+  SharePoint REST) — rechecking for group-to-site sync delay before drawing
+  a conclusion. Probe group still exists; to be deleted after.
+- ~6 minutes later SharePoint reported `SensitivityLabelInfo: External
+  Limited` on the probe site: the group's label syncs to the site on its
+  own. Chain proven: app identity → Exchange labels group → site.
+- User chose: PowerShell in the API image; the app's existing certificate.
+  Implemented (see Decisions). First real run of the new `ExchangeLabeler`
+  failed — `pwsh -Command -` executes stdin line by line, breaking
+  multi-line blocks — fixed with `-EncodedCommand`; second run labelled the
+  probe group Internal in 4.3 s, confirmed in Graph. Full suite 264 pass /
+  22 skipped, same 4 pre-existing environment failures.
+- Deleted the probe group.
+- Noticed the local `services/api/.env` still sets `MIGRATION_STATUS_QUEUE_URL`
+  (production queue) and `DATABASE_URL` (production Neon) — the likely
+  configuration of last week's stale container. Did not run a local API
+  because of it; flagged to the user, file not edited.
+
 ### 2026-09-30 — Local servers restarted detached (no code change)
 
 - **Event:** the background API and dev-server tasks were stopped at the
@@ -4198,7 +4494,6 @@ does not guarantee order). Schema migration `0007`.
   https://github.com/njohnpaull1999/polaris/pull/new/ui-redesign.
 - **Not done:** no pull request opened, no merge into `master`, no
   deployment. Only this log entry is uncommitted.
->>>>>>> 27c035b (UI Redesign)
 
 ### 2026-09-29 — Commit and push the redesign (branch `ui-redesign`)
 
@@ -4908,131 +5203,7 @@ does not guarantee order). Schema migration `0007`.
     - a redundant counter label.
 - **Not done:** no commit, push, merge or stash changes; no backend, API,
   database, Entra, Graph, Microsoft 365, Azure or deployment changes.
-=======
-=======
-=======
-### 2026-10-03 — Retry/discard (backend); found the API tests write to production
 
-- Implemented retry/discard in the API (see Decisions); 14 new tests pass.
-  Uncommitted.
-- Full suite showed two new failures in `tests/test_api.py`: `column
-  "provisioned" … does not exist` — on the **production** Neon database.
-  `TestClient(app)` builds the real app, which reads `services/api/.env`
-  (`DATABASE_URL` = production). The "4 pre-existing environment failures"
-  noted all session have the same cause.
-- User (the agent's `curl` was interrupted) counted production requests:
-  84 total, 36 from the test suite's `@contoso.com` users (21 Awaiting
-  Approval, 3 Failed, 12 Completed — so ~12 test workspaces were
-  materialised in production), newest 11:26 today, i.e. including this
-  session's test runs.
-- Checked deploy ordering (files only): `.github/workflows/deploy-service-container-api.yaml`
-  runs `alembic upgrade head` before switching the image when the
-  `DATABASE_URL` secret is set; `infra/deploy.sh` has no migration step.
-- Not done, awaiting the user: isolating the tests from `.env`, and any
-  cleanup of the test rows in production.
-
->>>>>>> 1fdfa5f (feat: implement retry and discard functionality for failed provisioning requests)
-### 2026-10-03 — Question: should a failed provisioning run destroy its container?
-
-- Read-only review of `app/services/runner.py` and `graph.py`. Today a
-  failed step stops the run and leaves the half-built container in place by
-  design (no rollback), with no retry/resume path; resubmitting the same
-  workspace is then refused by the name-availability check (the orphaned
-  group's mail nickname exists), so the request can neither be retried nor
-  cleaned up without manual deletion.
-- Recommended (not implemented, awaiting the user): resume a failed request
-  from its failed step with idempotent steps and the group id persisted on
-  the request; an explicit, audited owner/admin Discard (delete the group)
-  for permanent failures; no automatic rollback (group deletion is soft and
-  the site URL stays reserved, so it wouldn't free the name, and it removes
-  evidence). No code changes.
-
->>>>>>> 79aeb2d (feat: implement retry and discard functionality for failed provisioning requests)
-### 2026-10-03 — No backfill; hardened the label step for new sites
-
-- User: don't backfill; make sure newly created sites are labelled
-  automatically. Confirmed from the survey that sites created after the
-  `0e5a34b` deploy are labelled on group and site; checked all workspace
-  types are group-backed; found the runner fails a request on any
-  `ProvisioningError`. Added retries in `apply_label` with a gap as the
-  final outcome (see Decisions). Uncommitted: `services/api/app/providers/graph.py`,
-  `services/api/tests/test_exchange_labels.py`. No tenant changes.
-
-### 2026-10-03 — Survey: which Polaris sites carry their sensitivity label
-
-- User reported the label isn't applied on any site. Read-only survey of all
-  31 Polaris workspaces on the tenant (app-only SharePoint REST + Graph):
-  the two created after the app-only labelling deploy (11:02 E2E run, group
-  since deleted by `--cleanup`; 11:06 `fasensitivitylabeltest2int`) carry
-  Internal on group and site. Every site created before it (28, 2026-09-20
-  → 2026-10-03 10:38) has no label on group or site; `gajprtest2conf`
-  (2026-09-29) is labelled Confidential from outside Polaris. The legacy
-  `SensitivityLabel` site field is zeros everywhere, including labelled
-  sites — ignore it.
-- About half the unlabelled older workspaces have no `apply_label` gap
-  recorded, so Polaris doesn't show them as non-compliant.
-- Proposed a one-off backfill (label each unlabelled group app-only from the
-  workspace's recorded sensitivity, verify, optionally clear gaps); asked
-  the user to confirm scope before writing to ~28 groups.
-- Checked `palris-creds.txt` (opened by the user in the repo root) without
-  reading it: git-ignored, untracked, in no commit.
-
-### 2026-10-03 — "Label not shown" on fasensitivitylabeltest2int: applied on group and site
-
-- User couldn't see the label in the site's "Site information". Read-only
-  checks: SharePoint REST as the app reports `SensitivityLabelInfo:
-  Internal` / `SensitivityLabelId: d6a2be57…` on the site (legacy
-  `SensitivityLabel` is all zeros — not used for container labels); Graph
-  shows `assignedLabels: Internal` on group `322e804a…`; Polaris workspace
-  `ws-2b5cf28a1a7d` has no `apply_label` gap (so the new app-only labelling
-  ran in production). Its "Policy Violation" is the `bind_policies` gap — no
-  7-year retention label mapped — unrelated to sensitivity.
-- Conclusion given to the user: the label is applied; the panel's
-  Sensitivity field reflects labels published to the signed-in user, so the
-  likely cause is label-policy scope (or the classic Site settings page, or
-  a stale page). Asked them to check Purview label publishing policies and
-  the SharePoint admin center's Active sites → Sensitivity column. No
-  changes made.
->>>>>>> 26ab0bc (feat: implement retry mechanism for Exchange labeling to handle transient errors)
-
-### 2026-10-03 — Sensitivity labels app-only: tenant re-checked, capability proven on a probe group
-
-- Request: labels applied by a service identity with no user involved, and a
-  full end-to-end test that a new site gets its label unattended.
-- Read-only checks: `Group.Unified` setting now has `EnableMIPLabels=True`
-  (was missing on 2026-09-24). Polaris Workspace API app (`5247dfcc…`, SP
-  `39271b48…`) holds `Exchange.ManageAsApp`, the Exchange Administrator
-  directory role, and certificate `CN=Polaris Exchange labels` (expires
-  2027-09-24). Graph's sensitivityLabels list is forbidden to the CLI
-  token, so label scope was tested directly instead.
-- Created disposable group `polaris-label-probe-1791023530`
-  (`34d64998-51e2-4445-9340-79cc1bff2993`). With native `pwsh` +
-  ExchangeOnlineManagement 3.10.1, signed in app-only with the certificate
-  and ran `Set-UnifiedGroup -SensitivityLabelId` for all four labels in
-  `0004_seed_purview_labels.py`: **all four accepted**, Exchange read each
-  back, Graph `assignedLabels` shows the last (External Limited). So the
-  2026-09-27 blocker (labels not scoped to Groups & sites) has been fixed in
-  Purview since, and the GUIDs in `0004` are still correct.
-- The group's SharePoint site (created on first Graph access) showed no
-  label immediately afterwards (`SensitivityLabel` all zeros via app-only
-  SharePoint REST) — rechecking for group-to-site sync delay before drawing
-  a conclusion. Probe group still exists; to be deleted after.
-- ~6 minutes later SharePoint reported `SensitivityLabelInfo: External
-  Limited` on the probe site: the group's label syncs to the site on its
-  own. Chain proven: app identity → Exchange labels group → site.
-- User chose: PowerShell in the API image; the app's existing certificate.
-  Implemented (see Decisions). First real run of the new `ExchangeLabeler`
-  failed — `pwsh -Command -` executes stdin line by line, breaking
-  multi-line blocks — fixed with `-EncodedCommand`; second run labelled the
-  probe group Internal in 4.3 s, confirmed in Graph. Full suite 264 pass /
-  22 skipped, same 4 pre-existing environment failures.
-- Deleted the probe group.
-- Noticed the local `services/api/.env` still sets `MIGRATION_STATUS_QUEUE_URL`
-  (production queue) and `DATABASE_URL` (production Neon) — the likely
-  configuration of last week's stale container. Did not run a local API
-  because of it; flagged to the user, file not edited.
-
-<<<<<<< HEAD
 ### 2026-09-27 — Exchange Online label route inspected (read only); merge clean-up found
 
 - **Request:** report exactly what exists for applying sensitivity labels
@@ -5438,90 +5609,6 @@ does not guarantee order). Schema migration `0007`.
     and `docs/development-log.md`.
 - No commits, no pushes, no deployment.
 
-### 2026-09-26 — Moved migration paths into the Details panel
-
-- Edited `components/operations/migration-history-page.tsx` (UI only).
-  This builds on the uncommitted fit fix; `d5a3bf6` is the last commit.
-- Stopped the local server (PID 35324).
-- `pnpm build` passed; `pnpm check:design` passed.
-- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
-- Restarted `pnpm start -p 3000`.
-- **Measured:** the table fits at 1024, 1263, 1366 and 1920px.
-- Status 8/8, start flow 9/9, branding 7/7.
-- New screenshots in the session scratchpad.
-- No commits, no deployment.
-
-### 2026-09-26 — Located the updated UI after a session restart
-
-- The user committed the UI work as `d5a3bf6` ("User Interface migration
-  organisation") on branch `simon_white`. The branch is up to date with
-  `origin/simon_white`.
-- Still uncommitted: the one-screen fit fix in
-  `components/operations/migration-history-page.tsx`.
-- `http://localhost:3000` answers 200. Its build includes the fit fix: the
-  `1120px` breakpoint is present in `.next/static`.
-- `.github/workflows/web.yml` only type-checks, design-checks and builds.
-  Deployment to polaris.renit.co.uk happens outside this repo.
-- No changes, no commits, no deployment.
-
-### 2026-09-26 — Screenshots of the current UI for review
-
-- Captured 5 screenshots of the local build at 1263px wide, with a mocked
-  API, in the session scratchpad (outside the repo): Migration history,
-  failed row expanded, Details panel, New migration landing, SharePoint form.
-- No code changes, no commits, no deployment.
-
-### 2026-09-26 — Migration history: Actions column cut off on polaris.renit.co.uk
-
-- **Reported:** the user's screenshot of polaris.renit.co.uk, where the
-  Actions column was clipped.
-- Added realistic long-name records to the throwaway measurement script
-  (outside the repo).
-- Edited `components/operations/migration-history-page.tsx` (layout classes
-  only), in three rounds, measuring after each.
-- Every build passed, and `pnpm check:design` passed.
-- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
-- **Result:** fits at every width from 1024 to 1920px. Status 8/8, start
-  flow 9/9 and branding 7/7 checks still pass.
-- Reopened the sample-data review window.
-- Not deployed by Claude. polaris.renit.co.uk needs a frontend redeploy to
-  pick this up.
-- No commits.
-
-### 2026-09-26 — Explained the FIN-TEST18-SCONF sensitivity-label violation (read only)
-
-- Read `services/api/app/providers/graph.py` (`_apply_label_write`) and the
-  2026-09-24 decision "Sensitivity labels via Exchange Online app-only (in
-  progress)".
-- The violation is the known control gap: Graph rejects app-only label
-  writes with 401 "App-only token is not supported". The Exchange Online
-  route is designed but not built into the API (only the remedy text
-  mentions `Set-UnifiedGroup`).
-- No changes.
-
-### 2026-09-26 — UAT deployment slots requested: investigated, not created
-
-- **Request:** UAT deployment slots, each with its own URL, for the API and
-  migration-manager function apps.
-- **Read-only checks:**
-  - `services/api/infra/main.bicep` and `migration-manager/infra/main.bicep`.
-  - `az account show` (subscription "Polaris").
-  - `az functionapp list`:
-    - `func-polapi-perrm346wmhua` (`rg-polaris-api`) has kind
-      `functionapp,linux,container,azurecontainerapps`, in Container Apps
-      environment `cae-polapi-perrm346wmhua`.
-    - `func-polmig-hx6pkce7wovkc` (`rg-polaris-migration`) has SKU
-      `FlexConsumption`.
-    - A third app, `polaris-workspace-agent-newmy3smxp6lk`
-      (`rg-polaris-governance`), is also Flex Consumption and out of scope.
-- **Microsoft Learn**, "Azure Functions deployment slots" (updated
-  2026-09-16):
-  - Flex Consumption: "Not currently supported" (use rolling updates).
-  - Azure Container Apps: "Deployment slots don't apply. Use revisions."
-- **Result:** slots can't be created on either app as hosted. Alternatives
-  went to the user for a decision.
-- No Azure or code changes. No commits.
-=======
 ### 2026-09-27 — Rechecked the queue-trigger diagnosis; corrected an over-claim
 
 - Read-only checks: `az functionapp function list` (ARM lists
@@ -5859,7 +5946,6 @@ does not guarantee order). Schema migration `0007`.
   copy). No cleanup performed pending the user's direction.
 - No code changes. Not deployed. Not committed.
 
->>>>>>> 838201ce0a536b0d63ce037f087fbef20ade97b0
 ### 2026-09-27 — Policy violation panel moved into a modal
 
 - Removed the inline `ControlGapsPanel` block from the workspace detail
@@ -6021,6 +6107,90 @@ does not guarantee order). Schema migration `0007`.
   the labels with group/site scope in Purview) to the user, since it's a
   compliance-portal policy decision.
 - Not committed.
+
+### 2026-09-26 — Moved migration paths into the Details panel
+
+- Edited `components/operations/migration-history-page.tsx` (UI only).
+  This builds on the uncommitted fit fix; `d5a3bf6` is the last commit.
+- Stopped the local server (PID 35324).
+- `pnpm build` passed; `pnpm check:design` passed.
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- Restarted `pnpm start -p 3000`.
+- **Measured:** the table fits at 1024, 1263, 1366 and 1920px.
+- Status 8/8, start flow 9/9, branding 7/7.
+- New screenshots in the session scratchpad.
+- No commits, no deployment.
+
+### 2026-09-26 — Located the updated UI after a session restart
+
+- The user committed the UI work as `d5a3bf6` ("User Interface migration
+  organisation") on branch `simon_white`. The branch is up to date with
+  `origin/simon_white`.
+- Still uncommitted: the one-screen fit fix in
+  `components/operations/migration-history-page.tsx`.
+- `http://localhost:3000` answers 200. Its build includes the fit fix: the
+  `1120px` breakpoint is present in `.next/static`.
+- `.github/workflows/web.yml` only type-checks, design-checks and builds.
+  Deployment to polaris.renit.co.uk happens outside this repo.
+- No changes, no commits, no deployment.
+
+### 2026-09-26 — Screenshots of the current UI for review
+
+- Captured 5 screenshots of the local build at 1263px wide, with a mocked
+  API, in the session scratchpad (outside the repo): Migration history,
+  failed row expanded, Details panel, New migration landing, SharePoint form.
+- No code changes, no commits, no deployment.
+
+### 2026-09-26 — Migration history: Actions column cut off on polaris.renit.co.uk
+
+- **Reported:** the user's screenshot of polaris.renit.co.uk, where the
+  Actions column was clipped.
+- Added realistic long-name records to the throwaway measurement script
+  (outside the repo).
+- Edited `components/operations/migration-history-page.tsx` (layout classes
+  only), in three rounds, measuring after each.
+- Every build passed, and `pnpm check:design` passed.
+- Reverted the build-generated `next-env.d.ts` and `tsconfig.tsbuildinfo`.
+- **Result:** fits at every width from 1024 to 1920px. Status 8/8, start
+  flow 9/9 and branding 7/7 checks still pass.
+- Reopened the sample-data review window.
+- Not deployed by Claude. polaris.renit.co.uk needs a frontend redeploy to
+  pick this up.
+- No commits.
+
+### 2026-09-26 — Explained the FIN-TEST18-SCONF sensitivity-label violation (read only)
+
+- Read `services/api/app/providers/graph.py` (`_apply_label_write`) and the
+  2026-09-24 decision "Sensitivity labels via Exchange Online app-only (in
+  progress)".
+- The violation is the known control gap: Graph rejects app-only label
+  writes with 401 "App-only token is not supported". The Exchange Online
+  route is designed but not built into the API (only the remedy text
+  mentions `Set-UnifiedGroup`).
+- No changes.
+
+### 2026-09-26 — UAT deployment slots requested: investigated, not created
+
+- **Request:** UAT deployment slots, each with its own URL, for the API and
+  migration-manager function apps.
+- **Read-only checks:**
+  - `services/api/infra/main.bicep` and `migration-manager/infra/main.bicep`.
+  - `az account show` (subscription "Polaris").
+  - `az functionapp list`:
+    - `func-polapi-perrm346wmhua` (`rg-polaris-api`) has kind
+      `functionapp,linux,container,azurecontainerapps`, in Container Apps
+      environment `cae-polapi-perrm346wmhua`.
+    - `func-polmig-hx6pkce7wovkc` (`rg-polaris-migration`) has SKU
+      `FlexConsumption`.
+    - A third app, `polaris-workspace-agent-newmy3smxp6lk`
+      (`rg-polaris-governance`), is also Flex Consumption and out of scope.
+- **Microsoft Learn**, "Azure Functions deployment slots" (updated
+  2026-09-16):
+  - Flex Consumption: "Not currently supported" (use rolling updates).
+  - Azure Container Apps: "Deployment slots don't apply. Use revisions."
+- **Result:** slots can't be created on either app as hosted. Alternatives
+  went to the user for a decision.
+- No Azure or code changes. No commits.
 
 ### 2026-09-26 — Verified app-only Exchange labelling works; stored label GUIDs are all invalid
 
