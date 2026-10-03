@@ -10,6 +10,7 @@ import { isApiConfigured, listWorkspaces } from '@/lib/api/client'
 import type { ApiWorkspace, MigrationJob } from '@/lib/api/types'
 import { useArchiveConfigured } from '@/components/shared/workspace-archive'
 import { ArchivedWorkspacesList, SiteArchivePicker } from '@/components/shared/archive-site'
+import { ArchivedFilesList, FileArchiveForm } from '@/components/shared/file-archive'
 import { PageHeader } from '@/components/shared/page-header'
 import { SharePointLogo } from '@/components/classic/shared/sharepoint-logo'
 import { ToneBadge } from '@/components/classic/shared/status'
@@ -47,10 +48,9 @@ import { CreateMigrationForm, FormTitle } from '@/components/classic/operations/
 
 type View = 'overview' | 'm365-files' | 'm365-site' | 'blob-archive' | 'restore' | 'archived'
 
-/** Flip when each capability's engine and API exist. Site-level Microsoft 365
- *  Archive is live when the service says so (`/health.m365ArchiveConfigured`);
- *  file-level stays a preview (docs/specs/m365-archive, Q1). */
-const m365FileArchiveAvailable = false
+/** Flip when each capability's engine and API exist. Microsoft 365 Archive
+ *  (sites and files) is live when the service says so
+ *  (`/health.m365ArchiveConfigured`; docs/specs/m365-archive, m365-file-archive). */
 const blobArchiveAvailable = false
 
 export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJob) => void }) {
@@ -91,7 +91,9 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
       )}
 
       {view === 'overview' && <Overview onSelect={setView} m365Available={archiveOn} />}
-      {view === 'm365-files' && <M365FilesForm onBack={back} />}
+      {view === 'm365-files' && (
+        <M365FilesForm onBack={back} live={archiveOn} workspaces={workspaces} loading={workspacesLoading} />
+      )}
       {view === 'm365-site' && (
         <M365SiteForm
           onBack={back}
@@ -104,10 +106,16 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
       {view === 'archived' && (
         <section aria-label="Archived items" className="flex flex-col gap-4">
           <FormTitle title="Archived items" onBack={back} backLabel="Archive & Restore" />
+          <h2 className="text-base font-semibold text-foreground">Sites</h2>
           <p className="text-sm text-muted-foreground">
             Workspaces whose sites are in Microsoft 365 Archive. Owners can reactivate them here.
           </p>
           <ArchivedWorkspacesList workspaces={workspaces} loading={workspacesLoading} onChanged={refreshWorkspaces} />
+          <h2 className="mt-4 text-base font-semibold text-foreground">Files</h2>
+          <p className="text-sm text-muted-foreground">
+            Files archived in a workspace, by PolarisX or in SharePoint. Owners and members can reactivate them.
+          </p>
+          <ArchivedFilesList workspaces={workspaces} loading={workspacesLoading} />
         </section>
       )}
       {view === 'blob-archive' && <ArchiveForm onBack={back} />}
@@ -411,10 +419,31 @@ function SharePointLocationFields({ folderHint }: { folderHint: string }) {
  * archive tier inside the tenant. Nothing is sent and nothing connects to
  * Microsoft 365.
  */
-function M365FilesForm({ onBack }: { onBack: () => void }) {
+function M365FilesForm({
+  onBack,
+  live,
+  workspaces,
+  loading,
+}: {
+  onBack: () => void
+  live: boolean
+  workspaces: ApiWorkspace[]
+  loading: boolean
+}) {
   const [displayName, setDisplayName] = useState('')
   const [selection, setSelection] = useState<Selection>('inactive')
   const [inactiveDays, setInactiveDays] = useState('365')
+
+  if (live) {
+    return (
+      <section aria-label="Microsoft 365 Archive: files" className="flex w-full flex-col gap-5">
+        <FormTitle title="Microsoft 365 Archive: files" onBack={onBack} backLabel="Archive & Restore" />
+        <div className="rounded-lg border border-border bg-card p-4">
+          <FileArchiveForm workspaces={workspaces} loading={loading} />
+        </div>
+      </section>
+    )
+  }
 
   return (
     <form
@@ -479,7 +508,7 @@ function M365FilesForm({ onBack }: { onBack: () => void }) {
         </FormFooterNote>
       </div>
 
-      <FormActions onBack={onBack} label="Archive files" available={m365FileArchiveAvailable} />
+      <FormActions onBack={onBack} label="Archive files" available={false} />
     </form>
   )
 }
