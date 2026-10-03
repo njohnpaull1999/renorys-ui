@@ -244,6 +244,31 @@ export const rejectRequest = (
     signal,
   })
 
+/**
+ * Run a failed request again from the step that failed. What it already
+ * created in Microsoft 365 is reused, not recreated. Poll it as for a new run.
+ * 403 unless the caller is the requester, an owner or the approver.
+ */
+export const retryRequest = (id: string, signal?: AbortSignal) =>
+  request<ProvisioningRequest>(v1(`/requests/${id}/retry`), {
+    method: 'POST',
+    signal,
+  })
+
+/**
+ * Delete what a failed request created in Microsoft 365 and close it as
+ * Discarded. Deletion is soft: Microsoft 365 can restore the group and its
+ * site for 30 days, and the site address stays taken meanwhile. 502 if
+ * Microsoft 365 refused a delete — the request stays Failed and can be
+ * discarded again.
+ */
+export const discardRequest = (id: string, reason?: string, signal?: AbortSignal) =>
+  request<ProvisioningRequest>(v1(`/requests/${id}/discard`), {
+    method: 'POST',
+    body: { reason: reason || null },
+    signal,
+  })
+
 // --- dashboard -----------------------------------------------------------
 
 export const listWorkspaces = (signal?: AbortSignal) =>

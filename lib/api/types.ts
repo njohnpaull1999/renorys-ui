@@ -29,6 +29,8 @@ export type RequestStatus =
   | 'Completed'
   | 'Failed'
   | 'Rejected'
+  /** A failed request whose Microsoft 365 objects were deleted on purpose. */
+  | 'Discarded'
 
 export type StepStatus =
   | 'Pending'
@@ -100,6 +102,9 @@ export interface ProvisioningRequest {
   error: string | null
   requestedBy: string | null
   approver: string | null
+  /** Microsoft 365 ids the run has created so far (group_id, site_url, …) —
+   *  what a retry reuses and a discard deletes. */
+  provisioned: Record<string, string>
   createdAt: string
   updatedAt: string
 }
