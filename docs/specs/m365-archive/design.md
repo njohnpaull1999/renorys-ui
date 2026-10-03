@@ -17,8 +17,24 @@ Status: **Approved; in implementation** · 2026-10-03 · Implements `requirement
 | A reported platform fault: `/unarchive` returning **423** `notAllowed`; Microsoft advised `Set-SPOSiteArchiveState -ArchiveState Active` or the admin center instead. | [Q&A 5840989](https://learn.microsoft.com/en-us/answers/questions/5840989/m365-archive-graph-call-to-unarchive-an-archived-s) |
 | The tenant admin site properties carry `ArchiveStatus`, `ArchivedBy`, `ArchivedTime` (seen in this tenant's `SPO.Tenant/sites` payload, 2026-10-03). | Tenant read |
 
-**Unverified until the spike (T0):** the exact error when Archive isn't enabled;
-whether `/unarchive` works app-only in this tenant; a working reactivation
+**Found in the tenant (T0, 2026-10-03, Archive not yet turned on):**
+`POST /beta/sites/{id}/archive` app-only → **400** `invalidRequest`, inner error
+**`featureNotEnabled`**, "You can't archive this site because Microsoft 365
+Archive isn't turned on." Graph `GET /v1.0/sites/{id}?$select=siteCollection`
+on an active site returns no `archivalDetails`, as designed. Facts read
+app-only: template `GROUP#0`, hub flag, Teams channels.
+
+**Found after Archive was turned on (T0/T10, 2026-10-03):** an archived site is
+locked to Graph — `423 notAllowed/resourceLocked` by URL, group root and id — and
+to SharePoint REST (403), so its state is read from the tenant admin API
+(`SPO.Tenant/GetSitePropertiesByUrl` → `ArchiveStatus`) and its Graph id via
+`/v1.0/sites/getAllSites?$filter=webUrl eq '…'&$select=id,webUrl` (the filter only
+matches when `webUrl` is selected). `/unarchive` app-only worked (202) and a
+Recently archived site was active in about a second. Microsoft accepted an
+immediate re-archive (204): the 4-month restriction isn't enforced by Graph, so
+Polaris's rule is the only guard.
+
+**Previously unverified (now answered above):** whether `/unarchive` works app-only in this tenant; a working reactivation
 fallback app-only (SharePoint tenant admin API, as already used for site labels,
 or `Set-SPOSiteArchiveState` with certificate auth in the API image's pwsh);
 how fast `archivalDetails` reflects a change.
@@ -92,17 +108,23 @@ due and drift checks skip non-Active archive states (R6.2–3).
 
 ```sql
 alter table workspaces
-  add column if not exists archive_state          text not null default 'Active',
-  add column if not exists archived_at            timestamptz,
-  add column if not exists archived_by            text,
-  add column if not exists archive_reason         text,
-  add column if not exists reactivated_at         timestamptz,
-  add column if not exists reactivated_by         text,
-  add column if not exists rearchive_after        timestamptz,
-  add column if not exists archive_suggestion_snoozed_until timestamptz;
+    add column if not exists archive_state           text not null default 'Active',
+    add column if not exists archive_started_at      timestamptz,
+    add column if not exists archive_started_by      text,
+    add column if not exists archive_reason          text,
+    add column if not exists archive_reactivated_at  timestamptz,
+    add column if not exists archive_reactivated_by  text,
+    add column if not exists archive_rearchive_after timestamptz,
+    add column if not exists archive_snoozed_until   timestamptz;
 create index if not exists workspaces_archive_state_idx
-  on workspaces (tenant_id, archive_state) where archive_state <> 'Active';
+    on workspaces (tenant_id, archive_state) where archive_state <> 'Active';
 ```
+
+Every column is prefixed `archive_` because `workspaces.archived_at` already
+exists and means something else — a workspace retired from Polaris, which every
+list query filters out (`archived_at is null`). A workspace in Microsoft 365
+Archive must stay listed. (Found while implementing; the first draft of this
+section reused `archived_at`.)
 
 Idempotent statements (lesson of 0011/0012). Repositories gain
 `set_archive(workspace_id, record)` and `list_in_flight()`; the memory store mirrors

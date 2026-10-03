@@ -347,6 +347,8 @@ function WorkspaceDetail({
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium text-foreground">People and groups</h3>
         <WorkspaceAccessPanel
+          // Reload when the archive state changes: archived means read-only.
+          key={`${workspace.id}:${workspace.archive?.state ?? 'Active'}`}
           workspaceId={workspace.id}
           onChanged={() => {
             getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
@@ -362,13 +364,18 @@ function WorkspaceDetail({
         <p className="text-xs text-muted-foreground">
           Libraries, folders and files that don’t inherit the site’s permissions, and how they differ.
         </p>
-        <UniquePermissions
-          workspaceId={workspace.id}
-          // An archived site can't be read, so it isn't offered for scanning.
-          hasSite={!!workspace.siteUrl && !archived}
-          summary={scan}
-          onSummary={onScan}
-        />
+        {archived ? (
+          <p className="text-xs text-muted-foreground">
+            Unique permissions can&apos;t be scanned while the site is archived. Reactivate it to scan.
+          </p>
+        ) : (
+          <UniquePermissions
+            workspaceId={workspace.id}
+            hasSite={!!workspace.siteUrl}
+            summary={scan}
+            onSummary={onScan}
+          />
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">

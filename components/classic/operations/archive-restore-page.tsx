@@ -156,6 +156,7 @@ function Overview({ onSelect, m365Available }: { onSelect: (view: View) => void;
               title="Archive site"
               description="Archive a whole SharePoint site. It stays in your tenant and can be reactivated when required."
               onClick={() => onSelect('m365-site')}
+              label={m365Available ? 'Open' : 'Preview'}
             />
             {m365Available && (
               <ActionRow
@@ -163,6 +164,7 @@ function Overview({ onSelect, m365Available }: { onSelect: (view: View) => void;
                 title="Archived items"
                 description="Workspaces whose sites are archived, with Reactivate for their owners."
                 onClick={() => onSelect('archived')}
+                label="Open"
               />
             )}
           </ApproachCard>
@@ -262,11 +264,14 @@ function ApproachCard({
 /** One capability of an approach. Without `onClick` it has no preview yet and is disabled. */
 function ActionRow({
   testId,
+  label = 'Preview',
   title,
   description,
   onClick,
 }: {
   testId: string
+  /** The button's word: "Preview" for a settings preview, "Open" for something live. */
+  label?: string
   title: string
   description: string
   onClick?: () => void
@@ -289,7 +294,7 @@ function ActionRow({
         disabled={!onClick}
         title={onClick ? undefined : 'Coming soon'}
       >
-        Preview
+        {label}
         <ChevronRight className="ml-1 size-4" aria-hidden />
       </Button>
     </li>

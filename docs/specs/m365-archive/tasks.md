@@ -10,19 +10,19 @@ frontend tasks, and `docs/development-log.md` has the entry.
 Order: T1–T8 need nothing from the tenant and can start now. T0 and T10 need
 Microsoft 365 Archive enabled in cloudaventa (D4).
 
-| # | Task | Traces | Depends on |
-|---|---|---|---|
-| T0 | Tenant spike | R1, R3, R4, R8.3, risks | Archive enabled (D4) |
-| T1 | Domain rules | R2, R4, R5 | — |
-| T2 | Data: migration 0013 + repositories | R4, R5.3, R7 | T1 |
-| T3 | Provider: protocol, mock, Graph adapter | R1, R3, R4, R8.2–3, N2 | T1 (T0 for the fallback and "not enabled" mapping) |
-| T4 | Service: eligibility, archive, reactivate, snooze | R1–R3, R5.3, R7, N1, N3 | T1–T3 |
-| T5 | API routes, settings, health | R1–R3, R8.1, R8.4, N2 | T4 |
-| T6 | Reconciler timer | R4 | T4 |
-| T7 | Guards on the rest of Polaris | R6 | T4 |
-| T8 | Inactivity candidates | R5 | T4 |
-| T9 | UI, both themes | R1.2, R2.1, R3.2, R4.5, R5.2, R7.2, R8.1 | T5, T8 |
-| T10 | Tenant end to end + release | all | T0, T5–T9 |
+| # | Task | Traces | Depends on | Status |
+|---|---|---|---|---|
+| T0 | Tenant spike | R1, R3, R4, R8.3, risks | Archive enabled (D4) | ✅ done (findings in design §1) |
+| T1 | Domain rules | R2, R4, R5 | — | ✅ done |
+| T2 | Data: migration 0013 + repositories | R4, R5.3, R7 | T1 | ✅ done |
+| T3 | Provider: protocol, mock, Graph adapter | R1, R3, R4, R8.2–3, N2 | T1 (T0 for the fallback and "not enabled" mapping) | ✅ done (fallback stubbed until T0) |
+| T4 | Service: eligibility, archive, reactivate, snooze | R1–R3, R5.3, R7, N1, N3 | T1–T3 | ✅ done |
+| T5 | API routes, settings, health | R1–R3, R8.1, R8.4, N2 | T4 | ✅ done |
+| T6 | Reconciler timer | R4 | T4 | ✅ done |
+| T7 | Guards on the rest of Polaris | R6 | T4 | ✅ done |
+| T8 | Inactivity candidates | R5 | T4 | ✅ done |
+| T9 | UI, both themes | R1.2, R2.1, R3.2, R4.5, R5.2, R7.2, R8.1 | T5, T8 | ✅ done |
+| T10 | Tenant end to end + release | all | T0, T5–T9 | 🟡 e2e PASS against the tenant; release (deploy + flag) pending |
 
 ## T0 — Tenant spike (blocked on enablement)
 

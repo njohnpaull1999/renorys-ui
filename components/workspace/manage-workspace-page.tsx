@@ -467,6 +467,8 @@ function WorkspaceDetail({
               </p>
             </div>
             <WorkspaceAccessPanel
+              // Reload when the archive state changes: archived means read-only.
+              key={`${workspace.id}:${workspace.archive?.state ?? 'Active'}`}
               workspaceId={workspace.id}
               onChanged={() => {
                 getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
@@ -475,11 +477,15 @@ function WorkspaceDetail({
           </div>
         )}
 
-        {(tab === 'overview' || tab === 'access') && (
+        {(tab === 'overview' || tab === 'access') && archived && (
+          <p className="text-[13px] text-muted-foreground">
+            Unique permissions can&apos;t be scanned while the site is archived. Reactivate it to scan.
+          </p>
+        )}
+        {(tab === 'overview' || tab === 'access') && !archived && (
           <UniquePermissions
             workspaceId={workspace.id}
-            // An archived site can't be read, so it isn't offered for scanning.
-            hasSite={!!workspace.siteUrl && !archived}
+            hasSite={!!workspace.siteUrl}
             summary={scan}
             onSummary={onScan}
             heading={

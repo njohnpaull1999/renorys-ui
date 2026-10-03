@@ -278,6 +278,98 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-03 · Archive state is read from the tenant admin API; archived sites found via getAllSites
+
+**What.** `GraphSiteArchive.status` reads `ArchiveStatus` from the SharePoint
+tenant admin API (`POST /_api/SPO.Tenant/GetSitePropertiesByUrl`: `NotArchived`,
+`RecentlyArchived`, …) and falls back to Graph. When resolving a site's Graph id
+by URL answers 423, it uses `GET /v1.0/sites/getAllSites?$filter=webUrl eq '…'
+&$select=id,webUrl`. `build_archive` passes the admin host (from
+`SHAREPOINT_HOST`). The "reactivated workspace" audit detail now gives the time
+for the state it was reactivated *from*; outside changes read "Changed outside
+Polaris." (not "SharePoint admin center" — the 16:02Z archive was by "SharePoint
+App").
+
+**Why (tenant end-to-end, 2026-10-03).** Once a site is archived, Graph answers
+`423 notAllowed / resourceLocked` for it — by URL, by group root, and by id — so
+the designed v1.0 `archivalDetails` read can't see an archived site at all, and
+the reconciler would leave it at Archiving. The tenant admin API still reads it.
+`getAllSites` still lists the site, but its `webUrl` filter matches only when
+`webUrl` is also selected.
+
+### 2026-10-03 · "Archive isn't turned on" is recognised by Microsoft's error code, and remembered
+
+**What.** `GraphSiteArchive` maps Microsoft 365's real refusal — 400
+`invalidRequest` with inner error `featureNotEnabled` — to
+`ArchiveRefused(code="not_enabled")` with the admin-center remedy, matching the
+code first and the wording only as a fallback. After such a refusal it reports
+`archive_enabled=False` in `facts` for 10 minutes, so eligibility shows "isn't
+turned on" before an owner confirms; a successful archive clears it. Tests use
+the payload recorded from the tenant.
+
+**Why.** The first end-to-end run showed the provisional word list missed
+Microsoft's actual wording ("isn't turned on"), so owners would have seen a
+generic refusal. Microsoft offers no way to ask whether Archive is on; the
+remembered refusal is the cheapest honest signal.
+
+**New:** `services/api/scripts/e2e_site_archive.py` (T0 + T10): creates a lab
+group/site (or `--site`), runs Polaris's `archive_service` with
+`GraphSiteArchive` against the tenant with records in memory (never the
+database), times archive and reactivation, checks the 4-month rule both ways,
+prints the audit trail; `--cleanup` deletes the lab group.
+
+### 2026-10-03 · Microsoft 365 Archive for workspaces implemented (T1–T9); tenant spike pending
+
+**What.** The spec in `docs/specs/m365-archive/` is built, except the two tasks
+that need Microsoft 365 Archive enabled in the tenant (T0 spike, T10 end to
+end). Q1–Q5 resolved as proposed (user: "go with all proposed answers").
+- **Domain** `app/domain/archive.py`: states, eligibility blockers (every
+  reason, not the first), candidates, state transitions incl. the 7-day
+  rollover, outside-Polaris changes and the 4-month re-archive cooldown;
+  `WorkspaceStatus.ARCHIVED`; `Workspace.archive`.
+- **Data** migration `0013` (idempotent), Postgres and memory repositories
+  (`set_archive`, `list_in_flight`); `resolve_gap` keeps an archived workspace
+  Archived.
+- **Provider** `app/providers/archive.py`: `GraphSiteArchive` (beta
+  `archive`/`unarchive`, v1.0 `archivalDetails`, facts from SharePoint REST
+  and Teams channels) and `MockSiteArchive`; every failure is
+  `ArchiveRefused` (409) or `ArchiveUnavailable` (503). Reactivation fallback
+  is a hook, empty until T0.
+- **Service** `app/services/archive_service.py`: eligibility, archive
+  (records Archiving first, restores on failure), reactivate, snooze,
+  `reconcile` (in-flight plus a random sample of active workspaces to catch
+  admin-center archives), `require_active`.
+- **API** `routes/archive.py` (GET/POST archive, POST reactivate, POST
+  snooze); `archive` and `archiveCandidate` on workspace payloads;
+  `/health.m365ArchiveConfigured`; an "archive-candidate" pending action for
+  owners; archived workspaces no longer counted as active. Settings
+  `M365_ARCHIVE_ENABLED` (off by default), `ARCHIVE_SUGGEST_AFTER_DAYS` (180),
+  `ARCHIVE_SNOOZE_DAYS` (90). Timer `reconcile_archive` every 10 minutes.
+- **Guards (R6)**: access grant/revoke, group member changes, migrations into
+  the workspace and permission scans are refused while archived; the access
+  read reports `canManage: false`; the last-activity refresh skips archived
+  sites.
+- **UI, both themes** (`components/shared/workspace-archive.tsx`,
+  `archive-site.tsx`): confirm dialog (consequences, every blocker, reason),
+  archived banner with Reactivate, inactivity suggestion with Keep active;
+  Manage Workspace actions live; My Workspaces / Home row menu Archive… /
+  Reactivate… and an "Archive candidates" filter; modern Needs your attention
+  lists candidates; Archive & Restore's site form and Archived items are live
+  (file-level stays a preview); feature off → shown as not enabled.
+
+**Deviations from the design, and why.**
+- Columns are `archive_*`, not `archived_at` etc.: `workspaces.archived_at`
+  already exists and hides a workspace from every list (design §4 updated).
+- Also refused while archived (not in the spec's list): permission scans and
+  group-member changes — both would hit a site Microsoft 365 has locked.
+- Teams channel checks use `/teams/{id}/channels` with the app's existing
+  Graph permissions; if that's refused the facts are "unknown" and archiving
+  isn't offered (R2.3), which T0 will confirm.
+
+**Rejected.** Polling Microsoft 365 every Active workspace each run (too many
+calls; sampling finds admin-center archives over time); refetching every list
+after an archive (rows update in place from the API response).
+
 ### 2026-10-03 · Microsoft 365 Archive (site level): spec written, decisions D1–D5
 
 **What.** A spec for archiving and reactivating workspaces with Microsoft 365
@@ -4044,6 +4136,85 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-10-03 — Microsoft 365 Archive end to end: PASS
+
+- After the user turned Archive on, the lab site `polarisarchivelab-1650` was
+  found archived at 16:02:39Z by "SharePoint App" (an app identity) although
+  every archive call Polaris made had been refused with `featureNotEnabled`
+  (15:51, 15:57, 15:57:48). Most likely one refused request took effect once
+  the feature came on; not explained by Microsoft's documentation.
+- Probed an archived site: Graph by URL / group root → 423 `resourceLocked`;
+  SharePoint REST → 403; `getAllSites` lists it (filter quirk above); tenant
+  admin `GetSitePropertiesByUrl` → `ArchiveStatus: RecentlyArchived`,
+  `ArchivedBy: SharePoint App`.
+- Fixed the provider (Decisions) and reran `scripts.e2e_site_archive --site …`
+  at 16:10Z: **PASS**. Polaris adopted the outside archive (Recently archived),
+  confirmed the site locked, reactivated through Graph `/unarchive` app-only
+  (202; no 423 fault; Active in ~1 s), then blocked a re-archive under the
+  4-month rule. Microsoft **accepted** an immediate direct re-archive (204), so
+  the 4-month restriction in Microsoft's pricing page is not enforced by Graph
+  — Polaris's own rule is the only guard; the script reactivated again and the
+  lab site was confirmed `NotArchived`.
+- Full API suite from the repo root: 412 passed, 22 skipped.
+- User asked to enable archiving for cloudaventa. Production runs a3dced0,
+  which lacks these fixes (status reads would fail on archived sites), so the
+  flag waits for them to be committed and deployed.
+
+### 2026-10-03 — Archive turned on by the user; waiting for it to take effect
+
+- User reported Microsoft 365 Archive set up in the admin portal. Reran
+  `scripts.e2e_site_archive --site …/polarisarchivelab-1650` at 15:57Z:
+  eligibility fine; archive still refused (`featureNotEnabled`), now shown with
+  the corrected "isn't turned on … Pay-as-you-go services → Archive" message.
+  Microsoft doesn't document how long the switch takes to apply.
+- Started a background retry: every 10 minutes for up to 6 hours, rerun the
+  end-to-end script; stop at the first answer other than "not enabled" (then the
+  full archive → reactivate → cooldown run proceeds). Log in the session
+  scratchpad (`e2e-archive-poll.log`).
+
+### 2026-10-03 — Microsoft 365 Archive end-to-end run: tenant hasn't turned Archive on
+
+- Wrote `scripts/e2e_site_archive.py` and ran it at 15:50Z: created lab group
+  "Polaris Archive Lab 1650" (`ee29688c-5798-4802-bc03-ab6f4ce8bffa`), site
+  `https://cloudaventa.sharepoint.com/sites/polarisarchivelab-1650` (ready in
+  16 s). Eligibility read app-only (template `GROUP#0`, not a hub, no private
+  or shared channels) → eligible. Archive refused by Microsoft 365: 400
+  `invalidRequest` / `featureNotEnabled`, "Microsoft 365 Archive isn't turned
+  on" (request-id `4fa5de46-e9d2-4eea-af8b-f0cb3080566f`). Nothing was
+  archived. Re-called once directly to capture the status code and body.
+- Fixed the not-enabled mapping and added the remembered refusal (Decisions);
+  +3 tests. Full API suite from the repo root: 412 passed, 22 skipped.
+- Lab group left in place for the rerun (`--site …/polarisarchivelab-1650`).
+- Blocked on: the tenant turning on Microsoft 365 Archive (pay-as-you-go
+  billing + the Archive toggle) — a billable admin change for the user.
+
+### 2026-10-03 — Microsoft 365 Archive implementation (T1–T9)
+
+- Spec marked approved; Q1–Q5 resolved as proposed.
+- Code: see Decisions. New tests: `test_archive_domain.py` (23),
+  `test_archive_graph.py` (17), `test_archive_service.py` (20),
+  `test_archive_routes.py` (12), `test_archive_guards.py` (5). Full API suite
+  from the repo root (no `.env`): 409 passed, 22 skipped. `tsc` clean.
+- Migration 0013 verified on disposable `postgres:16` containers
+  (`polaris-arch-test`, removed): upgrade 0012 → 0013, downgrade and back,
+  and a Postgres round trip of the archive record (listed, in flight,
+  cleared).
+- Browser (scratch Playwright, local mock API with `M365_ARCHIVE_ENABLED=true`
+  run from the scratchpad so `services/api/.env` wasn't loaded; one seeded
+  workspace given 400 days of inactivity): suggestion on Home and the
+  candidates filter; archive from the manage page with a reason; banner;
+  read-only access and no scan while archived; reactivate; cooldown blocker;
+  Archive & Restore picker and Archived items — Modern and Classic; plus the
+  earlier manage-link walkthrough (15/15) and a feature-off check (actions
+  shown as not enabled). Fixed during it: the people panel didn't reload after
+  archiving (now keyed by archive state); the scan section said "no
+  SharePoint site" for an archived one; live rows still said "Preview".
+- Not run: anything against the tenant (T0/T10 wait for Microsoft 365 Archive
+  to be enabled). Nothing deployed. The user committed the work in stages as
+  it landed (latest a3dced0).
+- Local servers left running: mock API (archiving on) on 127.0.0.1:8010, web
+  on :3000.
 
 ### 2026-10-03 — Microsoft 365 Archive: research and spec
 
