@@ -22,6 +22,11 @@ import type {
   AccessRole,
   ApiWorkspace,
   ArchiveEligibility,
+  ArchivedFile,
+  FileArchiveJob,
+  FileArchivePreview,
+  FileEntry,
+  Library,
   AuditEvent,
   DirectoryPrincipal,
   GroupDetail,
@@ -320,6 +325,55 @@ export const snoozeArchiveSuggestion = (workspaceId: string, signal?: AbortSigna
     method: 'POST',
     signal,
   })
+
+// --- Microsoft 365 Archive: files (docs/specs/m365-file-archive) ----------
+
+export const getLibraries = (workspaceId: string, signal?: AbortSignal) =>
+  request<Library[]>(v1(`/workspaces/${workspaceId}/libraries`), { signal })
+
+/** A library folder's contents, with each file's archive state. */
+export const getLibraryChildren = (workspaceId: string, driveId: string, folder = '', signal?: AbortSignal) =>
+  request<FileEntry[]>(
+    v1(`/workspaces/${workspaceId}/libraries/${encodeURIComponent(driveId)}/children?folder=${encodeURIComponent(folder)}`),
+    { signal },
+  )
+
+/** What "not modified for N days" would archive (owners). */
+export const previewFileArchive = (
+  workspaceId: string,
+  body: { driveId: string; folder: string; olderThanDays: number },
+  signal?: AbortSignal,
+) => request<FileArchivePreview>(v1(`/workspaces/${workspaceId}/file-archive/preview`), { method: 'POST', body, signal })
+
+/** Start archiving files by rule or by selection (owners). 409 says why not. */
+export const createFileArchiveJob = (
+  workspaceId: string,
+  body: {
+    kind: 'inactive' | 'selection'
+    driveId: string
+    folder: string
+    olderThanDays?: number
+    selection?: { itemId: string; path: string; isFolder: boolean }[]
+    reason?: string
+  },
+  signal?: AbortSignal,
+) => request<FileArchiveJob>(v1(`/workspaces/${workspaceId}/file-archive/jobs`), { method: 'POST', body, signal })
+
+export const getFileArchiveJob = (jobId: string, signal?: AbortSignal) =>
+  request<FileArchiveJob>(v1(`/file-archive/jobs/${jobId}`), { signal })
+
+export const listFileArchiveJobs = (workspaceId: string, signal?: AbortSignal) =>
+  request<FileArchiveJob[]>(v1(`/workspaces/${workspaceId}/file-archive/jobs`), { signal })
+
+export const getArchivedFiles = (workspaceId: string, signal?: AbortSignal) =>
+  request<ArchivedFile[]>(v1(`/workspaces/${workspaceId}/archived-files`), { signal })
+
+/** Reactivate an archived file (owners and members). */
+export const reactivateFile = (workspaceId: string, driveId: string, itemId: string, signal?: AbortSignal) =>
+  request<{ result: 'active' | 'reactivating' }>(
+    v1(`/workspaces/${workspaceId}/libraries/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/reactivate`),
+    { method: 'POST', signal },
+  )
 
 /** Star or unstar a workspace for the signed-in user. Favourites are saved
  *  per user by the service, so they follow the user across devices. */

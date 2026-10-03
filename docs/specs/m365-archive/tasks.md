@@ -22,7 +22,7 @@ Microsoft 365 Archive enabled in cloudaventa (D4).
 | T7 | Guards on the rest of Polaris | R6 | T4 | ✅ done |
 | T8 | Inactivity candidates | R5 | T4 | ✅ done |
 | T9 | UI, both themes | R1.2, R2.1, R3.2, R4.5, R5.2, R7.2, R8.1 | T5, T8 | ✅ done |
-| T10 | Tenant end to end + release | all | T0, T5–T9 | 🟡 e2e PASS against the tenant; release (deploy + flag) pending |
+| T10 | Tenant end to end + release | all | T0, T5–T9 | ✅ e2e PASS; deployed (3c8a5bd) and enabled in cloudaventa |
 
 ## T0 — Tenant spike (blocked on enablement)
 

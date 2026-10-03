@@ -606,3 +606,60 @@ export interface SiteTemplate {
   settings: string[]
   inUseBy: number
 }
+
+// --- Microsoft 365 Archive: files (docs/specs/m365-file-archive) ----------
+
+export interface Library {
+  id: string
+  name: string
+}
+
+/** A file or folder in a library, with its Microsoft 365 Archive state. */
+export interface FileEntry {
+  itemId: string
+  name: string
+  path: string
+  size: number
+  modified: string | null
+  isFolder: boolean
+  /** '' when active; recentlyArchived, fullyArchived or reactivating otherwise. */
+  archiveStatus: string
+}
+
+export interface FileArchivePreview {
+  library: string
+  files: number
+  bytes: number
+  sample: FileEntry[]
+  skipped: { file: FileEntry; reason: string }[]
+}
+
+export type FileArchiveJobStatus = 'Queued' | 'Running' | 'Completed' | 'Completed with problems' | 'Failed'
+
+export interface FileArchiveJob {
+  id: string
+  workspaceId: string
+  kind: 'inactive' | 'selection'
+  library: string
+  folder: string
+  olderThanDays: number | null
+  status: FileArchiveJobStatus
+  totals: { files: number; archived: number; skipped: number; failed: number; bytesArchived: number }
+  requestedBy: string
+  reason: string | null
+  error: string | null
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  items?: { itemId: string; name: string; path: string; size: number; status: string; detail: string | null }[] | null
+}
+
+export interface ArchivedFile {
+  driveId: string
+  library: string
+  itemId: string
+  name: string
+  path: string
+  size: number
+  archiveStatus: string
+}

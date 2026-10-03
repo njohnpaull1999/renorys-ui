@@ -4137,6 +4137,28 @@ does not guarantee order). Schema migration `0007`.
 
 ## Audit log
 
+### 2026-10-03 — Explained the rationale for the archive confirmation's six statements
+
+- User asked why the archive dialog says what it says. Explained which points
+  are Microsoft 365 Archive's own behaviour (sources in
+  `docs/specs/m365-archive/design.md` §1) and which is a Polaris rule (the
+  4-month re-archive block, which Graph didn't enforce in the 2026-10-03 test).
+  No code changed.
+
+### 2026-10-03 — Microsoft 365 Archive switched on for cloudaventa (production)
+
+- User chose "commit, push, then enable". Committed 3c8a5bd (the end-to-end
+  fixes, UI tweaks, `scripts/e2e_site_archive.py`, docs) and pushed to master.
+  The API deploy succeeded at about 16:21Z; migrations were already at 0013.
+- Set `M365_ARCHIVE_ENABLED=true` on Function App `func-polapi-perrm346wmhua`
+  (`rg-polaris-api`). `/health` reported `m365ArchiveConfigured: true` at
+  16:22:23Z.
+- Read-only check through the production API: eligibility for an owned
+  workspace (`ws-06621f52156c`) → configured, can archive, no blockers. Nothing
+  archived in production.
+- The frontend's archive UI ships with the frontend deploy; the API side is
+  live.
+
 ### 2026-10-03 — Microsoft 365 Archive end to end: PASS
 
 - After the user turned Archive on, the lab site `polarisarchivelab-1650` was
