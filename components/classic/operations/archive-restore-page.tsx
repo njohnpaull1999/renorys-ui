@@ -158,6 +158,7 @@ function Overview({ onSelect, m365Available }: { onSelect: (view: View) => void;
               title="Archive files"
               description="Move selected files to Microsoft 365's archive tier. They stay searchable and can be reactivated."
               onClick={() => onSelect('m365-files')}
+              label={m365Available ? 'Open' : 'Preview'}
             />
             <ActionRow
               testId="m365-archive-site"
@@ -170,7 +171,7 @@ function Overview({ onSelect, m365Available }: { onSelect: (view: View) => void;
               <ActionRow
                 testId="m365-archived-items"
                 title="Archived items"
-                description="Workspaces whose sites are archived, with Reactivate for their owners."
+                description="Archived sites and files, with Reactivate."
                 onClick={() => onSelect('archived')}
                 label="Open"
               />
