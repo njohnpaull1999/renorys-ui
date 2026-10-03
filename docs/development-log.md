@@ -278,6 +278,43 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-03 · My Workspaces always links to Manage Workspace, in both themes
+
+**What.** Every "manage" path now opens the Manage Workspace page, on the
+workspace concerned when there is one:
+- Both shells provide `useOpenWorkspace()` (`components/shared/workspace-navigation.tsx`);
+  the `manage` intent (Home quick action / suggestion / AI command box) routes
+  there instead of to the assistant.
+- `ManageWorkspacePage` (Modern and Classic) takes `initialWorkspaceId`,
+  selects it and scrolls it into view once.
+- My Workspaces rows — the full page and Home's card, both themes — share
+  `components/shared/workspace-row-actions.tsx`: the name is a link to the
+  workspace's manage page; a **Manage** button is always visible; the menu is
+  Manage workspace, Open in SharePoint (when the site exists), Migrate content,
+  and the owners' "Mark … applied" items. "Review access" left the row menu —
+  access is managed on the same page.
+- Modern "Needs attention": a policy-violation item opens its own workspace.
+- Classic Home's "View all" now goes to My Workspaces (it had no handler); the
+  Classic shell provides the Modern shell's page navigation for this.
+- The actions column stays pinned at the table's right edge (`DataTable`
+  column `pinned: 'end'`; the classic table's last cells directly), and
+  low-value columns move to the 2xl breakpoint (Modern My Workspaces: Division,
+  Last activity; Home card: Role, Last activity; Classic: Role) so nothing is
+  clipped under the pinned column at 1280 px. Classic Home's card uses a new
+  `compact` table (name, status, actions; sensitivity at 2xl).
+
+**Why.** User: clean up both UIs; in My Workspaces let the user manage their
+workspace and always link to the main Manage Workspace page. Every "Manage"
+before this opened a "Not available yet — … not built" screen, although the
+Manage Workspace page exists and manages access live; and nothing could open
+it on a particular workspace. At a 1280 px window the new actions column was
+cut off in both themes until pinned and the columns rebalanced.
+
+**Alternatives rejected.** Whole-row click (fights the row menu, checkboxes
+and the favourite star); a URL route per workspace (the app is one page with
+shell state — a larger change than asked); container queries for the classic
+card (viewport breakpoints are what the rest of the app uses).
+
 ### 2026-10-03 · Sensitivity labels go on the site first; Exchange is the fallback
 
 **What.** `apply_label` now stamps the label on the site through the
@@ -3913,6 +3950,27 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-10-03 — UI clean-up: My Workspaces → Manage Workspace, both themes
+
+- Code (Decisions): `components/shared/workspace-navigation.tsx`,
+  `components/shared/workspace-row-actions.tsx` (new);
+  `components/shared/data-table.tsx`; both `app-shell.tsx`; both
+  `manage-workspace-page.tsx`; `components/dashboard/{my-workspaces-table,
+  home-workspaces-table,home-dashboard,needs-attention}.tsx`;
+  `components/classic/dashboard/{my-workspaces-table,home-dashboard}.tsx`.
+  `tsc --noEmit` clean (ESLint has no config in the repo).
+- Verified in a browser (scratch Playwright spec, both themes) against a local
+  API run from the scratchpad so `services/api/.env` was not loaded (mock
+  provisioner, seeded in-memory data, user eleanor.vance@contoso.com) and
+  `next dev` on :3000: 10/10 — Home name → manage page on that workspace; My
+  Workspaces Manage button and menu → that workspace; Home's manage action,
+  Classic's suggestion and AI box → the page, no "Not available yet"; Classic
+  View all; every Manage button fully on screen at 1280 px. Screenshots
+  reviewed; fixed clipping found that way (pinned column, breakpoints, Classic
+  Home `compact`).
+- Local servers left running for the user: mock API on 127.0.0.1:8010, web on
+  :3000. Not committed; not deployed.
 
 ### 2026-10-03 — "Yes to all": site-first labels, log conflicts resolved, probe checked
 
