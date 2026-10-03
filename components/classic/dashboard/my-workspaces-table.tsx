@@ -96,7 +96,7 @@ export function MyWorkspacesTable({
               <TableHead className="pl-4">Workspace</TableHead>
               <TableHead className="hidden md:table-cell">Division</TableHead>
               <TableHead className="hidden lg:table-cell">Sensitivity</TableHead>
-              <TableHead className="hidden xl:table-cell">Role</TableHead>
+              <TableHead className="hidden 2xl:table-cell">Role</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="hidden lg:table-cell">
                 Certification
@@ -143,7 +143,7 @@ export function MyWorkspacesTable({
                 <TableCell className="hidden lg:table-cell">
                   <SensitivityBadge sensitivity={w.sensitivity} />
                 </TableCell>
-                <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">
+                <TableCell className="hidden text-sm text-muted-foreground 2xl:table-cell">
                   {w.role}
                 </TableCell>
                 <TableCell>

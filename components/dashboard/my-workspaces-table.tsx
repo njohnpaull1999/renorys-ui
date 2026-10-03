@@ -142,7 +142,7 @@ export function MyWorkspacesTable({
       id: 'division',
       header: 'Division',
       sortValue: (w) => w.division,
-      className: 'hidden md:table-cell',
+      className: 'hidden 2xl:table-cell',
       cell: (w) => <span className="text-foreground/80">{w.division}</span>,
     },
     {
@@ -195,7 +195,7 @@ export function MyWorkspacesTable({
       id: 'activity',
       header: 'Last activity',
       sortValue: (w) => (w.lastActivityAt ? new Date(w.lastActivityAt).getTime() : null),
-      className: 'hidden xl:table-cell',
+      className: 'hidden 2xl:table-cell',
       cell: (w) => (
         <span className="tabular-nums text-foreground/80" title={w.lastActivityAt ? undefined : 'Not read from SharePoint yet'}>
           {formatDate(w.lastActivityAt) ?? '—'}
