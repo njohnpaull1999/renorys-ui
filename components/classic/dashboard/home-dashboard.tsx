@@ -17,6 +17,8 @@ import { AICommandPanel } from '@/components/classic/dashboard/ai-command-panel'
 import { GovernanceOverview } from '@/components/classic/dashboard/governance-overview'
 import { PendingActions } from '@/components/classic/dashboard/pending-actions'
 import { MyWorkspacesTable } from '@/components/classic/dashboard/my-workspaces-table'
+import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
+import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { RecentActivity } from '@/components/classic/dashboard/recent-activity'
 import { CreateFlow } from '@/components/classic/workspace/create-flow'
 import { DataSourceBanner } from '@/components/shared/data-source'
@@ -53,7 +55,12 @@ export function HomeDashboard() {
   // table without a page reload.
   const [refreshKey, setRefreshKey] = useState(0)
 
+  const openWorkspace = useOpenWorkspace()
+  const navigate = useShellNavigation()
+
   function start(intent: string, seed = '') {
+    // Managing a workspace is a page, not a conversation.
+    if (intent === 'manage') return openWorkspace(null)
     setFlow({ key: Date.now(), intent, seed })
   }
 
@@ -84,7 +91,7 @@ export function HomeDashboard() {
                     Workspaces you own, co-own or review across divisions.
                   </CardDescription>
                   <CardAction>
-                    <Button variant="ghost" size="sm">
+                    <Button variant="ghost" size="sm" onClick={() => navigate('my-workspaces')}>
                       View all
                       <ArrowRight className="size-3.5" />
                     </Button>

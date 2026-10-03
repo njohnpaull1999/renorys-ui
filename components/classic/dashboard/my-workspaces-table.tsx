@@ -2,8 +2,6 @@
 // Polaris Classic: the origin/master version of components/dashboard/my-workspaces-table.tsx, kept for the Classic theme.
 
 import { useState } from 'react'
-import { MoreHorizontal, SlidersHorizontal, TriangleAlert } from 'lucide-react'
-
 
 import type { Workspace } from '@/lib/view-models'
 import { listMyWorkspaces, resolveControlGap } from '@/lib/api/client'
@@ -11,7 +9,6 @@ import { toWorkspace } from '@/lib/api/adapters'
 import { useSectionData } from '@/hooks/use-section-data'
 import { useCurrentUser } from '@/hooks/use-current-user'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToneBadge } from '@/components/classic/shared/status'
 import {
@@ -22,13 +19,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { SensitivityBadge, StatusBadge } from '@/components/classic/shared/status-badge'
+import { WorkspaceNameLink, WorkspaceRowActions } from '@/components/shared/workspace-row-actions'
 
 type Filter = 'all' | 'owned' | 'attention'
 
@@ -109,7 +101,9 @@ export function MyWorkspacesTable({
               <TableHead className="hidden lg:table-cell">
                 Certification
               </TableHead>
-              <TableHead className="w-10 pr-4" />
+              <TableHead className="w-32 pr-4">
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -136,9 +130,7 @@ export function MyWorkspacesTable({
                 <TableCell className="pl-4">
                   <div className="flex items-center gap-3">
                     <div className="flex flex-col">
-                      <span className="text-sm font-medium text-foreground">
-                        {w.name}
-                      </span>
+                      <WorkspaceNameLink workspace={w} className="text-sm font-medium" />
                       <span className="text-xs text-muted-foreground">
                         {w.type}
                       </span>
@@ -170,49 +162,13 @@ export function MyWorkspacesTable({
                   {w.certificationDue ?? '—'}
                 </TableCell>
                 <TableCell className="pr-4">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Actions for ${w.name}`}
-                          className="opacity-60 group-hover:opacity-100"
-                        />
-                      }
-                    >
-                      <MoreHorizontal className="size-4" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-56">
-                      <DropdownMenuItem onClick={() => onManage('manage')}>
-                        <SlidersHorizontal />
-                        Manage
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => onManage('review')}>
-                        Review access
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => onManage('migrate')}>
-                        Migrate content
-                      </DropdownMenuItem>
-                      {w.controlGaps.map((gap) => {
-                        const key = `${w.id}:${gap.stepKey}`
-                        const canResolve = Boolean(user && w.role === 'Owner') ||
-                          Boolean(user && w.role === 'Secondary Owner')
-                        return (
-                          <DropdownMenuItem
-                            key={gap.stepKey}
-                            disabled={!canResolve || resolving === key}
-                            onClick={() => markApplied(w, gap.stepKey)}
-                          >
-                            <TriangleAlert />
-                            {resolving === key
-                              ? 'Confirming…'
-                              : `Mark "${gap.label}" applied`}
-                          </DropdownMenuItem>
-                        )
-                      })}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <WorkspaceRowActions
+                    workspace={w}
+                    onMigrate={() => onManage('migrate')}
+                    canResolve={Boolean(user) && (w.role === 'Owner' || w.role === 'Secondary Owner')}
+                    resolvingKey={resolving}
+                    onMarkApplied={(stepKey) => markApplied(w, stepKey)}
+                  />
                 </TableCell>
               </TableRow>
             ))}

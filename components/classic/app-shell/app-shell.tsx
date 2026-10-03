@@ -21,6 +21,8 @@ import { TemplatesPage } from '@/components/classic/administration/templates-pag
 import { PoliciesPage } from '@/components/classic/administration/policies-page'
 import { CertificationsPage } from '@/components/classic/governance/certifications-page'
 import { RecertifyRenewPage } from '@/components/classic/governance/recertify-renew-page'
+import { OpenWorkspaceProvider, type ManageTarget } from '@/components/shared/workspace-navigation'
+import { ShellNavigationProvider } from '@/components/app-shell/app-shell'
 
 function titleFor(id: string) {
   return allNavPages.find((i) => i.id === id)?.label ?? 'Home'
@@ -44,16 +46,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The migration just started from New migration, marked on Migration
   // history until the user navigates elsewhere.
   const [startedMigrationId, setStartedMigrationId] = useState<string | null>(null)
+  // Which workspace Manage Workspace opens on: set by `openWorkspace`, cleared
+  // when the page is reached from the sidebar.
+  const [manageTarget, setManageTarget] = useState<ManageTarget>({ workspaceId: null, key: 0 })
 
   function navigate(id: string) {
     setStartedMigrationId(null)
+    if (id === 'manage-workspace') setManageTarget((t) => ({ workspaceId: null, key: t.key + 1 }))
     setActiveItem(id)
+  }
+
+  function openWorkspace(workspaceId?: string | null) {
+    setStartedMigrationId(null)
+    setManageTarget((t) => ({ workspaceId: workspaceId ?? null, key: t.key + 1 }))
+    setActiveItem('manage-workspace')
   }
 
   function startFlow(intent: string) {
     // Migration has its own page rather than a conversational flow.
     if (intent === 'migrate' && isApiConfigured) {
       setActiveItem('migrations')
+      return
+    }
+    // So has managing a workspace: the assistant has nothing for it.
+    if (intent === 'manage') {
+      openWorkspace(null)
       return
     }
     setFlow({ key: Date.now(), intent })
@@ -99,7 +116,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } else if (activeItem === 'create-workspace') {
     content = <CreateWorkspacePage onStart={() => startFlow('create')} />
   } else if (activeItem === 'manage-workspace') {
-    content = <ManageWorkspacePage key={refreshKey} />
+    content = (
+      <ManageWorkspacePage
+        key={`${refreshKey}:${manageTarget.key}`}
+        initialWorkspaceId={manageTarget.workspaceId}
+      />
+    )
   } else if (activeItem === 'templates') {
     content = <TemplatesPage />
   } else if (activeItem === 'policies') {
@@ -113,6 +135,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
+    <ShellNavigationProvider value={navigate}>
+    <OpenWorkspaceProvider value={openWorkspace}>
     <SidebarProvider>
       <AppSidebar activeItem={activeItem} onNavigate={navigate} />
       {/* min-w-0: a wide table scrolls inside its own box instead of pushing
@@ -125,6 +149,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <CreateFlow key={flow.key} intent={flow.intent} onClose={closeFlow} />
       )}
     </SidebarProvider>
+    </OpenWorkspaceProvider>
+    </ShellNavigationProvider>
   )
 }
 

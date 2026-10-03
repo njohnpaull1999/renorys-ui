@@ -10,12 +10,14 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Panel } from '@/components/shared/panel'
 import type { Tone } from '@/components/shared/status'
+import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 
 type Kind = 'violation' | 'approval' | 'certification'
 
 interface AttentionItem {
   key: string
   kind: Kind
+  workspaceId: string
   workspace: string
   reason: string
   /** Short status for the row's status column. */
@@ -58,6 +60,7 @@ export function attentionItems(workspaces: Workspace[]): AttentionItem[] {
       items.push({
         key: `${w.id}:violation`,
         kind: 'violation',
+        workspaceId: w.id,
         workspace: w.name,
         reason:
           w.controlGaps.length > 0
@@ -72,6 +75,7 @@ export function attentionItems(workspaces: Workspace[]): AttentionItem[] {
       items.push({
         key: `${w.id}:approval`,
         kind: 'approval',
+        workspaceId: w.id,
         workspace: w.name,
         reason: 'Second-person approval',
         status: 'Awaiting',
@@ -83,6 +87,7 @@ export function attentionItems(workspaces: Workspace[]): AttentionItem[] {
       items.push({
         key: `${w.id}:certification`,
         kind: 'certification',
+        workspaceId: w.id,
         workspace: w.name,
         reason: 'Ownership and access recertification',
         status: 'Due',
@@ -111,6 +116,7 @@ export function NeedsAttention({
   onStart: (intent: string) => void
   onViewAll: () => void
 }) {
+  const openWorkspace = useOpenWorkspace()
   const items = attentionItems(workspaces)
   const shown = items.slice(0, LIMIT)
 
@@ -149,7 +155,7 @@ export function NeedsAttention({
                 <button
                   type="button"
                   data-testid="attention-item"
-                  onClick={() => onStart(item.intent)}
+                  onClick={() => (item.intent === 'manage' ? openWorkspace(item.workspaceId) : onStart(item.intent))}
                   aria-label={`${view.action}: ${view.label}, ${item.workspace}`}
                   className="grid w-full grid-cols-[9.5rem_minmax(0,1fr)_auto] items-center gap-x-4 py-2 text-left transition-colors duration-150 hover:bg-muted/30 focus-visible:bg-muted/40 focus-visible:outline-none md:grid-cols-[9.5rem_minmax(0,1fr)_5.5rem_4.5rem]"
                 >

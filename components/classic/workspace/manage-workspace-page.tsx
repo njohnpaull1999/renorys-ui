@@ -37,6 +37,7 @@ import {
 import { UniquePermissions, formatScanTime } from '@/components/classic/workspace/unique-permissions'
 import { WorkspaceAccessPanel } from '@/components/classic/workspace/workspace-access-panel'
 import { displayText } from '@/lib/branding'
+import { useScrollIntoViewOnce } from '@/components/shared/workspace-navigation'
 
 /**
  * Per-workspace management: a catalog to pick from, a detail pane for the
@@ -59,9 +60,15 @@ import { displayText } from '@/lib/branding'
 
 const identity = <T,>(x: T) => x
 
-export function ManageWorkspacePage() {
+export function ManageWorkspacePage({
+  initialWorkspaceId = null,
+}: {
+  /** Open on this workspace (from a My Workspaces row); otherwise the first. */
+  initialWorkspaceId?: string | null
+} = {}) {
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialWorkspaceId)
+  const scrollToInitial = useScrollIntoViewOnce()
   const [error, setError] = useState<string | null>(null)
   const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
   const [filter, setFilter] = useState<Filter>('all')
@@ -170,6 +177,8 @@ export function ManageWorkspacePage() {
               <button
                 key={w.id}
                 type="button"
+                ref={w.id === initialWorkspaceId ? scrollToInitial : undefined}
+                aria-current={(selected?.id ?? filtered[0]?.id) === w.id ? 'true' : undefined}
                 onClick={() => setSelectedId(w.id)}
                 className={cn(
                   'flex flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-left transition-colors',

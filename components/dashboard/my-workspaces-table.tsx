@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ListFilter, MoreHorizontal, SlidersHorizontal, TriangleAlert } from 'lucide-react'
+import { ListFilter } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import type { Sensitivity, Workspace, WorkspaceStatus } from '@/lib/view-models'
@@ -25,6 +25,7 @@ import { SensitivityBadge, WorkspaceStatusIndicator } from '@/components/shared/
 import { DataTable, type DataTableColumn } from '@/components/shared/data-table'
 import { CountTabs, ExportButton, ListSearch } from '@/components/shared/list-page'
 import { WorkspaceTypeChip, workspaceTypeLabel } from '@/components/shared/product-marks'
+import { WorkspaceNameLink, WorkspaceRowActions } from '@/components/shared/workspace-row-actions'
 
 type Filter = 'all' | 'owned' | 'attention'
 
@@ -132,7 +133,7 @@ export function MyWorkspacesTable({
       className: 'min-w-[15rem]',
       cell: (w) => (
         <div className="flex min-w-0 flex-col py-1">
-          <span className="truncate text-sm font-semibold text-foreground">{w.name}</span>
+          <WorkspaceNameLink workspace={w} className="text-sm" />
           <span className="truncate text-xs text-muted-foreground">{siteName(w) ?? w.division}</span>
         </div>
       ),
@@ -205,44 +206,15 @@ export function MyWorkspacesTable({
       id: 'actions',
       header: <span className="sr-only">Actions</span>,
       align: 'end',
-      className: 'w-12',
+      className: 'w-32',
       cell: (w) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Actions for ${w.name}`}
-                className="text-muted-foreground"
-              />
-            }
-          >
-            <MoreHorizontal className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem onClick={() => onManage('manage')}>
-              <SlidersHorizontal />
-              Manage
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onManage('review')}>Review access</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onManage('migrate')}>Migrate content</DropdownMenuItem>
-            {w.controlGaps.map((gap) => {
-              const key = `${w.id}:${gap.stepKey}`
-              const canResolve = Boolean(user && (w.role === 'Owner' || w.role === 'Secondary Owner'))
-              return (
-                <DropdownMenuItem
-                  key={gap.stepKey}
-                  disabled={!canResolve || resolving === key}
-                  onClick={() => markApplied(w, gap.stepKey)}
-                >
-                  <TriangleAlert />
-                  {resolving === key ? 'Confirming…' : `Mark "${gap.label}" applied`}
-                </DropdownMenuItem>
-              )
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <WorkspaceRowActions
+          workspace={w}
+          onMigrate={() => onManage('migrate')}
+          canResolve={Boolean(user) && isOwned(w)}
+          resolvingKey={resolving}
+          onMarkApplied={(stepKey) => markApplied(w, stepKey)}
+        />
       ),
     },
   ]
