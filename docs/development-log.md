@@ -278,6 +278,36 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-03 · Microsoft 365 Archive (site level): spec written, decisions D1–D5
+
+**What.** A spec for archiving and reactivating workspaces with Microsoft 365
+Archive, in `docs/specs/m365-archive/`: `requirements.md` (R1–R8 with EARS
+acceptance criteria, N1–N5, open questions Q1–Q5), `design.md` (sourced
+platform facts, architecture, state machine, migration 0013, provider adapter,
+API, UI, error mapping, tests, risks) and `tasks.md` (T0–T10, traced to the
+requirements, test-first). No code.
+
+**Decisions (product owner, via questions):** D1 owners archive directly, no
+approval; D2 manual archiving plus inactivity suggestions, never automatic; D3
+owners reactivate directly; D4 the tenant enables Microsoft 365 Archive itself
+(the user will). D5 site level only this release (proposed, Q1). Blob archive
+deferred, as asked.
+
+**Why this shape.** Graph's `site: archive`/`unarchive` (beta) accept
+`Sites.FullControl.All` app-only — already granted — and archive status is in
+v1.0, so no new permission or PowerShell is needed for the main path. Beta and
+a reported `/unarchive` 423 platform fault make an adapter and a reactivation
+fallback necessary; a tenant spike (T0) decides the fallback and the exact
+"not enabled" error before the provider is finished. Polaris records
+"Archiving" before calling Microsoft 365 and a timer reconciles, so a crash
+mid-call can't lose state. Teams with private/shared channels are blocked
+(Microsoft would archive only part of them) pending Q2.
+
+**Alternatives rejected.** Approval-gated archive (user chose direct, D1);
+automatic archive on inactivity (D2); PowerShell as the main path (needs
+admin auth; app-only unverified — kept only as a fallback candidate);
+file-level archive now (known client gaps; Q1).
+
 ### 2026-10-03 · No raw 500s: Microsoft 365 failures degrade, faults explain themselves
 
 **What.**
@@ -4014,6 +4044,25 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-10-03 — Microsoft 365 Archive: research and spec
+
+- Found the 2026-09-27 archive design documents named in this log
+  (`docs/design/m365-archive-capability.md`, `archive-architecture.md`,
+  `archive-implementation-plan.md`, `wp1a-entra-authentication.md`) are not
+  in the repository or its git history, and no Claude transcript for this
+  project wrote them (a search of the home folder was stopped before it
+  finished, so other locations weren't ruled out); the Archive & Restore page still cites
+  `archive-architecture.md`. Their content couldn't be recovered; the
+  platform research was redone and is recorded with sources in
+  `docs/specs/m365-archive/design.md` §1.
+- Read Microsoft Learn: Microsoft 365 Archive overview, set-up, manage,
+  states, pricing; Graph `site: archive`/`site: unarchive` (beta),
+  `siteArchivalDetails` (v1.0); a Microsoft Q&A thread on `/unarchive` 423.
+- Asked the user four questions (who archives, triggers, reactivation, tenant
+  enablement); answers recorded as D1–D4.
+- Wrote `docs/specs/m365-archive/requirements.md`, `design.md`, `tasks.md`.
+- No code, no tenant changes, nothing deployed.
 
 ### 2026-10-03 — 500s on `/workspaces/{id}/access` and `/workspaces?mine=true`
 
