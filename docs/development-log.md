@@ -278,6 +278,46 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-03 · Microsoft 365 Archive for files: rule and picker, file by file, owners archive, members reactivate
+
+**What.** File-level Microsoft 365 Archive, specified in `docs/specs/m365-file-archive/`
+(requirements, design, tasks F0–F7) and built end to end:
+- **Domain** `app/domain/file_archive.py`: skip rules (already archived; OneNote
+  and `.aspx`; Site Assets; reactivated by Polaris in the last 120 days), rule
+  plans (inclusive age cutoff), selection plans, job/item states and totals.
+- **Data** migration `0014` (idempotent): `file_archive_jobs`,
+  `file_archive_items`, `file_reactivations`; Postgres and memory repositories.
+- **Provider** `app/providers/file_archive.py`: `GraphFileArchive` on the site
+  archive's Graph client (beta `archive`/`unarchive`, beta children for
+  `file.archiveStatus`, v1.0 list items `_FileArchiveStatus` for the archived
+  list); `MockFileArchive` for local and tests.
+- **Service and API**: libraries, browse, preview, jobs (202 + background
+  processing, 200 files per pass, throttling pauses, "not enabled" fails the
+  job with the reason, other refusals fail only that file), job detail,
+  archived files, reactivate; timer `run_file_archive_jobs` every 2 minutes.
+  Audited: "started/finished archiving files in", "reactivated a file in".
+- **UI** `components/shared/file-archive.tsx`, used by both themes:
+  `FileArchiveForm` (owned workspaces with an active site → library → *Inactive
+  files* with folder, age and Preview, or *Choose files* with a checkbox folder
+  browser; consequences; reason; live job progress with per-file outcomes) and
+  `ArchivedFilesList` (Reactivate for owners and members). Archive & Restore →
+  "Archive files" is live when `/health.m365ArchiveConfigured`; Archived items
+  now has Sites and Files sections. The `m365FileArchiveAvailable` flag is gone.
+
+**Why.** User answers: owners only archive; both an inactivity rule and a
+picker; owners and members reactivate; SharePoint's own Archive action stays on
+(so the archived list reads Microsoft 365's state, not just Polaris's jobs).
+Tenant spike (design §1): folder archive needs `Prefer: respond-async`, fails on
+recently changed folders and reports no per-file outcome, so Polaris expands
+folders and archives file by file. Graph doesn't enforce the 120-day
+re-archive rule, so Polaris records its own reactivations and skips those files.
+
+**Rejected.** Folder-level async archive (above). Members archiving (user chose
+owners only). Reading status with `$select` (beta drops `archiveStatus` then).
+
+**Follow-ups.** Jobs list in the UI (the API has it); a reviewer sees archived
+files but no Reactivate, which matches the API's roles.
+
 ### 2026-10-03 · Archive state is read from the tenant admin API; archived sites found via getAllSites
 
 **What.** `GraphSiteArchive.status` reads `ArchiveStatus` from the SharePoint
@@ -4136,6 +4176,36 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-10-03 — Microsoft 365 Archive for files (F0–F7)
+
+- User asked to move on to archiving files; answered the four questions (owners
+  archive; rule and picker; owners and members reactivate; leave SharePoint's
+  Archive action on).
+- F0 tenant spike on the lab site `polarisarchivelab-1650` (findings in
+  `docs/specs/m365-file-archive/design.md` §1). Wrote requirements, design and
+  tasks.
+- F1–F5 built test-first (domain 12, Graph 11, service 12, routes 7 tests).
+  Migration 0014 upgrade/downgrade checked on a local Docker Postgres 16, never
+  the Neon database.
+- F7 `scripts.e2e_file_archive` against the lab site, app-only, records in
+  memory: **PASS** (2 archived, OneNote skipped, download 423 while archived,
+  reactivated, download 200). Run without `--cleanup`: the test folder
+  `PolarisFileArchiveE2E/<time>` is still on the lab site, with `model.xlsx`
+  archived.
+- The user committed and pushed the backend, types and client as cdbcb7f.
+- F6 UI: added `components/shared/file-archive.tsx` and wired it into both
+  `archive-restore-page.tsx` files. `tsc` clean. Playwright walkthrough
+  (scratchpad) against a local mock API at 1280 px: Modern rule archive with
+  preview and job progress, Classic picker archive, archived files and
+  Reactivate in both themes, with no horizontal scroll. 4/4 passed. Two failures
+  on the way were the test's (the mock API lacked `CORS_ORIGINS`; a count
+  assertion), not the UI.
+- Full API suite from the repo root: 454 passed, 22 skipped.
+- Production: `M365_ARCHIVE_ENABLED` is already true, so once cdbcb7f's deploy
+  runs migration 0014 the file-archive API is live there. Not checked from this
+  session. The user committed and pushed the UI as 7765503 and 14f873c (the
+  latter: the files row says "Open" when live).
 
 ### 2026-10-03 — Explained the rationale for the archive confirmation's six statements
 
