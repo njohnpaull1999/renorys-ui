@@ -278,6 +278,51 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-03 · Sensitivity labels applied app-only through Exchange Online
+
+**What.** The provisioning step `apply_label` now labels the workspace's
+Microsoft 365 group with `Set-UnifiedGroup -SensitivityLabelId`, run by
+PowerShell as the Polaris Workspace API app with its certificate — no user,
+no delegated token. Microsoft syncs the group's label to the SharePoint
+site on its own (observed ~6 min). New `app/providers/exchange_labels.py`
+(`ExchangeLabeler`, `build_labeler`); `GraphProvisioner` takes it as
+`exchange_labels`; `Dockerfile.functions` installs PowerShell and
+ExchangeOnlineManagement 3.10.1 (pinned); optional `EXCHANGE_ORGANIZATION`
+setting, derived from `SHAREPOINT_HOST` when unset. The certificate is the
+one already deployed for SharePoint REST (`SHAREPOINT_CERT_PEM`/`_KEY_PEM`);
+`sharepoint_rest.certificate_pems` now loads it for both.
+
+**Why.** Graph's `assignedLabels` rejects app-only tokens outright, so the
+old step could only ever record "a human must apply this label". Proven on
+the tenant today that the app identity can label groups through Exchange
+for all four labels (they were republished with Groups & sites scope after
+2026-09-27) and that the label reaches the site.
+
+**Alternatives (user's choice, 2026-10-03).** Calling Exchange's internal
+REST endpoint from Python (fast, no new runtime, but undocumented); a
+separate queue-fed PowerShell function (lean API image, but new
+infrastructure and asynchronous); a user-assigned managed identity instead
+of the certificate (nothing to rotate, but unproven in this hosting setup).
+Chose the supported cmdlet in the API image, with the proven certificate.
+
+**Details worth knowing.** Secrets go to pwsh in environment variables;
+the script goes by `-EncodedCommand` (not `-Command -`, which runs stdin a
+line at a time). The certificate is round-tripped through PKCS#12 so its
+key can sign on Linux. A new group can take minutes to reach Exchange, so
+the script waits up to 8 minutes for it. An unscoped/unknown label or a
+sign-in failure is a control gap with a remedy; a slow group, a timeout or
+a mismatched read-back is a retryable failure. Removed the Graph write.
+
+**Tests.** `tests/test_exchange_labels.py` (13). End to end:
+`scripts/e2e_sensitivity_label.py` submits a real workspace through the
+API, checks the label step succeeded, then — as the app, no user — reads
+the group's label from Graph and polls the site's label in SharePoint.
+
+**Follow-ups.** Deploy (image must be rebuilt), then run the E2E against
+the deployed API. Certificate expires 2027-09-24; Key Vault is the target
+home for it. The Exchange Administrator role is broader than labelling
+needs — narrow it if a scoped Exchange role covers `Set-UnifiedGroup`.
+
 ### 2026-09-30 · Modern sidebar: Operations above Governance
 
 `components/app-shell/nav-config.ts` (Modern only): the Operations group
@@ -4790,6 +4835,43 @@ does not guarantee order). Schema migration `0007`.
     - a redundant counter label.
 - **Not done:** no commit, push, merge or stash changes; no backend, API,
   database, Entra, Graph, Microsoft 365, Azure or deployment changes.
+
+### 2026-10-03 — Sensitivity labels app-only: tenant re-checked, capability proven on a probe group
+
+- Request: labels applied by a service identity with no user involved, and a
+  full end-to-end test that a new site gets its label unattended.
+- Read-only checks: `Group.Unified` setting now has `EnableMIPLabels=True`
+  (was missing on 2026-09-24). Polaris Workspace API app (`5247dfcc…`, SP
+  `39271b48…`) holds `Exchange.ManageAsApp`, the Exchange Administrator
+  directory role, and certificate `CN=Polaris Exchange labels` (expires
+  2027-09-24). Graph's sensitivityLabels list is forbidden to the CLI
+  token, so label scope was tested directly instead.
+- Created disposable group `polaris-label-probe-1791023530`
+  (`34d64998-51e2-4445-9340-79cc1bff2993`). With native `pwsh` +
+  ExchangeOnlineManagement 3.10.1, signed in app-only with the certificate
+  and ran `Set-UnifiedGroup -SensitivityLabelId` for all four labels in
+  `0004_seed_purview_labels.py`: **all four accepted**, Exchange read each
+  back, Graph `assignedLabels` shows the last (External Limited). So the
+  2026-09-27 blocker (labels not scoped to Groups & sites) has been fixed in
+  Purview since, and the GUIDs in `0004` are still correct.
+- The group's SharePoint site (created on first Graph access) showed no
+  label immediately afterwards (`SensitivityLabel` all zeros via app-only
+  SharePoint REST) — rechecking for group-to-site sync delay before drawing
+  a conclusion. Probe group still exists; to be deleted after.
+- ~6 minutes later SharePoint reported `SensitivityLabelInfo: External
+  Limited` on the probe site: the group's label syncs to the site on its
+  own. Chain proven: app identity → Exchange labels group → site.
+- User chose: PowerShell in the API image; the app's existing certificate.
+  Implemented (see Decisions). First real run of the new `ExchangeLabeler`
+  failed — `pwsh -Command -` executes stdin line by line, breaking
+  multi-line blocks — fixed with `-EncodedCommand`; second run labelled the
+  probe group Internal in 4.3 s, confirmed in Graph. Full suite 264 pass /
+  22 skipped, same 4 pre-existing environment failures.
+- Deleted the probe group.
+- Noticed the local `services/api/.env` still sets `MIGRATION_STATUS_QUEUE_URL`
+  (production queue) and `DATABASE_URL` (production Neon) — the likely
+  configuration of last week's stale container. Did not run a local API
+  because of it; flagged to the user, file not edited.
 
 <<<<<<< HEAD
 ### 2026-09-27 — Exchange Online label route inspected (read only); merge clean-up found
