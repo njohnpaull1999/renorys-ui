@@ -278,6 +278,49 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-03 · Restoring archived sites: every reactivation is a tracked restore, announced in app and by email
+
+**What.** `docs/specs/m365-site-restore/` (requirements RD1–RD3, design, tasks S1–S7), built:
+- **Domain** `app/domain/site_restore.py` (Reactivating → Restored | Failed;
+  expected "Immediate" from Recently archived, otherwise "Up to 24 hours";
+  flagged once if still reactivating after 25 h) and `app/domain/notifications.py`
+  (recipients = whoever started it + the owners, once each; one notification per
+  restore, kind and recipient via a dedupe key).
+- **Data** migration `0015` (idempotent): `site_restores`, `notifications`
+  (unique `(tenant_id, dedupe_key)`); memory and Postgres repositories.
+- **Tracking** in `archive_service`: `reactivate` records a restore; `_apply`
+  → `restore_service.track` completes it when Microsoft 365 reports Active,
+  fails it if it's reported archived again, and records a restore "outside
+  Polaris" when a site comes back from the SharePoint admin center. The
+  existing `reconcile_archive` timer (10 min) also flags overdue restores and
+  retries failed emails (up to 3 attempts). Tracking errors are logged, never
+  undo the state Microsoft 365 reported.
+- **Email** `app/providers/mail.py`: `GraphMailer` (`POST /users/{sender}/sendMail`,
+  not saved to Sent Items) and `MockMailer`. Off unless `NOTIFICATION_SENDER` is
+  set; `APP_URL` adds an "Open in Polaris" link; `/health.emailConfigured`.
+- **API** `routes/restores.py`: `GET /site-restores?open=`, `GET /notifications`,
+  `POST /notifications/{id}/read`, `POST /notifications/read-all`.
+- **UI** `components/shared/restore-jobs.tsx` (Restore jobs: All / In progress,
+  polls every 30 s while anything is reactivating) and
+  `components/shared/notification-bell.tsx` (unread badge, menu, Mark all read,
+  click opens the workspace). The bell replaces the static bells in both top
+  bars, including Classic's hard-coded "4 new". Modern's Restore jobs tab and a
+  Classic "Restore jobs" row appear when archiving is on.
+
+**Why.** User answers: owners only restore (as today); a Restore jobs tab;
+in-app and email notification. Reactivation already existed; what was missing
+was knowing when a site that takes up to 24 hours is back, and telling people.
+
+**Rejected.** Member restore requests with owner approval and admin restores of
+orphaned sites (user chose owners only). A separate restore timer (the archive
+reconciler already reads every in-flight site). Mail.Send without a mailbox
+scope (the app could then send as anyone).
+
+**Follow-ups.** Tenant setup for email (Mail.Send, scoped to a sender mailbox),
+then `NOTIFICATION_SENDER` and `APP_URL` on the Function App. Run
+`scripts.e2e_site_archive --site …/polarisarchivelab-1650` to check a real
+restore end to end.
+
 ### 2026-10-03 · Microsoft 365 Archive for files: rule and picker, file by file, owners archive, members reactivate
 
 **What.** File-level Microsoft 365 Archive, specified in `docs/specs/m365-file-archive/`
@@ -4176,6 +4219,34 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-10-03 — Restoring archived sites (S1–S6)
+
+- User asked to move on to restoring archived sites. Found reactivation already
+  built (owners). Asked three questions; answers: owners only; Restore jobs tab;
+  in-app + email notifications.
+- Surveyed the code (no notifications, no email, Restore jobs disabled in Modern
+  and absent in Classic). Wrote `docs/specs/m365-site-restore/`.
+- S1–S5 test-first: domain 7, service 11, mailer 4, routes 2 tests. Full API
+  suite from the repo root: 478 passed, 22 skipped.
+- Migration 0015 upgrade → downgrade → upgrade, and both Postgres repositories,
+  checked on a throwaway local Docker Postgres 16 (container `polaris-pgcheck`,
+  removed afterwards), with alembic run from the scratchpad so
+  `services/api/.env` (production Neon) was never loaded.
+- The user committed and pushed the backend and spec as 1955b5c and 7a30d00 while
+  the UI was being built. So migration 0015 reaches production with the next
+  API deploy. Email stays off there (no `NOTIFICATION_SENDER`). Not checked from
+  this session.
+- S6 UI: notification bell (both top bars), Restore jobs (both themes). `tsc`
+  clean. Playwright walkthrough (scratchpad `site-restore.spec.ts`) against a
+  local mock API (`serve_restore.py`: archiving on, mock mailer, one workspace
+  seeded long-archived): reactivate → Reactivating row; immediate restore →
+  Restored row + unread bell → open the notification → workspace opens; Classic
+  list and bell; phone width (390 px) menu fits. 4/4 passed.
+- `scripts/e2e_site_archive.py` now tracks the restore and prints the owner's
+  notification. Not run against the tenant this time.
+- The user committed and pushed the UI and script as 340bdc7.
+- No tenant, Azure or permission changes made. Mail.Send is not granted.
 
 ### 2026-10-03 — Microsoft 365 Archive for files (F0–F7)
 
