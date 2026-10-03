@@ -101,7 +101,7 @@ export function MyWorkspacesTable({
               <TableHead className="hidden lg:table-cell">
                 Certification
               </TableHead>
-              <TableHead className="w-32 pr-4">
+              <TableHead className="sticky right-0 z-[1] w-32 bg-card pr-4">
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableRow>
@@ -161,7 +161,7 @@ export function MyWorkspacesTable({
                 <TableCell className="hidden text-sm tabular-nums text-muted-foreground lg:table-cell">
                   {w.certificationDue ?? '—'}
                 </TableCell>
-                <TableCell className="pr-4">
+                <TableCell className="sticky right-0 z-[1] bg-card pr-4 group-hover:shadow-[inset_0_0_0_999px_color-mix(in_oklab,var(--color-muted)_50%,transparent)]">
                   <WorkspaceRowActions
                     workspace={w}
                     onMigrate={() => onManage('migrate')}

@@ -207,6 +207,7 @@ export function MyWorkspacesTable({
       header: <span className="sr-only">Actions</span>,
       align: 'end',
       className: 'w-32',
+      pinned: 'end',
       cell: (w) => (
         <WorkspaceRowActions
           workspace={w}
