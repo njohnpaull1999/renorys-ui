@@ -1,6 +1,6 @@
 # Microsoft 365 Archive for workspaces — Tasks
 
-Status: **Draft for review** · 2026-10-03 · From `requirements.md` and `design.md`
+Status: **Approved; in implementation** · 2026-10-03 · From `requirements.md` and `design.md`
 
 Each task is written test-first: the tests named under it are written and seen
 failing before the code. "Done" means its tests pass, the full API suite passes

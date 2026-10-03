@@ -1,6 +1,6 @@
 # Microsoft 365 Archive for workspaces — Design
 
-Status: **Draft for review** · 2026-10-03 · Implements `requirements.md` (R1–R8, N1–N5)
+Status: **Approved; in implementation** · 2026-10-03 · Implements `requirements.md` (R1–R8, N1–N5)
 
 ## 1. Platform facts (Microsoft Learn, read 2026-10-03)
 

@@ -1,6 +1,6 @@
 # Microsoft 365 Archive for workspaces — Requirements
 
-Status: **Draft for review** · 2026-10-03 · Owner: product owner (decisions below)
+Status: **Approved** · 2026-10-03 (Q1–Q5 resolved as proposed) · Owner: product owner (decisions below)
 
 Scope: archiving and reactivating a governed workspace's **SharePoint site** with
 Microsoft 365 Archive (Microsoft's cold-storage tier inside the tenant).
@@ -19,7 +19,7 @@ Each requirement has an ID that `design.md` and `tasks.md` trace to.
 | D2 | **Manual archiving plus inactivity suggestions.** Polaris never archives on its own; it flags inactive workspaces as candidates for their owners. |
 | D3 | **Owners reactivate directly**, without approval. Audited. |
 | D4 | **The tenant enables Microsoft 365 Archive itself** (pay-as-you-go billing + the Archive toggle in the Microsoft 365 admin center). Polaris detects whether it is on; it never enables it. |
-| D5 | **Site level only** in this release (proposed — see Q1). |
+| D5 | **Site level only** in this release (Q1). |
 
 ## 2. Roles
 
@@ -114,13 +114,13 @@ active storage and stops cluttering search and Copilot, without losing it.*
 - **N4 Tested** — domain rules and service flows unit-tested first; Graph adapter tested against a mock transport; one end-to-end run against the tenant before release.
 - **N5 Cost transparency** — the UI states that storage above the tenant's quota is billed at Microsoft's archive rate; Polaris doesn't estimate cost in this release.
 
-## 5. Open questions (non-blocking unless marked)
+## 5. Questions — resolved 2026-10-03 (product owner: "go with all proposed answers")
 
-- **Q1** — Is file-level archive (users archiving individual files) wanted later? It has known client gaps (Word/PowerPoint for the web, mobile apps, Mac sync). Proposed: out of scope now.
-- **Q2** — Teams with private/shared channels: block (proposed, R2.2.6) or allow with a warning that channel sites stay active?
-- **Q3** — Should members be emailed before/after archiving? Proposed: not in this release; the confirmation and audit cover it.
-- **Q4** — Should anyone other than owners (e.g. a governance admin role) be able to archive? Polaris has no admin role model yet; proposed: owners only now.
-- **Q5** — Inactivity threshold (180 days) and snooze (90 days) defaults — confirm.
+- **Q1** — Is file-level archive (users archiving individual files) wanted later? It has known client gaps (Word/PowerPoint for the web, mobile apps, Mac sync). **Resolved: out of scope now.**
+- **Q2** — Teams with private/shared channels: **Resolved: block (R2.2.6).**
+- **Q3** — Should members be emailed before/after archiving? **Resolved: not in this release.**
+- **Q4** — Should anyone other than owners (e.g. a governance admin role) be able to archive? **Resolved: owners only.**
+- **Q5** — Inactivity threshold and snooze defaults — **Resolved: 180 and 90 days.**
 
 ## 6. Out of scope
 
