@@ -3,6 +3,8 @@
 
 import { useState } from 'react'
 
+import { cn } from '@/lib/utils'
+
 import type { Workspace } from '@/lib/view-models'
 import { listMyWorkspaces, resolveControlGap } from '@/lib/api/client'
 import { toWorkspace } from '@/lib/api/adapters'
@@ -39,10 +41,21 @@ const attentionStatuses: Workspace['status'][] = [
 export function MyWorkspacesTable({
   onManage,
   onError,
+  compact = false,
 }: {
   onManage: (intent: string) => void
   onError?: (message: string | null) => void
+  /** Home's narrower card: name, status and actions (sensitivity when wide). */
+  compact?: boolean
 }) {
+  // Breakpoints are the viewport's, and Home's card is two-thirds of it, so
+  // the card shows fewer columns rather than clipping them under the actions.
+  const col = {
+    division: compact ? 'hidden' : 'hidden md:table-cell',
+    sensitivity: compact ? 'hidden 2xl:table-cell' : 'hidden lg:table-cell',
+    role: compact ? 'hidden' : 'hidden 2xl:table-cell',
+    certification: compact ? 'hidden' : 'hidden lg:table-cell',
+  }
   const [filter, setFilter] = useState<Filter>('all')
   const { items, loading } = useSectionData(listMyWorkspaces, toWorkspace, onError)
   const { user } = useCurrentUser()
@@ -94,11 +107,11 @@ export function MyWorkspacesTable({
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="pl-4">Workspace</TableHead>
-              <TableHead className="hidden md:table-cell">Division</TableHead>
-              <TableHead className="hidden lg:table-cell">Sensitivity</TableHead>
-              <TableHead className="hidden 2xl:table-cell">Role</TableHead>
+              <TableHead className={col.division}>Division</TableHead>
+              <TableHead className={col.sensitivity}>Sensitivity</TableHead>
+              <TableHead className={col.role}>Role</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead className="hidden lg:table-cell">
+              <TableHead className={col.certification}>
                 Certification
               </TableHead>
               <TableHead className="sticky right-0 z-[1] w-32 bg-card pr-4">
@@ -137,13 +150,13 @@ export function MyWorkspacesTable({
                     </div>
                   </div>
                 </TableCell>
-                <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
+                <TableCell className={cn('text-sm text-muted-foreground', col.division)}>
                   {w.division}
                 </TableCell>
-                <TableCell className="hidden lg:table-cell">
+                <TableCell className={col.sensitivity}>
                   <SensitivityBadge sensitivity={w.sensitivity} />
                 </TableCell>
-                <TableCell className="hidden text-sm text-muted-foreground 2xl:table-cell">
+                <TableCell className={cn('text-sm text-muted-foreground', col.role)}>
                   {w.role}
                 </TableCell>
                 <TableCell>
@@ -158,7 +171,7 @@ export function MyWorkspacesTable({
                     )}
                   </div>
                 </TableCell>
-                <TableCell className="hidden text-sm tabular-nums text-muted-foreground lg:table-cell">
+                <TableCell className={cn('text-sm tabular-nums text-muted-foreground', col.certification)}>
                   {w.certificationDue ?? '—'}
                 </TableCell>
                 <TableCell className="sticky right-0 z-[1] bg-card pr-4 group-hover:shadow-[inset_0_0_0_999px_color-mix(in_oklab,var(--color-muted)_50%,transparent)]">

@@ -100,6 +100,7 @@ export function HomeDashboard() {
                 <CardContent className="pt-4">
                   <MyWorkspacesTable
                     key={`workspaces-${refreshKey}`}
+                    compact
                     onManage={start}
                     onError={reportWorkspaces}
                   />

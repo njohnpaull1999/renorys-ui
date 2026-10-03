@@ -220,7 +220,7 @@ export function HomeWorkspacesTable({
     {
       id: 'role',
       header: 'Role',
-      className: 'hidden xl:table-cell',
+      className: 'hidden 2xl:table-cell',
       sortValue: (w) => w.role,
       cell: (w) => <span className="text-foreground/85">{w.role}</span>,
     },
@@ -250,7 +250,7 @@ export function HomeWorkspacesTable({
     {
       id: 'activity',
       header: 'Last activity',
-      className: 'hidden lg:table-cell',
+      className: 'hidden 2xl:table-cell',
       sortValue: (w) => (w.lastActivityAt ? Date.parse(w.lastActivityAt) : null),
       cell: (w) =>
         w.lastActivityAt ? (
