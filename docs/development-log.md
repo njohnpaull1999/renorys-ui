@@ -278,6 +278,50 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-03 · Failed provisioning requests can be retried or discarded
+
+**What.** A Failed request can now be **retried** (`POST /requests/{id}/retry`)
+— it re-runs every step that didn't succeed, reusing what the earlier attempt
+created — or **discarded** (`POST /requests/{id}/discard`, optional reason) —
+the Microsoft 365 group (site and Team with it) and the two access groups are
+deleted and the request becomes `Discarded`. Only the requester, the named
+owners or the approver may do either; both are audited.
+
+**How.**
+- `ProvisioningRequest.provisioned` holds the ids minted so far (group, site,
+  team, access groups), copied from the run context after every step —
+  including the one that fails (`runner.py`, `try/finally`) — and persisted in
+  a new `provisioning_requests.provisioned` jsonb column (migration `0011`).
+  The runner restores them on a retry.
+- Graph steps made safe to repeat: `create_container` adopts a group whose
+  description names this request (others still conflict); `provision_access_group`
+  records each id as it's created and adopts its own groups (security-group
+  names aren't unique, so Graph wouldn't stop duplicates) — new access groups
+  now carry the request id in their description; `enable_team` skips an
+  existing team; `assign_owners` treats "already exist" as done.
+- `GraphProvisioner.discard` deletes by recorded id or by name + this
+  request's mark; 404 counts as already gone, so it's safe to repeat; a
+  refused delete leaves the request Failed (API 502) and is audited.
+- Interrupted-run message now points at Retry/Discard.
+
+**Why.** Previously a failed run left a half-built container with no way
+forward: resubmitting was refused by the name check (the orphaned group
+holds the mail nickname), and nothing recorded which group to clean up.
+
+**Alternatives rejected.** Automatic rollback: deletion is soft and the site
+URL stays reserved, so it doesn't free the name; it can itself fail midway;
+and it destroys evidence in a regulated tenant. Discard is deliberate and
+audited instead.
+
+**Known limits.** Discard is soft (restorable 30 days), so the name and
+site URL may stay taken; resubmit under a new name. Deployment must apply
+migration `0011` before the new image serves traffic (the GitHub deploy
+does, if its `DATABASE_URL` secret is set; `infra/deploy.sh` doesn't).
+
+**Tests.** `tests/test_retry_discard.py` (14: use cases via a fault-injecting
+mock provisioner, Graph steps via a fake Graph; a mutation check confirmed
+the resume test fails if resume is broken). UI not yet done.
+
 ### 2026-10-03 · Labelling retries in the step; a persistent failure is a gap, not a failed request
 
 **What.** `GraphProvisioner.apply_label` now retries Exchange labelling up
@@ -3873,6 +3917,7 @@ does not guarantee order). Schema migration `0007`.
 
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 ### 2026-09-30 — Local servers restarted detached (no code change)
 
 - **Event:** the background API and dev-server tasks were stopped at the
@@ -4865,6 +4910,28 @@ does not guarantee order). Schema migration `0007`.
   database, Entra, Graph, Microsoft 365, Azure or deployment changes.
 =======
 =======
+=======
+### 2026-10-03 — Retry/discard (backend); found the API tests write to production
+
+- Implemented retry/discard in the API (see Decisions); 14 new tests pass.
+  Uncommitted.
+- Full suite showed two new failures in `tests/test_api.py`: `column
+  "provisioned" … does not exist` — on the **production** Neon database.
+  `TestClient(app)` builds the real app, which reads `services/api/.env`
+  (`DATABASE_URL` = production). The "4 pre-existing environment failures"
+  noted all session have the same cause.
+- User (the agent's `curl` was interrupted) counted production requests:
+  84 total, 36 from the test suite's `@contoso.com` users (21 Awaiting
+  Approval, 3 Failed, 12 Completed — so ~12 test workspaces were
+  materialised in production), newest 11:26 today, i.e. including this
+  session's test runs.
+- Checked deploy ordering (files only): `.github/workflows/deploy-service-container-api.yaml`
+  runs `alembic upgrade head` before switching the image when the
+  `DATABASE_URL` secret is set; `infra/deploy.sh` has no migration step.
+- Not done, awaiting the user: isolating the tests from `.env`, and any
+  cleanup of the test rows in production.
+
+>>>>>>> 1fdfa5f (feat: implement retry and discard functionality for failed provisioning requests)
 ### 2026-10-03 — Question: should a failed provisioning run destroy its container?
 
 - Read-only review of `app/services/runner.py` and `graph.py`. Today a
