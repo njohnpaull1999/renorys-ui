@@ -3872,6 +3872,7 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 ### 2026-09-30 — Local servers restarted detached (no code change)
 
 - **Event:** the background API and dev-server tasks were stopped at the
@@ -4863,6 +4864,23 @@ does not guarantee order). Schema migration `0007`.
 - **Not done:** no commit, push, merge or stash changes; no backend, API,
   database, Entra, Graph, Microsoft 365, Azure or deployment changes.
 =======
+=======
+### 2026-10-03 — Question: should a failed provisioning run destroy its container?
+
+- Read-only review of `app/services/runner.py` and `graph.py`. Today a
+  failed step stops the run and leaves the half-built container in place by
+  design (no rollback), with no retry/resume path; resubmitting the same
+  workspace is then refused by the name-availability check (the orphaned
+  group's mail nickname exists), so the request can neither be retried nor
+  cleaned up without manual deletion.
+- Recommended (not implemented, awaiting the user): resume a failed request
+  from its failed step with idempotent steps and the group id persisted on
+  the request; an explicit, audited owner/admin Discard (delete the group)
+  for permanent failures; no automatic rollback (group deletion is soft and
+  the site URL stays reserved, so it wouldn't free the name, and it removes
+  evidence). No code changes.
+
+>>>>>>> 79aeb2d (feat: implement retry and discard functionality for failed provisioning requests)
 ### 2026-10-03 — No backfill; hardened the label step for new sites
 
 - User: don't backfill; make sure newly created sites are labelled
