@@ -254,6 +254,8 @@ export interface Health {
   version: string
   /** True when archiving to Microsoft 365 Archive is switched on. */
   m365ArchiveConfigured?: boolean
+  /** True when notifications are also emailed. */
+  emailConfigured?: boolean
 }
 
 // --- migrations ------------------------------------------------------------
@@ -662,4 +664,43 @@ export interface ArchivedFile {
   path: string
   size: number
   archiveStatus: string
+}
+
+// --- site restores and notifications (docs/specs/m365-site-restore) ----------
+
+export type SiteRestoreState = 'Reactivating' | 'Restored' | 'Failed'
+
+/** A restore of an archived site: one per reactivation. */
+export interface SiteRestore {
+  id: string
+  workspaceId: string
+  workspaceName: string
+  /** Null when the site was reactivated outside Polaris. */
+  startedBy: string | null
+  startedAt: string
+  fromState: string
+  /** "Immediate" or "Up to 24 hours". */
+  expected: string
+  state: SiteRestoreState
+  completedAt?: string | null
+  /** In words, once restored. */
+  duration?: string | null
+  /** Still reactivating after the expected time. */
+  overdue: boolean
+  error?: string | null
+}
+
+export interface AppNotification {
+  id: string
+  kind: 'restore_completed' | 'restore_overdue' | 'restore_failed' | string
+  title: string
+  body: string
+  workspaceId?: string | null
+  createdAt: string
+  read: boolean
+}
+
+export interface NotificationList {
+  items: AppNotification[]
+  unread: number
 }

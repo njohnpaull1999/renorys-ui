@@ -11,6 +11,7 @@ import type { ApiWorkspace, MigrationJob } from '@/lib/api/types'
 import { useArchiveConfigured } from '@/components/shared/workspace-archive'
 import { ArchivedWorkspacesList, SiteArchivePicker } from '@/components/shared/archive-site'
 import { ArchivedFilesList, FileArchiveForm } from '@/components/shared/file-archive'
+import { RestoreJobsList } from '@/components/shared/restore-jobs'
 import { PageHeader } from '@/components/shared/page-header'
 import { SharePointLogo } from '@/components/classic/shared/sharepoint-logo'
 import { ToneBadge } from '@/components/classic/shared/status'
@@ -46,7 +47,7 @@ import { CreateMigrationForm, FormTitle } from '@/components/classic/operations/
  * Once a backend exists, flip the matching flag and wire that form's submit.
  */
 
-type View = 'overview' | 'm365-files' | 'm365-site' | 'blob-archive' | 'restore' | 'archived'
+type View = 'overview' | 'm365-files' | 'm365-site' | 'blob-archive' | 'restore' | 'archived' | 'restore-jobs'
 
 /** Flip when each capability's engine and API exist. Microsoft 365 Archive
  *  (sites and files) is live when the service says so
@@ -118,6 +119,16 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
           <ArchivedFilesList workspaces={workspaces} loading={workspacesLoading} />
         </section>
       )}
+      {view === 'restore-jobs' && (
+        <section aria-label="Restore jobs" className="flex flex-col gap-3">
+          <FormTitle title="Restore jobs" onBack={back} backLabel="Archive & Restore" />
+          <p className="text-sm text-muted-foreground">
+            Sites brought back from Microsoft 365 Archive, by owners in PolarisX or in SharePoint. The people who
+            started a restore and the workspace&apos;s owners are notified when it&apos;s back.
+          </p>
+          <RestoreJobsList onShowArchived={() => setView('archived')} />
+        </section>
+      )}
       {view === 'blob-archive' && <ArchiveForm onBack={back} />}
       {view === 'restore' && (
         <CreateMigrationForm
@@ -173,6 +184,15 @@ function Overview({ onSelect, m365Available }: { onSelect: (view: View) => void;
                 title="Archived items"
                 description="Archived sites and files, with Reactivate."
                 onClick={() => onSelect('archived')}
+                label="Open"
+              />
+            )}
+            {m365Available && (
+              <ActionRow
+                testId="m365-restore-jobs"
+                title="Restore jobs"
+                description="Sites being brought back from the archive, and when they came back."
+                onClick={() => onSelect('restore-jobs')}
                 label="Open"
               />
             )}

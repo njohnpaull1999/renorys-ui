@@ -28,6 +28,7 @@ import type { ApiWorkspace, MigrationJob } from '@/lib/api/types'
 import { useArchiveConfigured } from '@/components/shared/workspace-archive'
 import { ArchivedWorkspacesList, SiteArchivePicker } from '@/components/shared/archive-site'
 import { ArchivedFilesList, FileArchiveForm } from '@/components/shared/file-archive'
+import { RestoreJobsList } from '@/components/shared/restore-jobs'
 import { SharePointLogo } from '@/components/shared/sharepoint-logo'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -61,7 +62,7 @@ import { CreateMigrationForm, FormTitle } from '@/components/operations/new-migr
  * Once a backend exists, flip the matching flag and wire that form's submit.
  */
 
-type View = 'overview' | 'm365-files' | 'm365-site' | 'blob-archive' | 'restore' | 'archived'
+type View = 'overview' | 'm365-files' | 'm365-site' | 'blob-archive' | 'restore' | 'archived' | 'restore-jobs'
 
 /** Flip when each capability's engine and API exist. Microsoft 365 Archive
  *  (sites and files) is live when the service says so
@@ -173,9 +174,12 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
         </div>
         <nav aria-label="Archive & Restore sections" className="flex gap-1 px-6">
           {tabs.map((t) => {
-            const active = t.id === 'archived' ? view === 'archived' : t.id === 'overview' && view !== 'restore' && view !== 'archived'
-            // Archived items lists Microsoft 365 Archive's sites, so it's there when that is.
-            const available = t.id === 'archived' ? archiveOn : t.available
+            const active =
+              t.id === 'archived' || t.id === 'restore-jobs'
+                ? view === t.id
+                : t.id === 'overview' && !['restore', 'archived', 'restore-jobs'].includes(view)
+            // Archived items and Restore jobs are Microsoft 365 Archive's, so they're there when that is.
+            const available = t.id === 'archived' || t.id === 'restore-jobs' ? archiveOn : t.available
             return (
               <button
                 key={t.id}
@@ -183,7 +187,9 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
                 disabled={!available}
                 aria-current={active ? 'page' : undefined}
                 title={available ? undefined : 'Coming soon: available once Archive & Restore is enabled'}
-                onClick={() => (t.id === 'overview' ? back() : t.id === 'archived' && setView('archived'))}
+                onClick={() =>
+                  t.id === 'overview' ? back() : (t.id === 'archived' || t.id === 'restore-jobs') && setView(t.id)
+                }
                 className={cn(
                   'relative px-4 pt-2 pb-3 text-sm font-medium transition-colors duration-150',
                   active ? 'text-primary' : 'text-foreground/75',
@@ -242,6 +248,16 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
               Files archived in a workspace, by PolarisX or in SharePoint. Owners and members can reactivate them.
             </p>
             <ArchivedFilesList workspaces={workspaces} loading={workspacesLoading} />
+          </section>
+        )}
+        {view === 'restore-jobs' && (
+          <section aria-label="Restore jobs" className="flex flex-col gap-3">
+            <FormTitle title="Restore jobs" onBack={back} backLabel="Archive & Restore" />
+            <p className="text-sm text-muted-foreground">
+              Sites brought back from Microsoft 365 Archive, by owners in PolarisX or in SharePoint. The people who
+              started a restore and the workspace&apos;s owners are notified when it&apos;s back.
+            </p>
+            <RestoreJobsList onShowArchived={() => setView('archived')} />
           </section>
         )}
         {view === 'blob-archive' && <ArchiveForm onBack={back} />}

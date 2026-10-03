@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Bell, ChevronDown, CircleHelp, LogOut, Search, Stethoscope } from 'lucide-react'
+import { ChevronDown, CircleHelp, LogOut, Search, Stethoscope } from 'lucide-react'
 import { useMsal } from '@azure/msal-react'
 
 import { cn } from '@/lib/utils'
@@ -26,6 +26,7 @@ import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { NotificationBell } from '@/components/shared/notification-bell'
 
 export function TopBar({ title }: { title: string }) {
   return (
@@ -61,14 +62,7 @@ export function TopBar({ title }: { title: string }) {
       <div className="ml-auto flex items-center gap-1">
         <ConnectionIndicator />
 
-        <Tooltip>
-          <TooltipTrigger
-            render={<Button variant="ghost" size="icon-sm" aria-label="Notifications" />}
-          >
-            <Bell className="size-4 text-muted-foreground" />
-          </TooltipTrigger>
-          <TooltipContent>Notifications</TooltipContent>
-        </Tooltip>
+        <NotificationBell />
 
         <Tooltip>
           <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Help" />}>

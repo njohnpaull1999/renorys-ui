@@ -1,0 +1,135 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import { Bell, CheckCheck } from 'lucide-react'
+
+import { cn } from '@/lib/utils'
+import { getNotifications, isApiConfigured, markAllNotificationsRead, markNotificationRead } from '@/lib/api/client'
+import type { AppNotification } from '@/lib/api/types'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
+
+/**
+ * The signed-in user's notifications (docs/specs/m365-site-restore, SR4.2),
+ * shared by Polaris Modern and Classic: an unread count on the bell, the list
+ * in a menu, Mark all read, and a click opens the workspace's manage page.
+ */
+
+const POLL_MS = 60_000
+
+function ago(iso: string) {
+  const then = new Date(iso).getTime()
+  if (Number.isNaN(then)) return ''
+  const minutes = Math.round((Date.now() - then) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours} h ago`
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
+export function NotificationBell() {
+  const openWorkspace = useOpenWorkspace()
+  const [items, setItems] = useState<AppNotification[]>([])
+  const [unread, setUnread] = useState(0)
+
+  const load = useCallback((signal?: AbortSignal) => {
+    if (!isApiConfigured) return
+    getNotifications(signal)
+      .then((list) => {
+        setItems(list.items)
+        setUnread(list.unread)
+      })
+      .catch(() => undefined) // the bell stays as it was; nothing to tell the user here
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    load(controller.signal)
+    const timer = setInterval(() => load(), POLL_MS)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+    }
+  }, [load])
+
+  async function open(n: AppNotification) {
+    if (!n.read) {
+      setItems((list) => list.map((i) => (i.id === n.id ? { ...i, read: true } : i)))
+      setUnread((u) => Math.max(0, u - 1))
+      markNotificationRead(n.id).then((r) => setUnread(r.unread)).catch(() => undefined)
+    }
+    if (n.workspaceId) openWorkspace(n.workspaceId)
+  }
+
+  async function readAll() {
+    setItems((list) => list.map((i) => ({ ...i, read: true })))
+    setUnread(0)
+    markAllNotificationsRead().catch(() => load())
+  }
+
+  const label = unread ? `Notifications, ${unread} unread` : 'Notifications'
+  return (
+    <DropdownMenu onOpenChange={(isOpen) => isOpen && load()}>
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size="icon-sm" aria-label={label} title={label} data-testid="notification-bell" />}
+      >
+        <span className="relative">
+          <Bell className="size-4 text-muted-foreground" />
+          {unread > 0 && (
+            <span
+              data-testid="notification-unread"
+              className="absolute -top-1.5 -right-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-card bg-destructive px-0.5 text-[9px] leading-none font-semibold text-white tabular-nums"
+            >
+              {unread > 9 ? '9+' : unread}
+            </span>
+          )}
+        </span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-[min(22rem,calc(100vw-2rem))] p-0" data-testid="notification-list">
+        <div className="flex items-center justify-between border-b border-border px-3 py-2">
+          <span className="text-sm font-semibold text-foreground">Notifications</span>
+          {unread > 0 && (
+            <button
+              type="button"
+              onClick={readAll}
+              className="flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+            >
+              <CheckCheck className="size-3.5" aria-hidden />
+              Mark all read
+            </button>
+          )}
+        </div>
+        {items.length === 0 ? (
+          <p className="px-3 py-6 text-center text-sm text-muted-foreground">You&apos;re all caught up.</p>
+        ) : (
+          <div className="max-h-96 overflow-y-auto p-1">
+            {items.map((n) => (
+              <DropdownMenuItem
+                key={n.id}
+                onClick={() => open(n)}
+                className="flex items-start gap-2.5 px-2.5 py-2"
+              >
+                <span
+                  aria-hidden
+                  className={cn('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-primary')}
+                />
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className={cn('text-sm text-foreground', !n.read && 'font-semibold')}>{n.title}</span>
+                  <span className="text-xs whitespace-normal text-muted-foreground">{n.body}</span>
+                  <span className="text-[11px] text-muted-foreground/80">{ago(n.createdAt)}</span>
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </div>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

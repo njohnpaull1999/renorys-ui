@@ -2,7 +2,7 @@
 // Polaris Classic: the origin/master version of components/app-shell/top-bar.tsx, kept for the Classic theme.
 
 import Link from 'next/link'
-import { Bell, CircleHelp, LogOut, Search } from 'lucide-react'
+import { CircleHelp, LogOut, Search } from 'lucide-react'
 import { useMsal } from '@azure/msal-react'
 
 import { cn } from '@/lib/utils'
@@ -21,6 +21,7 @@ import {
   InputGroupInput,
 } from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { NotificationBell } from '@/components/shared/notification-bell'
 
 export function TopBar({ title }: { title: string }) {
   const { user } = useCurrentUser()
@@ -54,19 +55,7 @@ export function TopBar({ title }: { title: string }) {
       <div className="ml-auto flex items-center gap-1.5">
         <ConnectionIndicator />
 
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button variant="ghost" size="icon-sm" aria-label="Notifications" />
-            }
-          >
-            <span className="relative">
-              <Bell className="size-4 text-muted-foreground" />
-              <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full border border-card bg-destructive" />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>Notifications · 4 new</TooltipContent>
-        </Tooltip>
+        <NotificationBell />
 
         <Tooltip>
           <TooltipTrigger

@@ -27,6 +27,8 @@ import type {
   FileArchivePreview,
   FileEntry,
   Library,
+  NotificationList,
+  SiteRestore,
   AuditEvent,
   DirectoryPrincipal,
   GroupDetail,
@@ -374,6 +376,20 @@ export const reactivateFile = (workspaceId: string, driveId: string, itemId: str
     v1(`/workspaces/${workspaceId}/libraries/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/reactivate`),
     { method: 'POST', signal },
   )
+
+/** Restores of archived sites for workspaces you have a role in. */
+export const listSiteRestores = (openOnly = false, signal?: AbortSignal) =>
+  request<SiteRestore[]>(v1(`/site-restores${openOnly ? '?open=true' : ''}`), { signal })
+
+/** Your notifications, newest first, with the unread count. */
+export const getNotifications = (signal?: AbortSignal) =>
+  request<NotificationList>(v1('/notifications'), { signal })
+
+export const markNotificationRead = (id: string, signal?: AbortSignal) =>
+  request<{ unread: number }>(v1(`/notifications/${encodeURIComponent(id)}/read`), { method: 'POST', signal })
+
+export const markAllNotificationsRead = (signal?: AbortSignal) =>
+  request<{ unread: number }>(v1('/notifications/read-all'), { method: 'POST', signal })
 
 /** Star or unstar a workspace for the signed-in user. Favourites are saved
  *  per user by the service, so they follow the user across devices. */
