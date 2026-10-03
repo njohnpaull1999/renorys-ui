@@ -278,6 +278,32 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-03 · Labelling retries in the step; a persistent failure is a gap, not a failed request
+
+**What.** `GraphProvisioner.apply_label` now retries Exchange labelling up
+to 3 times (30 s, 60 s apart) on a `ProvisioningError`; if it still fails it
+raises `ControlUnavailable`, so the workspace completes with a recorded
+label gap and a `Set-UnifiedGroup` remedy.
+
+**Why.** User asked that every newly provisioned site gets its label
+automatically (no backfill of older sites). Checked the workflow for ways
+it could miss one: all five workspace types are group-backed, so all can
+inherit the group's label; but the runner has no retry and turns *any*
+`ProvisioningError` (even `retryable=True`) into a Failed request. Before
+`0e5a34b` the label step could only ever raise `ControlUnavailable`; the
+Exchange path introduced transient failures (throttling, slow sign-in, a
+group still replicating) that would have failed whole requests for
+containers that exist. Retrying absorbs those; the gap keeps a persistent
+failure visible (workspace not Active) without abandoning the container.
+
+**Alternatives.** Retrying in the runner for every step — broader change,
+and other steps' retry safety isn't established. Letting the request fail —
+hides a usable container behind a "Failed" status.
+
+**Tests.** Two added to `tests/test_exchange_labels.py` (transient fault
+retried to success; persistent fault → gap after 3 attempts). Full suite
+266 pass / 22 skipped, same 4 pre-existing environment failures.
+
 ### 2026-10-03 · Sensitivity labels applied app-only through Exchange Online
 
 **What.** The provisioning step `apply_label` now labels the workspace's
@@ -2612,6 +2638,52 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-10-03 — No backfill; hardened the label step for new sites
+
+- User: don't backfill; make sure newly created sites are labelled
+  automatically. Confirmed from the survey that sites created after the
+  `0e5a34b` deploy are labelled on group and site; checked all workspace
+  types are group-backed; found the runner fails a request on any
+  `ProvisioningError`. Added retries in `apply_label` with a gap as the
+  final outcome (see Decisions). Uncommitted: `services/api/app/providers/graph.py`,
+  `services/api/tests/test_exchange_labels.py`. No tenant changes.
+
+### 2026-10-03 — Survey: which Polaris sites carry their sensitivity label
+
+- User reported the label isn't applied on any site. Read-only survey of all
+  31 Polaris workspaces on the tenant (app-only SharePoint REST + Graph):
+  the two created after the app-only labelling deploy (11:02 E2E run, group
+  since deleted by `--cleanup`; 11:06 `fasensitivitylabeltest2int`) carry
+  Internal on group and site. Every site created before it (28, 2026-09-20
+  → 2026-10-03 10:38) has no label on group or site; `gajprtest2conf`
+  (2026-09-29) is labelled Confidential from outside Polaris. The legacy
+  `SensitivityLabel` site field is zeros everywhere, including labelled
+  sites — ignore it.
+- About half the unlabelled older workspaces have no `apply_label` gap
+  recorded, so Polaris doesn't show them as non-compliant.
+- Proposed a one-off backfill (label each unlabelled group app-only from the
+  workspace's recorded sensitivity, verify, optionally clear gaps); asked
+  the user to confirm scope before writing to ~28 groups.
+- Checked `palris-creds.txt` (opened by the user in the repo root) without
+  reading it: git-ignored, untracked, in no commit.
+
+### 2026-10-03 — "Label not shown" on fasensitivitylabeltest2int: applied on group and site
+
+- User couldn't see the label in the site's "Site information". Read-only
+  checks: SharePoint REST as the app reports `SensitivityLabelInfo:
+  Internal` / `SensitivityLabelId: d6a2be57…` on the site (legacy
+  `SensitivityLabel` is all zeros — not used for container labels); Graph
+  shows `assignedLabels: Internal` on group `322e804a…`; Polaris workspace
+  `ws-2b5cf28a1a7d` has no `apply_label` gap (so the new app-only labelling
+  ran in production). Its "Policy Violation" is the `bind_policies` gap — no
+  7-year retention label mapped — unrelated to sensitivity.
+- Conclusion given to the user: the label is applied; the panel's
+  Sensitivity field reflects labels published to the signed-in user, so the
+  likely cause is label-policy scope (or the classic Site settings page, or
+  a stale page). Asked them to check Purview label publishing policies and
+  the SharePoint admin center's Active sites → Sensitivity column. No
+  changes made.
 
 ### 2026-10-03 — Sensitivity labels app-only: tenant re-checked, capability proven on a probe group
 
