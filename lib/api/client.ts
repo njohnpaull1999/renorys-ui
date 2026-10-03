@@ -105,6 +105,18 @@ interface RequestOptions {
   signal?: AbortSignal
 }
 
+/**
+ * What to tell a person when the service gave no reason of its own — never a
+ * bare status code or an API path.
+ */
+function fallbackMessage(status: number): string {
+  if (status === 401) return 'Your sign-in has expired. Sign in again to continue.'
+  if (status === 403) return "You don't have permission to do that."
+  if (status === 404) return "That couldn't be found. It may have been removed."
+  if (status >= 500) return "The governance service couldn't complete this just now. Try again in a moment."
+  return 'The request could not be completed.'
+}
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (!isApiConfigured) {
     throw new ApiError(
@@ -148,11 +160,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     } catch {
       // Error bodies are not always JSON; the status alone still tells us enough.
     }
-    throw new ApiError(
-      detail ?? `The PolarisX API returned ${response.status} for ${path}.`,
-      response.status,
-      detail,
-    )
+    throw new ApiError(detail ?? fallbackMessage(response.status), response.status, detail)
   }
 
   if (response.status === 204) return undefined as T

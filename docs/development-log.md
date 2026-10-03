@@ -278,6 +278,70 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-03 · No raw 500s: Microsoft 365 failures degrade, faults explain themselves
+
+**What.**
+- `GraphWorkspaceAccess._send` turns a refused sign-in (`ProvisioningError`
+  from the token cache) and any network failure (`httpx.HTTPError`) into
+  `AccessProviderError`, which callers already handle: reading a workspace's
+  access falls back to Polaris's record with a note (200); grant and revoke
+  answer 503 with the reason. `access_service.grant` maps a failed principal
+  lookup to 503; `/directory/principals` maps a failed search to 503.
+- `app/main.py`: an HTTP middleware, registered before CORS so it runs inside
+  it, catches anything no route handled, logs it in full, and answers 500 with
+  a plain-language `detail` (and CORS headers, so the browser can show it).
+- `lib/api/client.ts`: when the service gives no reason, the UI says what
+  happened in words (401/403/404/5xx) instead of "The PolarisX API returned
+  500 for /api/v1/…".
+- Tests: Graph timeout, refused sign-in and a 403 on the site each degrade to
+  a note; a caller with no access reads the list (200, `canManage` false);
+  search during an outage is a 503 with a reason; an unexpected fault is a
+  readable 500 with CORS headers and no internals.
+
+**Why.** User: "Users should not be presented with a 500 from the polaris
+workspaces when they dont have access to a site." The reported
+`GET /workspaces/ws-0349b353939e/access` 500 was itself the stale-statement
+fault (logs, 13:52Z: `InvalidCachedStatementError` on the workspace lookup),
+not an access check — the read has no caller check and returns 200 to anyone.
+But tracing it found real 500 paths: token and network failures bypassed the
+provider's error handling, search had none, and an unhandled error reached
+the browser as an empty 500 shown as a status code and API path.
+
+**Alternatives rejected.** A Starlette `exception_handler(Exception)` (runs
+outside CORS, so the browser would see a CORS error instead of the message);
+hiding the people list from non-members (not asked; owners and members are
+visible in Microsoft 365 to the tenant anyway).
+
+### 2026-10-03 · Prepared-statement caching off: stale plans behind Neon's pooler after a migration
+
+**What.** `app/db/url.py` `normalise()` now disables both prepared-statement
+caches for every connection: SQLAlchemy's (`prepared_statement_cache_size=0`
+in the URL, unless the URL sets one) and asyncpg's
+(`statement_cache_size=0` connect arg). Added `tests/test_db_url.py` (6
+tests) — the module said it was tested but nothing imported it.
+
+**Why.** After the 13:24Z deploy ran migration 0012 (it added
+`last_activity_*` columns to `workspaces`), about 1 in 10 API requests to
+`/workspaces`, `/dashboard/metrics` and `/dashboard/pending-actions` — and
+the `refresh_site_activity` timer — failed with 500:
+`InvalidCachedStatementError: cached statement plan is invalid due to a
+database schema or configuration change` on `select w.*, d.name as division …`.
+`select w.*` prepared before the migration can't be re-planned once the table's
+columns change. SQLAlchemy invalidates its own cache on that error, but the
+failures continued for 20+ minutes: production connects through Neon's pooled
+endpoint (PgBouncer), which keeps prepared statements on its server
+connections and reuses them for new clients, so whichever pooled connection
+held the old statement kept failing. Reproduced on a local Postgres 16 (same
+connection: `select t.*`, `alter table add column`, `select t.*` → the same
+error with default caching; succeeds through `normalise()`).
+
+**Alternatives rejected.** Restarting the API (clears the client caches but
+not the pooler's server-side statements); the direct (non-pooled) Neon
+endpoint (loses pooling, and the next migration still strands any cached
+plan); replacing every `select *` with column lists (worth doing, but large
+and doesn't protect against other result-shape changes). Cost of the fix: one
+parse per query.
+
 ### 2026-10-03 · My Workspaces always links to Manage Workspace, in both themes
 
 **What.** Every "manage" path now opens the Manage Workspace page, on the
@@ -3950,6 +4014,41 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-10-03 — 500s on `/workspaces/{id}/access` and `/workspaces?mine=true`
+
+- App Insights: both reported calls fail with the same
+  `InvalidCachedStatementError` (stale prepared statements behind Neon's
+  pooler, see the entry below) — 260 exceptions in the 30 minutes to 13:55Z.
+  The fix in `app/db/url.py` was still uncommitted, so production continued to
+  fail until it is deployed.
+- Code (Decisions above): `app/providers/workspace_access.py`,
+  `app/services/access_service.py`, `app/api/routes/access.py`, `app/main.py`,
+  `lib/api/client.ts`; tests in `tests/test_workspace_access.py` (+6).
+  Full API suite from the repo root: 332 passed, 22 skipped. `tsc` clean.
+- Not committed, not deployed.
+
+### 2026-10-03 — API 500s after the 13:24Z deploy: stale prepared statements
+
+- User: "We have an issue with the api". `/health` 200 (postgres, Graph);
+  every UI endpoint answered 200 to a probe. Latest deploy 01de174 succeeded
+  and ran `alembic upgrade` 0011 → 0012 at 13:26Z (`DATABASE_URL` secret is
+  set).
+- App Insights (`appi-polapi-perrm346wmhua`): 48 failed HTTP requests and 76
+  exceptions in 4 h, all since 13:35Z — 20/207, 16/104, 33/367 per 5 min —
+  on `/api/v1/workspaces`, `/dashboard/metrics`, `/dashboard/pending-actions`,
+  plus `refresh_site_activity` at 13:30Z; innermost error
+  `InvalidCachedStatementError` on `select w.*` (Decisions). Note: `az monitor
+  app-insights query` rejected KQL containing `==`/`>=` with
+  "BadArgumentError: The request had some invalid properties"; `not(...)` and
+  `>` worked.
+- Database host is Neon's pooled endpoint (hostname only read from the local
+  `.env`; no credentials printed).
+- Code: `app/db/url.py`, `tests/test_db_url.py`. Full suite from the repo root
+  (no `.env`): 322 passed, 22 skipped. Reproduced and verified the fix on a
+  disposable `postgres:16` container (`polaris-stmt-test`, removed).
+- Not committed, not deployed. Until deployed, roughly 1 in 10 Home / My
+  Workspaces loads fail.
 
 ### 2026-10-03 — UI clean-up: My Workspaces → Manage Workspace, both themes
 
