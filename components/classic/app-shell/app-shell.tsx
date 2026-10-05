@@ -31,8 +31,15 @@ interface FlowState {
   intent: string
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
-  const [activeItem, setActiveItem] = useState('home')
+export function AppShell({
+  children,
+  initialView,
+}: {
+  children: React.ReactNode
+  /** Opens on this view (a deep link from RenOrisX Home); Home when absent. */
+  initialView?: string
+}) {
+  const [activeItem, setActiveItem] = useState(initialView ?? 'home')
   // One flow overlay for the whole shell, not one per page that can trigger
   // it — Home's AI panel, the workspace catalog's row menu, and the
   // dedicated Create Workspace page all end up calling the same `startFlow`.

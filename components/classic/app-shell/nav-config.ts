@@ -40,6 +40,22 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
+    id: 'operations',
+    label: 'Operations',
+    items: [
+      {
+        id: 'migrations',
+        label: 'Migrations',
+        icon: I.migration,
+        children: [
+          { id: 'migrations', label: 'New Migration' },
+          { id: 'migration-history', label: 'Migration History' },
+        ],
+      },
+      { id: 'archive-restore', label: 'Archive & Restore', icon: I.archive },
+    ],
+  },
+  {
     id: 'governance',
     label: 'Governance',
     items: [
@@ -54,22 +70,6 @@ export const navGroups: NavGroup[] = [
         risk: true,
       },
       { id: 'approvals', label: 'Approvals', icon: I.approval, badge: 3 },
-    ],
-  },
-  {
-    id: 'operations',
-    label: 'Operations',
-    items: [
-      {
-        id: 'migrations',
-        label: 'Migrations',
-        icon: I.migration,
-        children: [
-          { id: 'migrations', label: 'New Migration' },
-          { id: 'migration-history', label: 'Migration History' },
-        ],
-      },
-      { id: 'archive-restore', label: 'Archive & Restore', icon: I.archive },
     ],
   },
   {

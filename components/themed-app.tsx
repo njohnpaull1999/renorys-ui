@@ -9,17 +9,20 @@ import { useUiTheme } from '@/components/ui-theme'
 /** The whole app in the theme the user chose: Polaris Classic or Polaris Modern. */
 export function ThemedApp() {
   const theme = useUiTheme()
+  // Deep link from RenOrisX Home: /?view=migrations opens that view. Read only
+  // once the theme is known, i.e. in the browser.
+  const initialView = theme ? new URLSearchParams(window.location.search).get('view') ?? undefined : undefined
   // One frame, while the browser's preference is read: no flash of the other theme.
   if (!theme) return <div className="min-h-svh bg-background" />
   if (theme === 'modern') {
     return (
-      <AppShell>
+      <AppShell initialView={initialView}>
         <HomeDashboard />
       </AppShell>
     )
   }
   return (
-    <ClassicAppShell>
+    <ClassicAppShell initialView={initialView}>
       <ClassicHomeDashboard />
     </ClassicAppShell>
   )

@@ -76,7 +76,7 @@ export function PolarisXMark({ className }: { className?: string }) {
 export function PolarisXWordmark({ className }: { className?: string }) {
   return (
     <span className={cn('font-bold tracking-tight', className)}>
-      Polaris<span style={{ color: 'var(--mark-star-x)' }}>X</span>
+      RenOris<span style={{ color: 'var(--mark-star-x)' }}>X</span>
     </span>
   )
 }

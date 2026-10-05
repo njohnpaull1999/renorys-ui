@@ -278,6 +278,110 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-04 · Reverted: RenOrisX AI back to the earlier card-based preview
+
+**What:** the user preferred the earlier design. The "analyst workspace" redesign and the quieter sidebar (entry below) are undone.
+- `ai-module.tsx` and `ai-workflows.tsx` are back to the earlier version.
+- `ai-workspace.tsx`, `ai-research.tsx` and `ai-parts.tsx` are deleted.
+- `SAMPLE_PROJECTS` and `SOURCE_LOCATION` are removed from `lib/platform/ai-sample.ts`.
+- The `PlatformChrome` sidebar style and the `WandSparkles` AI icon are restored.
+- The assessment's items F and AA are restored.
+
+**Kept:** the phone-width overflow fix (`relative` on scroll containers) in Policies and in the sources table. It changes nothing visible and stops the page scrolling sideways at 390px.
+
+**Why:** user instruction ("i liked the old one revert this now").
+
+### 2026-10-04 · RenOrisX AI redesigned as an analyst workspace; quieter master navigation
+
+**What:** the AI preview moves from a card-based dashboard to working patterns.
+- **Home:** New / Recent work / Templates.
+- **Projects:** persistent workspaces with three panes: sources on the left; extracted data, analysis or the working document in the centre; review and evidence in the right drawer.
+- **Template Library:** search, categories, a table and a preview pane with a document-outline thumbnail.
+- **Ask:** research-style, with recent searches, a cited answer and a sources pane.
+- **Styling:** the radius is scoped down (`[--radius:0.25rem]` on the module root), state is shown as a dot plus text instead of coloured pills, there are no large icon tiles and no gradients, and colour appears only for real state (green verified, amber review, red conflict).
+
+The master navigation (`PlatformChrome`) also changes:
+- smaller items with a slim active bar;
+- plain-text badges and group labels;
+- a neutral icon for AI (`ScanText`) in place of the sparkle wand;
+- a shorter top bar.
+
+**Why:** the user's visual design brief: RenOrisX should look like a restrained enterprise product, not a generic AI SaaS dashboard. The changes apply to the AI module and master navigation first.
+
+**Rejected:** changing the shared `Button` or the radius tokens globally, which would restyle the existing modules (out of scope). Restyling Policies or the Platform Home tiles: the launcher may keep tiles, and existing modules move later.
+
+**Also fixed:** at 390px, `sr-only` table headers inside scroll containers stretched the page. The scroll containers are now `relative` (AI tables and the Policies table).
+
+### 2026-10-04 · RenOrisX AI: architecture assessment and a front-end-only UI preview
+
+**What:** `/platform/ai` shows the three journeys (Ask, Extract & Analyse, Generate Document), the Template Library (Investment Memo as "First template · in build", ten others "Coming next"), My Documents and History. It runs on labelled sample data (`lib/platform/ai-sample.ts`) built from the acceptance scenario (Investment Memo from 5 PDFs, 2 PPTX, 1 XLSX, 1 image, 1 MP4, 1 transcript). The UI shows provenance for each value (page, sheet!cell, timestamp + speaker), the six confidence states, a conflict picker (£480m vs £492m), missing-information actions, and source facts kept apart from AI analysis. The assessment items A–AD are in `docs/design/renorisx-ai-architecture.md`.
+
+**Why:** the brief says "DO NOT START MAJOR CODING YET" (the assessment comes first) but also asks to see it on localhost. A front-end preview lets the flows be reviewed without building or connecting any AI service.
+
+**Key finding:** the API trusts the `X-Polaris-User` header and does not validate tokens. Permission-aware AI ("access never widens") needs Entra token validation plus on-behalf-of delegated Graph first; this is phase 0.
+
+**Rejected:** starting backend AI routes or Azure resources (not approved; assessment first). Making buttons look operational: generate, export, add-source and playback are disabled, with a reason on hover.
+
+**Follow-ups:** approve phase 0 (auth), then the Azure resources in items I, W and X.
+
+### 2026-10-04 · RenOrisX POC: sidebar and cloud artwork added, as in the mock-up
+
+The user asked for the mock-up's left sidebar and the top-right artwork. Their
+direct request overrides the brief's "no duplicate left nav" and "no
+mountain imagery" guidance, which the first POC followed.
+- **`PlatformChrome`:** now a navy sidebar with the RenOrisX logo, then:
+  - Home, Workspaces, Policies, Migration, Archive & Restore;
+  - Insights & Risk ("Planned") and RenOrisX AI ("Coming soon"), not
+    clickable;
+  - a divider, then Administration, Settings and Help & Resources (Help is
+    not clickable).
+  - Existing-app destinations are full page loads to `/?view=…`. A slim top
+    bar holds notifications, settings and the user.
+- **Hero:** `public/brand/renorisx/hero-clouds.png`, cropped from the
+  supplied sheet, sits top right behind the product logos (52% width, so
+  the text stays clear).
+
+### 2026-10-04 · RenOrisX Platform POC: Platform Home and Policies & Compliance (local, additive)
+
+Full assessment: `docs/design/renorisx-platform.md` (route map, hierarchy,
+reuse, mock vs real, untouched areas, no database migration, the future
+role-aware design and the security principle).
+
+- **New routes:** `/platform` (launcher) and `/platform/policies`. The
+  existing app stays at `/`. The brief's conceptual routes (`/workspaces`
+  and so on) were not introduced: they would split the single-page shell, a
+  structural change.
+- **Deep links:** `AppShell` (both themes) takes an optional `initialView`,
+  fed by `?view=` in `ThemedApp`; without it nothing changes. Platform cards
+  use full page loads for these links, because Next client navigation
+  rendered before the URL updated.
+- **Way back:** a "RenOrisX Home" link in the Modern top bar.
+- **Assets:** 10 icons cut from the supplied sheet into
+  `public/brand/renorisx/` (transparent, 256 px, unstretched).
+- **Data honesty:**
+  - Platform overview: real workspace and active-migration counts; the
+    rest show "— · not reported".
+  - Policies data is typed SAMPLE data (`lib/platform/sample-policies.ts`),
+    labelled on screen.
+  - Save and remediation actions are disabled; Entra group modification is
+    off and disabled.
+  - Group-derived and direct access are shown and handled differently.
+- **Not built:** the policy engine, scanner, notifications, remediation, AI,
+  Insights, RBAC and authentication changes.
+
+**Rejected:**
+- The mock's duplicate six-service left navigation: the brief said not to.
+- The wavy hero art: the brief said no mountain imagery.
+- Injecting sample breaches into the live Manage Workspace page: it would be
+  fabricated data. The warning is previewed in the Violations tab instead.
+
+### 2026-10-01 · Classic sidebar: same order as Modern (Operations above Governance)
+
+The user confirmed the order Home, Workspaces, Operations, Governance,
+Administration for both themes. `components/classic/app-shell/nav-config.ts`
+now matches Modern. It is the only change to the Classic copy beyond the
+earlier menu-group fix.
+
 ### 2026-09-30 · Modern sidebar: Operations above Governance
 
 `components/app-shell/nav-config.ts` (Modern only): the Operations group
@@ -3682,6 +3786,142 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-10-04 — Reverted the RenOrisX AI visual refinement (frontend only; not committed)
+
+- Restored `components/platform/ai/ai-module.tsx` and `components/platform/ai/ai-workflows.tsx` to the previous preview.
+- Deleted `ai-workspace.tsx`, `ai-research.tsx` and `ai-parts.tsx`.
+- Restored the `components/platform/platform-chrome.tsx` sidebar style and the AI icon.
+- Removed the sample-project additions from `lib/platform/ai-sample.ts`.
+- Restored items F and AA in `docs/design/renorisx-ai-architecture.md`.
+- Kept the overflow fix in `policies-module.tsx`.
+- Nothing committed or pushed. No backend, Azure or M365 changes.
+
+### 2026-10-04 — RenOrisX AI visual refinement: analyst workspace + master navigation (frontend only; not committed)
+
+- Rewrote `components/platform/ai/ai-module.tsx` (shell, Home, Projects, History).
+- Added `components/platform/ai/ai-workspace.tsx`, `ai-research.tsx` and `ai-parts.tsx`.
+- Removed my uncommitted `components/platform/ai/ai-workflows.tsx`.
+- Added `SAMPLE_PROJECTS` and `SOURCE_LOCATION` to `lib/platform/ai-sample.ts` (sample data).
+- Restyled the navigation in `components/platform/platform-chrome.tsx`.
+- Added `relative` to one scroll container in `components/platform/policies/policies-module.tsx` (overflow fix only).
+- Updated `docs/design/renorisx-ai-architecture.md` (items F and AA).
+- Checks: `tsc` clean, `pnpm check:design` passed, `pnpm build` passed. Playwright screenshots of Home, the workspace (conflict resolved in the drawer), Document, Templates and Ask showed no console errors. No horizontal overflow at 390px on any AI view or on Policies.
+- Workspace Governance, Migration, Archive & Restore, the API and Azure/M365 were not touched. Nothing committed or pushed.
+
+### 2026-10-04 — RenOrisX AI: architecture assessment + UI preview (frontend only; not committed)
+
+- Created `app/platform/ai/page.tsx`, `components/platform/ai/ai-module.tsx`, `components/platform/ai/ai-workflows.tsx`, `lib/platform/ai-sample.ts` (sample data, labelled).
+- Edited `components/platform/platform-chrome.tsx` (adds the `ai` section and a sidebar link with the "Preview" badge) and `components/platform/platform-home.tsx` (the AI card links to `/platform/ai` with a "UI preview" pill).
+- Wrote `docs/design/renorisx-ai-architecture.md` (assessment items A–AD).
+- Checks: `tsc` clean, `pnpm check:design` passed (after fixing one all-caps label), `pnpm build` passed, Playwright screenshots of the AI views with no page errors and no overflow at 390px.
+- No backend, database, Entra, Graph, M365 or Azure changes. Nothing committed or pushed.
+
+### 2026-10-04 — RenOrisX POC: Archive & Restore card shows "Available" (frontend only; not committed)
+
+- **Request:** Archive & Restore is already built; remove the not-yet
+  status.
+- **Edited:** `components/platform/platform-home.tsx`: the card's two pills
+  ("Archive — Coming soon", "Restore — Available") are replaced by one
+  "Available" pill. Plus this log.
+- **Note:** the Archive & Restore page itself still labels the archive
+  engine "Coming soon" (its forms are previews; restore is live). That page
+  is unchanged.
+- **Not done:** no commit or push.
+
+### 2026-10-04 — RenOrisX POC: add the sidebar and cloud artwork (frontend only; not committed)
+
+- **Request:** where are the sidebar and the artwork top right?
+- **Edited:**
+  - `components/platform/platform-chrome.tsx` (rewritten with a sidebar);
+  - `components/platform/platform-home.tsx` (hero art; section prop);
+  - `components/platform/policies/policies-module.tsx` (section prop);
+  - this log.
+- **Added:** `public/brand/renorisx/hero-clouds.png`.
+- **Checks:** `tsc` clean and `pnpm check:design` passed. Screenshots of
+  Platform Home and Policies; the sidebar's Migration link opens the
+  existing Migrations page; no page errors.
+- **Not done:** no commit or push.
+
+### 2026-10-04 — RenOrisX Platform proof of concept (frontend only; not committed)
+
+- **Request:** the master platform and policy design brief plus its
+  implementation principle; build a POC on localhost using the supplied
+  design and high-resolution icons.
+- **Inspected:** the routes (a single `/` with internal views), both shells
+  and nav configs, and the reusable components and API helpers.
+- **Added:**
+  - `app/platform/page.tsx` and `app/platform/policies/page.tsx`;
+  - `components/platform/{platform-chrome,platform-home}.tsx`;
+  - `components/platform/policies/{policies-module,policy-builder,policy-warning}.tsx`;
+  - `lib/platform/sample-policies.ts`;
+  - `public/brand/renorisx/*.png` (10 files);
+  - `docs/design/renorisx-platform.md`.
+- **Edited:**
+  - `components/app-shell/app-shell.tsx` and
+    `components/classic/app-shell/app-shell.tsx` (an optional
+    `initialView`);
+  - `components/themed-app.tsx` (`?view=`);
+  - `components/app-shell/top-bar.tsx` (the RenOrisX Home link);
+  - this log.
+- **Fixed during QA:** the Migration card opened Home (a client navigation
+  timing issue); changed to a full page load.
+- **Checks:**
+  - `tsc` clean, `pnpm check:design` passed, `pnpm build` passed (with the
+    new static routes).
+  - E2E: 6 passed, 1 skipped (the existing skip).
+  - Browser: all 3 deep links land correctly; RenOrisX Home returns;
+    builder steps 1–7, Violations and Scope Groups render; no page errors.
+  - The local API was reset.
+- **Not done:** no commit or push; no backend, database, authentication or
+  tenant changes.
+
+### 2026-10-03 — Local preview: "RenOrisX" spelling (Modern only; not committed)
+
+- **Request:** replace the wordmark with the new RenOris logo, locally,
+  changing nothing else.
+- **Edited:** `components/shared/polaris-mark.tsx`: `PolarisXWordmark` reads
+  "RenOris" + blue "X" (capital O, as in the supplied artwork). Plus this
+  log.
+- **Checks:** a Modern sidebar screenshot; no page errors.
+- **Not done:** no commit or push. The star, subtitle, Classic, page title
+  and favicon are unchanged.
+
+### 2026-10-03 — Local preview of the "RenorisX" wordmark (Modern only; not committed)
+
+- **Request:** show locally how the RenorisX logo looks, logo only, in
+  Modern.
+- **Edited:** `components/shared/polaris-mark.tsx`: `PolarisXWordmark`
+  reads "Renoris" + blue "X" instead of "Polaris" + "X". It is used only in
+  the Modern sidebar header; the star, "Workspace Governance" and Classic
+  are unchanged. Plus this log.
+- **Checks:** a Modern sidebar screenshot; no page errors.
+- **Not done:** no commit or push. It is a preview, to revert with
+  `git checkout -- components/shared/polaris-mark.tsx` if not adopted. The
+  page title, favicon, brand text elsewhere and Classic still say PolarisX.
+
+### 2026-10-01 — Apply the sidebar order to Classic (frontend only; not committed)
+
+- **Request:** the order is correct; apply it to both Classic and Modern.
+- **Edited:** `components/classic/app-shell/nav-config.ts` and this log.
+  Modern already had it (`5e1fd03`).
+- **Checks:** `tsc` clean and `pnpm check:design` passed. A Classic sidebar
+  screenshot shows the new order; no page errors.
+- **Not done:** no commit or push.
+
+### 2026-10-01 — Sidebar order: "was this not implemented?" (no code change)
+
+- **Request:** the user showed staging's sidebar and asked whether
+  Operations-above-Governance was implemented.
+- **Checked:**
+  - the local git identity is set;
+  - `5e1fd03` ("update Polaris navigation and development log", committed
+    by the user) contains the `nav-config.ts` change;
+  - the Modern order is Home, Workspaces, Operations, Governance,
+    Administration, which matches the staging screenshot.
+- **Answered:** it is implemented and live on staging. Offered to move
+  Operations above Workspaces if "to the top" meant directly under Home.
+- **Not done:** no code change, commit or push.
 
 ### 2026-09-30 — Local servers restarted detached (no code change)
 

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Bell, ChevronDown, CircleHelp, LogOut, Search, Stethoscope } from 'lucide-react'
+import { Bell, ChevronDown, CircleHelp, LayoutGrid, LogOut, Search, Stethoscope } from 'lucide-react'
 import { useMsal } from '@azure/msal-react'
 
 import { cn } from '@/lib/utils'
@@ -31,6 +31,14 @@ export function TopBar({ title }: { title: string }) {
   return (
     <header className="sticky top-0 z-20 flex h-(--shell-topbar-height) shrink-0 items-center gap-3 border-b border-border bg-card px-3 md:px-4">
       <SidebarTrigger className="text-muted-foreground" />
+      {/* Back to the RenOrisX platform launcher (Level 1). */}
+      <Link
+        href="/platform"
+        className="hidden shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex"
+      >
+        <LayoutGrid className="size-4" aria-hidden />
+        RenOrisX Home
+      </Link>
 
       {/* Home's greeting is its context; every other page names itself here. */}
       {title !== 'Home' && (
