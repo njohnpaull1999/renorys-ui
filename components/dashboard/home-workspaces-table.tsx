@@ -9,11 +9,9 @@ import {
   RefreshCcw,
   Search,
   Star,
-  TriangleAlert,
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { ConceptIcon as I } from '@/lib/icons'
 import type { Sensitivity, Workspace, WorkspaceStatus } from '@/lib/view-models'
 import { resolveControlGap, setFavourite } from '@/lib/api/client'
 import { useCurrentUser } from '@/hooks/use-current-user'
@@ -33,8 +31,10 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type DataTableColumn } from '@/components/shared/data-table'
 import { Panel } from '@/components/shared/panel'
 import { SensitivityBadge, WorkspaceStatusIndicator } from '@/components/shared/status-badge'
+import { WorkspaceNameLink, WorkspaceRowActions, withArchive } from '@/components/shared/workspace-row-actions'
+import { useArchiveConfigured } from '@/components/shared/workspace-archive'
 
-type Tab = 'all' | 'owned' | 'attention'
+type Tab = 'all' | 'owned' | 'attention' | 'candidates'
 
 const attentionStatuses: Workspace['status'][] = [
   'Certification Due',
@@ -58,6 +58,7 @@ const statusLabel: Record<WorkspaceStatus, string> = {
   'Certification Due': 'Certification due',
   'Policy Violation': 'Policy violation',
   'Migration In Progress': 'Migration in progress',
+  Archived: 'Archived',
 }
 
 /**
@@ -89,6 +90,7 @@ export function HomeWorkspacesTable({
   const { user } = useCurrentUser()
   const [overrides, setOverrides] = useState<Record<string, Workspace>>({})
   const [resolving, setResolving] = useState<string | null>(null)
+  const archiveConfigured = useArchiveConfigured()
 
   const merged = useMemo(() => workspaces.map((w) => overrides[w.id] ?? w), [workspaces, overrides])
 
@@ -116,6 +118,7 @@ export function HomeWorkspacesTable({
     all: merged.length,
     owned: merged.filter(isOwner).length,
     attention: merged.filter(needsAttention).length,
+    candidates: merged.filter((w) => w.archiveCandidate).length,
   }
 
   // Filter choices are the values actually present, never a fixed list.
@@ -129,6 +132,7 @@ export function HomeWorkspacesTable({
   const rows = merged.filter((w) => {
     if (tab === 'owned' && !isOwner(w)) return false
     if (tab === 'attention' && !needsAttention(w)) return false
+    if (tab === 'candidates' && !w.archiveCandidate) return false
     if (statuses.size > 0 && !statuses.has(w.status)) return false
     if (sensitivities.size > 0 && !sensitivities.has(w.sensitivity)) return false
     if (!needle) return true
@@ -185,20 +189,21 @@ export function HomeWorkspacesTable({
       sortValue: (w) => w.name.toLowerCase(),
       cell: (w) => (
         <div className="flex min-w-0 flex-col">
-          {w.siteUrl ? (
-            <a
-              href={w.siteUrl}
-              target="_blank"
-              rel="noreferrer"
-              title={`Open ${w.name} in SharePoint`}
-              className="inline-flex max-w-full items-center gap-1 truncate font-medium text-primary hover:underline"
-            >
-              <span className="truncate">{w.name}</span>
-              <ExternalLink className="size-3.5 shrink-0 opacity-0 group-hover:opacity-70" aria-hidden />
-            </a>
-          ) : (
-            <span className="truncate font-medium text-foreground">{w.name}</span>
-          )}
+          <span className="flex min-w-0 items-center gap-1">
+            <WorkspaceNameLink workspace={w} className="font-medium" />
+            {w.siteUrl && (
+              <a
+                href={w.siteUrl}
+                target="_blank"
+                rel="noreferrer"
+                title={`Open ${w.name} in SharePoint`}
+                aria-label={`Open ${w.name} in SharePoint`}
+                className="shrink-0 rounded-sm text-muted-foreground/60 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <ExternalLink className="size-3.5" aria-hidden />
+              </a>
+            )}
+          </span>
           <span className="text-[11.5px] text-muted-foreground">{w.type}</span>
         </div>
       ),
@@ -220,7 +225,7 @@ export function HomeWorkspacesTable({
     {
       id: 'role',
       header: 'Role',
-      className: 'hidden xl:table-cell',
+      className: 'hidden 2xl:table-cell',
       sortValue: (w) => w.role,
       cell: (w) => <span className="text-foreground/85">{w.role}</span>,
     },
@@ -250,7 +255,7 @@ export function HomeWorkspacesTable({
     {
       id: 'activity',
       header: 'Last activity',
-      className: 'hidden lg:table-cell',
+      className: 'hidden 2xl:table-cell',
       sortValue: (w) => (w.lastActivityAt ? Date.parse(w.lastActivityAt) : null),
       cell: (w) =>
         w.lastActivityAt ? (
@@ -282,55 +287,20 @@ export function HomeWorkspacesTable({
     {
       id: 'actions',
       header: <span className="sr-only">Actions</span>,
-      className: 'w-10',
+      className: 'w-32',
       align: 'end',
-      cell: (w) => {
-        const canResolve = Boolean(user) && isOwner(w)
-        return (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Actions for ${w.name}`}
-                  className="text-muted-foreground"
-                />
-              }
-            >
-              <MoreHorizontal className="size-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuItem onClick={() => onStart('manage')}>
-                <I.manage />
-                Manage
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onStart('review')}>
-                <I.accessReview />
-                Review access
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onStart('migrate')}>
-                <I.migration />
-                Migrate content
-              </DropdownMenuItem>
-              {w.controlGaps.length > 0 && <DropdownMenuSeparator />}
-              {w.controlGaps.map((gap) => {
-                const key = `${w.id}:${gap.stepKey}`
-                return (
-                  <DropdownMenuItem
-                    key={gap.stepKey}
-                    disabled={!canResolve || resolving === key}
-                    onClick={() => markApplied(w, gap.stepKey)}
-                  >
-                    <TriangleAlert />
-                    {resolving === key ? 'Confirming…' : `Mark "${gap.label}" applied`}
-                  </DropdownMenuItem>
-                )
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )
-      },
+      pinned: 'end',
+      cell: (w) => (
+        <WorkspaceRowActions
+          workspace={w}
+          onMigrate={() => onStart('migrate')}
+          canResolve={Boolean(user) && isOwner(w)}
+          resolvingKey={resolving}
+          onMarkApplied={(stepKey) => markApplied(w, stepKey)}
+          archiveConfigured={archiveConfigured}
+          onArchiveChange={(e) => setOverrides((prev) => ({ ...prev, [w.id]: withArchive(w, e) }))}
+        />
+      ),
     },
   ]
 
@@ -446,6 +416,10 @@ export function HomeWorkspacesTable({
                 ['all', 'All', counts.all],
                 ['owned', 'Owned by me', counts.owned],
                 ['attention', 'Needs attention', counts.attention],
+                // Only when archiving is on and there's something to suggest.
+                ...(archiveConfigured && counts.candidates > 0
+                  ? ([['candidates', 'Archive candidates', counts.candidates]] as const)
+                  : []),
               ] as const
             ).map(([value, label, count]) => (
               <TabsTrigger

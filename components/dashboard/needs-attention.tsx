@@ -10,12 +10,14 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Panel } from '@/components/shared/panel'
 import type { Tone } from '@/components/shared/status'
+import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 
-type Kind = 'violation' | 'approval' | 'certification'
+type Kind = 'violation' | 'approval' | 'certification' | 'archive'
 
 interface AttentionItem {
   key: string
   kind: Kind
+  workspaceId: string
   workspace: string
   reason: string
   /** Short status for the row's status column. */
@@ -28,6 +30,7 @@ const kindView: Record<Kind, { label: string; icon: LucideIcon; tone: Tone; acti
   violation: { label: 'Policy violation', icon: I.violation, tone: 'danger', action: 'Remediate' },
   approval: { label: 'Pending approval', icon: I.approval, tone: 'warning', action: 'Review' },
   certification: { label: 'Certification due', icon: I.certification, tone: 'governance', action: 'Review' },
+  archive: { label: 'Archive candidate', icon: I.archive, tone: 'neutral', action: 'Review' },
 }
 
 const toneText: Partial<Record<Tone, string>> = {
@@ -42,7 +45,7 @@ const iconTint: Partial<Record<Tone, string>> = {
   governance: 'bg-governance-muted text-governance',
 }
 
-const order: Record<Kind, number> = { violation: 0, approval: 1, certification: 2 }
+const order: Record<Kind, number> = { violation: 0, approval: 1, certification: 2, archive: 3 }
 
 /**
  * What needs the user's attention, derived from their own workspaces as the
@@ -58,6 +61,7 @@ export function attentionItems(workspaces: Workspace[]): AttentionItem[] {
       items.push({
         key: `${w.id}:violation`,
         kind: 'violation',
+        workspaceId: w.id,
         workspace: w.name,
         reason:
           w.controlGaps.length > 0
@@ -72,6 +76,7 @@ export function attentionItems(workspaces: Workspace[]): AttentionItem[] {
       items.push({
         key: `${w.id}:approval`,
         kind: 'approval',
+        workspaceId: w.id,
         workspace: w.name,
         reason: 'Second-person approval',
         status: 'Awaiting',
@@ -83,11 +88,30 @@ export function attentionItems(workspaces: Workspace[]): AttentionItem[] {
       items.push({
         key: `${w.id}:certification`,
         kind: 'certification',
+        workspaceId: w.id,
         workspace: w.name,
         reason: 'Ownership and access recertification',
         status: 'Due',
         when: w.certificationDue,
         intent: 'review',
+      })
+    }
+  }
+  for (const w of workspaces) {
+    // Suggested to owners only: they're the ones who can archive it (spec R5.2).
+    if (w.archiveCandidate && (w.role === 'Owner' || w.role === 'Secondary Owner')) {
+      const since = w.lastActivityAt
+        ? new Date(w.lastActivityAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+        : null
+      items.push({
+        key: `${w.id}:archive`,
+        kind: 'archive',
+        workspaceId: w.id,
+        workspace: w.name,
+        reason: since ? `No activity since ${since}` : 'No recent activity',
+        status: 'Suggested',
+        when: null,
+        intent: 'manage',
       })
     }
   }
@@ -111,6 +135,7 @@ export function NeedsAttention({
   onStart: (intent: string) => void
   onViewAll: () => void
 }) {
+  const openWorkspace = useOpenWorkspace()
   const items = attentionItems(workspaces)
   const shown = items.slice(0, LIMIT)
 
@@ -149,7 +174,7 @@ export function NeedsAttention({
                 <button
                   type="button"
                   data-testid="attention-item"
-                  onClick={() => onStart(item.intent)}
+                  onClick={() => (item.intent === 'manage' ? openWorkspace(item.workspaceId) : onStart(item.intent))}
                   aria-label={`${view.action}: ${view.label}, ${item.workspace}`}
                   className="grid w-full grid-cols-[9.5rem_minmax(0,1fr)_auto] items-center gap-x-4 py-2 text-left transition-colors duration-150 hover:bg-muted/30 focus-visible:bg-muted/40 focus-visible:outline-none md:grid-cols-[9.5rem_minmax(0,1fr)_5.5rem_4.5rem]"
                 >

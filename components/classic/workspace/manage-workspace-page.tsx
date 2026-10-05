@@ -37,6 +37,14 @@ import {
 import { UniquePermissions, formatScanTime } from '@/components/classic/workspace/unique-permissions'
 import { WorkspaceAccessPanel } from '@/components/classic/workspace/workspace-access-panel'
 import { displayText } from '@/lib/branding'
+import { useScrollIntoViewOnce } from '@/components/shared/workspace-navigation'
+import {
+  ArchiveBanner,
+  ArchiveSuggestion,
+  WorkspaceArchiveDialog,
+  isArchived,
+  useArchiveConfigured,
+} from '@/components/shared/workspace-archive'
 
 /**
  * Per-workspace management: a catalog to pick from, a detail pane for the
@@ -59,9 +67,15 @@ import { displayText } from '@/lib/branding'
 
 const identity = <T,>(x: T) => x
 
-export function ManageWorkspacePage() {
+export function ManageWorkspacePage({
+  initialWorkspaceId = null,
+}: {
+  /** Open on this workspace (from a My Workspaces row); otherwise the first. */
+  initialWorkspaceId?: string | null
+} = {}) {
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialWorkspaceId)
+  const scrollToInitial = useScrollIntoViewOnce()
   const [error, setError] = useState<string | null>(null)
   const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
   const [filter, setFilter] = useState<Filter>('all')
@@ -170,6 +184,8 @@ export function ManageWorkspacePage() {
               <button
                 key={w.id}
                 type="button"
+                ref={w.id === initialWorkspaceId ? scrollToInitial : undefined}
+                aria-current={(selected?.id ?? filtered[0]?.id) === w.id ? 'true' : undefined}
                 onClick={() => setSelectedId(w.id)}
                 className={cn(
                   'flex flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-left transition-colors',
@@ -226,6 +242,13 @@ function WorkspaceDetail({
 }) {
   const BrokenIcon = ConceptIcon.brokenInheritance
   const [gapsOpen, setGapsOpen] = useState(false)
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const archiveConfigured = useArchiveConfigured()
+  const archived = isArchived(workspace.archive)
+  const owner = workspace.role === 'Owner' || workspace.role === 'Secondary Owner'
+  const refresh = () => {
+    getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
+  }
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -260,6 +283,31 @@ function WorkspaceDetail({
         onOpenChange={setGapsOpen}
         onWorkspaceUpdated={onWorkspaceUpdated}
       />
+
+      {archived && workspace.archive && (
+        <ArchiveBanner
+          archive={workspace.archive}
+          canReactivate={archiveConfigured && owner}
+          onReactivate={() => setArchiveOpen(true)}
+        />
+      )}
+      {!archived && archiveConfigured && owner && workspace.archiveCandidate && (
+        <ArchiveSuggestion
+          workspaceId={workspace.id}
+          lastActivityAt={workspace.lastActivityAt}
+          onArchive={() => setArchiveOpen(true)}
+          onKept={refresh}
+        />
+      )}
+      {archiveOpen && (
+        <WorkspaceArchiveDialog
+          workspaceId={workspace.id}
+          workspaceName={workspace.displayName}
+          open={archiveOpen}
+          onOpenChange={setArchiveOpen}
+          onChanged={refresh}
+        />
+      )}
 
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Type" value={workspace.type} />
@@ -299,6 +347,8 @@ function WorkspaceDetail({
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium text-foreground">People and groups</h3>
         <WorkspaceAccessPanel
+          // Reload when the archive state changes: archived means read-only.
+          key={`${workspace.id}:${workspace.archive?.state ?? 'Active'}`}
           workspaceId={workspace.id}
           onChanged={() => {
             getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
@@ -314,21 +364,36 @@ function WorkspaceDetail({
         <p className="text-xs text-muted-foreground">
           Libraries, folders and files that don’t inherit the site’s permissions, and how they differ.
         </p>
-        <UniquePermissions
-          workspaceId={workspace.id}
-          hasSite={!!workspace.siteUrl}
-          summary={scan}
-          onSummary={onScan}
-        />
+        {archived ? (
+          <p className="text-xs text-muted-foreground">
+            Unique permissions can&apos;t be scanned while the site is archived. Reactivate it to scan.
+          </p>
+        ) : (
+          <UniquePermissions
+            workspaceId={workspace.id}
+            hasSite={!!workspace.siteUrl}
+            summary={scan}
+            onSummary={onScan}
+          />
+        )}
       </div>
 
-      <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0" />
-        <span>
-          Reclassification and lifecycle actions (archive, extend, retire) have
-          no service endpoint yet, so there is nothing here that could honestly
-          submit them.
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
+        <span className="flex items-start gap-2">
+          <Info className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {archiveConfigured
+              ? owner
+                ? 'Archive the workspace to Microsoft 365 Archive when it is no longer used. Reclassify, extend and retire have no service endpoint yet.'
+                : "Only the workspace's owners can archive it. Reclassify, extend and retire have no service endpoint yet."
+              : "Archiving isn't enabled for this organisation. Reclassify, extend and retire have no service endpoint yet."}
+          </span>
         </span>
+        {archiveConfigured && owner && (
+          <Button size="sm" variant="outline" onClick={() => setArchiveOpen(true)}>
+            {archived ? 'Reactivate…' : 'Archive…'}
+          </Button>
+        )}
       </div>
     </div>
   )

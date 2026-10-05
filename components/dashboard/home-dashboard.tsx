@@ -22,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { HomeHeader } from '@/components/dashboard/home-header'
 import { HomeMetrics } from '@/components/dashboard/home-metrics'
 import { NeedsAttention } from '@/components/dashboard/needs-attention'
+import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { HomeWorkspacesTable } from '@/components/dashboard/home-workspaces-table'
 import { RecentActivity } from '@/components/dashboard/recent-activity'
 import { StorageOverview } from '@/components/dashboard/storage-overview'
@@ -50,9 +51,15 @@ export function HomeDashboard() {
 
   // The seed is what the flow shows as the user's first message, exactly as
   // the task buttons sent it before.
-  const start = useCallback((intent: string, seed = '') => {
-    setFlow({ key: Date.now(), intent, seed })
-  }, [])
+  const openWorkspace = useOpenWorkspace()
+  const start = useCallback(
+    (intent: string, seed = '') => {
+      // Managing a workspace is a page, not a conversation.
+      if (intent === 'manage') return openWorkspace(null)
+      setFlow({ key: Date.now(), intent, seed })
+    },
+    [openWorkspace],
+  )
 
   function closeFlow() {
     setFlow(null)

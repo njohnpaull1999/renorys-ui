@@ -1,11 +1,20 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, ExternalLink, TriangleAlert, X } from 'lucide-react'
+import { ArrowUp, Check, ExternalLink, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Textarea } from '@/components/ui/textarea'
 import {
   InputGroup,
   InputGroupAddon,
@@ -26,12 +35,14 @@ import {
   ACTING_USER,
   ApiError,
   approveRequest,
+  discardRequest,
   getRequest,
   getUsers,
   getWorkspace,
   getWorkspaceTypes,
   policyCheck,
   previewName,
+  retryRequest,
   submitWorkspace,
 } from '@/lib/api/client'
 import type {
@@ -103,6 +114,7 @@ type Phase =
   | 'done'
   | 'blocked'
   | 'failed'
+  | 'discarded'
 
 /** What choosing a workspace type sets on the request. Shared by the type
  *  question and by a type chosen before the conversation starts. */
@@ -299,6 +311,10 @@ export function LiveCreateFlow({
   // completes. Not the name preview's guess: SharePoint may have adjusted it.
   const [siteUrl, setSiteUrl] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  // A retry or discard in flight, so neither can be pressed twice.
+  const [recovering, setRecovering] = useState(false)
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const [discardReason, setDiscardReason] = useState('')
   // True when the last preview/policy call failed, so `evaluation` describes an
   // older, less complete request than the one on screen.
   const [policyStale, setPolicyStale] = useState(false)
@@ -566,6 +582,63 @@ export function LiveCreateFlow({
     }
   }
 
+  /**
+   * Run the failed request again from the step that failed.
+   *
+   * The service reuses what the run already created in Microsoft 365 rather
+   * than making a second group, so this is safe to press after any failure.
+   */
+  async function handleRetry() {
+    if (!request) return
+    setRecovering(true)
+    setActionError(null)
+    try {
+      const updated = await retryRequest(request.id)
+      setRequest(updated)
+      setPhase('provisioning')
+      say('user', 'Retry.')
+      say(
+        'assistant',
+        'Retrying from the step that failed. Anything already created in Microsoft 365 is reused.',
+      )
+    } catch (cause: unknown) {
+      setActionError(cause instanceof ApiError ? cause.message : 'Could not retry the request.')
+    } finally {
+      setRecovering(false)
+    }
+  }
+
+  /** Delete what the failed run created and close the request as Discarded. */
+  async function handleDiscard() {
+    if (!request) return
+    setRecovering(true)
+    setActionError(null)
+    try {
+      const reason = discardReason.trim()
+      const updated = await discardRequest(request.id, reason)
+      setRequest(updated)
+      setDiscardOpen(false)
+      setPhase('discarded')
+      say('user', reason ? `Discard: ${reason}` : 'Discard.')
+      say(
+        'assistant',
+        'Discarded. What this request created in Microsoft 365 has been deleted. Microsoft 365 ' +
+          'can restore it for 30 days, so the site address stays taken until then.',
+      )
+    } catch (cause: unknown) {
+      // A refused delete leaves the request Failed, so the dialog stays open
+      // and discarding again picks up where this one stopped.
+      setActionError(cause instanceof ApiError ? cause.message : 'Could not discard the request.')
+    } finally {
+      setRecovering(false)
+    }
+  }
+
+  // Only a request the service reports as Failed can be retried or discarded.
+  // The flow also lands in 'failed' when polling loses contact, and then the
+  // run may still be going.
+  const canRecover = phase === 'failed' && request?.status === 'Failed'
+
   const showPicker =
     phase === 'collecting' && !typing && currentStep?.kind === 'choice'
   const showComposer =
@@ -789,9 +862,47 @@ export function LiveCreateFlow({
                       </a>
                     )}
                   </div>
-                  <Button variant="outline" className="shrink-0" onClick={onClose}>
-                    Back to Home
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {canRecover && (
+                      <>
+                        <Button
+                          variant="ghost"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => {
+                            setActionError(null)
+                            setDiscardOpen(true)
+                          }}
+                          disabled={recovering}
+                        >
+                          <Trash2 className="size-4" />
+                          Discard
+                        </Button>
+                        <Button onClick={handleRetry} disabled={recovering}>
+                          <RotateCcw className="size-4" />
+                          Retry
+                        </Button>
+                      </>
+                    )}
+                    <Button variant="outline" onClick={onClose}>
+                      Back to Home
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {phase === 'discarded' && (
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm text-muted-foreground">
+                    Request discarded. Nothing from it remains provisioned.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button variant="outline" onClick={restart}>
+                      Start over
+                    </Button>
+                    <Button variant="ghost" onClick={onClose}>
+                      Back to Home
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>
@@ -808,6 +919,119 @@ export function LiveCreateFlow({
           />
         </div>
       </div>
+
+      <DiscardDialog
+        open={discardOpen}
+        onOpenChange={(open) => !recovering && setDiscardOpen(open)}
+        request={request}
+        reason={discardReason}
+        onReasonChange={setDiscardReason}
+        onConfirm={handleDiscard}
+        busy={recovering}
+        error={discardOpen ? actionError : null}
+      />
     </div>
+  )
+}
+
+/** What each provisioned id is, in the words a requester would use. */
+const PROVISIONED_LABELS: [key: string, label: string][] = [
+  ['group_id', 'Microsoft 365 group, with its SharePoint site'],
+  ['team_id', 'Microsoft Teams team'],
+  ['owners_group_id', 'Owners access group'],
+  ['members_group_id', 'Members access group'],
+]
+
+/**
+ * Confirms a discard and says exactly what it deletes.
+ *
+ * Deletion in Microsoft 365 is soft, and that has a consequence a requester
+ * will hit straight away: the site address stays reserved for 30 days. Saying
+ * so here is cheaper than a support ticket about a name that "should be free".
+ */
+function DiscardDialog({
+  open,
+  onOpenChange,
+  request,
+  reason,
+  onReasonChange,
+  onConfirm,
+  busy,
+  error,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  request: ProvisioningRequest | null
+  reason: string
+  onReasonChange: (value: string) => void
+  onConfirm: () => void
+  busy: boolean
+  error: string | null
+}) {
+  const provisioned = request?.provisioned ?? {}
+  const items = PROVISIONED_LABELS.filter(([key]) => provisioned[key])
+  const siteUrl = provisioned.site_url
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent data-testid="discard-dialog">
+        <DialogHeader>
+          <DialogTitle>Discard {request?.displayName ?? 'this request'}?</DialogTitle>
+          <DialogDescription>
+            This deletes what the failed run created in Microsoft 365 and closes the request. It
+            cannot be retried afterwards.
+          </DialogDescription>
+        </DialogHeader>
+
+        {items.length > 0 ? (
+          <ul className="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/40 p-3 text-xs">
+            {items.map(([key, label]) => (
+              <li key={key} className="flex flex-col">
+                <span className="font-medium text-foreground">{label}</span>
+                {key === 'group_id' && siteUrl && (
+                  <span className="break-all text-muted-foreground">{siteUrl}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            The run recorded nothing created in Microsoft 365. Polaris will still remove anything
+            it finds that this request made.
+          </p>
+        )}
+
+        <p className="text-xs text-muted-foreground">
+          Microsoft 365 keeps deleted groups and their sites restorable for 30 days, so the site
+          address stays taken until then.
+        </p>
+
+        <label className="flex flex-col gap-1.5 text-xs font-medium text-foreground">
+          Reason (recorded in the audit log)
+          <Textarea
+            value={reason}
+            onChange={(e) => onReasonChange(e.target.value)}
+            maxLength={1000}
+            placeholder="Optional"
+            disabled={busy}
+          />
+        </label>
+
+        {error && (
+          <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+            {error}
+          </p>
+        )}
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="destructive" onClick={onConfirm} disabled={busy}>
+            {busy ? 'Discarding…' : 'Discard and delete'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

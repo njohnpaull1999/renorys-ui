@@ -16,6 +16,7 @@ import {
   Loader2,
   MoreHorizontal,
   Plus,
+  RotateCcw,
   Search,
   Share2,
   Tag,
@@ -62,6 +63,14 @@ import {
 import { UniquePermissions, formatScanTime } from '@/components/workspace/unique-permissions'
 import { WorkspaceAccessPanel } from '@/components/workspace/workspace-access-panel'
 import { displayText } from '@/lib/branding'
+import { useScrollIntoViewOnce } from '@/components/shared/workspace-navigation'
+import {
+  ArchiveBanner,
+  ArchiveSuggestion,
+  WorkspaceArchiveDialog,
+  isArchived,
+  useArchiveConfigured,
+} from '@/components/shared/workspace-archive'
 
 /**
  * Per-workspace management: a catalog to pick from, a detail pane for the
@@ -84,10 +93,16 @@ import { displayText } from '@/lib/branding'
 
 const identity = <T,>(x: T) => x
 
-export function ManageWorkspacePage() {
+export function ManageWorkspacePage({
+  initialWorkspaceId = null,
+}: {
+  /** Open on this workspace (from a My Workspaces row); otherwise the first. */
+  initialWorkspaceId?: string | null
+} = {}) {
   const navigate = useShellNavigation()
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialWorkspaceId)
+  const scrollToInitial = useScrollIntoViewOnce()
   const [error, setError] = useState<string | null>(null)
   const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
   const [filter, setFilter] = useState<Filter>('all')
@@ -233,6 +248,7 @@ export function ManageWorkspacePage() {
                 <li key={w.id} className="border-b border-border/60 last:border-b-0">
                   <button
                     type="button"
+                    ref={w.id === initialWorkspaceId ? scrollToInitial : undefined}
                     aria-current={isSelected ? 'true' : undefined}
                     onClick={() => setSelectedId(w.id)}
                     className={cn(
@@ -308,9 +324,16 @@ function WorkspaceDetail({
 }) {
   const BrokenIcon = ConceptIcon.brokenInheritance
   const [gapsOpen, setGapsOpen] = useState(false)
+  const [archiveOpen, setArchiveOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('overview')
   const hasGaps = workspace.status === 'Policy Violation' && workspace.controlGaps.length > 0
   const created = formatDate(workspace.createdAt)
+  const archiveConfigured = useArchiveConfigured()
+  const archived = isArchived(workspace.archive)
+  const owner = workspace.role === 'Owner' || workspace.role === 'Secondary Owner'
+  const refresh = () => {
+    getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -323,7 +346,11 @@ function WorkspaceDetail({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <WorkspaceActions workspace={workspace} onReviewGaps={hasGaps ? () => setGapsOpen(true) : undefined} />
+            <WorkspaceActions
+              workspace={workspace}
+              onReviewGaps={hasGaps ? () => setGapsOpen(true) : undefined}
+              archive={{ configured: archiveConfigured, archived, owner, open: () => setArchiveOpen(true) }}
+            />
             <SensitivityBadge sensitivity={workspace.sensitivity} />
             {hasGaps ? (
               <Button
@@ -372,6 +399,31 @@ function WorkspaceDetail({
         onWorkspaceUpdated={onWorkspaceUpdated}
       />
 
+      {archived && workspace.archive && (
+        <ArchiveBanner
+          archive={workspace.archive}
+          canReactivate={archiveConfigured && owner}
+          onReactivate={() => setArchiveOpen(true)}
+        />
+      )}
+      {!archived && archiveConfigured && owner && workspace.archiveCandidate && (
+        <ArchiveSuggestion
+          workspaceId={workspace.id}
+          lastActivityAt={workspace.lastActivityAt}
+          onArchive={() => setArchiveOpen(true)}
+          onKept={refresh}
+        />
+      )}
+      {archiveOpen && (
+        <WorkspaceArchiveDialog
+          workspaceId={workspace.id}
+          workspaceName={workspace.displayName}
+          open={archiveOpen}
+          onOpenChange={setArchiveOpen}
+          onChanged={refresh}
+        />
+      )}
+
       <section className="flex flex-col gap-5 rounded-xl border border-border/70 bg-card px-5 py-4 shadow-xs">
         {tab === 'overview' && (
           <div className="flex flex-col gap-3">
@@ -415,6 +467,8 @@ function WorkspaceDetail({
               </p>
             </div>
             <WorkspaceAccessPanel
+              // Reload when the archive state changes: archived means read-only.
+              key={`${workspace.id}:${workspace.archive?.state ?? 'Active'}`}
               workspaceId={workspace.id}
               onChanged={() => {
                 getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
@@ -423,7 +477,12 @@ function WorkspaceDetail({
           </div>
         )}
 
-        {(tab === 'overview' || tab === 'access') && (
+        {(tab === 'overview' || tab === 'access') && archived && (
+          <p className="text-[13px] text-muted-foreground">
+            Unique permissions can&apos;t be scanned while the site is archived. Reactivate it to scan.
+          </p>
+        )}
+        {(tab === 'overview' || tab === 'access') && !archived && (
           <UniquePermissions
             workspaceId={workspace.id}
             hasSite={!!workspace.siteUrl}
@@ -454,9 +513,11 @@ function WorkspaceDetail({
 function WorkspaceActions({
   workspace,
   onReviewGaps,
+  archive,
 }: {
   workspace: ApiWorkspace
   onReviewGaps?: () => void
+  archive: { configured: boolean; archived: boolean; owner: boolean; open: () => void }
 }) {
   const [copied, setCopied] = useState(false)
   return (
@@ -501,11 +562,17 @@ function WorkspaceActions({
             <span className="text-xs text-muted-foreground">No service endpoint yet</span>
           </span>
         </DropdownMenuItem>
-        <DropdownMenuItem disabled>
-          <Archive aria-hidden />
+        <DropdownMenuItem disabled={!archive.configured || !archive.owner} onClick={archive.open}>
+          {archive.archived ? <RotateCcw aria-hidden /> : <Archive aria-hidden />}
           <span className="flex flex-col">
-            Archive workspace
-            <span className="text-xs text-muted-foreground">Available once Archive &amp; Restore is enabled</span>
+            {archive.archived ? 'Reactivate workspace…' : 'Archive workspace…'}
+            {!archive.configured ? (
+              <span className="text-xs text-muted-foreground">Not enabled for this organisation</span>
+            ) : !archive.owner ? (
+              <span className="text-xs text-muted-foreground">Owners only</span>
+            ) : (
+              <span className="text-xs text-muted-foreground">Microsoft 365 Archive</span>
+            )}
           </span>
         </DropdownMenuItem>
       </DropdownMenuContent>

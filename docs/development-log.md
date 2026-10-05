@@ -278,6 +278,8 @@ turn out to be fixable.
 
 ## Decisions
 
+_The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
 ### 2026-10-04 · Reverted: RenOrisX AI back to the earlier card-based preview
 
 **What:** the user preferred the earlier design. The "analyst workspace" redesign and the quieter sidebar (entry below) are undone.
@@ -374,6 +376,545 @@ role-aware design and the security principle).
 - The wavy hero art: the brief said no mountain imagery.
 - Injecting sample breaches into the live Manage Workspace page: it would be
   fabricated data. The warning is previewed in the Violations tab instead.
+
+### 2026-10-03 · Sensitivity labels applied app-only through Exchange Online
+
+**What.** The provisioning step `apply_label` now labels the workspace's
+Microsoft 365 group with `Set-UnifiedGroup -SensitivityLabelId`, run by
+PowerShell as the Polaris Workspace API app with its certificate — no user,
+no delegated token. Microsoft syncs the group's label to the SharePoint
+site on its own (observed ~6 min). New `app/providers/exchange_labels.py`
+(`ExchangeLabeler`, `build_labeler`); `GraphProvisioner` takes it as
+`exchange_labels`; `Dockerfile.functions` installs PowerShell and
+ExchangeOnlineManagement 3.10.1 (pinned); optional `EXCHANGE_ORGANIZATION`
+setting, derived from `SHAREPOINT_HOST` when unset. The certificate is the
+one already deployed for SharePoint REST (`SHAREPOINT_CERT_PEM`/`_KEY_PEM`);
+`sharepoint_rest.certificate_pems` now loads it for both.
+
+**Why.** Graph's `assignedLabels` rejects app-only tokens outright, so the
+old step could only ever record "a human must apply this label". Proven on
+the tenant today that the app identity can label groups through Exchange
+for all four labels (they were republished with Groups & sites scope after
+2026-09-27) and that the label reaches the site.
+
+**Alternatives (user's choice, 2026-10-03).** Calling Exchange's internal
+REST endpoint from Python (fast, no new runtime, but undocumented); a
+separate queue-fed PowerShell function (lean API image, but new
+infrastructure and asynchronous); a user-assigned managed identity instead
+of the certificate (nothing to rotate, but unproven in this hosting setup).
+Chose the supported cmdlet in the API image, with the proven certificate.
+
+**Details worth knowing.** Secrets go to pwsh in environment variables;
+the script goes by `-EncodedCommand` (not `-Command -`, which runs stdin a
+line at a time). The certificate is round-tripped through PKCS#12 so its
+key can sign on Linux. A new group can take minutes to reach Exchange, so
+the script waits up to 8 minutes for it. An unscoped/unknown label or a
+sign-in failure is a control gap with a remedy; a slow group, a timeout or
+a mismatched read-back is a retryable failure. Removed the Graph write.
+
+**Tests.** `tests/test_exchange_labels.py` (13). End to end:
+`scripts/e2e_sensitivity_label.py` submits a real workspace through the
+API, checks the label step succeeded, then — as the app, no user — reads
+the group's label from Graph and polls the site's label in SharePoint.
+
+**Follow-ups.** Deploy (image must be rebuilt), then run the E2E against
+the deployed API. Certificate expires 2027-09-24; Key Vault is the target
+home for it. The Exchange Administrator role is broader than labelling
+needs — narrow it if a scoped Exchange role covers `Set-UnifiedGroup`.
+
+### 2026-10-03 · Labelling retries in the step; a persistent failure is a gap, not a failed request
+
+**What.** `GraphProvisioner.apply_label` now retries Exchange labelling up
+to 3 times (30 s, 60 s apart) on a `ProvisioningError`; if it still fails it
+raises `ControlUnavailable`, so the workspace completes with a recorded
+label gap and a `Set-UnifiedGroup` remedy.
+
+**Why.** User asked that every newly provisioned site gets its label
+automatically (no backfill of older sites). Checked the workflow for ways
+it could miss one: all five workspace types are group-backed, so all can
+inherit the group's label; but the runner has no retry and turns *any*
+`ProvisioningError` (even `retryable=True`) into a Failed request. Before
+`0e5a34b` the label step could only ever raise `ControlUnavailable`; the
+Exchange path introduced transient failures (throttling, slow sign-in, a
+group still replicating) that would have failed whole requests for
+containers that exist. Retrying absorbs those; the gap keeps a persistent
+failure visible (workspace not Active) without abandoning the container.
+
+**Alternatives.** Retrying in the runner for every step — broader change,
+and other steps' retry safety isn't established. Letting the request fail —
+hides a usable container behind a "Failed" status.
+
+**Tests.** Two added to `tests/test_exchange_labels.py` (transient fault
+retried to success; persistent fault → gap after 3 attempts). Full suite
+266 pass / 22 skipped, same 4 pre-existing environment failures.
+
+### 2026-10-03 · Failed provisioning requests can be retried or discarded
+
+**What.** A Failed request can now be **retried** (`POST /requests/{id}/retry`)
+— it re-runs every step that didn't succeed, reusing what the earlier attempt
+created — or **discarded** (`POST /requests/{id}/discard`, optional reason) —
+the Microsoft 365 group (site and Team with it) and the two access groups are
+deleted and the request becomes `Discarded`. Only the requester, the named
+owners or the approver may do either; both are audited.
+
+**How.**
+- `ProvisioningRequest.provisioned` holds the ids minted so far (group, site,
+  team, access groups), copied from the run context after every step —
+  including the one that fails (`runner.py`, `try/finally`) — and persisted in
+  a new `provisioning_requests.provisioned` jsonb column (migration `0011`).
+  The runner restores them on a retry.
+- Graph steps made safe to repeat: `create_container` adopts a group whose
+  description names this request (others still conflict); `provision_access_group`
+  records each id as it's created and adopts its own groups (security-group
+  names aren't unique, so Graph wouldn't stop duplicates) — new access groups
+  now carry the request id in their description; `enable_team` skips an
+  existing team; `assign_owners` treats "already exist" as done.
+- `GraphProvisioner.discard` deletes by recorded id or by name + this
+  request's mark; 404 counts as already gone, so it's safe to repeat; a
+  refused delete leaves the request Failed (API 502) and is audited.
+- Interrupted-run message now points at Retry/Discard.
+
+**Why.** Previously a failed run left a half-built container with no way
+forward: resubmitting was refused by the name check (the orphaned group
+holds the mail nickname), and nothing recorded which group to clean up.
+
+**Alternatives rejected.** Automatic rollback: deletion is soft and the site
+URL stays reserved, so it doesn't free the name; it can itself fail midway;
+and it destroys evidence in a regulated tenant. Discard is deliberate and
+audited instead.
+
+**Known limits.** Discard is soft (restorable 30 days), so the name and
+site URL may stay taken; resubmit under a new name. Deployment must apply
+migration `0011` before the new image serves traffic (the GitHub deploy
+does, if its `DATABASE_URL` secret is set; `infra/deploy.sh` doesn't).
+
+**Tests.** `tests/test_retry_discard.py` (14: use cases via a fault-injecting
+mock provisioner, Graph steps via a fake Graph; a mutation check confirmed
+the resume test fails if resume is broken). UI not yet done.
+
+### 2026-10-03 · Retry and Discard in the create flow
+
+**What.** When a run ends `Failed`, the create flow's footer offers **Retry**
+and **Discard** next to *Back to Home*. Retry calls
+`POST /requests/{id}/retry` and goes back to following progress. Discard opens
+a confirm dialog that lists what the run recorded as created (`provisioned`:
+group with its site URL, Team, owners/members access groups), says Microsoft
+365 keeps them restorable for 30 days so the site address stays taken, and
+takes an optional reason recorded in the audit log; it calls
+`POST /requests/{id}/discard`. A new `discarded` phase offers *Start over*.
+`RequestStatus` gains `Discarded`; `ProvisioningRequest` gains `provisioned`.
+Files: `components/workspace/live-create-flow.tsx`, `lib/api/client.ts`,
+`lib/api/types.ts`.
+
+**Why.** The backend's retry/discard is only useful if a requester can reach
+it at the moment a run fails. Buttons appear only when the service reports the
+request as `Failed` — the flow also enters its failed phase when polling loses
+contact, and then the run may still be going. A refused delete (502) keeps the
+dialog open with the error so discarding again resumes.
+
+**Alternatives rejected.** Discard without confirmation (it deletes tenant
+objects); a generic "are you sure" (does not say what is deleted or that the
+name stays reserved).
+
+**Follow-ups.** A failed request is only reachable from the create flow; once
+the flow is closed there is no list of failed requests to retry from (the
+dashboard lists workspaces, not requests). Audit detail for a retry prints raw
+keys (`group_id, site_url`).
+
+### 2026-10-03 · `GraphProvisioner` compiled again (rebase duplicated a parameter)
+
+**What.** Removed a second `exchange_labels=None` from
+`GraphProvisioner.__init__` — a `SyntaxError: duplicate argument` the rebase
+introduced (blame: the same line from 0e5a34b and its rebased copy 41a6f22).
+Committed `master` didn't compile; the 12:11Z deploy of 560e3bd failed in its
+test step on exactly this, so production kept running 1fdfa5f.
+
+### 2026-10-03 · Duplicate migration revision "0011" renumbered to an idempotent 0012
+
+**What.** `0011_request_provisioned_ids.py` became `0012_request_provisioned_ids.py`
+(`down_revision = "0011"`). Its statements are idempotent and it also creates
+0011's `workspace_favourites` table and `last_activity_*` columns if missing.
+
+**Why.** The rebase onto the UI redesign left two revisions with id "0011".
+Alembic warns "Revision 0011 is present more than once" and keeps only one —
+here ours — so the favourites migration silently never runs, and a database
+already stamped "0011" may have either one. Idempotent catch-up makes every
+starting point end in the same schema. Verified on a disposable Postgres 16:
+fresh database → 0012 with everything; "production-like" (provisioned column
+only, stamped 0011, favourites missing) → 0012 adds favourites and
+last-activity; downgrade to 0011 and back works.
+
+### 2026-10-03 · Retention labels are chosen by workspace type, checked, then read back
+
+**What.** `bind_policies` now picks the retention label by **workspace type**
+(`RETENTION_LABELS`, e.g. `SharePoint Site=7-year`) instead of by years
+(`RETENTION_LABEL_NAMES`, removed — it was never set in any deployment). Before
+binding it reads the label as SharePoint publishes it
+(`GetAvailableTagsForSite` → `PublishedLabel`: days, what the period counts
+from, whether content is deleted at the end) and refuses a label whose length
+doesn't match the type's `retention_years` (±1 day per year). After binding it
+reads the library's tag back and records a control gap if it didn't stick. The
+step detail now says what the label does, e.g. "kept 2555 days from creation,
+then deleted". Retention is not part of any site template: it stays its own
+step after `apply_template`, as the user asked.
+
+**Why.** The user: retention should follow the kind of workspace; a SharePoint
+Site gets 7 years; not via templates. Keying by type means a Microsoft Team
+(also 7 years) doesn't silently borrow the SharePoint Site's label — a type
+left out is a visible gap. The duration check makes a mis-mapped name fail
+loudly instead of binding the wrong schedule. The read-back found a real bug
+immediately: `current_tag` returned SharePoint's whole tag object instead of
+its name (the test fake had returned `{"value": name}`, a shape the tenant
+never sends); fixed, and the fake now returns the real shape.
+
+**Tenant state.** Purview already publishes one retention label to SharePoint:
+`7-year` (2555 days from creation, then **deleted** — `AutoDelete: true`,
+not a record). Nothing was mapped, so every request so far recorded
+"No retention label is mapped" and bound nothing.
+
+**Alternatives rejected.** Keep the years map (the user asked for type-based,
+and it can't tell a Team from a Site); Purview retention *policies* scoped to
+sites (needs a Compliance role the app lacks, and per-site static scopes are
+capped); binding through the site template (user: not for now).
+
+**Follow-ups.** Set `RETENTION_LABELS=SharePoint Site=7-year` on the API's
+app settings. Other types stay gaps until labels are chosen for them (10-year
+deal sites need a 10-year label published first).
+
+### 2026-10-03 · Sensitivity labels go on the site first; Exchange is the fallback
+
+**What.** `apply_label` now stamps the label on the site through the
+SharePoint tenant admin API (`app/providers/site_labels.py`:
+`PATCH https://<tenant>-admin.sharepoint.com/_api/SPO.Tenant/sites('<site id>')`
+with `SensitivityLabel2`, then reads the site's `SensitivityLabelInfo` back,
+up to 3 reads 5 s apart). The admin URL is derived from `SHAREPOINT_HOST`
+(nothing guessed for the contoso placeholder or non-`sharepoint.com` hosts).
+If the write is refused or doesn't read back, it falls back to the existing
+Exchange `Set-UnifiedGroup` route with its retries, and the step detail says
+the site now depends on Microsoft's sync; if both fail it's a control gap
+naming both. Also removed duplicated assignments the rebase left in
+`GraphProvisioner.__init__`.
+
+**Why.** The lab (Audit log, "Sensitivity-label lab") showed the site write
+labels the site immediately and the group within ~30 s — Teams-enabled groups
+too — using only `Sites.FullControl.All`, which the app already has. The
+Exchange route waits on Microsoft's group→site sync: 4–6 minutes when it
+worked, and once (`wmsensitivitylabeltest3int`) never. The user approved the
+change ("Yes to all").
+
+**Risk.** `SPO.Tenant/sites` is what SharePoint's admin center uses, not a
+documented public endpoint; hence the read-back and the Exchange fallback.
+
+**Alternatives rejected.** Creating the group in Exchange with the label
+(`New-UnifiedGroup -SensitivityLabelId`) — also immediate, but moves group
+creation off Graph and Graph can't see the group for some seconds; the site's
+own `PATCH /_api/site` (403 app-only); Graph `assignedLabels` (refuses app-only).
+
+### 2026-10-03 · My Workspaces always links to Manage Workspace, in both themes
+
+**What.** Every "manage" path now opens the Manage Workspace page, on the
+workspace concerned when there is one:
+- Both shells provide `useOpenWorkspace()` (`components/shared/workspace-navigation.tsx`);
+  the `manage` intent (Home quick action / suggestion / AI command box) routes
+  there instead of to the assistant.
+- `ManageWorkspacePage` (Modern and Classic) takes `initialWorkspaceId`,
+  selects it and scrolls it into view once.
+- My Workspaces rows — the full page and Home's card, both themes — share
+  `components/shared/workspace-row-actions.tsx`: the name is a link to the
+  workspace's manage page; a **Manage** button is always visible; the menu is
+  Manage workspace, Open in SharePoint (when the site exists), Migrate content,
+  and the owners' "Mark … applied" items. "Review access" left the row menu —
+  access is managed on the same page.
+- Modern "Needs attention": a policy-violation item opens its own workspace.
+- Classic Home's "View all" now goes to My Workspaces (it had no handler); the
+  Classic shell provides the Modern shell's page navigation for this.
+- The actions column stays pinned at the table's right edge (`DataTable`
+  column `pinned: 'end'`; the classic table's last cells directly), and
+  low-value columns move to the 2xl breakpoint (Modern My Workspaces: Division,
+  Last activity; Home card: Role, Last activity; Classic: Role) so nothing is
+  clipped under the pinned column at 1280 px. Classic Home's card uses a new
+  `compact` table (name, status, actions; sensitivity at 2xl).
+
+**Why.** User: clean up both UIs; in My Workspaces let the user manage their
+workspace and always link to the main Manage Workspace page. Every "Manage"
+before this opened a "Not available yet — … not built" screen, although the
+Manage Workspace page exists and manages access live; and nothing could open
+it on a particular workspace. At a 1280 px window the new actions column was
+cut off in both themes until pinned and the columns rebalanced.
+
+**Alternatives rejected.** Whole-row click (fights the row menu, checkboxes
+and the favourite star); a URL route per workspace (the app is one page with
+shell state — a larger change than asked); container queries for the classic
+card (viewport breakpoints are what the rest of the app uses).
+
+### 2026-10-03 · Prepared-statement caching off: stale plans behind Neon's pooler after a migration
+
+**What.** `app/db/url.py` `normalise()` now disables both prepared-statement
+caches for every connection: SQLAlchemy's (`prepared_statement_cache_size=0`
+in the URL, unless the URL sets one) and asyncpg's
+(`statement_cache_size=0` connect arg). Added `tests/test_db_url.py` (6
+tests) — the module said it was tested but nothing imported it.
+
+**Why.** After the 13:24Z deploy ran migration 0012 (it added
+`last_activity_*` columns to `workspaces`), about 1 in 10 API requests to
+`/workspaces`, `/dashboard/metrics` and `/dashboard/pending-actions` — and
+the `refresh_site_activity` timer — failed with 500:
+`InvalidCachedStatementError: cached statement plan is invalid due to a
+database schema or configuration change` on `select w.*, d.name as division …`.
+`select w.*` prepared before the migration can't be re-planned once the table's
+columns change. SQLAlchemy invalidates its own cache on that error, but the
+failures continued for 20+ minutes: production connects through Neon's pooled
+endpoint (PgBouncer), which keeps prepared statements on its server
+connections and reuses them for new clients, so whichever pooled connection
+held the old statement kept failing. Reproduced on a local Postgres 16 (same
+connection: `select t.*`, `alter table add column`, `select t.*` → the same
+error with default caching; succeeds through `normalise()`).
+
+**Alternatives rejected.** Restarting the API (clears the client caches but
+not the pooler's server-side statements); the direct (non-pooled) Neon
+endpoint (loses pooling, and the next migration still strands any cached
+plan); replacing every `select *` with column lists (worth doing, but large
+and doesn't protect against other result-shape changes). Cost of the fix: one
+parse per query.
+
+### 2026-10-03 · No raw 500s: Microsoft 365 failures degrade, faults explain themselves
+
+**What.**
+- `GraphWorkspaceAccess._send` turns a refused sign-in (`ProvisioningError`
+  from the token cache) and any network failure (`httpx.HTTPError`) into
+  `AccessProviderError`, which callers already handle: reading a workspace's
+  access falls back to Polaris's record with a note (200); grant and revoke
+  answer 503 with the reason. `access_service.grant` maps a failed principal
+  lookup to 503; `/directory/principals` maps a failed search to 503.
+- `app/main.py`: an HTTP middleware, registered before CORS so it runs inside
+  it, catches anything no route handled, logs it in full, and answers 500 with
+  a plain-language `detail` (and CORS headers, so the browser can show it).
+- `lib/api/client.ts`: when the service gives no reason, the UI says what
+  happened in words (401/403/404/5xx) instead of "The PolarisX API returned
+  500 for /api/v1/…".
+- Tests: Graph timeout, refused sign-in and a 403 on the site each degrade to
+  a note; a caller with no access reads the list (200, `canManage` false);
+  search during an outage is a 503 with a reason; an unexpected fault is a
+  readable 500 with CORS headers and no internals.
+
+**Why.** User: "Users should not be presented with a 500 from the polaris
+workspaces when they dont have access to a site." The reported
+`GET /workspaces/ws-0349b353939e/access` 500 was itself the stale-statement
+fault (logs, 13:52Z: `InvalidCachedStatementError` on the workspace lookup),
+not an access check — the read has no caller check and returns 200 to anyone.
+But tracing it found real 500 paths: token and network failures bypassed the
+provider's error handling, search had none, and an unhandled error reached
+the browser as an empty 500 shown as a status code and API path.
+
+**Alternatives rejected.** A Starlette `exception_handler(Exception)` (runs
+outside CORS, so the browser would see a CORS error instead of the message);
+hiding the people list from non-members (not asked; owners and members are
+visible in Microsoft 365 to the tenant anyway).
+
+### 2026-10-03 · Microsoft 365 Archive (site level): spec written, decisions D1–D5
+
+**What.** A spec for archiving and reactivating workspaces with Microsoft 365
+Archive, in `docs/specs/m365-archive/`: `requirements.md` (R1–R8 with EARS
+acceptance criteria, N1–N5, open questions Q1–Q5), `design.md` (sourced
+platform facts, architecture, state machine, migration 0013, provider adapter,
+API, UI, error mapping, tests, risks) and `tasks.md` (T0–T10, traced to the
+requirements, test-first). No code.
+
+**Decisions (product owner, via questions):** D1 owners archive directly, no
+approval; D2 manual archiving plus inactivity suggestions, never automatic; D3
+owners reactivate directly; D4 the tenant enables Microsoft 365 Archive itself
+(the user will). D5 site level only this release (proposed, Q1). Blob archive
+deferred, as asked.
+
+**Why this shape.** Graph's `site: archive`/`unarchive` (beta) accept
+`Sites.FullControl.All` app-only — already granted — and archive status is in
+v1.0, so no new permission or PowerShell is needed for the main path. Beta and
+a reported `/unarchive` 423 platform fault make an adapter and a reactivation
+fallback necessary; a tenant spike (T0) decides the fallback and the exact
+"not enabled" error before the provider is finished. Polaris records
+"Archiving" before calling Microsoft 365 and a timer reconciles, so a crash
+mid-call can't lose state. Teams with private/shared channels are blocked
+(Microsoft would archive only part of them) pending Q2.
+
+**Alternatives rejected.** Approval-gated archive (user chose direct, D1);
+automatic archive on inactivity (D2); PowerShell as the main path (needs
+admin auth; app-only unverified — kept only as a fallback candidate);
+file-level archive now (known client gaps; Q1).
+
+### 2026-10-03 · Microsoft 365 Archive for workspaces implemented (T1–T9); tenant spike pending
+
+**What.** The spec in `docs/specs/m365-archive/` is built, except the two tasks
+that need Microsoft 365 Archive enabled in the tenant (T0 spike, T10 end to
+end). Q1–Q5 resolved as proposed (user: "go with all proposed answers").
+- **Domain** `app/domain/archive.py`: states, eligibility blockers (every
+  reason, not the first), candidates, state transitions incl. the 7-day
+  rollover, outside-Polaris changes and the 4-month re-archive cooldown;
+  `WorkspaceStatus.ARCHIVED`; `Workspace.archive`.
+- **Data** migration `0013` (idempotent), Postgres and memory repositories
+  (`set_archive`, `list_in_flight`); `resolve_gap` keeps an archived workspace
+  Archived.
+- **Provider** `app/providers/archive.py`: `GraphSiteArchive` (beta
+  `archive`/`unarchive`, v1.0 `archivalDetails`, facts from SharePoint REST
+  and Teams channels) and `MockSiteArchive`; every failure is
+  `ArchiveRefused` (409) or `ArchiveUnavailable` (503). Reactivation fallback
+  is a hook, empty until T0.
+- **Service** `app/services/archive_service.py`: eligibility, archive
+  (records Archiving first, restores on failure), reactivate, snooze,
+  `reconcile` (in-flight plus a random sample of active workspaces to catch
+  admin-center archives), `require_active`.
+- **API** `routes/archive.py` (GET/POST archive, POST reactivate, POST
+  snooze); `archive` and `archiveCandidate` on workspace payloads;
+  `/health.m365ArchiveConfigured`; an "archive-candidate" pending action for
+  owners; archived workspaces no longer counted as active. Settings
+  `M365_ARCHIVE_ENABLED` (off by default), `ARCHIVE_SUGGEST_AFTER_DAYS` (180),
+  `ARCHIVE_SNOOZE_DAYS` (90). Timer `reconcile_archive` every 10 minutes.
+- **Guards (R6)**: access grant/revoke, group member changes, migrations into
+  the workspace and permission scans are refused while archived; the access
+  read reports `canManage: false`; the last-activity refresh skips archived
+  sites.
+- **UI, both themes** (`components/shared/workspace-archive.tsx`,
+  `archive-site.tsx`): confirm dialog (consequences, every blocker, reason),
+  archived banner with Reactivate, inactivity suggestion with Keep active;
+  Manage Workspace actions live; My Workspaces / Home row menu Archive… /
+  Reactivate… and an "Archive candidates" filter; modern Needs your attention
+  lists candidates; Archive & Restore's site form and Archived items are live
+  (file-level stays a preview); feature off → shown as not enabled.
+
+**Deviations from the design, and why.**
+- Columns are `archive_*`, not `archived_at` etc.: `workspaces.archived_at`
+  already exists and hides a workspace from every list (design §4 updated).
+- Also refused while archived (not in the spec's list): permission scans and
+  group-member changes — both would hit a site Microsoft 365 has locked.
+- Teams channel checks use `/teams/{id}/channels` with the app's existing
+  Graph permissions; if that's refused the facts are "unknown" and archiving
+  isn't offered (R2.3), which T0 will confirm.
+
+**Rejected.** Polling Microsoft 365 every Active workspace each run (too many
+calls; sampling finds admin-center archives over time); refetching every list
+after an archive (rows update in place from the API response).
+
+### 2026-10-03 · "Archive isn't turned on" is recognised by Microsoft's error code, and remembered
+
+**What.** `GraphSiteArchive` maps Microsoft 365's real refusal — 400
+`invalidRequest` with inner error `featureNotEnabled` — to
+`ArchiveRefused(code="not_enabled")` with the admin-center remedy, matching the
+code first and the wording only as a fallback. After such a refusal it reports
+`archive_enabled=False` in `facts` for 10 minutes, so eligibility shows "isn't
+turned on" before an owner confirms; a successful archive clears it. Tests use
+the payload recorded from the tenant.
+
+**Why.** The first end-to-end run showed the provisional word list missed
+Microsoft's actual wording ("isn't turned on"), so owners would have seen a
+generic refusal. Microsoft offers no way to ask whether Archive is on; the
+remembered refusal is the cheapest honest signal.
+
+**New:** `services/api/scripts/e2e_site_archive.py` (T0 + T10): creates a lab
+group/site (or `--site`), runs Polaris's `archive_service` with
+`GraphSiteArchive` against the tenant with records in memory (never the
+database), times archive and reactivation, checks the 4-month rule both ways,
+prints the audit trail; `--cleanup` deletes the lab group.
+
+### 2026-10-03 · Archive state is read from the tenant admin API; archived sites found via getAllSites
+
+**What.** `GraphSiteArchive.status` reads `ArchiveStatus` from the SharePoint
+tenant admin API (`POST /_api/SPO.Tenant/GetSitePropertiesByUrl`: `NotArchived`,
+`RecentlyArchived`, …) and falls back to Graph. When resolving a site's Graph id
+by URL answers 423, it uses `GET /v1.0/sites/getAllSites?$filter=webUrl eq '…'
+&$select=id,webUrl`. `build_archive` passes the admin host (from
+`SHAREPOINT_HOST`). The "reactivated workspace" audit detail now gives the time
+for the state it was reactivated *from*; outside changes read "Changed outside
+Polaris." (not "SharePoint admin center" — the 16:02Z archive was by "SharePoint
+App").
+
+**Why (tenant end-to-end, 2026-10-03).** Once a site is archived, Graph answers
+`423 notAllowed / resourceLocked` for it — by URL, by group root, and by id — so
+the designed v1.0 `archivalDetails` read can't see an archived site at all, and
+the reconciler would leave it at Archiving. The tenant admin API still reads it.
+`getAllSites` still lists the site, but its `webUrl` filter matches only when
+`webUrl` is also selected.
+
+### 2026-10-03 · Microsoft 365 Archive for files: rule and picker, file by file, owners archive, members reactivate
+
+**What.** File-level Microsoft 365 Archive, specified in `docs/specs/m365-file-archive/`
+(requirements, design, tasks F0–F7) and built end to end:
+- **Domain** `app/domain/file_archive.py`: skip rules (already archived; OneNote
+  and `.aspx`; Site Assets; reactivated by Polaris in the last 120 days), rule
+  plans (inclusive age cutoff), selection plans, job/item states and totals.
+- **Data** migration `0014` (idempotent): `file_archive_jobs`,
+  `file_archive_items`, `file_reactivations`; Postgres and memory repositories.
+- **Provider** `app/providers/file_archive.py`: `GraphFileArchive` on the site
+  archive's Graph client (beta `archive`/`unarchive`, beta children for
+  `file.archiveStatus`, v1.0 list items `_FileArchiveStatus` for the archived
+  list); `MockFileArchive` for local and tests.
+- **Service and API**: libraries, browse, preview, jobs (202 + background
+  processing, 200 files per pass, throttling pauses, "not enabled" fails the
+  job with the reason, other refusals fail only that file), job detail,
+  archived files, reactivate; timer `run_file_archive_jobs` every 2 minutes.
+  Audited: "started/finished archiving files in", "reactivated a file in".
+- **UI** `components/shared/file-archive.tsx`, used by both themes:
+  `FileArchiveForm` (owned workspaces with an active site → library → *Inactive
+  files* with folder, age and Preview, or *Choose files* with a checkbox folder
+  browser; consequences; reason; live job progress with per-file outcomes) and
+  `ArchivedFilesList` (Reactivate for owners and members). Archive & Restore →
+  "Archive files" is live when `/health.m365ArchiveConfigured`; Archived items
+  now has Sites and Files sections. The `m365FileArchiveAvailable` flag is gone.
+
+**Why.** User answers: owners only archive; both an inactivity rule and a
+picker; owners and members reactivate; SharePoint's own Archive action stays on
+(so the archived list reads Microsoft 365's state, not just Polaris's jobs).
+Tenant spike (design §1): folder archive needs `Prefer: respond-async`, fails on
+recently changed folders and reports no per-file outcome, so Polaris expands
+folders and archives file by file. Graph doesn't enforce the 120-day
+re-archive rule, so Polaris records its own reactivations and skips those files.
+
+**Rejected.** Folder-level async archive (above). Members archiving (user chose
+owners only). Reading status with `$select` (beta drops `archiveStatus` then).
+
+**Follow-ups.** Jobs list in the UI (the API has it); a reviewer sees archived
+files but no Reactivate, which matches the API's roles.
+
+### 2026-10-03 · Restoring archived sites: every reactivation is a tracked restore, announced in app and by email
+
+**What.** `docs/specs/m365-site-restore/` (requirements RD1–RD3, design, tasks S1–S7), built:
+- **Domain** `app/domain/site_restore.py` (Reactivating → Restored | Failed;
+  expected "Immediate" from Recently archived, otherwise "Up to 24 hours";
+  flagged once if still reactivating after 25 h) and `app/domain/notifications.py`
+  (recipients = whoever started it + the owners, once each; one notification per
+  restore, kind and recipient via a dedupe key).
+- **Data** migration `0015` (idempotent): `site_restores`, `notifications`
+  (unique `(tenant_id, dedupe_key)`); memory and Postgres repositories.
+- **Tracking** in `archive_service`: `reactivate` records a restore; `_apply`
+  → `restore_service.track` completes it when Microsoft 365 reports Active,
+  fails it if it's reported archived again, and records a restore "outside
+  Polaris" when a site comes back from the SharePoint admin center. The
+  existing `reconcile_archive` timer (10 min) also flags overdue restores and
+  retries failed emails (up to 3 attempts). Tracking errors are logged, never
+  undo the state Microsoft 365 reported.
+- **Email** `app/providers/mail.py`: `GraphMailer` (`POST /users/{sender}/sendMail`,
+  not saved to Sent Items) and `MockMailer`. Off unless `NOTIFICATION_SENDER` is
+  set; `APP_URL` adds an "Open in Polaris" link; `/health.emailConfigured`.
+- **API** `routes/restores.py`: `GET /site-restores?open=`, `GET /notifications`,
+  `POST /notifications/{id}/read`, `POST /notifications/read-all`.
+- **UI** `components/shared/restore-jobs.tsx` (Restore jobs: All / In progress,
+  polls every 30 s while anything is reactivating) and
+  `components/shared/notification-bell.tsx` (unread badge, menu, Mark all read,
+  click opens the workspace). The bell replaces the static bells in both top
+  bars, including Classic's hard-coded "4 new". Modern's Restore jobs tab and a
+  Classic "Restore jobs" row appear when archiving is on.
+
+**Why.** User answers: owners only restore (as today); a Restore jobs tab;
+in-app and email notification. Reactivation already existed; what was missing
+was knowing when a site that takes up to 24 hours is back, and telling people.
+
+**Rejected.** Member restore requests with owner approval and admin restores of
+orphaned sites (user chose owners only). A separate restore timer (the archive
+reconciler already reads every in-flight site). Mail.Send without a mailbox
+scope (the app could then send as anyone).
+
+**Follow-ups.** Tenant setup for email (Mail.Send, scoped to a sender mailbox),
+then `NOTIFICATION_SENDER` and `APP_URL` on the Function App. Run
+`scripts.e2e_site_archive --site …/polarisarchivelab-1650` to check a real
+restore end to end.
 
 ### 2026-10-01 · Classic sidebar: same order as Modern (Operations above Governance)
 
@@ -3787,6 +4328,8 @@ does not guarantee order). Schema migration `0007`.
 
 ## Audit log
 
+_The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
 ### 2026-10-04 — Reverted the RenOrisX AI visual refinement (frontend only; not committed)
 
 - Restored `components/platform/ai/ai-module.tsx` and `components/platform/ai/ai-workflows.tsx` to the previous preview.
@@ -3875,6 +4418,540 @@ does not guarantee order). Schema migration `0007`.
   - The local API was reset.
 - **Not done:** no commit or push; no backend, database, authentication or
   tenant changes.
+
+### 2026-10-03 — Sensitivity labels app-only: tenant re-checked, capability proven on a probe group
+
+- Request: labels applied by a service identity with no user involved, and a
+  full end-to-end test that a new site gets its label unattended.
+- Read-only checks: `Group.Unified` setting now has `EnableMIPLabels=True`
+  (was missing on 2026-09-24). Polaris Workspace API app (`5247dfcc…`, SP
+  `39271b48…`) holds `Exchange.ManageAsApp`, the Exchange Administrator
+  directory role, and certificate `CN=Polaris Exchange labels` (expires
+  2027-09-24). Graph's sensitivityLabels list is forbidden to the CLI
+  token, so label scope was tested directly instead.
+- Created disposable group `polaris-label-probe-1791023530`
+  (`34d64998-51e2-4445-9340-79cc1bff2993`). With native `pwsh` +
+  ExchangeOnlineManagement 3.10.1, signed in app-only with the certificate
+  and ran `Set-UnifiedGroup -SensitivityLabelId` for all four labels in
+  `0004_seed_purview_labels.py`: **all four accepted**, Exchange read each
+  back, Graph `assignedLabels` shows the last (External Limited). So the
+  2026-09-27 blocker (labels not scoped to Groups & sites) has been fixed in
+  Purview since, and the GUIDs in `0004` are still correct.
+- The group's SharePoint site (created on first Graph access) showed no
+  label immediately afterwards (`SensitivityLabel` all zeros via app-only
+  SharePoint REST) — rechecking for group-to-site sync delay before drawing
+  a conclusion. Probe group still exists; to be deleted after.
+- ~6 minutes later SharePoint reported `SensitivityLabelInfo: External
+  Limited` on the probe site: the group's label syncs to the site on its
+  own. Chain proven: app identity → Exchange labels group → site.
+- User chose: PowerShell in the API image; the app's existing certificate.
+  Implemented (see Decisions). First real run of the new `ExchangeLabeler`
+  failed — `pwsh -Command -` executes stdin line by line, breaking
+  multi-line blocks — fixed with `-EncodedCommand`; second run labelled the
+  probe group Internal in 4.3 s, confirmed in Graph. Full suite 264 pass /
+  22 skipped, same 4 pre-existing environment failures.
+- Deleted the probe group.
+- Noticed the local `services/api/.env` still sets `MIGRATION_STATUS_QUEUE_URL`
+  (production queue) and `DATABASE_URL` (production Neon) — the likely
+  configuration of last week's stale container. Did not run a local API
+  because of it; flagged to the user, file not edited.
+
+### 2026-10-03 — "Label not shown" on fasensitivitylabeltest2int: applied on group and site
+
+- User couldn't see the label in the site's "Site information". Read-only
+  checks: SharePoint REST as the app reports `SensitivityLabelInfo:
+  Internal` / `SensitivityLabelId: d6a2be57…` on the site (legacy
+  `SensitivityLabel` is all zeros — not used for container labels); Graph
+  shows `assignedLabels: Internal` on group `322e804a…`; Polaris workspace
+  `ws-2b5cf28a1a7d` has no `apply_label` gap (so the new app-only labelling
+  ran in production). Its "Policy Violation" is the `bind_policies` gap — no
+  7-year retention label mapped — unrelated to sensitivity.
+- Conclusion given to the user: the label is applied; the panel's
+  Sensitivity field reflects labels published to the signed-in user, so the
+  likely cause is label-policy scope (or the classic Site settings page, or
+  a stale page). Asked them to check Purview label publishing policies and
+  the SharePoint admin center's Active sites → Sensitivity column. No
+  changes made.
+
+### 2026-10-03 — Survey: which Polaris sites carry their sensitivity label
+
+- User reported the label isn't applied on any site. Read-only survey of all
+  31 Polaris workspaces on the tenant (app-only SharePoint REST + Graph):
+  the two created after the app-only labelling deploy (11:02 E2E run, group
+  since deleted by `--cleanup`; 11:06 `fasensitivitylabeltest2int`) carry
+  Internal on group and site. Every site created before it (28, 2026-09-20
+  → 2026-10-03 10:38) has no label on group or site; `gajprtest2conf`
+  (2026-09-29) is labelled Confidential from outside Polaris. The legacy
+  `SensitivityLabel` site field is zeros everywhere, including labelled
+  sites — ignore it.
+- About half the unlabelled older workspaces have no `apply_label` gap
+  recorded, so Polaris doesn't show them as non-compliant.
+- Proposed a one-off backfill (label each unlabelled group app-only from the
+  workspace's recorded sensitivity, verify, optionally clear gaps); asked
+  the user to confirm scope before writing to ~28 groups.
+- Checked `palris-creds.txt` (opened by the user in the repo root) without
+  reading it: git-ignored, untracked, in no commit.
+
+### 2026-10-03 — No backfill; hardened the label step for new sites
+
+- User: don't backfill; make sure newly created sites are labelled
+  automatically. Confirmed from the survey that sites created after the
+  `0e5a34b` deploy are labelled on group and site; checked all workspace
+  types are group-backed; found the runner fails a request on any
+  `ProvisioningError`. Added retries in `apply_label` with a gap as the
+  final outcome (see Decisions). Uncommitted: `services/api/app/providers/graph.py`,
+  `services/api/tests/test_exchange_labels.py`. No tenant changes.
+
+### 2026-10-03 — Question: should a failed provisioning run destroy its container?
+
+- Read-only review of `app/services/runner.py` and `graph.py`. Today a
+  failed step stops the run and leaves the half-built container in place by
+  design (no rollback), with no retry/resume path; resubmitting the same
+  workspace is then refused by the name-availability check (the orphaned
+  group's mail nickname exists), so the request can neither be retried nor
+  cleaned up without manual deletion.
+- Recommended (not implemented, awaiting the user): resume a failed request
+  from its failed step with idempotent steps and the group id persisted on
+  the request; an explicit, audited owner/admin Discard (delete the group)
+  for permanent failures; no automatic rollback (group deletion is soft and
+  the site URL stays reserved, so it wouldn't free the name, and it removes
+  evidence). No code changes.
+
+### 2026-10-03 — Retry/discard (backend); found the API tests write to production
+
+- Implemented retry/discard in the API (see Decisions); 14 new tests pass.
+  Uncommitted.
+- Full suite showed two new failures in `tests/test_api.py`: `column
+  "provisioned" … does not exist` — on the **production** Neon database.
+  `TestClient(app)` builds the real app, which reads `services/api/.env`
+  (`DATABASE_URL` = production). The "4 pre-existing environment failures"
+  noted all session have the same cause.
+- User (the agent's `curl` was interrupted) counted production requests:
+  84 total, 36 from the test suite's `@contoso.com` users (21 Awaiting
+  Approval, 3 Failed, 12 Completed — so ~12 test workspaces were
+  materialised in production), newest 11:26 today, i.e. including this
+  session's test runs.
+- Checked deploy ordering (files only): `.github/workflows/deploy-service-container-api.yaml`
+  runs `alembic upgrade head` before switching the image when the
+  `DATABASE_URL` secret is set; `infra/deploy.sh` has no migration step.
+- Not done, awaiting the user: isolating the tests from `.env`, and any
+  cleanup of the test rows in production.
+
+### 2026-10-03 — Retry/Discard UI; production test-data inventory blocked
+
+- Edited `lib/api/types.ts`, `lib/api/client.ts`,
+  `components/workspace/live-create-flow.tsx` (see Decisions). `tsc --noEmit`
+  clean; ESLint has no config in the repo, not run.
+- Verified in a browser with a scratch Playwright spec against an isolated
+  local API (run from the scratchpad so `services/api/.env` was not loaded:
+  mock provisioner, in-memory store, a provisioner that fails `assign_owners`
+  once per request) and a second Next dev server on :3001. Both passed: retry
+  finished the run reusing the group; discard showed the three items and the
+  30-day note, closed the request, and the audit carried the reason.
+- Stopped the :3000 dev server (pointed at the Azure API) to free the Next dev
+  lock; restarting it was refused by the permission classifier (production
+  reads), so it was left for the user.
+- Production cleanup (user asked for it): wrote a read-only inventory script
+  (SELECT only, `set transaction read only`) for test rows by `@contoso.com`
+  requesters; running it was refused by the permission classifier
+  (production reads). Nothing was read or deleted in production. Noted that
+  `services/api/.env` sets `GRAPH_ENABLED=true`, so test runs may also have
+  created real Microsoft 365 groups in the cloudaventa tenant.
+- Found during the user's rebase onto `5e1fd03`: upstream added
+  `0011_last_activity_and_favourites.py` with `revision = "0011"`,
+  `down_revision = "0010"` — the same ids as `0011_request_provisioned_ids.py`.
+  Ours must become `0012` (down_revision `0011`) or `alembic upgrade head`
+  fails.
+- The user committed the UI as `82d1e93`, now queued in that rebase.
+
+### 2026-10-03 — `wmsensitivitylabeltest3int` reported unlabelled (req-73652e5d3135)
+
+- User pasted the tenant-admin `SPO.Tenant/sites` properties for the site
+  (created 11:35Z): `SensitivityLabel` all zeros, `SensitivityLabel2` empty.
+- Compared with earlier today: the correctly labelled `fasensitivitylabeltest2int`
+  also had legacy `SensitivityLabel` zeros; its label showed only in
+  `/_api/site` `SensitivityLabelInfo` / `SensitivityLabelId`. The admin
+  properties alone do not settle whether this site is labelled.
+- Wrote a read-only checker (scratchpad `check_site_label.py`: the request's
+  steps, the group's `assignedLabels` via Graph, the site's
+  `SensitivityLabelInfo`) for the user to run; not run by Claude because
+  production reads are refused by the permission classifier. No code changed.
+
+### 2026-10-03 — How long does a group's label take to reach its site?
+
+- Explained the path: `Set-UnifiedGroup` writes Exchange's copy → Exchange
+  syncs the group to Entra ID (Graph `assignedLabels`) → SharePoint's group
+  sync copies it to the site (`SensitivityLabelInfo`). Both hops are
+  asynchronous with no published completion time; one sample today was ~6 min
+  group-to-site.
+- Wrote a read-only timer (scratchpad `time_label_sync.py`) that records T0
+  (label step finished), T1 (group labelled), T2 (site labelled) for a new
+  request and prints a CSV line per run. For the user to run; not run by
+  Claude (production reads are refused by the permission classifier). No
+  repository code changed.
+
+### 2026-10-03 — Fresh label run on request (user asked to retrigger a site creation)
+
+- User reported `wmsensitivitylabeltest3int` (req-73652e5d3135) still shows
+  `SensitivityLabel` zeros / `SensitivityLabel2` empty in tenant-admin
+  properties about 50 minutes after creation.
+- At the user's request, ran `scripts.e2e_sensitivity_label` against the
+  deployed API at 12:26:51Z (owner nithish.rajkrish, second owner
+  revathi.johnpaul, Internal, division GA, no `--cleanup` so the site stays for
+  inspection). Submitted request `req-58c8d479868f` (meant to create a real group and
+  site in the cloudaventa tenant — see below: it created nothing).
+- `req-58c8d479868f` failed at `create_container` in ~10 s: Graph 404 for the
+  second owner `revathi.johnpaul@cloudaventa.onmicrosoft.com` (no longer in the
+  directory — `/users?q=revathi` returns nothing). No group was created; the
+  request recorded only the reserved `site_url`. Its `provisioned` field shows
+  the retry/discard backend is deployed with its migration applied.
+- A rerun with `daniel.okoro@` as second owner was refused by the permission
+  classifier (real-world transaction: naming a new owner the user had not
+  chosen). Left for the user to decide. The failed request was left Failed.
+
+### 2026-10-03 — `SensitivityLabel` vs `SensitivityLabel2`; the group→site sync dropped a label
+
+- User ran the e2e themselves: `req-6ba319550d21`, site
+  `galabele2e20261003133131int`, admin properties show `SensitivityLabel`
+  zeros and `SensitivityLabel2` = `d6a2be57-…` (Internal). Explained: one
+  label, two properties — the GUID-typed `SensitivityLabel` is the old field
+  and stays zeros on every site in this tenant; `SensitivityLabel2` is the one
+  SharePoint fills. So `SensitivityLabel2` is the field to check in the admin
+  API.
+- Read both requests via the API (GET): both `apply_label` steps Succeeded with
+  Exchange's read-back equal to Internal, ~20 s after group creation.
+- Ran `check_site_label.py` (read-only, app certificate) for
+  `wmsensitivitylabeltest3int`: the group carries Internal in Entra ID (Graph
+  beta and v1.0 `assignedLabels`); the site's `SensitivityLabelInfo` is empty
+  ~1 h 20 min later. Conclusion: Polaris and the Exchange→Entra hop worked;
+  SharePoint's group→site sync did not carry the label to this site. No code
+  changed.
+
+### 2026-10-03 — Sensitivity-label lab: six ways to create and label a group site
+
+User asked for an investigation of ways to create workspaces and label them.
+Harness: scratchpad `lab/lab.py`, run locally as the Polaris app (certificate;
+Graph roles Group.ReadWrite.All, Sites.FullControl.All, SensitivityLabels.Read.All;
+SharePoint Sites.FullControl.All), local pwsh + ExchangeOnlineManagement 3.10.1.
+Each experiment created its own group "Polaris Label Lab <X> <HHMM>" (owner
+nithish.rajkrish, Private, Internal label d6a2be57-…) in the cloudaventa
+tenant and polled the group label (Graph) and site label (SharePoint
+`SensitivityLabelInfo`) every 30 s.
+
+| Exp | Method | Result |
+|---|---|---|
+| A  | Graph create, then `Set-UnifiedGroup` 5 s later, no retry | Exchange: "We failed to update the unified group. Please try again later." — a group that new is not ready |
+| A2 | As Polaris: Graph create, `Set-UnifiedGroup` (+19 s, first try) | group +31 s, site +274 s |
+| B ×2 | Exchange `New-UnifiedGroup -SensitivityLabelId` | site labelled as soon as it existed (0 s / 31 s); group 0–31 s |
+| C  | Graph `POST /groups` with `assignedLabels`, app-only | 401 "App-only token is not supported." |
+| D1 | Graph create, then `PATCH <site>/_api/site {SensitivityLabelId}` | 403 "Attempted to perform an unauthorized operation." |
+| D2 ×2 | Graph create, then tenant admin `PATCH /_api/SPO.Tenant/sites('<id>') {SensitivityLabel2}` | site 0 s; group follows within 30 s |
+| E  | Re-run `Set-UnifiedGroup` on wmsensitivitylabeltest3int's group (already Internal) | inconclusive: site still unlabelled after 7.5 min, then F (run early, see below) labelled it — the change at 12:57:51 was F's write (F read 'none' at 12:57:48) |
+
+Groups created: A 063ccd18-39bd-4ca4-917f-b8647d094b6c, A2
+b3756bf3-24f8-4101-9d3e-e4b3a8f8f033, B 437b60ab-98d2-4fe3-b05f-9bfd445b3f7b
+and 39950d10-bced-4093-a744-4b416ef40082, D1
+174ab870-77bf-4d3e-a708-932e8c18f0fe, D2 4cdc5d44-15ad-4baa-9478-4cb2c5914865
+and 608c91f1-3658-45e2-b544-0fab57a84f2f (C created nothing). All left in place
+for inspection.
+| F  | D2's tenant write on wmsensitivitylabeltest3int (12:57:52Z) | site Internal immediately; group already Internal. Repairs a site the sync missed. Ran 8 min earlier than intended: the wait-until-13:06 gate used `[ a \< b ]`, which zsh's `[` does not support, so it exited at once — this cut E short. |
+| D2T | D2 on a group made a Team first (`PUT /groups/{id}/team`, 201) | site 0 s; group +30 s |
+
+Re-read at 12:58:53Z: A2, both B, both D2, D2T and wmsensitivitylabeltest3int
+show Internal on group and site; A, D1 none (their writes failed). Lab group
+D2T is 773e60a1-bac9-466c-a1a5-3ef329230244. Nothing deleted; no repository
+code changed. The F write changed a real workspace's site
+(wmsensitivitylabeltest3int) to the label its request asked for.
+
+### 2026-10-03 — Retention by workspace type; build and migration repairs
+
+- Found the rebase onto 5e1fd03 left: duplicate migration revision "0011"
+  (Alembic resolves it to one file; favourites never runs); a duplicate
+  `exchange_labels` parameter in `graph.py` (committed `master` does not
+  compile — the 12:11Z deploy of 560e3bd failed its tests on it; production
+  still runs 1fdfa5f); and unresolved conflict blocks committed into this log
+  (around the lines marked `<<<<<<<`, in Decisions and Audit log). The log's
+  conflict blocks were left for the user to decide; entries here were added
+  outside them.
+- Renumbered the migration (Decisions); tested on a disposable local
+  `postgres:16` container (`polaris-mig-test`), confirming the URL resolved to
+  localhost before running. The user committed the renumber with the first
+  half of the config change as 64d6159 mid-task.
+- Retention (Decisions): `app/config.py` (`RETENTION_LABELS`,
+  `retention_label_map`), `app/providers/retention.py` (`PublishedLabel`,
+  `published`, `current_tag` fix), `app/providers/graph.py` (`bind_policies`,
+  duplicate parameter), `app/api/deps.py`, `README.md`,
+  `tests/test_retention.py` (16 tests; mutation-checked the read-back fix: the
+  old `current_tag` fails 3).
+- Full API suite run **from the repo root** so `services/api/.env`
+  (production database, Graph enabled) is not loaded: 306 passed, 22 skipped,
+  0 failed — the "environment-dependent" failures seen before were that file.
+- Tenant: read `GetAvailableTagsForSite` (one label, `7-year`). Ran the new
+  `bind_policies` against lab site `polarislablab-d2-1356`: a 7-year label
+  mapped to a GADD Deal Site was refused with nothing written; mapped to
+  SharePoint Site it bound and read back `7-year` (bound twice — the first
+  attempt's read-back failed on the `current_tag` bug after the write had
+  succeeded).
+- Not deployed. `RETENTION_LABELS` not set on the Function App.
+- Not acted on: an interrupted, earlier-session instruction to re-check and
+  delete the probe group `polaris-label-probe-1791023530`.
+
+### 2026-10-03 — "Yes to all": site-first labels, log conflicts resolved, probe checked
+
+- Kept the `7-year` retention label's delete-at-end behaviour as configured
+  in Purview (user confirmed).
+- Probe group `polaris-label-probe-1791023530`
+  (`34d64998-51e2-4445-9340-79cc1bff2993`): already gone — Graph
+  `directory/deletedItems` shows it deleted 2026-10-03T10:48:13Z, earlier in
+  this session after its label had synced. Nothing further to delete.
+- Code: `app/providers/site_labels.py` (new), `app/providers/graph.py`
+  (`apply_label`, `__init__` duplicates), `app/api/deps.py`
+  (`_site_labels`), `tests/test_site_labels.py` (10 tests).
+- Tenant: ran the new `apply_label` through the real wiring on lab group
+  "Polaris Label Lab A 1350" (063ccd18-39bd-4ca4-917f-b8647d094b6c, previously
+  unlabelled): site labelled via SharePoint and read back; Graph showed the
+  group Internal 40 s later; Exchange not used.
+- Resolved this log's committed conflict blocks: removed 19 marker lines,
+  kept both sides, dropped 3 exact-duplicate Decisions entries, re-sorted each
+  section newest-first by date (stable within a day; 2 out-of-order spots per
+  section). Verified every non-blank line from before is still present. The
+  six 2026-09-27 entries and a "Testing 3" line above `## Decisions` were left
+  where they are. Backup of the pre-resolve file in the session scratchpad.
+- Not deployed; not committed.
+
+### 2026-10-03 — UI clean-up: My Workspaces → Manage Workspace, both themes
+
+- Code (Decisions): `components/shared/workspace-navigation.tsx`,
+  `components/shared/workspace-row-actions.tsx` (new);
+  `components/shared/data-table.tsx`; both `app-shell.tsx`; both
+  `manage-workspace-page.tsx`; `components/dashboard/{my-workspaces-table,
+  home-workspaces-table,home-dashboard,needs-attention}.tsx`;
+  `components/classic/dashboard/{my-workspaces-table,home-dashboard}.tsx`.
+  `tsc --noEmit` clean (ESLint has no config in the repo).
+- Verified in a browser (scratch Playwright spec, both themes) against a local
+  API run from the scratchpad so `services/api/.env` was not loaded (mock
+  provisioner, seeded in-memory data, user eleanor.vance@contoso.com) and
+  `next dev` on :3000: 10/10 — Home name → manage page on that workspace; My
+  Workspaces Manage button and menu → that workspace; Home's manage action,
+  Classic's suggestion and AI box → the page, no "Not available yet"; Classic
+  View all; every Manage button fully on screen at 1280 px. Screenshots
+  reviewed; fixed clipping found that way (pinned column, breakpoints, Classic
+  Home `compact`).
+- Local servers left running for the user: mock API on 127.0.0.1:8010, web on
+  :3000. Not committed; not deployed.
+
+### 2026-10-03 — API 500s after the 13:24Z deploy: stale prepared statements
+
+- User: "We have an issue with the api". `/health` 200 (postgres, Graph);
+  every UI endpoint answered 200 to a probe. Latest deploy 01de174 succeeded
+  and ran `alembic upgrade` 0011 → 0012 at 13:26Z (`DATABASE_URL` secret is
+  set).
+- App Insights (`appi-polapi-perrm346wmhua`): 48 failed HTTP requests and 76
+  exceptions in 4 h, all since 13:35Z — 20/207, 16/104, 33/367 per 5 min —
+  on `/api/v1/workspaces`, `/dashboard/metrics`, `/dashboard/pending-actions`,
+  plus `refresh_site_activity` at 13:30Z; innermost error
+  `InvalidCachedStatementError` on `select w.*` (Decisions). Note: `az monitor
+  app-insights query` rejected KQL containing `==`/`>=` with
+  "BadArgumentError: The request had some invalid properties"; `not(...)` and
+  `>` worked.
+- Database host is Neon's pooled endpoint (hostname only read from the local
+  `.env`; no credentials printed).
+- Code: `app/db/url.py`, `tests/test_db_url.py`. Full suite from the repo root
+  (no `.env`): 322 passed, 22 skipped. Reproduced and verified the fix on a
+  disposable `postgres:16` container (`polaris-stmt-test`, removed).
+- Not committed, not deployed. Until deployed, roughly 1 in 10 Home / My
+  Workspaces loads fail.
+
+### 2026-10-03 — 500s on `/workspaces/{id}/access` and `/workspaces?mine=true`
+
+- App Insights: both reported calls fail with the same
+  `InvalidCachedStatementError` (stale prepared statements behind Neon's
+  pooler, see the entry below) — 260 exceptions in the 30 minutes to 13:55Z.
+  The fix in `app/db/url.py` was still uncommitted, so production continued to
+  fail until it is deployed.
+- Code (Decisions above): `app/providers/workspace_access.py`,
+  `app/services/access_service.py`, `app/api/routes/access.py`, `app/main.py`,
+  `lib/api/client.ts`; tests in `tests/test_workspace_access.py` (+6).
+  Full API suite from the repo root: 332 passed, 22 skipped. `tsc` clean.
+- Not committed, not deployed.
+
+### 2026-10-03 — Microsoft 365 Archive: research and spec
+
+- Found the 2026-09-27 archive design documents named in this log
+  (`docs/design/m365-archive-capability.md`, `archive-architecture.md`,
+  `archive-implementation-plan.md`, `wp1a-entra-authentication.md`) are not
+  in the repository or its git history, and no Claude transcript for this
+  project wrote them (a search of the home folder was stopped before it
+  finished, so other locations weren't ruled out); the Archive & Restore page still cites
+  `archive-architecture.md`. Their content couldn't be recovered; the
+  platform research was redone and is recorded with sources in
+  `docs/specs/m365-archive/design.md` §1.
+- Read Microsoft Learn: Microsoft 365 Archive overview, set-up, manage,
+  states, pricing; Graph `site: archive`/`site: unarchive` (beta),
+  `siteArchivalDetails` (v1.0); a Microsoft Q&A thread on `/unarchive` 423.
+- Asked the user four questions (who archives, triggers, reactivation, tenant
+  enablement); answers recorded as D1–D4.
+- Wrote `docs/specs/m365-archive/requirements.md`, `design.md`, `tasks.md`.
+- No code, no tenant changes, nothing deployed.
+
+### 2026-10-03 — Microsoft 365 Archive implementation (T1–T9)
+
+- Spec marked approved; Q1–Q5 resolved as proposed.
+- Code: see Decisions. New tests: `test_archive_domain.py` (23),
+  `test_archive_graph.py` (17), `test_archive_service.py` (20),
+  `test_archive_routes.py` (12), `test_archive_guards.py` (5). Full API suite
+  from the repo root (no `.env`): 409 passed, 22 skipped. `tsc` clean.
+- Migration 0013 verified on disposable `postgres:16` containers
+  (`polaris-arch-test`, removed): upgrade 0012 → 0013, downgrade and back,
+  and a Postgres round trip of the archive record (listed, in flight,
+  cleared).
+- Browser (scratch Playwright, local mock API with `M365_ARCHIVE_ENABLED=true`
+  run from the scratchpad so `services/api/.env` wasn't loaded; one seeded
+  workspace given 400 days of inactivity): suggestion on Home and the
+  candidates filter; archive from the manage page with a reason; banner;
+  read-only access and no scan while archived; reactivate; cooldown blocker;
+  Archive & Restore picker and Archived items — Modern and Classic; plus the
+  earlier manage-link walkthrough (15/15) and a feature-off check (actions
+  shown as not enabled). Fixed during it: the people panel didn't reload after
+  archiving (now keyed by archive state); the scan section said "no
+  SharePoint site" for an archived one; live rows still said "Preview".
+- Not run: anything against the tenant (T0/T10 wait for Microsoft 365 Archive
+  to be enabled). Nothing deployed. The user committed the work in stages as
+  it landed (latest a3dced0).
+- Local servers left running: mock API (archiving on) on 127.0.0.1:8010, web
+  on :3000.
+
+### 2026-10-03 — Microsoft 365 Archive end-to-end run: tenant hasn't turned Archive on
+
+- Wrote `scripts/e2e_site_archive.py` and ran it at 15:50Z: created lab group
+  "Polaris Archive Lab 1650" (`ee29688c-5798-4802-bc03-ab6f4ce8bffa`), site
+  `https://cloudaventa.sharepoint.com/sites/polarisarchivelab-1650` (ready in
+  16 s). Eligibility read app-only (template `GROUP#0`, not a hub, no private
+  or shared channels) → eligible. Archive refused by Microsoft 365: 400
+  `invalidRequest` / `featureNotEnabled`, "Microsoft 365 Archive isn't turned
+  on" (request-id `4fa5de46-e9d2-4eea-af8b-f0cb3080566f`). Nothing was
+  archived. Re-called once directly to capture the status code and body.
+- Fixed the not-enabled mapping and added the remembered refusal (Decisions);
+  +3 tests. Full API suite from the repo root: 412 passed, 22 skipped.
+- Lab group left in place for the rerun (`--site …/polarisarchivelab-1650`).
+- Blocked on: the tenant turning on Microsoft 365 Archive (pay-as-you-go
+  billing + the Archive toggle) — a billable admin change for the user.
+
+### 2026-10-03 — Archive turned on by the user; waiting for it to take effect
+
+- User reported Microsoft 365 Archive set up in the admin portal. Reran
+  `scripts.e2e_site_archive --site …/polarisarchivelab-1650` at 15:57Z:
+  eligibility fine; archive still refused (`featureNotEnabled`), now shown with
+  the corrected "isn't turned on … Pay-as-you-go services → Archive" message.
+  Microsoft doesn't document how long the switch takes to apply.
+- Started a background retry: every 10 minutes for up to 6 hours, rerun the
+  end-to-end script; stop at the first answer other than "not enabled" (then the
+  full archive → reactivate → cooldown run proceeds). Log in the session
+  scratchpad (`e2e-archive-poll.log`).
+
+### 2026-10-03 — Microsoft 365 Archive end to end: PASS
+
+- After the user turned Archive on, the lab site `polarisarchivelab-1650` was
+  found archived at 16:02:39Z by "SharePoint App" (an app identity) although
+  every archive call Polaris made had been refused with `featureNotEnabled`
+  (15:51, 15:57, 15:57:48). Most likely one refused request took effect once
+  the feature came on; not explained by Microsoft's documentation.
+- Probed an archived site: Graph by URL / group root → 423 `resourceLocked`;
+  SharePoint REST → 403; `getAllSites` lists it (filter quirk above); tenant
+  admin `GetSitePropertiesByUrl` → `ArchiveStatus: RecentlyArchived`,
+  `ArchivedBy: SharePoint App`.
+- Fixed the provider (Decisions) and reran `scripts.e2e_site_archive --site …`
+  at 16:10Z: **PASS**. Polaris adopted the outside archive (Recently archived),
+  confirmed the site locked, reactivated through Graph `/unarchive` app-only
+  (202; no 423 fault; Active in ~1 s), then blocked a re-archive under the
+  4-month rule. Microsoft **accepted** an immediate direct re-archive (204), so
+  the 4-month restriction in Microsoft's pricing page is not enforced by Graph
+  — Polaris's own rule is the only guard; the script reactivated again and the
+  lab site was confirmed `NotArchived`.
+- Full API suite from the repo root: 412 passed, 22 skipped.
+- User asked to enable archiving for cloudaventa. Production runs a3dced0,
+  which lacks these fixes (status reads would fail on archived sites), so the
+  flag waits for them to be committed and deployed.
+
+### 2026-10-03 — Microsoft 365 Archive switched on for cloudaventa (production)
+
+- User chose "commit, push, then enable". Committed 3c8a5bd (the end-to-end
+  fixes, UI tweaks, `scripts/e2e_site_archive.py`, docs) and pushed to master.
+  The API deploy succeeded at about 16:21Z; migrations were already at 0013.
+- Set `M365_ARCHIVE_ENABLED=true` on Function App `func-polapi-perrm346wmhua`
+  (`rg-polaris-api`). `/health` reported `m365ArchiveConfigured: true` at
+  16:22:23Z.
+- Read-only check through the production API: eligibility for an owned
+  workspace (`ws-06621f52156c`) → configured, can archive, no blockers. Nothing
+  archived in production.
+- The frontend's archive UI ships with the frontend deploy; the API side is
+  live.
+
+### 2026-10-03 — Explained the rationale for the archive confirmation's six statements
+
+- User asked why the archive dialog says what it says. Explained which points
+  are Microsoft 365 Archive's own behaviour (sources in
+  `docs/specs/m365-archive/design.md` §1) and which is a Polaris rule (the
+  4-month re-archive block, which Graph didn't enforce in the 2026-10-03 test).
+  No code changed.
+
+### 2026-10-03 — Microsoft 365 Archive for files (F0–F7)
+
+- User asked to move on to archiving files; answered the four questions (owners
+  archive; rule and picker; owners and members reactivate; leave SharePoint's
+  Archive action on).
+- F0 tenant spike on the lab site `polarisarchivelab-1650` (findings in
+  `docs/specs/m365-file-archive/design.md` §1). Wrote requirements, design and
+  tasks.
+- F1–F5 built test-first (domain 12, Graph 11, service 12, routes 7 tests).
+  Migration 0014 upgrade/downgrade checked on a local Docker Postgres 16, never
+  the Neon database.
+- F7 `scripts.e2e_file_archive` against the lab site, app-only, records in
+  memory: **PASS** (2 archived, OneNote skipped, download 423 while archived,
+  reactivated, download 200). Run without `--cleanup`: the test folder
+  `PolarisFileArchiveE2E/<time>` is still on the lab site, with `model.xlsx`
+  archived.
+- The user committed and pushed the backend, types and client as cdbcb7f.
+- F6 UI: added `components/shared/file-archive.tsx` and wired it into both
+  `archive-restore-page.tsx` files. `tsc` clean. Playwright walkthrough
+  (scratchpad) against a local mock API at 1280 px: Modern rule archive with
+  preview and job progress, Classic picker archive, archived files and
+  Reactivate in both themes, with no horizontal scroll. 4/4 passed. Two failures
+  on the way were the test's (the mock API lacked `CORS_ORIGINS`; a count
+  assertion), not the UI.
+- Full API suite from the repo root: 454 passed, 22 skipped.
+- Production: `M365_ARCHIVE_ENABLED` is already true, so once cdbcb7f's deploy
+  runs migration 0014 the file-archive API is live there. Not checked from this
+  session. The user committed and pushed the UI as 7765503 and 14f873c (the
+  latter: the files row says "Open" when live).
+
+### 2026-10-03 — Restoring archived sites (S1–S6)
+
+- User asked to move on to restoring archived sites. Found reactivation already
+  built (owners). Asked three questions; answers: owners only; Restore jobs tab;
+  in-app + email notifications.
+- Surveyed the code (no notifications, no email, Restore jobs disabled in Modern
+  and absent in Classic). Wrote `docs/specs/m365-site-restore/`.
+- S1–S5 test-first: domain 7, service 11, mailer 4, routes 2 tests. Full API
+  suite from the repo root: 478 passed, 22 skipped.
+- Migration 0015 upgrade → downgrade → upgrade, and both Postgres repositories,
+  checked on a throwaway local Docker Postgres 16 (container `polaris-pgcheck`,
+  removed afterwards), with alembic run from the scratchpad so
+  `services/api/.env` (production Neon) was never loaded.
+- The user committed and pushed the backend and spec as 1955b5c and 7a30d00 while
+  the UI was being built. So migration 0015 reaches production with the next
+  API deploy. Email stays off there (no `NOTIFICATION_SENDER`). Not checked from
+  this session.
+- S6 UI: notification bell (both top bars), Restore jobs (both themes). `tsc`
+  clean. Playwright walkthrough (scratchpad `site-restore.spec.ts`) against a
+  local mock API (`serve_restore.py`: archiving on, mock mailer, one workspace
+  seeded long-archived): reactivate → Reactivating row; immediate restore →
+  Restored row + unread bell → open the notification → workspace opens; Classic
+  list and bell; phone width (390 px) menu fits. 4/4 passed.
+- `scripts/e2e_site_archive.py` now tracks the restore and prints the owner's
+  notification. Not run against the tenant this time.
+- The user committed and pushed the UI and script as 340bdc7.
+- No tenant, Azure or permission changes made. Mail.Send is not granted.
 
 ### 2026-10-03 — Local preview: "RenOrisX" spelling (Modern only; not committed)
 

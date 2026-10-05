@@ -24,7 +24,11 @@ import {
 import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
 import { isApiConfigured, listWorkspaces } from '@/lib/api/client'
-import type { MigrationJob } from '@/lib/api/types'
+import type { ApiWorkspace, MigrationJob } from '@/lib/api/types'
+import { useArchiveConfigured } from '@/components/shared/workspace-archive'
+import { ArchivedWorkspacesList, SiteArchivePicker } from '@/components/shared/archive-site'
+import { ArchivedFilesList, FileArchiveForm } from '@/components/shared/file-archive'
+import { RestoreJobsList } from '@/components/shared/restore-jobs'
 import { SharePointLogo } from '@/components/shared/sharepoint-logo'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -58,10 +62,11 @@ import { CreateMigrationForm, FormTitle } from '@/components/operations/new-migr
  * Once a backend exists, flip the matching flag and wire that form's submit.
  */
 
-type View = 'overview' | 'm365-files' | 'm365-site' | 'blob-archive' | 'restore'
+type View = 'overview' | 'm365-files' | 'm365-site' | 'blob-archive' | 'restore' | 'archived' | 'restore-jobs'
 
-/** Flip when each capability's engine and API exist. */
-const m365ArchiveAvailable = false
+/** Flip when each capability's engine and API exist. Microsoft 365 Archive
+ *  (sites and files) is live when the service says so
+ *  (`/health.m365ArchiveConfigured`; docs/specs/m365-archive, m365-file-archive). */
 const blobArchiveAvailable = false
 
 /** Tinted icon tiles, by meaning (docs/design-system.md → Icons, rule 2). */
@@ -133,7 +138,7 @@ function Pill({
 
 const tabs = [
   { id: 'overview', label: 'Overview', available: true },
-  { id: 'archived', label: 'Archived items', available: false },
+  { id: 'archived', label: 'Archived items', available: true },
   { id: 'restore-jobs', label: 'Restore jobs', available: false },
   { id: 'settings', label: 'Settings', available: false },
 ] as const
@@ -141,11 +146,12 @@ const tabs = [
 export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJob) => void }) {
   const [view, setView] = useState<View>('overview')
   const [banner, setBanner] = useState<string | null>(null)
-  const { items: workspaces, loading: workspacesLoading } = useSectionData(
-    listWorkspaces,
-    identity,
-    undefined,
-  )
+  const archiveOn = useArchiveConfigured()
+  const {
+    items: workspaces,
+    loading: workspacesLoading,
+    refresh: refreshWorkspaces,
+  } = useSectionData(listWorkspaces, identity, undefined)
 
   const back = () => {
     setView('overview')
@@ -168,19 +174,26 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
         </div>
         <nav aria-label="Archive & Restore sections" className="flex gap-1 px-6">
           {tabs.map((t) => {
-            const active = t.id === 'overview' && view !== 'restore'
+            const active =
+              t.id === 'archived' || t.id === 'restore-jobs'
+                ? view === t.id
+                : t.id === 'overview' && !['restore', 'archived', 'restore-jobs'].includes(view)
+            // Archived items and Restore jobs are Microsoft 365 Archive's, so they're there when that is.
+            const available = t.id === 'archived' || t.id === 'restore-jobs' ? archiveOn : t.available
             return (
               <button
                 key={t.id}
                 type="button"
-                disabled={!t.available}
+                disabled={!available}
                 aria-current={active ? 'page' : undefined}
-                title={t.available ? undefined : 'Coming soon: available once Archive & Restore is enabled'}
-                onClick={() => t.id === 'overview' && back()}
+                title={available ? undefined : 'Coming soon: available once Archive & Restore is enabled'}
+                onClick={() =>
+                  t.id === 'overview' ? back() : (t.id === 'archived' || t.id === 'restore-jobs') && setView(t.id)
+                }
                 className={cn(
                   'relative px-4 pt-2 pb-3 text-sm font-medium transition-colors duration-150',
                   active ? 'text-primary' : 'text-foreground/75',
-                  t.available ? 'hover:text-foreground' : 'cursor-not-allowed opacity-60',
+                  available ? 'hover:text-foreground' : 'cursor-not-allowed opacity-60',
                 )}
               >
                 {t.label}
@@ -209,9 +222,44 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
           </Alert>
         )}
 
-        {view === 'overview' && <Overview onSelect={setView} />}
-        {view === 'm365-files' && <M365FilesForm onBack={back} />}
-        {view === 'm365-site' && <M365SiteForm onBack={back} />}
+        {view === 'overview' && <Overview onSelect={setView} m365Available={archiveOn} />}
+        {view === 'm365-files' && (
+          <M365FilesForm onBack={back} live={archiveOn} workspaces={workspaces} loading={workspacesLoading} />
+        )}
+        {view === 'm365-site' && (
+          <M365SiteForm
+            onBack={back}
+            live={archiveOn}
+            workspaces={workspaces}
+            loading={workspacesLoading}
+            onArchived={refreshWorkspaces}
+          />
+        )}
+        {view === 'archived' && (
+          <section aria-label="Archived items" className="flex flex-col gap-3">
+            <FormTitle title="Archived items" onBack={back} backLabel="Archive & Restore" />
+            <h2 className="text-base font-semibold text-foreground">Sites</h2>
+            <p className="text-sm text-muted-foreground">
+              Workspaces whose sites are in Microsoft 365 Archive. Owners can reactivate them here.
+            </p>
+            <ArchivedWorkspacesList workspaces={workspaces} loading={workspacesLoading} onChanged={refreshWorkspaces} />
+            <h2 className="mt-4 text-base font-semibold text-foreground">Files</h2>
+            <p className="text-sm text-muted-foreground">
+              Files archived in a workspace, by PolarisX or in SharePoint. Owners and members can reactivate them.
+            </p>
+            <ArchivedFilesList workspaces={workspaces} loading={workspacesLoading} />
+          </section>
+        )}
+        {view === 'restore-jobs' && (
+          <section aria-label="Restore jobs" className="flex flex-col gap-3">
+            <FormTitle title="Restore jobs" onBack={back} backLabel="Archive & Restore" />
+            <p className="text-sm text-muted-foreground">
+              Sites brought back from Microsoft 365 Archive, by owners in PolarisX or in SharePoint. The people who
+              started a restore and the workspace&apos;s owners are notified when it&apos;s back.
+            </p>
+            <RestoreJobsList onShowArchived={() => setView('archived')} />
+          </section>
+        )}
         {view === 'blob-archive' && <ArchiveForm onBack={back} />}
         {view === 'restore' && (
           <CreateMigrationForm
@@ -233,7 +281,7 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
   )
 }
 
-function Overview({ onSelect }: { onSelect: (view: View) => void }) {
+function Overview({ onSelect, m365Available }: { onSelect: (view: View) => void; m365Available: boolean }) {
   return (
     <>
       <section aria-labelledby="archive-approaches" className="flex flex-col gap-3">
@@ -248,7 +296,7 @@ function Overview({ onSelect }: { onSelect: (view: View) => void }) {
             title="Microsoft 365 Archive"
             description="Archive inactive SharePoint content within Microsoft 365."
             location="Content stays in Microsoft 365"
-            available={m365ArchiveAvailable}
+            available={m365Available}
           >
             <ActionRow
               testId="m365-archive-files"
@@ -256,6 +304,7 @@ function Overview({ onSelect }: { onSelect: (view: View) => void }) {
               title="Archive files"
               description="Move selected files to Microsoft 365's archive tier. They stay searchable and can be reactivated."
               onClick={() => onSelect('m365-files')}
+              label={m365Available ? 'Open' : 'Preview'}
             />
             <ActionRow
               testId="m365-archive-site"
@@ -263,6 +312,7 @@ function Overview({ onSelect }: { onSelect: (view: View) => void }) {
               title="Archive site"
               description="Archive a whole SharePoint site. It stays in your tenant and can be reactivated when required."
               onClick={() => onSelect('m365-site')}
+              label={m365Available ? 'Open' : 'Preview'}
             />
           </ApproachCard>
 
@@ -394,12 +444,15 @@ function ApproachCard({
 /** One capability of an approach. Without `onClick` it has no preview yet and is disabled. */
 function ActionRow({
   testId,
+  label = 'Preview',
   icon,
   title,
   description,
   onClick,
 }: {
   testId: string
+  /** The button's word: "Preview" for a settings preview, "Open" for something live. */
+  label?: string
   icon: LucideIcon
   title: string
   description: string
@@ -420,7 +473,7 @@ function ActionRow({
         disabled={!onClick}
         title={onClick ? undefined : 'Coming soon'}
       >
-        Preview
+        {label}
         <ChevronRight data-icon="inline-end" />
       </Button>
     </li>
@@ -659,9 +712,37 @@ function M365ArchiveExplainer({
  * archive tier inside the tenant. Nothing is sent and nothing connects to
  * Microsoft 365.
  */
-function M365FilesForm({ onBack }: { onBack: () => void }) {
+function M365FilesForm({
+  onBack,
+  live,
+  workspaces,
+  loading,
+}: {
+  onBack: () => void
+  live: boolean
+  workspaces: ApiWorkspace[]
+  loading: boolean
+}) {
   const [selection, setSelection] = useState<Selection>('inactive')
   const [inactiveDays, setInactiveDays] = useState('365')
+
+  if (live) {
+    return (
+      <section aria-label="Microsoft 365 Archive: files" className="flex w-full flex-col gap-4">
+        <FormTitle title="Microsoft 365 Archive: files" onBack={onBack} backLabel="Archive & Restore" />
+        <section aria-label="Files to archive" className="flex flex-col gap-6 rounded-xl border border-border/70 bg-card p-5 shadow-xs">
+          <NumberedStep
+            n={1}
+            title="Choose the files"
+            description="Inactive files in a library or folder, or files and folders you pick. Only owners can archive."
+            pill="SharePoint Online"
+          >
+            <FileArchiveForm workspaces={workspaces} loading={loading} />
+          </NumberedStep>
+        </section>
+      </section>
+    )
+  }
 
   return (
     <form
@@ -711,7 +792,7 @@ function M365FilesForm({ onBack }: { onBack: () => void }) {
             PolarisX will track each archived file, report on it and record who archived it. Until then, nothing in
             SharePoint is changed from this page.
           </p>
-          <FormActions onBack={onBack} label="Archive files" available={m365ArchiveAvailable} />
+          <FormActions onBack={onBack} label="Archive files" available={false} />
         </div>
       </StepCard>
     </form>
@@ -722,9 +803,53 @@ function M365FilesForm({ onBack }: { onBack: () => void }) {
  * Microsoft 365 Archive, site: a preview. The whole site is archived inside
  * the tenant. Nothing is sent and nothing connects to Microsoft 365.
  */
-function M365SiteForm({ onBack }: { onBack: () => void }) {
+function M365SiteForm({
+  onBack,
+  live,
+  workspaces,
+  loading,
+  onArchived,
+}: {
+  onBack: () => void
+  live: boolean
+  workspaces: ApiWorkspace[]
+  loading: boolean
+  onArchived: () => void
+}) {
   const [displayName, setDisplayName] = useState('')
   const [siteUrl, setSiteUrl] = useState('')
+
+  if (live) {
+    return (
+      <section aria-label="Microsoft 365 Archive: site" className="flex w-full flex-col gap-4">
+        <FormTitle title="Microsoft 365 Archive: site" onBack={onBack} backLabel="Archive & Restore" />
+        <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <section aria-label="Site to archive" className="flex flex-col gap-6 rounded-xl border border-border/70 bg-card p-5 shadow-xs">
+            <NumberedStep
+              n={1}
+              title="Choose the workspace"
+              description="Its whole SharePoint site is archived: libraries, lists and pages. Only owners can archive."
+              pill="SharePoint Online"
+            >
+              <SiteArchivePicker workspaces={workspaces} loading={loading} onArchived={onArchived} />
+            </NumberedStep>
+          </section>
+          <M365ArchiveExplainer
+            title="Archive to Microsoft 365"
+            points={[
+              'The site stays in your Microsoft 365 tenant.',
+              'Permissions and compliance settings are kept.',
+              'Reactivation is immediate for 7 days, up to 24 hours after that.',
+            ]}
+            notes={[
+              "While the site is archived, people can't open its content.",
+              "Once reactivated, it can't be archived again for 4 months.",
+            ]}
+          />
+        </div>
+      </section>
+    )
+  }
 
   return (
     <form
@@ -782,7 +907,7 @@ function M365SiteForm({ onBack }: { onBack: () => void }) {
       </div>
 
       <div className="flex justify-end">
-        <FormActions onBack={onBack} label="Archive site" available={m365ArchiveAvailable} />
+        <FormActions onBack={onBack} label="Archive site" available={false} />
       </div>
     </form>
   )

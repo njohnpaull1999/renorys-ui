@@ -29,6 +29,8 @@ export type RequestStatus =
   | 'Completed'
   | 'Failed'
   | 'Rejected'
+  /** A failed request whose Microsoft 365 objects were deleted on purpose. */
+  | 'Discarded'
 
 export type StepStatus =
   | 'Pending'
@@ -100,6 +102,9 @@ export interface ProvisioningRequest {
   error: string | null
   requestedBy: string | null
   approver: string | null
+  /** Microsoft 365 ids the run has created so far (group_id, site_url, …) —
+   *  what a retry reuses and a discard deletes. */
+  provisioned: Record<string, string>
   createdAt: string
   updatedAt: string
 }
@@ -133,6 +138,39 @@ export interface ApiWorkspace {
   lastActivityAt?: string | null
   /** Whether the signed-in user has starred this workspace. */
   isFavourite?: boolean
+  /** Microsoft 365 Archive state; absent from older services. */
+  archive?: ArchiveInfo | null
+  /** No activity for long enough to suggest archiving (never automatic). */
+  archiveCandidate?: boolean
+}
+
+/** Microsoft 365 Archive (docs/specs/m365-archive). */
+export type ArchiveState = 'Active' | 'Archiving' | 'Recently archived' | 'Archived' | 'Reactivating'
+
+export interface ArchiveInfo {
+  state: ArchiveState
+  archivedAt: string | null
+  archivedBy: string | null
+  reason: string | null
+  reactivatedAt: string | null
+  reactivatedBy: string | null
+  /** Microsoft 365 refuses to archive it again before this. */
+  rearchiveAfter: string | null
+  suggestionSnoozedUntil: string | null
+}
+
+export interface ArchiveEligibility {
+  workspaceId: string
+  /** False while archiving isn't enabled for this organisation. */
+  configured: boolean
+  canArchive: boolean
+  canReactivate: boolean
+  candidate: boolean
+  /** Every reason it can't be archived now, in words. */
+  blockers: { code: string; message: string }[]
+  /** How long reactivation takes from the current state. */
+  reactivation: string | null
+  archive: ArchiveInfo
 }
 
 /** Drives the conversation's options: which sensitivities a type permits, what
@@ -214,6 +252,10 @@ export interface Health {
    *  armed. Absent on deployments older than this field. */
   graphCredentialsPresent?: boolean
   version: string
+  /** True when archiving to Microsoft 365 Archive is switched on. */
+  m365ArchiveConfigured?: boolean
+  /** True when notifications are also emailed. */
+  emailConfigured?: boolean
 }
 
 // --- migrations ------------------------------------------------------------
@@ -565,4 +607,100 @@ export interface SiteTemplate {
   lists: TemplateList[]
   settings: string[]
   inUseBy: number
+}
+
+// --- Microsoft 365 Archive: files (docs/specs/m365-file-archive) ----------
+
+export interface Library {
+  id: string
+  name: string
+}
+
+/** A file or folder in a library, with its Microsoft 365 Archive state. */
+export interface FileEntry {
+  itemId: string
+  name: string
+  path: string
+  size: number
+  modified: string | null
+  isFolder: boolean
+  /** '' when active; recentlyArchived, fullyArchived or reactivating otherwise. */
+  archiveStatus: string
+}
+
+export interface FileArchivePreview {
+  library: string
+  files: number
+  bytes: number
+  sample: FileEntry[]
+  skipped: { file: FileEntry; reason: string }[]
+}
+
+export type FileArchiveJobStatus = 'Queued' | 'Running' | 'Completed' | 'Completed with problems' | 'Failed'
+
+export interface FileArchiveJob {
+  id: string
+  workspaceId: string
+  kind: 'inactive' | 'selection'
+  library: string
+  folder: string
+  olderThanDays: number | null
+  status: FileArchiveJobStatus
+  totals: { files: number; archived: number; skipped: number; failed: number; bytesArchived: number }
+  requestedBy: string
+  reason: string | null
+  error: string | null
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  items?: { itemId: string; name: string; path: string; size: number; status: string; detail: string | null }[] | null
+}
+
+export interface ArchivedFile {
+  driveId: string
+  library: string
+  itemId: string
+  name: string
+  path: string
+  size: number
+  archiveStatus: string
+}
+
+// --- site restores and notifications (docs/specs/m365-site-restore) ----------
+
+export type SiteRestoreState = 'Reactivating' | 'Restored' | 'Failed'
+
+/** A restore of an archived site: one per reactivation. */
+export interface SiteRestore {
+  id: string
+  workspaceId: string
+  workspaceName: string
+  /** Null when the site was reactivated outside Polaris. */
+  startedBy: string | null
+  startedAt: string
+  fromState: string
+  /** "Immediate" or "Up to 24 hours". */
+  expected: string
+  state: SiteRestoreState
+  completedAt?: string | null
+  /** In words, once restored. */
+  duration?: string | null
+  /** Still reactivating after the expected time. */
+  overdue: boolean
+  error?: string | null
+}
+
+export interface AppNotification {
+  id: string
+  kind: 'restore_completed' | 'restore_overdue' | 'restore_failed' | string
+  title: string
+  body: string
+  workspaceId?: string | null
+  createdAt: string
+  read: boolean
+}
+
+export interface NotificationList {
+  items: AppNotification[]
+  unread: number
 }

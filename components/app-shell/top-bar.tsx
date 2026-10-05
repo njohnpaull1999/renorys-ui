@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Bell, ChevronDown, CircleHelp, LayoutGrid, LogOut, Search, Stethoscope } from 'lucide-react'
+import { ChevronDown, CircleHelp, LayoutGrid, LogOut, Search, Stethoscope } from 'lucide-react'
 import { useMsal } from '@azure/msal-react'
 
 import { cn } from '@/lib/utils'
@@ -26,19 +26,12 @@ import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { NotificationBell } from '@/components/shared/notification-bell'
 
 export function TopBar({ title }: { title: string }) {
   return (
     <header className="sticky top-0 z-20 flex h-(--shell-topbar-height) shrink-0 items-center gap-3 border-b border-border bg-card px-3 md:px-4">
       <SidebarTrigger className="text-muted-foreground" />
-      {/* Back to the RenOrisX platform launcher (Level 1). */}
-      <Link
-        href="/platform"
-        className="hidden shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex"
-      >
-        <LayoutGrid className="size-4" aria-hidden />
-        RenOrisX Home
-      </Link>
 
       {/* Home's greeting is its context; every other page names itself here. */}
       {title !== 'Home' && (
@@ -67,16 +60,18 @@ export function TopBar({ title }: { title: string }) {
       </div>
 
       <div className="ml-auto flex items-center gap-1">
+        {/* Back to the RenOrisX platform launcher (Level 1). */}
+        <Link
+          href="/platform"
+          className="hidden shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex"
+        >
+          <LayoutGrid className="size-4" aria-hidden />
+          RenOrisX Home
+        </Link>
+
         <ConnectionIndicator />
 
-        <Tooltip>
-          <TooltipTrigger
-            render={<Button variant="ghost" size="icon-sm" aria-label="Notifications" />}
-          >
-            <Bell className="size-4 text-muted-foreground" />
-          </TooltipTrigger>
-          <TooltipContent>Notifications</TooltipContent>
-        </Tooltip>
+        <NotificationBell />
 
         <Tooltip>
           <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Help" />}>

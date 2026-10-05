@@ -20,6 +20,7 @@ import { TemplatesPage } from '@/components/administration/templates-page'
 import { PoliciesPage } from '@/components/administration/policies-page'
 import { CertificationsPage } from '@/components/governance/certifications-page'
 import { RecertifyRenewPage } from '@/components/governance/recertify-renew-page'
+import { OpenWorkspaceProvider, type ManageTarget } from '@/components/shared/workspace-navigation'
 
 /**
  * Lets a page open another page of the shell (Home's "View all", a metric
@@ -27,6 +28,8 @@ import { RecertifyRenewPage } from '@/components/governance/recertify-renew-page
  */
 const ShellNavigation = createContext<(id: string) => void>(() => undefined)
 export const useShellNavigation = () => useContext(ShellNavigation)
+/** For the Classic shell, so pages in either theme can open another page. */
+export const ShellNavigationProvider = ShellNavigation.Provider
 
 function titleFor(id: string) {
   return allNavPages.find((i) => i.id === id)?.label ?? 'Home'
@@ -59,16 +62,31 @@ export function AppShell({
   // The migration just started from New migration, marked on Migration
   // history until the user navigates elsewhere.
   const [startedMigrationId, setStartedMigrationId] = useState<string | null>(null)
+  // Which workspace Manage Workspace opens on: set by `openWorkspace`, cleared
+  // when the page is reached from the sidebar.
+  const [manageTarget, setManageTarget] = useState<ManageTarget>({ workspaceId: null, key: 0 })
 
   function navigate(id: string) {
     setStartedMigrationId(null)
+    if (id === 'manage-workspace') setManageTarget((t) => ({ workspaceId: null, key: t.key + 1 }))
     setActiveItem(id)
+  }
+
+  function openWorkspace(workspaceId?: string | null) {
+    setStartedMigrationId(null)
+    setManageTarget((t) => ({ workspaceId: workspaceId ?? null, key: t.key + 1 }))
+    setActiveItem('manage-workspace')
   }
 
   function startFlow(intent: string, initialType?: string) {
     // Migration has its own page rather than a conversational flow.
     if (intent === 'migrate' && isApiConfigured) {
       setActiveItem('migrations')
+      return
+    }
+    // So has managing a workspace: the assistant has nothing for it.
+    if (intent === 'manage') {
+      openWorkspace(null)
       return
     }
     setFlow({ key: Date.now(), intent, initialType })
@@ -120,7 +138,12 @@ export function AppShell({
       />
     )
   } else if (activeItem === 'manage-workspace') {
-    content = <ManageWorkspacePage key={refreshKey} />
+    content = (
+      <ManageWorkspacePage
+        key={`${refreshKey}:${manageTarget.key}`}
+        initialWorkspaceId={manageTarget.workspaceId}
+      />
+    )
   } else if (activeItem === 'templates') {
     content = <TemplatesPage />
   } else if (activeItem === 'policies') {
@@ -135,6 +158,7 @@ export function AppShell({
 
   return (
     <ShellNavigation.Provider value={navigate}>
+      <OpenWorkspaceProvider value={openWorkspace}>
       <SidebarProvider
         style={
           {
@@ -159,6 +183,7 @@ export function AppShell({
           />
         )}
       </SidebarProvider>
+      </OpenWorkspaceProvider>
     </ShellNavigation.Provider>
   )
 }

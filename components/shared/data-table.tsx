@@ -25,7 +25,23 @@ export interface DataTableColumn<T> {
   /** Applied to both the header and the cells, e.g. a width or a breakpoint. */
   className?: string
   align?: 'start' | 'end'
+  /**
+   * Keeps the column at the table's right edge while the rest scrolls
+   * sideways — for row actions that must stay reachable on a narrow screen.
+   */
+  pinned?: 'end'
 }
+
+// A pinned cell needs an opaque background, or scrolled content shows through.
+// The header's and the row's tints are laid over the card colour with an inset
+// shadow, so the pinned cell still matches its row. (Written out in full:
+// Tailwind only generates classes it can find literally in the source.)
+const PINNED_HEAD =
+  'sticky right-0 z-[1] bg-card shadow-[inset_0_0_0_999px_color-mix(in_oklab,var(--color-muted)_50%,transparent)]'
+const PINNED_CELL =
+  'sticky right-0 z-[1] bg-card ' +
+  'group-hover:shadow-[inset_0_0_0_999px_color-mix(in_oklab,var(--color-muted)_40%,transparent)] ' +
+  'group-data-[state=selected]:shadow-[inset_0_0_0_999px_color-mix(in_oklab,var(--color-brand-muted)_40%,transparent)]'
 
 type SortState = { id: string; dir: 'asc' | 'desc' } | null
 
@@ -133,6 +149,7 @@ export function DataTable<T>({
                   className={cn(
                     'h-9 px-3 text-xs font-medium text-muted-foreground first:pl-4 last:pr-4',
                     column.align === 'end' && 'text-right',
+                    column.pinned && PINNED_HEAD,
                     column.className,
                   )}
                 >
@@ -204,6 +221,7 @@ export function DataTable<T>({
                     className={cn(
                       'h-10 px-3 py-1 first:pl-4 last:pr-4',
                       column.align === 'end' && 'text-right',
+                      column.pinned && PINNED_CELL,
                       column.className,
                     )}
                   >

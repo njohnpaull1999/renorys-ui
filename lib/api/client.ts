@@ -21,6 +21,14 @@ import { displayText } from '@/lib/branding'
 import type {
   AccessRole,
   ApiWorkspace,
+  ArchiveEligibility,
+  ArchivedFile,
+  FileArchiveJob,
+  FileArchivePreview,
+  FileEntry,
+  Library,
+  NotificationList,
+  SiteRestore,
   AuditEvent,
   DirectoryPrincipal,
   GroupDetail,
@@ -105,6 +113,18 @@ interface RequestOptions {
   signal?: AbortSignal
 }
 
+/**
+ * What to tell a person when the service gave no reason of its own — never a
+ * bare status code or an API path.
+ */
+function fallbackMessage(status: number): string {
+  if (status === 401) return 'Your sign-in has expired. Sign in again to continue.'
+  if (status === 403) return "You don't have permission to do that."
+  if (status === 404) return "That couldn't be found. It may have been removed."
+  if (status >= 500) return "The governance service couldn't complete this just now. Try again in a moment."
+  return 'The request could not be completed.'
+}
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (!isApiConfigured) {
     throw new ApiError(
@@ -148,11 +168,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     } catch {
       // Error bodies are not always JSON; the status alone still tells us enough.
     }
-    throw new ApiError(
-      detail ?? `The PolarisX API returned ${response.status} for ${path}.`,
-      response.status,
-      detail,
-    )
+    throw new ApiError(detail ?? fallbackMessage(response.status), response.status, detail)
   }
 
   if (response.status === 204) return undefined as T
@@ -244,6 +260,31 @@ export const rejectRequest = (
     signal,
   })
 
+/**
+ * Run a failed request again from the step that failed. What it already
+ * created in Microsoft 365 is reused, not recreated. Poll it as for a new run.
+ * 403 unless the caller is the requester, an owner or the approver.
+ */
+export const retryRequest = (id: string, signal?: AbortSignal) =>
+  request<ProvisioningRequest>(v1(`/requests/${id}/retry`), {
+    method: 'POST',
+    signal,
+  })
+
+/**
+ * Delete what a failed request created in Microsoft 365 and close it as
+ * Discarded. Deletion is soft: Microsoft 365 can restore the group and its
+ * site for 30 days, and the site address stays taken meanwhile. 502 if
+ * Microsoft 365 refused a delete — the request stays Failed and can be
+ * discarded again.
+ */
+export const discardRequest = (id: string, reason?: string, signal?: AbortSignal) =>
+  request<ProvisioningRequest>(v1(`/requests/${id}/discard`), {
+    method: 'POST',
+    body: { reason: reason || null },
+    signal,
+  })
+
 // --- dashboard -----------------------------------------------------------
 
 export const listWorkspaces = (signal?: AbortSignal) =>
@@ -261,6 +302,94 @@ export const resolveControlGap = (workspaceId: string, stepKey: string, signal?:
     method: 'POST',
     signal,
   })
+
+// --- Microsoft 365 Archive (docs/specs/m365-archive) ---------------------
+
+/** Whether the workspace can be archived or reactivated now, and why not. */
+export const getArchiveEligibility = (workspaceId: string, signal?: AbortSignal) =>
+  request<ArchiveEligibility>(v1(`/workspaces/${workspaceId}/archive`), { signal })
+
+/** Archive the workspace's site (owners). 409 lists every reason it can't. */
+export const archiveWorkspace = (workspaceId: string, reason?: string, signal?: AbortSignal) =>
+  request<ArchiveEligibility>(v1(`/workspaces/${workspaceId}/archive`), {
+    method: 'POST',
+    body: { reason: reason || null },
+    signal,
+  })
+
+/** Bring an archived workspace back (owners). */
+export const reactivateWorkspace = (workspaceId: string, signal?: AbortSignal) =>
+  request<ArchiveEligibility>(v1(`/workspaces/${workspaceId}/reactivate`), { method: 'POST', signal })
+
+/** "Keep active": stop suggesting this workspace for archiving for a while. */
+export const snoozeArchiveSuggestion = (workspaceId: string, signal?: AbortSignal) =>
+  request<ArchiveEligibility>(v1(`/workspaces/${workspaceId}/archive-suggestion/snooze`), {
+    method: 'POST',
+    signal,
+  })
+
+// --- Microsoft 365 Archive: files (docs/specs/m365-file-archive) ----------
+
+export const getLibraries = (workspaceId: string, signal?: AbortSignal) =>
+  request<Library[]>(v1(`/workspaces/${workspaceId}/libraries`), { signal })
+
+/** A library folder's contents, with each file's archive state. */
+export const getLibraryChildren = (workspaceId: string, driveId: string, folder = '', signal?: AbortSignal) =>
+  request<FileEntry[]>(
+    v1(`/workspaces/${workspaceId}/libraries/${encodeURIComponent(driveId)}/children?folder=${encodeURIComponent(folder)}`),
+    { signal },
+  )
+
+/** What "not modified for N days" would archive (owners). */
+export const previewFileArchive = (
+  workspaceId: string,
+  body: { driveId: string; folder: string; olderThanDays: number },
+  signal?: AbortSignal,
+) => request<FileArchivePreview>(v1(`/workspaces/${workspaceId}/file-archive/preview`), { method: 'POST', body, signal })
+
+/** Start archiving files by rule or by selection (owners). 409 says why not. */
+export const createFileArchiveJob = (
+  workspaceId: string,
+  body: {
+    kind: 'inactive' | 'selection'
+    driveId: string
+    folder: string
+    olderThanDays?: number
+    selection?: { itemId: string; path: string; isFolder: boolean }[]
+    reason?: string
+  },
+  signal?: AbortSignal,
+) => request<FileArchiveJob>(v1(`/workspaces/${workspaceId}/file-archive/jobs`), { method: 'POST', body, signal })
+
+export const getFileArchiveJob = (jobId: string, signal?: AbortSignal) =>
+  request<FileArchiveJob>(v1(`/file-archive/jobs/${jobId}`), { signal })
+
+export const listFileArchiveJobs = (workspaceId: string, signal?: AbortSignal) =>
+  request<FileArchiveJob[]>(v1(`/workspaces/${workspaceId}/file-archive/jobs`), { signal })
+
+export const getArchivedFiles = (workspaceId: string, signal?: AbortSignal) =>
+  request<ArchivedFile[]>(v1(`/workspaces/${workspaceId}/archived-files`), { signal })
+
+/** Reactivate an archived file (owners and members). */
+export const reactivateFile = (workspaceId: string, driveId: string, itemId: string, signal?: AbortSignal) =>
+  request<{ result: 'active' | 'reactivating' }>(
+    v1(`/workspaces/${workspaceId}/libraries/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/reactivate`),
+    { method: 'POST', signal },
+  )
+
+/** Restores of archived sites for workspaces you have a role in. */
+export const listSiteRestores = (openOnly = false, signal?: AbortSignal) =>
+  request<SiteRestore[]>(v1(`/site-restores${openOnly ? '?open=true' : ''}`), { signal })
+
+/** Your notifications, newest first, with the unread count. */
+export const getNotifications = (signal?: AbortSignal) =>
+  request<NotificationList>(v1('/notifications'), { signal })
+
+export const markNotificationRead = (id: string, signal?: AbortSignal) =>
+  request<{ unread: number }>(v1(`/notifications/${encodeURIComponent(id)}/read`), { method: 'POST', signal })
+
+export const markAllNotificationsRead = (signal?: AbortSignal) =>
+  request<{ unread: number }>(v1('/notifications/read-all'), { method: 'POST', signal })
 
 /** Star or unstar a workspace for the signed-in user. Favourites are saved
  *  per user by the service, so they follow the user across devices. */
