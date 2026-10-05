@@ -48,6 +48,7 @@ function buildSlots(
     { label: 'Governed name', value: preview?.displayName || null },
     { label: 'Division', value: body.divisionCode },
     { label: 'Sensitivity', value: body.sensitivity },
+    { label: 'PII/GDPR data', value: body.personalData },
     { label: 'Primary owner', value: body.primaryOwner },
     { label: 'Secondary owner', value: body.secondaryOwner },
     { label: 'External sharing', value: body.externalSharing },

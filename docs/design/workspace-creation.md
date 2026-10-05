@@ -62,7 +62,7 @@ The table below lists every decision in the workflow, in the order it is made.
 
 | # | Decision | Made in | Inputs | Outcomes |
 |---|---|---|---|---|
-| D1 | Which questions to ask | `buildSteps` in `components/workspace/live-create-flow.tsx` | the chosen `WorkspaceTypeSpec` | Division is skipped if locked. Deal code, secondary owner and justification are asked only if the spec requires them. Guest domains are asked only for Approved Domains. |
+| D1 | Which questions to ask | `buildSteps` in `components/workspace/live-create-flow.tsx` | the chosen `WorkspaceTypeSpec` | Division is skipped if locked. The PII/GDPR question is asked for every type. Deal code, secondary owner and justification are asked only if the spec requires them. Guest domains are asked only for Approved Domains. |
 | D2 | Defaults | `apply_spec_defaults` in `domain/provisioning.py` | spec | Fills `template_id`, `external_sharing` and `sensitivity` when they are unset, and `division_code` when the type locks it. |
 | D3 | Is the request allowed? | `evaluate` in `domain/policy.py` | request after defaults | `PolicyEvaluation`. `passed` means there are no failed **Blocking** findings. |
 | D4 | Governed identity | `build_identity` in `domain/provisioning.py` → `derive_identity` in `domain/naming.py` | division, name, sensitivity | Display name, mail nickname, URL slug, site URL and access group names. It is `None` until all three inputs are present. |
@@ -109,6 +109,29 @@ Notes:
 - **Divisions** are hard-coded in `domain/divisions.py`: IT, GA, WM, FA, FIN, HR, COMP. A division contributes only the name prefix and, for deal types, the lock.
 - **Where specs and divisions live:** both are in code today. The docstrings say both are meant to move to a SharePoint list.
 
+### The questions the create flow asks
+
+These are the questions, in order, built by `buildSteps` from the type's spec.
+
+| # | Question | Asked for | Answers |
+|---|---|---|---|
+| 1 | What type of workspace are you setting up? | all | the five types |
+| 2 | What should the workspace be called? | all | free text |
+| 3 | Which division owns this workspace? | types without a locked division | divisions |
+| 4 | What is the sensitivity classification? | all | the type's allowed sensitivities |
+| 5 | **Will the workspace contain PII/GDPR information?** | all | **Yes · No · Do not know** |
+| 6 | Which deal code? | deal types | free text |
+| 7 | Who should be the secondary owner? | all (every type requires two owners) | directory users |
+| 8 | Will external guests need access? | all | the type's allowed sharing |
+| 9 | Which partner domains? | when sharing is Approved Domains | comma-separated domains |
+| 10 | What is the business justification? | External Collaboration, deal types | free text |
+
+**The PII/GDPR answer** (`PersonalData` in `domain/enums.py`, added 2026-10-05):
+- **Where it goes.** It is sent as `personalData`, checked by the `personal-data-declared` rule, stored with the request, and copied onto the workspace (`workspaces.personal_data`, migration `0016`). The workspace API returns it as `personalData`.
+- **What it changes today.** Nothing in provisioning, approval or labelling: it is recorded, not acted on.
+- **"Do not know"** is a valid answer that is kept for a privacy review to follow up. It is distinct from null, which means "created before the question existed".
+- **Extending it.** To make a "Yes" answer drive behaviour, for example requiring approval or a stricter sensitivity, add a policy rule (§15.2) or condition an approval stage on it (§15.4).
+
 ---
 
 ## 4. Policy checks
@@ -123,6 +146,7 @@ shown but never block.
 | `name-present` | Blocking | The name is empty or shorter than 3 characters. |
 | `division-valid` | Blocking | The division is missing, unknown, or differs from the type's locked division. |
 | `sensitivity-allowed` | Blocking | The sensitivity is missing or not allowed for the type. |
+| `personal-data-declared` | Blocking | "Will the workspace contain PII/GDPR information?" is unanswered. Yes, No and Do not know all pass. |
 | `two-owners` | Blocking | The type requires two owners and either is missing. |
 | `owners-distinct` | Blocking | The primary and secondary owner are the same person (case-insensitive). |
 | `approver-separate` | Info | Never fails. It is advisory text only. |
@@ -139,7 +163,7 @@ shown but never block.
 
 | Rule | SP Site | Team | External | GADD | Five Arrows |
 |---|---|---|---|---|---|
-| name, division, sensitivity, two owners, owners distinct, external boundary | ● | ● | ● | ● | ● |
+| name, division, sensitivity, PII/GDPR declared, two owners, owners distinct, external boundary | ● | ● | ● | ● | ● |
 | division locked to a value | | | | GA | FA |
 | `sconf-internal-only` | ● | — (SCONF not allowed) | — | ● | ● |
 | `guest-domains` | if Approved Domains | if Approved Domains | always | if Approved Domains | if Approved Domains |
@@ -356,6 +380,7 @@ Order of attempts (`apply_label` in `providers/graph.py`):
 
 - **Workspace record.** `_materialise` creates `ws-…` with:
   - owners = (primary, secondary);
+  - the PII/GDPR answer (`personal_data`);
   - the M365 ids;
   - the template and deal code;
   - `certification_due`;

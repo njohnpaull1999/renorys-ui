@@ -21,6 +21,9 @@ export type Sensitivity = 'Internal' | 'Confidential' | 'Strictly Confidential' 
 
 export type ExternalSharing = 'Disabled' | 'Approved Domains' | 'Any Guest'
 
+/** Answer to "Will the workspace contain PII/GDPR information?". */
+export type PersonalData = 'Yes' | 'No' | 'Do not know'
+
 export type RequestStatus =
   | 'Draft'
   | 'Policy Blocked'
@@ -55,6 +58,7 @@ export interface WorkspaceRequestBody {
   dealCode?: string | null
   templateId?: string | null
   justification?: string | null
+  personalData?: PersonalData | null
 }
 
 export interface PolicyFinding {
@@ -131,6 +135,8 @@ export interface ApiWorkspace {
   externalSharing: ExternalSharing
   templateId: string | null
   dealCode: string | null
+  /** Null for workspaces created before the question was asked. */
+  personalData?: PersonalData | null
   certificationDue: string | null
   createdAt: string
   controlGaps: ControlGapCard[]

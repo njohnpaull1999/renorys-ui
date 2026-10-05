@@ -74,11 +74,18 @@ import { displayText } from '@/lib/branding'
  *  the duplicate-question guard compares prompt text exactly. */
 const TYPE_QUESTION = 'What type of workspace are you setting up?'
 
+const PERSONAL_DATA_CHOICES = [
+  { label: 'Yes', hint: 'Personal data of clients, staff or other individuals' },
+  { label: 'No' },
+  { label: 'Do not know', hint: 'Recorded for a privacy review to follow up' },
+]
+
 type StepKey =
   | 'type'
   | 'name'
   | 'division'
   | 'sensitivity'
+  | 'personalData'
   | 'dealCode'
   | 'secondaryOwner'
   | 'externalSharing'
@@ -190,6 +197,19 @@ function buildSteps(
       choices: spec.allowedSensitivities.map((s) => ({ label: s })),
       apply: (answer) => ({
         sensitivity: answer as WorkspaceRequestBody['sensitivity'],
+      }),
+    })
+
+    // Asked for every type; the policy engine requires an answer, and
+    // "Do not know" is recorded for a privacy review to follow up.
+    steps.push({
+      key: 'personalData',
+      prompt: 'Will the workspace contain PII/GDPR information?',
+      kind: 'choice',
+      placeholder: 'Choose an answer…',
+      choices: PERSONAL_DATA_CHOICES,
+      apply: (answer) => ({
+        personalData: answer as WorkspaceRequestBody['personalData'],
       }),
     })
   }

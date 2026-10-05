@@ -280,6 +280,42 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-05 · Create flow asks "Will the workspace contain PII/GDPR information?"
+
+**What:** a new question in the create flow, asked for every workspace type, with the answers Yes / No / Do not know.
+- **Domain:** `PersonalData` enum; `personal_data` on `WorkspaceRequestInput` and `Workspace`; carried through `_materialise`.
+- **Request evidence:** stored in the request document (`serialisation.py`).
+- **API:** `personalData` on `WorkspaceRequestBody` and `WorkspaceOut`.
+- **Policy:** a Blocking rule, `personal-data-declared`. Only an unanswered question blocks.
+- **Database:** migration `0016_workspace_personal_data` adds `workspaces.personal_data` (nullable text with a check constraint), plus a partial index for Yes / Do not know.
+- **Front end:** both themes' create flow (step after sensitivity) and summary panel ("PII/GDPR data").
+- **Tests:** E2E specs updated; 4 new backend tests.
+
+**Why:** user instruction, with permission to update the workspace table.
+
+**Decisions:**
+- **Blocking, so every new workspace has an answer.** "Do not know" passes and is recorded for follow-up.
+- **The column is nullable** so existing workspaces read as "not asked" rather than a false "No".
+- **The answer is recorded, not acted on.** Nothing in provisioning, approval or labelling changes yet.
+
+**Rejected:**
+- A Warning-level rule: workspaces could be created without an answer.
+- Backfilling existing rows with "Do not know": that would invent answers nobody gave.
+
+**Deployment note:** the backend now requires the answer, so an older frontend that doesn't ask it will get Policy Blocked. Deploy the frontend with or before the API. Migration `0016` must run before the new API writes workspaces; the API deploy workflow runs `alembic upgrade head`.
+
+### 2026-10-05 · Opt-in live E2E spec for External Collaboration; a completion race found
+
+**What:** added `e2e/tests/live-external-collaboration.spec.ts`. It drives the real UI against a deployed API and provisions a real External Collaboration workspace. It is skipped unless `LIVE_PROVISION=1`, `LIVE_API_URL` and `LIVE_SECONDARY_OWNER` are all set, so the normal suites never create anything in a tenant. This follows the guard in `playwright.config.ts`.
+
+**Why:** the user asked for an end-to-end test of the External Collaboration template against the staging API.
+
+**Found:** `_execute` (`services/workspace_service.py`) saves the request as `Completed` before `_materialise` links `workspace_id`. A poll between the two saves sees Completed with no workspace id, and the create flow stops polling and never shows the site link. This happened on the live run. Not fixed yet (not asked).
+
+**Also found:**
+- The pre-submit preview site URL (`/sites/it-e2epartner10052130-conf`) differs from the real one (`/sites/ite2epartner10052130conf`): Graph derives the site from the mail nickname, which has its hyphens removed.
+- Staging has no retention label mapped for External Collaboration.
+
 ### 2026-10-05 · External Collaboration workspaces may only be labelled External Limited
 
 **What:**
@@ -4385,6 +4421,42 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-05 — PII/GDPR question added to workspace creation (not committed)
+
+- Backend:
+  - edited `app/domain/enums.py`, `models.py`, `policy.py`, `serialisation.py`, `app/api/schemas.py`, `app/db/repositories.py` and `app/services/workspace_service.py`;
+  - added `alembic/versions/0016_workspace_personal_data.py`.
+- Tests:
+  - updated fixtures in `test_api.py`, `test_control_gaps.py`, `test_policy.py`, `test_provisioning.py`, `test_repositories.py` and `test_serialisation_roundtrip.py`;
+  - added `TestPersonalData` (3 tests) and a persistence test.
+- Front end: edited `lib/api/types.ts`, both `live-create-flow.tsx` and both `live-summary-panel.tsx` (Modern and Classic).
+- E2E: `create-workspace.spec.ts` and `live-external-collaboration.spec.ts` answer the new question.
+- Design doc: `docs/design/workspace-creation.md` (question list, rule, workspace record).
+- Checks:
+  - `pytest`: 485 passed, 22 skipped;
+  - ruff: no new issues;
+  - `tsc` clean;
+  - `pnpm check:design`: only the 4 known issues;
+  - local Playwright: 6 passed, 1 skipped.
+  - Restarted the local API before and after the E2E run.
+- **Migration not applied to any database.** The `.env` the user pointed to is empty on disk (0 bytes), and `services/api/.env` has no `DATABASE_URL`.
+- Nothing committed or pushed. No Azure or Microsoft 365 changes.
+
+### 2026-10-05 — Live E2E: External Collaboration workspace created in CloudAventa (staging API)
+
+- Read-only checks of the staging API (`func-polapi-…uksouth.azurecontainerapps.io`): health (Graph provisioner, Postgres), workspace types, users, divisions, CORS for `localhost:3000`. The deployed External Collaboration type still allows Internal/Confidential: the External Limited change is local and uncommitted.
+- Restarted the local frontend against the staging API with requester `charlotte.ashby@CloudAventa.onmicrosoft.com`, ran the new spec, then restored the local frontend (local API, dev user `eleanor.vance@contoso.com`).
+- **Created in the tenant:**
+  - request `req-cd4c541bbbea`, approved as `marcus.webb@CloudAventa.onmicrosoft.com` through the demo button;
+  - workspace `ws-e8492551ee53` `IT-E2EPartner10052130-CONF` (Confidential, Approved Domains `partner.example.com`), with the Microsoft 365 group `ac8515a3-07e4-4e96-83c9-db4a2cb9b800`, site `https://cloudaventa.sharepoint.com/sites/ite2epartner10052130conf`, and security groups `sg-IT-E2EPartner10052130-CONF-Owners`/`-Members`.
+- **Result:**
+  - The request is `Completed`, and the workspace status is `Policy Violation`.
+  - Succeeded: name reserved, group created, site access granted, the Confidential label applied through the SharePoint site route, access groups created, owners assigned, template External Collaboration v2 (8/8 actions, 2 folders), certification in 90 days.
+  - Gaps: `configure_guest_access` (always, by design today) and `bind_policies` (no retention label mapped for External Collaboration).
+  - Took 1.8 minutes.
+- The spec failed only on its final assertion (no site link in the UI), caused by the completion race recorded under Decisions.
+- Nothing deleted, committed or pushed. No Azure configuration changed.
 
 ### 2026-10-05 — External Limited sensitivity for External Collaboration (not committed)
 

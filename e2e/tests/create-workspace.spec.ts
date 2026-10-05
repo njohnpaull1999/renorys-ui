@@ -111,6 +111,13 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByRole('option', { name: 'Internal', exact: true })).toHaveCount(0)
     await choose(page, 'Confidential')
 
+    // Asked for every type, with exactly these three answers.
+    await expect(page.getByText('Will the workspace contain PII/GDPR information?')).toBeVisible()
+    for (const answer of ['Yes', 'No', 'Do not know']) {
+      await expect(page.getByRole('option', { name: answer, exact: true })).toBeVisible()
+    }
+    await choose(page, 'Yes')
+
     // Asked only because the service says this type requires it.
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0142')
 
@@ -173,6 +180,7 @@ test.describe('create a GADD deal site', () => {
     await choose(page, 'GADD Deal Site')
     await answerText(page, 'e.g. Project Northwind', 'Project Halcyon')
     await choose(page, 'Strictly Confidential')
+    await choose(page, 'No')
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0999')
     await choose(page, 'Amara Okafor')
 
