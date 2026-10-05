@@ -12,7 +12,7 @@
 
 import type { ArchiveInfo } from '@/lib/api/types'
 
-export type Sensitivity = 'Internal' | 'Confidential' | 'Strictly Confidential'
+export type Sensitivity = 'Internal' | 'Confidential' | 'Strictly Confidential' | 'External Limited'
 
 export type WorkspaceStatus =
   | 'Active'

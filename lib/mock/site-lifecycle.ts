@@ -25,6 +25,7 @@ export const AS_OF = new Date('2026-09-24T00:00:00Z')
 export const CADENCE_DAYS: Record<Sensitivity, number> = {
   'Strictly Confidential': 90,
   Confidential: 180,
+  'External Limited': 90,
   Internal: 365,
 }
 

@@ -26,6 +26,7 @@ export const sensitivityCodes: Record<string, string> = {
   Internal: 'INT',
   Confidential: 'CONF',
   'Strictly Confidential': 'SCONF',
+  'External Limited': 'EXT',
 }
 
 // Strip spaces / punctuation so the middle segment is a valid SharePoint-style

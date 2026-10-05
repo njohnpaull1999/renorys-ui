@@ -17,7 +17,7 @@ export type WorkspaceType =
   | 'GADD Deal Site'
   | 'Five Arrows Deal Site'
 
-export type Sensitivity = 'Internal' | 'Confidential' | 'Strictly Confidential'
+export type Sensitivity = 'Internal' | 'Confidential' | 'Strictly Confidential' | 'External Limited'
 
 export type ExternalSharing = 'Disabled' | 'Approved Domains' | 'Any Guest'
 

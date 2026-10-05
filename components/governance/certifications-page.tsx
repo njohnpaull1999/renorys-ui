@@ -341,7 +341,7 @@ const progressTone: Partial<Record<CertificationState, string>> = {
 }
 
 function PolicyCard({ views }: { views: CertificationView[] }) {
-  const order: Sensitivity[] = ['Strictly Confidential', 'Confidential', 'Internal']
+  const order: Sensitivity[] = ['Strictly Confidential', 'Confidential', 'External Limited', 'Internal']
   return (
     <section className="flex flex-col rounded-xl border border-border/70 bg-card shadow-xs">
       <SectionCardHeader

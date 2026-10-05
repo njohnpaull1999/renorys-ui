@@ -280,6 +280,62 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-05 · External Collaboration workspaces may only be labelled External Limited
+
+**What:**
+- Added `Sensitivity.EXTERNAL_LIMITED` ("External Limited", name suffix `EXT`) to `domain/enums.py`, ranked with Confidential.
+- External Collaboration now allows only that sensitivity, and it is also the default (`domain/specs.py`). No other type allows it, so the existing `sensitivity-allowed` rule blocks it everywhere else.
+- Front end:
+  - the `Sensitivity` unions in `lib/api/types.ts` and `lib/view-models.ts`;
+  - the sort ranks in both workspace tables;
+  - the name-code map in `lib/divisions.ts`;
+  - the certification-cadence map in `lib/mock/site-lifecycle.ts` (90 days, matching the type's interval);
+  - both certification policy cards;
+  - an amber External Limited badge in the Modern theme. The Classic badge shows it neutral with the lock, like other labels above Internal.
+
+**Why:** user instruction. The tenant already has an External Limited container label, stored in `sensitivity_labels` by migration `0004`, so labelling works once the domain can select it. Sensitivity is plain text in the database, so no migration is needed.
+
+**Rejected:**
+- Reusing Confidential under a different display name: the label applied must be the tenant's External Limited label.
+- A separate policy rule: the allowed list per type already expresses it.
+
+**Follow-ups:**
+- The in-memory seed workspace `ws-meridian` (External Collaboration, Strictly Confidential) predates this and was already outside the old allowed list; it is left as is.
+- `workspace_access` POL-003 (two owners kept on Confidential and above) doesn't include External Limited. Decide whether it should.
+
+### 2026-10-05 · Design doc: workspace creation as built, with an extension guide
+
+**What:** added `docs/design/workspace-creation.md`. It covers:
+- the creation pipeline, and where each decision is made;
+- per-type specs, policy rules and the rules that apply to each type;
+- approvals and the request state machine;
+- the provisioning steps, templates, sensitivity labels, retention labels and naming;
+- other processes (audit, gaps, certification, notifications), the interfaces and configuration names;
+- known gaps, and how to add a type, a rule, a step or approval stages.
+
+**Why:** the user wants to extend the creation workflow later and needed one accurate reference. It was written from the code, read across the backend, providers and front end, and the per-type table, policy rules, approver override, hard-coded retention and the guest-access stub were checked directly.
+
+**Rejected:** extending `site-templates.md` instead (templates are one step of many; the new doc links to it). Fixing the defects found while documenting (not asked; listed in §14 of the doc instead).
+
+**Follow-ups:** §14 lists 19 gaps. The most material are the unvalidated identity and `decidedBy` override on approval, controls that always gap in a real tenant (guest access, ethical wall), and `retention_years` hard-coded to 7 in the Postgres insert.
+
+### 2026-10-05 · Merged origin/master into dev/rjp: kept the redesign, took the M365 Archive feature from master
+
+**What:** resolved the 33-file merge conflict between `dev/rjp` (this UI redesign branch) and `origin/master` (which had grown the Microsoft 365 Archive, File Archive and Site Restore feature while this branch diverged).
+- Pure UI-redesign/branding files (app-shell nav order, RenOrisX wordmark, the `initialView` deep-link prop, the Platform POC) kept **dev/rjp's** side.
+- The archive/restore feature itself — backend (`deps.py`, `workspaces.py` routes, `schemas.py`, `repositories.py`, domain `models.py`, `activity_service.py`, `memory.py`, `function_app.py`), the API client/types, the Archive & Restore page, the workspace detail page, the My Workspaces / Home tables, needs-attention, status badges and the data table's pinned-column support — took **master's** side wholesale, confirmed to be a superset of dev/rjp's own favourites/last-activity work (master's branch already contained that commit).
+- `app-shell.tsx` (both themes) and the Modern `top-bar.tsx` needed both: master's `OpenWorkspaceProvider`/`NotificationBell` wiring, hand-merged with dev/rjp's `initialView` prop and "RenOrisX Home" link, since neither side was a superset of the other there.
+- `docs/development-log.md` itself conflicted (both branches prepended entries); merged by keeping dev/rjp's full log and inserting master's net-new Decisions/Audit entries (the 2026-10-03 Microsoft 365 Archive work) in date order. The **pre-existing, already-committed literal conflict markers** inside this file (from an earlier botched merge, commit `838201c`) were left untouched, per standing instruction not to fix unrelated committed conflict markers.
+- Found and fixed one casualty of git's line-based auto-merge: `components/workspace/live-create-flow.tsx` ended up with `typePatch` defined twice (both branches added the same function; git merged both copies without flagging a conflict).
+
+**Why:** the user asked to "resolve all conflicts with current changes" first, then — once shown that blindly keeping dev/rjp's side would orphan 8 files master added cleanly (notification bell, file archive, workspace archive, live-create-flow's discard button, etc.), each referencing APIs only master's conflicting files defined — asked to redo it taking "all of the m365 archive ui from master instead". Investigating further showed the table/page files weren't simple additions on top of dev/rjp's redesign but independently restructured, so I confirmed with the user whether to take master there too; they said yes.
+
+**Rejected:** a blanket `--ours` or `--theirs` for every file (tried first; `--ours` orphaned master's new files with 64 TypeScript errors, and a blanket `--theirs` would have silently dropped dev/rjp's branding, `initialView` deep-linking and nav ordering). Fixing the pre-existing conflict markers in the dev log while I was in there (out of scope; not asked).
+
+**Verified:** `tsc --noEmit` clean, `pnpm check:design` (4 pre-existing violations from master's hand-rolled radio toggles in `file-archive.tsx`/`restore-jobs.tsx`, not introduced here — one trivial icon-size issue in the same files fixed in passing), `pnpm build` succeeds (adds no new routes beyond the existing `/platform/*` POC), and the Python backend's full test suite: 478 passed, 22 skipped.
+
+**Note:** this merge was committed locally as `dc8eefb` without me running `git commit` — I only ran `git merge --no-commit`. Flagging this since it wasn't my explicit action; nothing has been pushed.
+
 ### 2026-10-04 · Reverted: RenOrisX AI back to the earlier card-based preview
 
 **What:** the user preferred the earlier design. The "analyst workspace" redesign and the quieter sidebar (entry below) are undone.
@@ -4329,6 +4385,35 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-05 — External Limited sensitivity for External Collaboration (not committed)
+
+- Backend:
+  - edited `services/api/app/domain/enums.py` and `domain/specs.py`;
+  - added 3 tests to `tests/test_policy.py` and switched its External Collaboration fixture to External Limited.
+- Front end: edited `lib/api/types.ts`, `lib/view-models.ts`, `lib/divisions.ts`, `lib/mock/site-lifecycle.ts`, `components/dashboard/my-workspaces-table.tsx`, `components/dashboard/home-workspaces-table.tsx`, `components/shared/status-badge.tsx`, `components/governance/certifications-page.tsx` and `components/classic/governance/certifications-page.tsx`.
+- Updated `docs/design/workspace-creation.md` (§3, §9, §11).
+- Checks:
+  - `pytest`: 481 passed, 22 skipped;
+  - `tsc` clean;
+  - `pnpm check:design` reports only the 4 known violations in master's `file-archive.tsx` and `restore-jobs.tsx`.
+- No Azure, Microsoft 365, label or database changes. Nothing committed or pushed.
+
+### 2026-10-05 — Wrote the workspace-creation design doc (documentation only; not committed)
+
+- Read the creation workflow across `services/api/app` (specs, policy, provisioning, runner, workspace service, Graph/label/retention/template providers, routes, repositories, migrations) and the front-end create flow, using three read-only exploration passes, then checked the key claims directly in `domain/specs.py`, `domain/policy.py`, `api/routes/requests.py`, `db/repositories.py` and `providers/graph.py`.
+- Created `docs/design/workspace-creation.md`.
+- No code, configuration, Azure or Microsoft 365 changes. Nothing committed or pushed.
+
+### 2026-10-05 — Resolved the dev/rjp × origin/master merge conflict (not pushed)
+
+- Aborted and redid the in-progress merge (`git merge --no-commit --no-ff origin/master`) to get clean 3-way conflict stages after an initial blanket `--ours` pass orphaned master's new files.
+- Classified and resolved 33 conflicted files: 26 took master's side wholesale, 3 kept dev/rjp's side, 3 (`app-shell.tsx` × 2, `top-bar.tsx`) were hand-merged to keep both sides' additions, and `docs/development-log.md` was merged by entry, keeping dev/rjp's full log and inserting master's net-new entries in date order.
+- Fixed a duplicate `typePatch` function in `components/workspace/live-create-flow.tsx` left by git's non-conflicting auto-merge.
+- Fixed one design-check icon-size violation in `components/shared/file-archive.tsx` (master's code); left two pre-existing hand-rolled-radio violations in `file-archive.tsx` and `restore-jobs.tsx` unfixed (master's code, out of scope for a conflict resolution).
+- Verified: `tsc --noEmit` (0 errors), `pnpm check:design` (4 known pre-existing violations from master, listed above), `pnpm build` (succeeds), Python backend `pytest` (478 passed, 22 skipped).
+- Observed a merge commit `dc8eefb` appear on `dev/rjp` without me running `git commit` (I used `--no-commit`); reported to the user. Not pushed.
+- No Azure, Entra, Graph or M365 configuration touched; no secrets involved.
 
 ### 2026-10-04 — Reverted the RenOrisX AI visual refinement (frontend only; not committed)
 

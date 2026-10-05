@@ -49,6 +49,7 @@ const isOwner = (w: Workspace) => w.role === 'Owner' || w.role === 'Secondary Ow
 const sensitivityRank: Record<string, number> = {
   Internal: 0,
   Confidential: 1,
+  'External Limited': 1,
   'Strictly Confidential': 2,
 }
 
