@@ -127,7 +127,7 @@ These are the questions, in order, built by `buildSteps` from the type's spec.
 | 10 | What is the business justification? | External Collaboration, deal types | free text |
 
 **The PII/GDPR answer** (`PersonalData` in `domain/enums.py`, added 2026-10-05):
-- **Where it goes.** It is sent as `personalData`, checked by the `personal-data-declared` rule, stored with the request, and copied onto the workspace (`workspaces.personal_data`, migration `0016`). The workspace API returns it as `personalData`.
+- **Where it goes.** It is sent as `personalData`, checked by the `personal-data-declared` rule, stored with the request, and copied onto the workspace (`workspaces.personal_data`, migration `0017`). The workspace API returns it as `personalData`.
 - **What it changes today.** Nothing in provisioning, approval or labelling: it is recorded, not acted on.
 - **"Do not know"** is a valid answer that is kept for a privacy review to follow up. It is distinct from null, which means "created before the question existed".
 - **Extending it.** To make a "Yes" answer drive behaviour, for example requiring approval or a stricter sensitivity, add a policy rule (§15.2) or condition an approval stage on it (§15.4).

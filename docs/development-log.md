@@ -280,6 +280,14 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-06 · Tenant sync shipped to master; PII migration renumbered to 0017
+
+**What:** the tenant sync (deleted-workspace detection and a full archive-state read) was built on `feature/tenant-sync` from `origin/master` and pushed to `master` as `e1aaf73`. The full entry is in master's log. It adds migration `0016_workspace_deletion`, so this branch's uncommitted PII/GDPR migration is renumbered `0017_workspace_personal_data` (revises 0016).
+
+**Why:** this branch has unpushed and uncommitted work (RenOrisX POC, External Limited, the PII/GDPR blocking rule) that must not deploy with the sync. Building in a worktree from master kept it out.
+
+**Follow-up:** merge `origin/master` into `dev/rjp` to bring in 0016 before running migrations from this branch. Until then, alembic on this branch sees 0017 revising a 0016 it doesn't have.
+
 ### 2026-10-05 · Create flow asks "Will the workspace contain PII/GDPR information?"
 
 **What:** a new question in the create flow, asked for every workspace type, with the answers Yes / No / Do not know.
@@ -287,7 +295,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **Request evidence:** stored in the request document (`serialisation.py`).
 - **API:** `personalData` on `WorkspaceRequestBody` and `WorkspaceOut`.
 - **Policy:** a Blocking rule, `personal-data-declared`. Only an unanswered question blocks.
-- **Database:** migration `0016_workspace_personal_data` adds `workspaces.personal_data` (nullable text with a check constraint), plus a partial index for Yes / Do not know.
+- **Database:** migration `0017_workspace_personal_data` adds `workspaces.personal_data` (nullable text with a check constraint), plus a partial index for Yes / Do not know.
 - **Front end:** both themes' create flow (step after sensitivity) and summary panel ("PII/GDPR data").
 - **Tests:** E2E specs updated; 4 new backend tests.
 
@@ -4422,11 +4430,17 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-06 — Deleted/archived workspace sync (shipped from a worktree)
+
+- Created worktree `../polaris-tenant-sync` on `feature/tenant-sync` from `origin/master`, built the feature there, and committed `e1aaf73`, then `git push origin feature/tenant-sync:master` with the user's approval.
+- Temporarily ran the worktree frontend on `:3000` for screenshots, then restored the `dev/rjp` dev server.
+- In `dev/rjp`: renamed `services/api/alembic/versions/0016_workspace_personal_data.py` to `0017_workspace_personal_data.py` (revision 0017, revises 0016) and updated the references in the docs. `pytest`: 485 passed, 22 skipped.
+
 ### 2026-10-05 — PII/GDPR question added to workspace creation (not committed)
 
 - Backend:
   - edited `app/domain/enums.py`, `models.py`, `policy.py`, `serialisation.py`, `app/api/schemas.py`, `app/db/repositories.py` and `app/services/workspace_service.py`;
-  - added `alembic/versions/0016_workspace_personal_data.py`.
+  - added `alembic/versions/0017_workspace_personal_data.py`.
 - Tests:
   - updated fixtures in `test_api.py`, `test_control_gaps.py`, `test_policy.py`, `test_provisioning.py`, `test_repositories.py` and `test_serialisation_roundtrip.py`;
   - added `TestPersonalData` (3 tests) and a persistence test.
