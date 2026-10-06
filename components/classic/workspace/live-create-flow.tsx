@@ -17,6 +17,7 @@ import {
   ChatBubble,
   FlowHeader,
   TypingBubble,
+  type ChatLink,
   type ChatMessage,
 } from '@/components/classic/workspace/chat'
 import { ChoicePicker } from '@/components/classic/workspace/choice-picker'
@@ -45,6 +46,7 @@ import type {
 } from '@/lib/api/types'
 import { getDivisions } from '@/lib/api/client'
 import { displayText } from '@/lib/branding'
+import { useConversationClearance } from '@/hooks/use-conversation-clearance'
 
 /**
  * The create-workspace conversation, driven by the governance service.
@@ -306,6 +308,7 @@ export function LiveCreateFlow({
   // The provisioned site's real URL, read from the workspace once the run
   // completes. Not the name preview's guess: SharePoint may have adjusted it.
   const [siteUrl, setSiteUrl] = useState<string | null>(null)
+  const [siteTitle, setSiteTitle] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   // True when the last preview/policy call failed, so `evaluation` describes an
   // older, less complete request than the one on screen.
@@ -323,8 +326,8 @@ export function LiveCreateFlow({
     [],
   )
 
-  const say = useCallback((role: 'assistant' | 'user', text: string) => {
-    setMessages((m) => [...m, { id: ++idRef.current, role, text }])
+  const say = useCallback((role: 'assistant' | 'user', text: string, link?: ChatLink) => {
+    setMessages((m) => [...m, { id: ++idRef.current, role, text, link }])
   }, [])
 
   const spec = useMemo(
@@ -395,10 +398,12 @@ export function LiveCreateFlow({
     return () => controller.abort()
   }, [body, answered])
 
-  useEffect(() => {
-    const el = scrollRef.current
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-  }, [messages, typing, phase])
+  // Scrolls the conversation (not the page) to its end, leaving room for an
+  // open answer list so the question being asked stays visible above it.
+  const { onPopupChange, spacerStyle } = useConversationClearance(
+    scrollRef,
+    `${messages.length}:${typing}:${phase}`,
+  )
 
   // --- follow a provisioning run ------------------------------------------
   usePolling(
@@ -416,7 +421,12 @@ export function LiveCreateFlow({
               .then((workspace) => {
                 if (!workspace.siteUrl) return
                 setSiteUrl(workspace.siteUrl)
-                say('assistant', `The SharePoint site is ready at ${workspace.siteUrl}`)
+                setSiteTitle(workspace.displayName)
+                // The site by name, linked — not its raw address.
+                say('assistant', 'The SharePoint site is ready: ', {
+                  href: workspace.siteUrl,
+                  label: workspace.displayName,
+                })
               })
               .catch(() => undefined)
           }
@@ -483,6 +493,7 @@ export function LiveCreateFlow({
     setEvaluation(null)
     setRequest(null)
     setSiteUrl(null)
+    setSiteTitle(null)
     setActionError(null)
     setPolicyStale(false)
     setPhase('collecting')
@@ -614,10 +625,11 @@ export function LiveCreateFlow({
           <ScrollArea className="min-h-0 flex-1">
             <div
               ref={scrollRef}
-              className="mx-auto flex h-full max-w-2xl flex-col gap-4 px-4 py-6 md:px-6"
+              className="mx-auto flex min-h-full max-w-2xl flex-col gap-4 px-4 pt-6 md:px-6"
+              style={spacerStyle}
             >
               {messages.map((msg) => (
-                <ChatBubble key={msg.id} role={msg.role} text={msg.text} />
+                <ChatBubble key={msg.id} role={msg.role} text={msg.text} link={msg.link} />
               ))}
               {(typing || phase === 'loading') && <TypingBubble />}
             </div>
@@ -638,6 +650,7 @@ export function LiveCreateFlow({
                   choices={currentStep.choices}
                   placeholder={currentStep.placeholder}
                   onChoose={(label) => advance(label, currentStep)}
+                  onPopupChange={onPopupChange}
                 />
               )}
 
@@ -775,9 +788,10 @@ export function LiveCreateFlow({
                         target="_blank"
                         rel="noreferrer"
                         data-testid="provisioned-site-url"
+                        title={siteUrl}
                         className="inline-flex min-w-0 items-center gap-1 pl-7 text-sm text-primary hover:underline"
                       >
-                        <span className="truncate">{siteUrl}</span>
+                        <span className="truncate">{siteTitle ?? siteUrl}</span>
                         <ExternalLink className="size-3.5 shrink-0" aria-hidden />
                       </a>
                     )}

@@ -14,14 +14,23 @@ export interface ChatMessage {
   id: number
   role: 'assistant' | 'user'
   text: string
+  /** A link shown after the text, by name rather than its raw address. */
+  link?: ChatLink
+}
+
+export interface ChatLink {
+  href: string
+  label: string
 }
 
 export function ChatBubble({
   role,
   text,
+  link,
 }: {
   role: 'assistant' | 'user'
   text: string
+  link?: ChatLink
 }) {
   const isUser = role === 'user'
   return (
@@ -43,6 +52,17 @@ export function ChatBubble({
         )}
       >
         {text}
+        {link && (
+          <a
+            href={link.href}
+            target="_blank"
+            rel="noreferrer"
+            title={link.href}
+            className={cn('font-semibold underline underline-offset-2', isUser ? 'text-primary-foreground' : 'text-primary')}
+          >
+            {link.label}
+          </a>
+        )}
       </div>
     </div>
   )

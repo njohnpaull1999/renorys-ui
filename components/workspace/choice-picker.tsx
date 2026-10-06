@@ -31,16 +31,20 @@ export function ChoicePicker({
   onChoose,
   placeholder = 'Search or choose an option…',
   autoFocus = true,
+  onPopupChange,
 }: {
   choices: PickerChoice[]
   onChoose: (label: string) => void
   placeholder?: string
   autoFocus?: boolean
+  /** The open list's height in px (0 when closed), so the conversation can make room for it. */
+  onPopupChange?: (height: number) => void
 }) {
   const id = useId()
   const listId = `${id}-list`
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
+  const popupRef = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
@@ -116,12 +120,31 @@ export function ChoicePicker({
     }
   }
 
+  // Report the open list's height (with its 8px gap) so the conversation
+  // above can scroll the question clear of it; 0 when closed or gone.
+  useEffect(() => {
+    if (!onPopupChange) return
+    const popup = popupRef.current
+    if (!open || !popup) {
+      onPopupChange(0)
+      return
+    }
+    const report = () => onPopupChange(popup.offsetHeight + 8)
+    const observer = new ResizeObserver(report)
+    observer.observe(popup)
+    report()
+    return () => {
+      observer.disconnect()
+      onPopupChange(0)
+    }
+  }, [open, onPopupChange])
+
   const activeId = open && filtered[active] ? `${id}-opt-${active}` : undefined
 
   return (
     <div className="relative">
       {open && (
-        <div className="absolute inset-x-0 bottom-full z-20 mb-2 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg animate-in fade-in slide-in-from-bottom-1 duration-150">
+        <div ref={popupRef} className="absolute inset-x-0 bottom-full z-20 mb-2 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg animate-in fade-in slide-in-from-bottom-1 duration-150">
           <ul
             ref={listRef}
             id={listId}

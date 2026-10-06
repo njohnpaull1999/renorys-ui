@@ -280,6 +280,48 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-06 · Create flow: no type badge before a type is chosen; site shown by name, linked
+
+**What:**
+- **Header badge:** the Modern create flow's header badge now waits for the first answer. Before that, `body.workspaceType` is the placeholder "SharePoint Site", which was shown as if chosen.
+- **Links in chat messages:** chat messages can carry a link (`ChatMessage.link`, rendered by `ChatBubble` as a named anchor with the address on hover), in both themes.
+- **"Site is ready" message:** it now reads "The SharePoint site is ready: <site title>", linked, instead of printing the URL.
+- **Completion link:** the link under "Workspace provisioned" shows the site title, with the URL as its tooltip, in both themes.
+
+**Why:** the user saw the SharePoint badge before choosing anything, and asked for the URL to be embedded in the site title rather than printed.
+
+**Rejected:** turning every URL in message text into a link automatically (it would still print the raw address).
+
+### 2026-10-06 · Create flow: an open answer list no longer covers the conversation
+
+**What:**
+- **New hook** `hooks/use-conversation-clearance.ts`, used by the Modern and Classic create flows.
+- **Pickers report their height:** both `ChoicePicker`s report their open list's height (`onPopupChange`, via ResizeObserver).
+- **Room for the list:** while a list is open, the conversation's bottom padding becomes the list's height plus a safe gap. The gap is 45% of the remaining visible height, clamped to 48–220px, and is recomputed when the panel resizes.
+- **Scrolling:** the conversation's own scroll viewport is scrolled smoothly (instant under reduced motion), never the page. A 48px spacer stays when no list is open.
+- **Two layout bugs fixed along the way:**
+  - The old auto-scroll targeted the inner content `div`, not the ScrollArea viewport, so it barely scrolled.
+  - The content was `h-full`, so padding couldn't extend the scroll area; it is now `min-h-full`.
+- **Icons:** the Create Workspace icons are reduced from 80px to 64px, at the user's request.
+
+**Why:** the user's brief: the classification and other answer lists covered the current and earlier questions. It was a UI-only change; questions, order, validation and backend are unchanged.
+
+**Measured** (gap from the bottom of the current question to the top of the list, after the scroll settles):
+- Modern 1440×900: 227–238px.
+- Modern 390×740: 155–218px.
+- Classic 1440×900: 230–238px.
+- The page's own `scrollY` stayed 0.
+
+**Rejected:** fixed pixel offsets (wrong on small screens). Opening the list downward (no room below the answer bar).
+
+### 2026-10-06 · Create Workspace (Modern): illustrated Governed / Policy checked / Approval controlled
+
+**What:** the three green ticks under "Start workspace request" are replaced by the user's illustrations: a shield with people, a policy document, and an approval chart, each with a tick. They are cropped from the supplied artwork into `public/brand/workspace-request/*.png` (192px). Each crop is faded to transparent with a radial mask, so the artwork's yellow glow ends as a soft halo instead of a square edge. They are shown at 80px with larger labels and wider spacing. Modern theme only; Classic is unchanged.
+
+**Why:** the user's mock-up of the Modern create page.
+
+**Rejected:** cropping without a mask (the cut-off glow left visible square edges). Removing the glow entirely (a yellow fringe stayed inside the shapes).
+
 ### 2026-10-06 · PII/GDPR status visible at a glance: header badge and My Workspaces column
 
 **What:**
@@ -4508,6 +4550,52 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-06 — Create Workspace hero fits short screens (local only)
+
+- The user's window cut off the three icons below the fold.
+- **Tightened** `components/workspace/create-workspace-page.tsx`:
+  - page padding `py-8` → `py-6`;
+  - card padding `py-12` → `py-8`;
+  - star tile 96 → 64px, with the mark at 40px;
+  - description `max-w-xl` → `max-w-2xl`, so it wraps onto two lines;
+  - smaller gaps.
+- **Measured:** the card ends at 521px on desktop (fits 1580×775, 1366×650 and 1280×720), and at 734px on 390×740.
+- **Checks:** `tsc` clean; `pnpm check:design`: the 4 known issues.
+- Not committed.
+
+### 2026-10-06 — Create flow header badge and site links (local only)
+
+- **Edited:** `components/workspace/{chat,live-create-flow}.tsx` and `components/classic/workspace/{chat,live-create-flow}.tsx`.
+- **Checks:**
+  - `tsc` clean;
+  - `pnpm check:design`: the 4 known issues;
+  - a full SharePoint Site create in both themes against the local mock API: the chat link and the completion link read `IT-LinkTest…-INT` and point to the site URL, with no raw URL in the chat;
+  - the header was empty before a type was chosen;
+  - local Playwright: 6 passed, 1 skipped.
+  - Restarted the local API afterwards.
+- Not committed or pushed.
+
+### 2026-10-06 — Create flow scroll clearance + smaller icons (local only)
+
+- **Added** `hooks/use-conversation-clearance.ts`.
+- **Edited:** `components/workspace/{live-create-flow,choice-picker,create-workspace-page}.tsx` and `components/classic/workspace/{live-create-flow,choice-picker}.tsx`.
+- **Checks:**
+  - `tsc` clean;
+  - `pnpm check:design`: the 4 known issues;
+  - local Playwright: 6 passed, 1 skipped;
+  - a clearance script stepped through type, division, sensitivity, PII/GDPR and owner in both themes and on a phone. Restarted the local API afterwards.
+- Not committed or pushed.
+
+### 2026-10-06 — New Create Workspace icons (local only)
+
+- Cropped 3 icons from the user's artwork using the repo's `sharp` (circular fade, 192px) into `public/brand/workspace-request/`.
+- Edited `components/workspace/create-workspace-page.tsx` (Modern).
+- **Checks:**
+  - `tsc` clean;
+  - `pnpm check:design`: the 4 known issues;
+  - screenshots at 1440px and 390px with no overflow or console errors.
+- Not committed or pushed.
 
 ### 2026-10-06 — PII/GDPR badge and column; deployed via master
 

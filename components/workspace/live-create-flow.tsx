@@ -25,6 +25,7 @@ import {
   ChatBubble,
   FlowHeader,
   TypingBubble,
+  type ChatLink,
   type ChatMessage,
 } from '@/components/workspace/chat'
 import { ChoicePicker } from '@/components/workspace/choice-picker'
@@ -56,6 +57,7 @@ import type {
 } from '@/lib/api/types'
 import { getDivisions } from '@/lib/api/client'
 import { displayText } from '@/lib/branding'
+import { useConversationClearance } from '@/hooks/use-conversation-clearance'
 
 /**
  * The create-workspace conversation, driven by the governance service.
@@ -330,6 +332,7 @@ export function LiveCreateFlow({
   // The provisioned site's real URL, read from the workspace once the run
   // completes. Not the name preview's guess: SharePoint may have adjusted it.
   const [siteUrl, setSiteUrl] = useState<string | null>(null)
+  const [siteTitle, setSiteTitle] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   // A retry or discard in flight, so neither can be pressed twice.
   const [recovering, setRecovering] = useState(false)
@@ -351,8 +354,8 @@ export function LiveCreateFlow({
     [],
   )
 
-  const say = useCallback((role: 'assistant' | 'user', text: string) => {
-    setMessages((m) => [...m, { id: ++idRef.current, role, text }])
+  const say = useCallback((role: 'assistant' | 'user', text: string, link?: ChatLink) => {
+    setMessages((m) => [...m, { id: ++idRef.current, role, text, link }])
   }, [])
 
   const spec = useMemo(
@@ -430,10 +433,12 @@ export function LiveCreateFlow({
     return () => controller.abort()
   }, [body, answered])
 
-  useEffect(() => {
-    const el = scrollRef.current
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-  }, [messages, typing, phase])
+  // Scrolls the conversation (not the page) to its end, leaving room for an
+  // open answer list so the question being asked stays visible above it.
+  const { onPopupChange, spacerStyle } = useConversationClearance(
+    scrollRef,
+    `${messages.length}:${typing}:${phase}`,
+  )
 
   // --- follow a provisioning run ------------------------------------------
   usePolling(
@@ -451,7 +456,12 @@ export function LiveCreateFlow({
               .then((workspace) => {
                 if (!workspace.siteUrl) return
                 setSiteUrl(workspace.siteUrl)
-                say('assistant', `The SharePoint site is ready at ${workspace.siteUrl}`)
+                setSiteTitle(workspace.displayName)
+                // The site by name, linked — not its raw address.
+                say('assistant', 'The SharePoint site is ready: ', {
+                  href: workspace.siteUrl,
+                  label: workspace.displayName,
+                })
               })
               .catch(() => undefined)
           }
@@ -518,6 +528,7 @@ export function LiveCreateFlow({
     setEvaluation(null)
     setRequest(null)
     setSiteUrl(null)
+    setSiteTitle(null)
     setActionError(null)
     setPolicyStale(false)
     setPhase('collecting')
@@ -696,7 +707,8 @@ export function LiveCreateFlow({
         subtitle="Guided by PolarisX · checked by the governance service"
         onClose={onClose}
         badge={
-          body.workspaceType ? (
+          // Until the first answer the type is a placeholder; don't show it as chosen.
+          answered && body.workspaceType ? (
             <span className="ml-2 inline-flex h-8 items-center gap-2 rounded-full border border-border/70 bg-background px-3 text-[13px] font-semibold text-foreground">
               <WorkspaceTypeMark type={body.workspaceType} className="size-5" aria-hidden />
               {body.workspaceType}
@@ -714,10 +726,11 @@ export function LiveCreateFlow({
           <ScrollArea className="min-h-0 flex-1">
             <div
               ref={scrollRef}
-              className="mx-auto flex h-full max-w-3xl flex-col gap-5 px-4 py-8 md:px-8"
+              className="mx-auto flex min-h-full max-w-3xl flex-col gap-5 px-4 pt-8 md:px-8"
+              style={spacerStyle}
             >
               {messages.map((msg) => (
-                <ChatBubble key={msg.id} role={msg.role} text={msg.text} />
+                <ChatBubble key={msg.id} role={msg.role} text={msg.text} link={msg.link} />
               ))}
               {(typing || phase === 'loading') && <TypingBubble />}
             </div>
@@ -738,6 +751,7 @@ export function LiveCreateFlow({
                   choices={currentStep.choices}
                   placeholder={currentStep.placeholder}
                   onChoose={(label) => advance(label, currentStep)}
+                  onPopupChange={onPopupChange}
                 />
               )}
 
@@ -875,9 +889,10 @@ export function LiveCreateFlow({
                         target="_blank"
                         rel="noreferrer"
                         data-testid="provisioned-site-url"
+                        title={siteUrl}
                         className="inline-flex min-w-0 items-center gap-1 pl-7 text-sm text-primary hover:underline"
                       >
-                        <span className="truncate">{siteUrl}</span>
+                        <span className="truncate">{siteTitle ?? siteUrl}</span>
                         <ExternalLink className="size-3.5 shrink-0" aria-hidden />
                       </a>
                     )}
