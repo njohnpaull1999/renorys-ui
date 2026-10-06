@@ -4498,6 +4498,16 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-06 — Staging verified after deploying 9268bc5
+
+- API deploy succeeded, with migrations including 0017. The Function App runs image `polaris-api-func:9268bc5…`. E2E on master passed. Web failed only on the 4 known design-check issues.
+- **Read-only checks against staging:**
+  - `GET /workspaces` returns 9 workspaces, none Deleted, each with `personalData`;
+  - `?status_filter=Deleted` returns the 41;
+  - `PUT /workspaces/ws-e8492551ee53/personal-data` with an invalid answer returns 422 (the route is live; nothing written).
+  - One request during the revision switch still reached the old revision.
+- **The production front end** (`polaris-eight-rust.vercel.app`) already serves this commit (its bundle contains the Manage Workspace field and the Deleted filter) and points at the staging API.
+
 ### 2026-10-06 — PII/GDPR in Manage Workspace; dev/rjp merged to master and deployed
 
 - **Backend:**
