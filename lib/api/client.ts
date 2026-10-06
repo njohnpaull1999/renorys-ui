@@ -290,6 +290,10 @@ export const discardRequest = (id: string, reason?: string, signal?: AbortSignal
 export const listWorkspaces = (signal?: AbortSignal) =>
   request<ApiWorkspace[]>(v1('/workspaces'), { signal })
 
+/** Workspaces whose Microsoft 365 group was deleted (left out of `listWorkspaces`). */
+export const listDeletedWorkspaces = (signal?: AbortSignal) =>
+  request<ApiWorkspace[]>(v1('/workspaces?status_filter=Deleted'), { signal })
+
 export const getWorkspace = (id: string, signal?: AbortSignal) =>
   request<ApiWorkspace>(v1(`/workspaces/${id}`), { signal })
 

@@ -2,7 +2,6 @@
 
 import type { ApiWorkspace } from '@/lib/api/types'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 
 /**
  * Workspaces whose Microsoft 365 group (or site) was deleted, found by the
@@ -25,7 +24,6 @@ function restoreText(w: ApiWorkspace, now: number) {
 export const isDeleted = (w: ApiWorkspace) => w.status === 'Deleted'
 
 export function DeletedWorkspacesList({ workspaces, loading }: { workspaces: ApiWorkspace[]; loading: boolean }) {
-  const openWorkspace = useOpenWorkspace()
   const deleted = workspaces.filter(isDeleted)
   const now = Date.now()
 
@@ -55,13 +53,8 @@ export function DeletedWorkspacesList({ workspaces, loading }: { workspaces: Api
           {deleted.map((w) => (
             <tr key={w.id} className="border-t border-border/70">
               <td className="px-4 py-2.5">
-                <button
-                  type="button"
-                  onClick={() => openWorkspace(w.id)}
-                  className="font-medium text-foreground hover:text-primary hover:underline"
-                >
-                  {w.displayName}
-                </button>
+                {/* Not a link: deleted workspaces are left out of Manage Workspace. */}
+                <span className="font-medium text-foreground">{w.displayName}</span>
                 {w.siteUrl && <div className="truncate text-xs text-muted-foreground line-through">{w.siteUrl}</div>}
               </td>
               <td className="hidden px-3 py-2.5 md:table-cell">{w.type}</td>

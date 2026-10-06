@@ -280,6 +280,16 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-06 · Deleted workspaces are left out of the working lists
+
+**What:** `GET /workspaces` leaves out workspaces with status `Deleted` unless `status_filter=Deleted` is asked for. A new client call, `listDeletedWorkspaces`, feeds Archive & Restore → Deleted in both themes. In that list the workspace name is plain text, not a link to Manage Workspace.
+
+**Why:** the user expected deleted sites to drop out of the UI. They stay in the database and the Deleted view, keep their history, and come back into the lists if the group is restored.
+
+**Rejected:** filtering in each table on the front end (about 10 places across both themes, easy to miss one). Hiding them by setting `archived_at` (that would also drop them from the Deleted view).
+
+**Scope:** `dev/rjp` only, at the user's request. Staging, which runs from master, still lists them.
+
 ### 2026-10-06 · Tenant sync: deleted workspaces detected, every workspace's archive state read
 
 **What:** a scheduled sync, `app/services/tenant_sync.py`, checks every workspace against Microsoft 365.
@@ -4469,6 +4479,18 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-06 — Hide deleted workspaces from working lists (dev/rjp)
+
+- Edited `services/api/app/api/routes/workspaces.py`; added a test to `services/api/tests/test_api.py`.
+- Edited `lib/api/client.ts`, `components/shared/deleted-workspaces.tsx` and both `archive-restore-page.tsx`.
+- **Checks:**
+  - `pytest`: 500 passed, 22 skipped;
+  - `tsc` clean;
+  - `pnpm check:design`: the 4 known issues;
+  - local Playwright: 6 passed, 1 skipped.
+  - Restarted the local API before and after.
+- Committed and pushed to `origin/dev/rjp`. Master and staging unchanged.
 
 ### 2026-10-06 — Tenant sync brought into dev/rjp and pushed
 

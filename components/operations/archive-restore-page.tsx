@@ -23,7 +23,7 @@ import {
 
 import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
-import { isApiConfigured, listWorkspaces } from '@/lib/api/client'
+import { isApiConfigured, listDeletedWorkspaces, listWorkspaces } from '@/lib/api/client'
 import type { ApiWorkspace, MigrationJob } from '@/lib/api/types'
 import { useArchiveConfigured } from '@/components/shared/workspace-archive'
 import { ArchivedWorkspacesList, SiteArchivePicker } from '@/components/shared/archive-site'
@@ -154,6 +154,12 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
     loading: workspacesLoading,
     refresh: refreshWorkspaces,
   } = useSectionData(listWorkspaces, identity, undefined)
+  // Deleted workspaces aren't in `listWorkspaces`; the Deleted view asks for them.
+  const { items: deletedWorkspaces, loading: deletedLoading } = useSectionData(
+    listDeletedWorkspaces,
+    identity,
+    undefined,
+  )
 
   const back = () => {
     setView('overview')
@@ -258,7 +264,7 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
           <section aria-label="Deleted workspaces" className="flex flex-col gap-3">
             <FormTitle title="Deleted in Microsoft 365" onBack={back} backLabel="Archive & Restore" />
             <p className="text-sm text-muted-foreground">{DELETED_EXPLAINER}</p>
-            <DeletedWorkspacesList workspaces={workspaces} loading={workspacesLoading} />
+            <DeletedWorkspacesList workspaces={deletedWorkspaces} loading={deletedLoading} />
           </section>
         )}
         {view === 'restore-jobs' && (
