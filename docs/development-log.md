@@ -280,6 +280,17 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-06 · PII/GDPR status visible at a glance: header badge and My Workspaces column
+
+**What:**
+- **Badge:** a `PersonalDataBadge` ("PII/GDPR: Yes / No / Do not know / Not recorded") next to the sensitivity badge in the Manage Workspace header, in both themes. Yes and Do not know are amber; No and Not recorded are neutral.
+- **Column:** a "PII/GDPR" column in My Workspaces, in both themes. It is sortable in Modern.
+- **View model:** `personalData` was added to the `Workspace` view model and its adapter.
+
+**Why:** the user couldn't see the GDPR status in the UI. The only place it appeared was a small "Not recorded" menu button in Key information. Their test workspace, `IT-GDPRTEST-CONF`, was created at 2026-10-05 22:00 UTC, before the question was deployed, so it has no answer stored.
+
+**Rejected:** a separate PII filter tab (a sortable column covers it for now).
+
 ### 2026-10-06 · PII/GDPR answer shown and editable in Manage Workspace; dev/rjp deployed via master
 
 **What:**
@@ -4497,6 +4508,21 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-06 — PII/GDPR badge and column; deployed via master
+
+- Checked staging read-only. The production site requires Microsoft sign-in, so it couldn't be viewed directly. `IT-GDPRTEST-CONF` (owners `CloudAventa@…`, `charlotte.ashby@…`) has `personalData` null because it was created before the question existed.
+- **Edited:**
+  - `components/shared/personal-data-field.tsx` (new `PersonalDataBadge`);
+  - both `manage-workspace-page.tsx` and both `my-workspaces-table.tsx`;
+  - `lib/view-models.ts`, `lib/api/adapters.ts`.
+- **Checks:**
+  - `tsc` clean;
+  - `pnpm check:design`: the 4 known issues;
+  - `pnpm build` passed;
+  - local Playwright: 6 passed, 1 skipped;
+  - screenshots of the column and header in both themes, using one answer set on the local in-memory API, which was then reset.
+- Committed to `dev/rjp`, pushed, and fast-forwarded `master` to deploy the front end. Front end only; no API change.
 
 ### 2026-10-06 — Staging verified after deploying 9268bc5
 

@@ -27,6 +27,7 @@ import { CountTabs, ExportButton, ListSearch } from '@/components/shared/list-pa
 import { WorkspaceTypeChip, workspaceTypeLabel } from '@/components/shared/product-marks'
 import { WorkspaceNameLink, WorkspaceRowActions, withArchive } from '@/components/shared/workspace-row-actions'
 import { useArchiveConfigured } from '@/components/shared/workspace-archive'
+import { PersonalDataBadge } from '@/components/shared/personal-data-field'
 
 type Filter = 'all' | 'owned' | 'attention' | 'candidates'
 
@@ -164,6 +165,13 @@ export function MyWorkspacesTable({
       sortValue: (w) => sensitivityRank[w.sensitivity],
       className: 'hidden lg:table-cell',
       cell: (w) => <SensitivityBadge sensitivity={w.sensitivity} />,
+    },
+    {
+      id: 'personalData',
+      header: 'PII/GDPR',
+      sortValue: (w) => w.personalData ?? '',
+      className: 'hidden xl:table-cell',
+      cell: (w) => <PersonalDataBadge value={w.personalData} label={false} />,
     },
     {
       id: 'role',

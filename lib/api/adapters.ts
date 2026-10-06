@@ -47,6 +47,7 @@ export function toWorkspace(api: ApiWorkspace): Workspace {
     archiveCandidate: api.archiveCandidate ?? false,
     deletedAt: api.deletedAt ?? null,
     restorableUntil: api.restorableUntil ?? null,
+    personalData: api.personalData ?? null,
   }
 }
 

@@ -24,6 +24,7 @@ import {
 import { SensitivityBadge, StatusBadge } from '@/components/classic/shared/status-badge'
 import { WorkspaceNameLink, WorkspaceRowActions, withArchive } from '@/components/shared/workspace-row-actions'
 import { useArchiveConfigured } from '@/components/shared/workspace-archive'
+import { PersonalDataBadge } from '@/components/shared/personal-data-field'
 
 type Filter = 'all' | 'owned' | 'attention' | 'candidates'
 
@@ -118,6 +119,7 @@ export function MyWorkspacesTable({
               <TableHead className="pl-4">Workspace</TableHead>
               <TableHead className={col.division}>Division</TableHead>
               <TableHead className={col.sensitivity}>Sensitivity</TableHead>
+              <TableHead className={col.sensitivity}>PII/GDPR</TableHead>
               <TableHead className={col.role}>Role</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className={col.certification}>
@@ -132,7 +134,7 @@ export function MyWorkspacesTable({
             {loading &&
               [0, 1, 2, 3].map((i) => (
                 <TableRow key={`skeleton-${i}`}>
-                  <TableCell colSpan={7} className="px-4">
+                  <TableCell colSpan={8} className="px-4">
                     <Skeleton className="h-9 w-full" />
                   </TableCell>
                 </TableRow>
@@ -140,7 +142,7 @@ export function MyWorkspacesTable({
             {!loading && rows.length === 0 && (
               <TableRow>
                 <TableCell
-                  colSpan={7}
+                  colSpan={8}
                   className="px-4 py-8 text-center text-sm text-muted-foreground"
                 >
                   No workspaces to show.
@@ -164,6 +166,9 @@ export function MyWorkspacesTable({
                 </TableCell>
                 <TableCell className={col.sensitivity}>
                   <SensitivityBadge sensitivity={w.sensitivity} />
+                </TableCell>
+                <TableCell className={col.sensitivity}>
+                  <PersonalDataBadge value={w.personalData} label={false} />
                 </TableCell>
                 <TableCell className={cn('text-sm text-muted-foreground', col.role)}>
                   {w.role}

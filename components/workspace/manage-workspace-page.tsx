@@ -63,7 +63,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { UniquePermissions, formatScanTime } from '@/components/workspace/unique-permissions'
 import { WorkspaceAccessPanel } from '@/components/workspace/workspace-access-panel'
-import { PersonalDataField } from '@/components/shared/personal-data-field'
+import { PersonalDataBadge, PersonalDataField } from '@/components/shared/personal-data-field'
 import { displayText } from '@/lib/branding'
 import { useScrollIntoViewOnce } from '@/components/shared/workspace-navigation'
 import {
@@ -354,6 +354,7 @@ function WorkspaceDetail({
               archive={{ configured: archiveConfigured, archived, owner, open: () => setArchiveOpen(true) }}
             />
             <SensitivityBadge sensitivity={workspace.sensitivity} />
+            <PersonalDataBadge value={workspace.personalData} />
             {hasGaps ? (
               <Button
                 variant="outline"

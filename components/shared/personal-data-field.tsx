@@ -6,6 +6,7 @@ import { ChevronDown, Loader2 } from 'lucide-react'
 import { ApiError, setPersonalData } from '@/lib/api/client'
 import type { ApiWorkspace, PersonalData } from '@/lib/api/types'
 import { Button } from '@/components/ui/button'
+import { ToneBadge, type Tone } from '@/components/shared/status'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +15,26 @@ import {
 } from '@/components/ui/dropdown-menu'
 
 const ANSWERS: PersonalData[] = ['Yes', 'No', 'Do not know']
+
+// Amber where personal data is (or may be) present, so it stands out in a list.
+const TONE: Record<PersonalData, Tone> = { Yes: 'warning', 'Do not know': 'warning', No: 'neutral' }
+
+/** The PII/GDPR answer at a glance: headers and tables. */
+export function PersonalDataBadge({
+  value,
+  label = true,
+}: {
+  value: PersonalData | null | undefined
+  /** Prefix "PII/GDPR:" (off in a column already headed PII/GDPR). */
+  label?: boolean
+}) {
+  const text = value ?? 'Not recorded'
+  return (
+    <ToneBadge tone={value ? TONE[value] : 'neutral'}>
+      {label ? `PII/GDPR: ${text}` : text}
+    </ToneBadge>
+  )
+}
 
 /**
  * "Will the workspace contain PII/GDPR information?" on Manage Workspace.

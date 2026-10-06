@@ -69,6 +69,8 @@ export interface Workspace {
   deletedAt?: string | null
   /** Last day it can be restored from Microsoft 365's recycle bin. */
   restorableUntil?: string | null
+  /** "Will the workspace contain PII/GDPR information?"; null when never answered. */
+  personalData?: 'Yes' | 'No' | 'Do not know' | null
 }
 
 export type PendingActionKind =

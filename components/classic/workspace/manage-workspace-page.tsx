@@ -45,7 +45,7 @@ import {
   isArchived,
   useArchiveConfigured,
 } from '@/components/shared/workspace-archive'
-import { PersonalDataField } from '@/components/shared/personal-data-field'
+import { PersonalDataBadge, PersonalDataField } from '@/components/shared/personal-data-field'
 
 /**
  * Per-workspace management: a catalog to pick from, a detail pane for the
@@ -263,6 +263,7 @@ function WorkspaceDetail({
         </div>
         <div className="flex items-center gap-2">
           <SensitivityBadge sensitivity={workspace.sensitivity} />
+          <PersonalDataBadge value={workspace.personalData} />
           {workspace.status === 'Policy Violation' && workspace.controlGaps.length > 0 ? (
             <button
               type="button"
