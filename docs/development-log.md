@@ -278,6 +278,14 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-06 · Tenant sync runs once under Azure Functions
+
+**What:** the uvicorn sync loop no longer starts when `AzureWebJobsScriptRoot` is set (the Functions image). There, the `reconcile_archive` timer is the only scheduler.
+
+**Why:** on staging the ASGI lifespan also ran inside the Functions host, triggered by the first HTTP request. Its loop and the timer ran two overlapping passes at 08:59 and 09:00 UTC, and both audited the same deletions: 53 "workspace was deleted in Microsoft 365" events for 41 workspaces. The workspace rows were right; the audit has 12 duplicates. The audit table is append-only, so they stay.
+
+**Rejected:** a lock or dedup in the sync itself. With one scheduler there is no overlap, because Functions runs a timer as a singleton.
+
 ### 2026-10-06 · Tenant sync: deleted workspaces detected, every workspace's archive state read
 
 **What:** a scheduled sync, `app/services/tenant_sync.py`, checks every workspace against Microsoft 365.
@@ -4251,6 +4259,15 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-10-06 — First tenant sync on staging; duplicate-run fix
+
+- **First pass on staging:**
+  - 41 workspaces marked Deleted. 38 have Entra `deletedDateTime` values from 2026-10-03, so they are restorable until 2026-11-02. 3 (`HR-rfgtrf-CONF`, `GA-ghjkiu-INT`, `GA-ProjectNorthwind-CONF`) have no deleted-items record, so they show no restore window.
+  - 3 of the deleted were also Recently archived.
+  - 2 confirmed present (`IT-GDPRTEST-CONF`, `IT-E2EPartner10052130-CONF`).
+  - 7 seeded `contoso.sharepoint.com` workspaces were skipped by design.
+- Found the duplicate audit events (53 for 41) caused by the lifespan loop running alongside the Functions timer. Fixed in `services/api/app/main.py` and pushed to master.
 
 ### 2026-10-06 — Tenant sync built in a worktree from origin/master and pushed to master
 
