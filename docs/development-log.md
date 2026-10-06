@@ -4480,6 +4480,12 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-06 — Verified the 09:20 UTC tenant sync on staging
+
+- All 43 checked workspaces share one `lastSyncedAt` (09:20:00 UTC): a single pass, from the timer only.
+- "workspace was deleted in Microsoft 365" audit events are unchanged at 53, so no duplicates since the fix (`707908b`).
+- Status counts are unchanged: 41 Deleted, 9 others. Read-only checks; nothing changed.
+
 ### 2026-10-06 — Hide deleted workspaces from working lists (dev/rjp)
 
 - Edited `services/api/app/api/routes/workspaces.py`; added a test to `services/api/tests/test_api.py`.
