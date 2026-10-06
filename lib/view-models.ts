@@ -22,6 +22,8 @@ export type WorkspaceStatus =
   | 'Migration In Progress'
   /** In Microsoft 365 Archive (archiving, archived or reactivating). */
   | 'Archived'
+  /** Its Microsoft 365 group or site was deleted (found by the tenant sync). */
+  | 'Deleted'
 
 export type WorkspaceType =
   | 'SharePoint Site'
@@ -63,6 +65,10 @@ export interface Workspace {
   archive?: ArchiveInfo | null
   /** Unused long enough to suggest archiving to its owners. */
   archiveCandidate?: boolean
+  /** When its Microsoft 365 group was deleted; null while it exists. */
+  deletedAt?: string | null
+  /** Last day it can be restored from Microsoft 365's recycle bin. */
+  restorableUntil?: string | null
 }
 
 export type PendingActionKind =

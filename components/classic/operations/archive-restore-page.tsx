@@ -10,6 +10,7 @@ import { isApiConfigured, listWorkspaces } from '@/lib/api/client'
 import type { ApiWorkspace, MigrationJob } from '@/lib/api/types'
 import { useArchiveConfigured } from '@/components/shared/workspace-archive'
 import { ArchivedWorkspacesList, SiteArchivePicker } from '@/components/shared/archive-site'
+import { DELETED_EXPLAINER, DeletedWorkspacesList } from '@/components/shared/deleted-workspaces'
 import { ArchivedFilesList, FileArchiveForm } from '@/components/shared/file-archive'
 import { RestoreJobsList } from '@/components/shared/restore-jobs'
 import { PageHeader } from '@/components/shared/page-header'
@@ -47,7 +48,7 @@ import { CreateMigrationForm, FormTitle } from '@/components/classic/operations/
  * Once a backend exists, flip the matching flag and wire that form's submit.
  */
 
-type View = 'overview' | 'm365-files' | 'm365-site' | 'blob-archive' | 'restore' | 'archived' | 'restore-jobs'
+type View = 'overview' | 'm365-files' | 'm365-site' | 'blob-archive' | 'restore' | 'archived' | 'restore-jobs' | 'deleted'
 
 /** Flip when each capability's engine and API exist. Microsoft 365 Archive
  *  (sites and files) is live when the service says so
@@ -117,6 +118,13 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
             Files archived in a workspace, by PolarisX or in SharePoint. Owners and members can reactivate them.
           </p>
           <ArchivedFilesList workspaces={workspaces} loading={workspacesLoading} />
+        </section>
+      )}
+      {view === 'deleted' && (
+        <section aria-label="Deleted workspaces" className="flex flex-col gap-3">
+          <FormTitle title="Deleted in Microsoft 365" onBack={back} backLabel="Archive & Restore" />
+          <p className="text-sm text-muted-foreground">{DELETED_EXPLAINER}</p>
+          <DeletedWorkspacesList workspaces={workspaces} loading={workspacesLoading} />
         </section>
       )}
       {view === 'restore-jobs' && (
@@ -196,6 +204,13 @@ function Overview({ onSelect, m365Available }: { onSelect: (view: View) => void;
                 label="Open"
               />
             )}
+            <ActionRow
+              testId="m365-deleted-workspaces"
+              title="Deleted workspaces"
+              description="Workspaces whose Microsoft 365 group or site was deleted, and until when they can be restored."
+              onClick={() => onSelect('deleted')}
+              label="Open"
+            />
           </ApproachCard>
 
           <ApproachCard

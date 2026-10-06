@@ -12,6 +12,7 @@ const statusTone: Record<WorkspaceStatus, Tone> = {
   'Policy Violation': 'danger',
   'Migration In Progress': 'info',
   Archived: 'neutral',
+  Deleted: 'danger',
 }
 
 // The service types these fields as plain strings, so a value added
@@ -29,6 +30,7 @@ const indicatorView: Record<WorkspaceStatus, { tone: Tone; label: string }> = {
   'Policy Violation': { tone: 'danger', label: 'Policy violation' },
   'Migration In Progress': { tone: 'info', label: 'Migration in progress' },
   Archived: { tone: 'neutral', label: 'Archived' },
+  Deleted: { tone: 'danger', label: 'Deleted in Microsoft 365' },
 }
 
 export function WorkspaceStatusIndicator({

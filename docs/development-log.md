@@ -278,6 +278,38 @@ turn out to be fixable.
 
 ## Decisions
 
+### 2026-10-06 · Tenant sync: deleted workspaces detected, every workspace's archive state read
+
+**What:** a scheduled sync, `app/services/tenant_sync.py`, checks every workspace against Microsoft 365.
+
+1. **Deleted.** `app/providers/presence.py` reads the workspace's Microsoft 365 group (`GET /groups/{id}`).
+   - A 404 is looked up in `directory/deletedItems` to get the deletion time and whether the group is still restorable (30 days).
+   - A workspace with no group id is checked by site URL (200 or 423 present, 404 gone).
+   - The workspace becomes `Deleted` (new `WorkspaceStatus`), keeps its row and history, and the change is audited as made by "Microsoft 365".
+   - If the group is restored, the next pass returns it to Active, Policy Violation or Archived.
+2. **Archived.** Every workspace that still exists has its Microsoft 365 Archive state read and applied through `archive_service._apply`. This replaces sampling 5 Active workspaces per run, so archives made in the SharePoint admin centre are found on the next pass.
+
+**Where it runs:** the existing 10-minute Functions timer (`reconcile_archive`, now calling the sync) and a new 10-minute loop under uvicorn.
+
+**Storage:** migration `0016_workspace_deletion` adds `deleted_at` and `deleted_restorable_until`. Every check stamps 0001's unused `last_reconciled_at`. The API exposes `deletedAt`, `restorableUntil` and `lastSyncedAt`.
+
+**UI:** a "Deleted" tab (Modern) and a "Deleted workspaces" view (Classic) on Archive & Restore, plus a red "Deleted" status.
+
+**Guards:**
+- Only a definite 404 marks a workspace deleted. 401, 403, 429, 5xx and network errors change nothing.
+- Workspaces under 30 minutes old aren't judged.
+- Sites on another host (the `contoso` placeholder from mock runs) are never judged.
+- Resolving a gap doesn't undelete a workspace.
+- Archive and reactivate are refused on a deleted workspace.
+- Last-activity refresh and dashboard counts skip deleted workspaces.
+
+**Why:** the user asked to "check all the deleted archive workspaces and sync them accordingly to the DB and display in the UI". They chose: both deleted and archived; a new Deleted status (kept, not hidden); scheduled only; build, commit and push to master.
+
+**Rejected:**
+- Retiring deleted workspaces via `archived_at`, which hides them (the user chose to keep them visible).
+- An on-demand "Sync now" endpoint (not chosen).
+- Treating any lookup failure as deleted.
+
 ### 2026-10-03 · Restoring archived sites: every reactivation is a tracked restore, announced in app and by email
 
 **What.** `docs/specs/m365-site-restore/` (requirements RD1–RD3, design, tasks S1–S7), built:
@@ -4219,6 +4251,29 @@ does not guarantee order). Schema migration `0007`.
 ---
 
 ## Audit log
+
+### 2026-10-06 — Tenant sync built in a worktree from origin/master and pushed to master
+
+- Built on branch `feature/tenant-sync` (worktree `../polaris-tenant-sync`, based on `origin/master` at 93bea54) so that `dev/rjp`'s unpushed and uncommitted work (RenOrisX POC, External Limited, PII/GDPR) didn't ship with it.
+- **Backend:**
+  - `app/domain/enums.py`, `domain/models.py`;
+  - new `domain/presence.py`, `providers/presence.py`, `services/tenant_sync.py`;
+  - `api/deps.py`, `api/schemas.py`, `api/routes/dashboard.py`;
+  - `db/repositories.py`, `store/memory.py`;
+  - `services/archive_service.py`, `services/activity_service.py`;
+  - `main.py`, `function_app.py`;
+  - migration `0016_workspace_deletion.py`;
+  - new `tests/test_tenant_sync.py` (14 tests).
+- **Front end:** `lib/api/types.ts`, `lib/view-models.ts`, `lib/api/adapters.ts`, both status badges, `home-workspaces-table.tsx`, both `archive-restore-page.tsx`, and new `components/shared/deleted-workspaces.tsx`.
+- **Checks:**
+  - `pytest`: 492 passed, 22 skipped;
+  - ruff: no new issues against master;
+  - `tsc` clean;
+  - `pnpm build` passed;
+  - `pnpm check:design`: only the 5 issues already on master;
+  - Playwright screenshots of the Deleted view in both themes, against the local API with one workspace marked Deleted in the intercepted response.
+- **Pushed to `master` with the user's approval;** the API deploy workflow runs `alembic upgrade head` and deploys the container.
+- No Azure configuration changed. The sync is read-only against Microsoft 365: Graph `GET` calls, plus the existing archive-state reads.
 
 ### 2026-10-03 — Restoring archived sites (S1–S6)
 

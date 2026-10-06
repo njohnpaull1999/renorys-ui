@@ -59,6 +59,7 @@ const statusLabel: Record<WorkspaceStatus, string> = {
   'Policy Violation': 'Policy violation',
   'Migration In Progress': 'Migration in progress',
   Archived: 'Archived',
+  Deleted: 'Deleted in Microsoft 365',
 }
 
 /**
