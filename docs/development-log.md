@@ -4470,6 +4470,21 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-06 — Tenant sync brought into dev/rjp and pushed
+
+- **The user's instruction:** "deploy the code in dev branch". `origin/dev/rjp` already had the user's commit `788e714` (PII/GDPR question).
+- **Committed `6890bc2`:** renumbered the PII/GDPR migration to 0017 (revises master's 0016) and updated the docs.
+- **Merged `origin/master` as `e849717`:** brings in the tenant sync (`e1aaf73`, `707908b`). Only `docs/development-log.md` conflicted; it was merged by entry.
+- **Checks:**
+  - alembic: a single head (0017);
+  - `pytest`: 499 passed, 22 skipped;
+  - `tsc` clean;
+  - `pnpm build` passed;
+  - `pnpm check:design`: the 4 known issues.
+- **Pushed `dev/rjp`** (`788e714..e849717`). No workflow deploys `dev/rjp`; master and staging were not changed.
+- Removed the temporary worktree `../polaris-tenant-sync` and the merged local branch `feature/tenant-sync`.
+- **Staging after the fix deploy:** 43 workspaces synced at 09:10 UTC in a single pass, and the deletion audit count is unchanged at 53.
+
 ### 2026-10-06 — Tenant sync built in a worktree from origin/master and pushed to master
 
 - Built on branch `feature/tenant-sync` (worktree `../polaris-tenant-sync`, based on `origin/master` at 93bea54) so that `dev/rjp`'s unpushed and uncommitted work (RenOrisX POC, External Limited, PII/GDPR) didn't ship with it.
