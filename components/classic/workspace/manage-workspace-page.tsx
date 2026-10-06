@@ -45,6 +45,7 @@ import {
   isArchived,
   useArchiveConfigured,
 } from '@/components/shared/workspace-archive'
+import { PersonalDataField } from '@/components/shared/personal-data-field'
 
 /**
  * Per-workspace management: a catalog to pick from, a detail pane for the
@@ -314,6 +315,10 @@ function WorkspaceDetail({
         <Field label="Your role" value={workspace.role} />
         <Field label="External sharing" value={workspace.externalSharing} />
         <Field label="Deal code" value={workspace.dealCode ?? '—'} />
+        <Field
+          label="PII/GDPR data"
+          value={<PersonalDataField workspace={workspace} canEdit={owner} onUpdated={onWorkspaceUpdated} />}
+        />
         <Field label="Template" value={workspace.templateId ?? '—'} />
         <Field label="Certification due" value={workspace.certificationDue ?? '—'} />
         <Field

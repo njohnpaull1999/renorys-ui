@@ -52,6 +52,7 @@ import type {
   WorkspaceAccess,
   WorkspaceRequestBody,
   WorkspaceTypeSpec,
+  PersonalData,
 } from '@/lib/api/types'
 
 const RAW_BASE_URL = process.env.NEXT_PUBLIC_POLARIS_API_URL ?? ''
@@ -289,6 +290,14 @@ export const discardRequest = (id: string, reason?: string, signal?: AbortSignal
 
 export const listWorkspaces = (signal?: AbortSignal) =>
   request<ApiWorkspace[]>(v1('/workspaces'), { signal })
+
+/** An owner records whether the workspace holds PII/GDPR information. */
+export const setPersonalData = (workspaceId: string, personalData: PersonalData, signal?: AbortSignal) =>
+  request<ApiWorkspace>(v1(`/workspaces/${workspaceId}/personal-data`), {
+    method: 'PUT',
+    body: { personalData },
+    signal,
+  })
 
 /** Workspaces whose Microsoft 365 group was deleted (left out of `listWorkspaces`). */
 export const listDeletedWorkspaces = (signal?: AbortSignal) =>

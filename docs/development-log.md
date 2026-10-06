@@ -280,6 +280,24 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-06 · PII/GDPR answer shown and editable in Manage Workspace; dev/rjp deployed via master
+
+**What:**
+- **Manage Workspace** (both themes) shows "PII/GDPR data" in Key information. Owners and secondary owners can set or change it from a menu (Yes / No / Do not know); everyone else sees it read-only. Workspaces created before the question show "Not recorded".
+- **API:** `PUT /workspaces/{id}/personal-data` (owners only, 403 otherwise, 422 for unknown answers), audited as "recorded PII/GDPR answer" with the old and new value.
+- **Store:** `set_personal_data` in the memory and Postgres stores.
+
+**Why:** the user saw no PII/GDPR option in Manage Workspace and asked to see it in the UI, merging to master if needed. Only master deploys, so `dev/rjp` was fast-forwarded onto master.
+
+**Consequence, stated to the user:** master, and so staging, now carries everything on `dev/rjp`:
+- RenOrisX wordmark, platform POC and AI preview;
+- External Limited;
+- the PII/GDPR question, which is required when creating a workspace;
+- migration 0017;
+- hiding deleted workspaces from the working lists.
+
+**Rejected:** a read-only display alone (older workspaces could never get an answer). A free-text field (the answers are a fixed set, enforced by the database check).
+
 ### 2026-10-06 · Deleted workspaces are left out of the working lists
 
 **What:** `GET /workspaces` leaves out workspaces with status `Deleted` unless `status_filter=Deleted` is asked for. A new client call, `listDeletedWorkspaces`, feeds Archive & Restore → Deleted in both themes. In that list the workspace name is plain text, not a link to Manage Workspace.
@@ -4479,6 +4497,22 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-06 — PII/GDPR in Manage Workspace; dev/rjp merged to master and deployed
+
+- **Backend:**
+  - `services/api/app/api/routes/workspaces.py` (new PUT route), `api/schemas.py` (`PersonalDataBody`), `store/memory.py`, `db/repositories.py`;
+  - 2 new tests in `tests/test_api.py`.
+- **Front end:** new `components/shared/personal-data-field.tsx`; `lib/api/client.ts` (`setPersonalData`); both `manage-workspace-page.tsx`.
+- **Docs:** `docs/design/workspace-creation.md`.
+- **Checks:**
+  - `pytest`: 502 passed, 22 skipped;
+  - `tsc` clean;
+  - `pnpm check:design`: the 4 known issues;
+  - `pnpm build` passed;
+  - local Playwright: 6 passed, 1 skipped.
+  - Manual browser check in both themes: an owner changed the answer, and it saved and reloaded. Restarted the local API afterwards.
+- Committed to `dev/rjp`, pushed, then pushed `dev/rjp` to `master` as a fast-forward. This triggers the API deploy (including migration 0017) and the front-end build.
 
 ### 2026-10-06 — Verified the 09:20 UTC tenant sync on staging
 

@@ -19,6 +19,7 @@ import {
   RotateCcw,
   Search,
   Share2,
+  ShieldAlert,
   Tag,
   TriangleAlert,
   UserRound,
@@ -62,6 +63,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { UniquePermissions, formatScanTime } from '@/components/workspace/unique-permissions'
 import { WorkspaceAccessPanel } from '@/components/workspace/workspace-access-panel'
+import { PersonalDataField } from '@/components/shared/personal-data-field'
 import { displayText } from '@/lib/branding'
 import { useScrollIntoViewOnce } from '@/components/shared/workspace-navigation'
 import {
@@ -435,6 +437,9 @@ function WorkspaceDetail({
               <InfoRow icon={UserRound} label="Your role">{workspace.role}</InfoRow>
               <InfoRow icon={Share2} label="External sharing">{workspace.externalSharing}</InfoRow>
               <InfoRow icon={Tag} label="Deal code">{workspace.dealCode ?? '—'}</InfoRow>
+              <InfoRow icon={ShieldAlert} label="PII/GDPR data">
+                <PersonalDataField workspace={workspace} canEdit={owner} onUpdated={onWorkspaceUpdated} />
+              </InfoRow>
               <InfoRow icon={FileText} label="Template">{workspace.templateId ?? '—'}</InfoRow>
               <InfoRow icon={CalendarClock} label="Certification due">{workspace.certificationDue ?? '—'}</InfoRow>
               <InfoRow icon={Link2} label="Site URL">
