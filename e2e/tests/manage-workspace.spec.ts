@@ -67,7 +67,10 @@ test.describe('manage workspace', () => {
     await panel.getByRole('button', { name: /^Unique perms \(\d+\)$/ }).click()
     await all.click()
 
+    // Choosing a workspace folds the list into a rail; the rail brings it back.
     await select(page, CEDAR)
+    await expect(list(page)).toBeHidden()
+    await page.getByTestId('workspace-list-expand').click()
     await expect(list(page).getByRole('button', { name: new RegExp(CEDAR) })).toHaveAttribute('aria-current', 'true')
   })
 

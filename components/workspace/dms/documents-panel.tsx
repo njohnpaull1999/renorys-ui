@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { useCurrentUser } from '@/hooks/use-current-user'
 import {
   ApiError,
   createDmsItem,
@@ -26,6 +27,7 @@ import {
   getUsers,
   listDmsItems,
   removeDmsRecord,
+  updateDmsItem,
   type DmsAction,
 } from '@/lib/api/client'
 import type { ApiWorkspace, DmsItem, DmsStructure, Principal } from '@/lib/api/types'
@@ -111,7 +113,9 @@ export function DocumentsPanel({ workspace }: { workspace: ApiWorkspace }) {
   const [creating, setCreating] = useState<string | null>(null)
   const [deciding, setDeciding] = useState<{ item: DmsItem; action: 'submit' | 'approve' | 'reject' } | null>(null)
   const [recordFor, setRecordFor] = useState<DmsItem | null>(null)
+  const [editing, setEditing] = useState<DmsItem | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
+  const { user: me } = useCurrentUser()
 
   const parent = trail.at(-1) ?? null
   const nameOf = useCallback(
@@ -134,14 +138,16 @@ export function DocumentsPanel({ workspace }: { workspace: ApiWorkspace }) {
 
   useEffect(load, [load])
 
-  const run = async (work: () => Promise<unknown>, done?: string) => {
+  const run = async (work: () => Promise<unknown>, done?: string): Promise<boolean> => {
     setError(null)
     try {
       await work()
       if (done) setFlash(done)
       load()
+      return true
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e))
+      return false
     }
   }
 
@@ -375,6 +381,7 @@ export function DocumentsPanel({ workspace }: { workspace: ApiWorkspace }) {
                     item={item}
                     structure={structure}
                     onDetails={() => open(item)}
+                    onEdit={() => setEditing(item)}
                     onAction={(action) => act(item, action)}
                     onDecide={(action) => setDeciding({ item, action })}
                     onRecord={() => setRecordFor(item)}
@@ -395,7 +402,9 @@ export function DocumentsPanel({ workspace }: { workspace: ApiWorkspace }) {
           item={selected}
           structure={structure}
           nameOf={nameOf}
+          error={error}
           onClose={() => setSelected(null)}
+          onEdit={() => setEditing(selected)}
           onAction={(action) => act(selected, action)}
           onDecide={(action) => setDeciding({ item: selected, action })}
           onRecord={() => setRecordFor(selected)}
@@ -424,12 +433,38 @@ export function DocumentsPanel({ workspace }: { workspace: ApiWorkspace }) {
         />
       )}
 
+      {editing && (
+        <EditDialog
+          error={error}
+          item={editing}
+          structure={structure}
+          people={people}
+          onClose={() => setEditing(null)}
+          onSave={(fields) =>
+            run(async () => {
+              const updated = await updateDmsItem(workspace.id, editing.id, fields)
+              if (selected?.id === updated.id) setSelected(updated)
+              setEditing(null)
+            }, `${editing.name} updated.`)
+          }
+        />
+      )}
+
       {deciding && (
         <DecisionDialog
           item={deciding.item}
           action={deciding.action}
           approverName={nameOf(deciding.item.approver)}
-          onClose={() => setDeciding(null)}
+          me={me?.upn ?? null}
+          error={error}
+          onEdit={() => {
+            setEditing(deciding.item)
+            setDeciding(null)
+          }}
+          onClose={() => {
+            setDeciding(null)
+            setError(null)
+          }}
           onConfirm={(comment) =>
             act(
               deciding.item,
@@ -440,7 +475,7 @@ export function DocumentsPanel({ workspace }: { workspace: ApiWorkspace }) {
                 : deciding.action === 'reject'
                   ? `${deciding.item.name} rejected. Its owner has been notified with your comments.`
                   : `${deciding.item.name} submitted to ${nameOf(deciding.item.approver)} for approval.`,
-            ).then(() => setDeciding(null))
+            ).then((ok) => ok && setDeciding(null))
           }
         />
       )}
@@ -483,6 +518,7 @@ function ItemActions({
   item,
   structure,
   onDetails,
+  onEdit,
   onAction,
   onDecide,
   onRecord,
@@ -492,6 +528,7 @@ function ItemActions({
   item: DmsItem
   structure: DmsStructure
   onDetails: () => void
+  onEdit: () => void
   onAction: (action: DmsAction) => void
   onDecide: (action: 'submit' | 'approve' | 'reject') => void
   onRecord: () => void
@@ -509,6 +546,7 @@ function ItemActions({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={onDetails}>{file ? 'Open' : 'Open folder'}</DropdownMenuItem>
+        {canEditProperties(item, structure) && <DropdownMenuItem onClick={onEdit}>Edit properties</DropdownMenuItem>}
         {editable && file && !item.checkedOutBy && (
           <DropdownMenuItem onClick={() => onAction('checkout')}>Check out</DropdownMenuItem>
         )}
@@ -545,7 +583,9 @@ function ItemDetails({
   item,
   structure,
   nameOf,
+  error,
   onClose,
+  onEdit,
   onAction,
   onDecide,
   onRecord,
@@ -554,7 +594,9 @@ function ItemDetails({
   item: DmsItem
   structure: DmsStructure
   nameOf: (upn: string | null | undefined) => string
+  error: string | null
   onClose: () => void
+  onEdit: () => void
   onAction: (action: DmsAction) => void
   onDecide: (action: 'submit' | 'approve' | 'reject') => void
   onRecord: () => void
@@ -583,6 +625,11 @@ function ItemDetails({
           <SheetDescription>{item.library}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-4 px-4 pb-6">
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
           {item.record.isRecord && (
             <div className="rounded-lg border border-governance/30 bg-governance-muted/40 px-3 py-2 text-sm">
               <p className="flex items-center gap-1.5 font-semibold text-governance">
@@ -621,6 +668,12 @@ function ItemDetails({
           </dl>
 
           <div className="flex flex-wrap gap-2">
+            {canEditProperties(item, structure) && (
+              <Button size="sm" variant="outline" onClick={onEdit} data-testid="dms-edit">
+                <PenLine data-icon="inline-start" />
+                Edit properties
+              </Button>
+            )}
             {structure.canEdit && item.canSubmit && (
               <Button size="sm" onClick={() => onDecide('submit')}>
                 Submit for approval
@@ -866,20 +919,164 @@ function CreateDialog({
   )
 }
 
+/** Same rule as the API: Project Documents, not a record, not waiting for a decision. */
+function canEditProperties(item: DmsItem, structure: DmsStructure) {
+  return (
+    structure.canEdit &&
+    item.library === 'Project Documents' &&
+    !item.record.isRecord &&
+    item.status !== 'Pending Approval' &&
+    item.kind !== 'folder'
+  )
+}
+
+function EditDialog({
+  error,
+  item,
+  structure,
+  people,
+  onClose,
+  onSave,
+}: {
+  error: string | null
+  item: DmsItem
+  structure: DmsStructure
+  people: Principal[]
+  onClose: () => void
+  onSave: (fields: Record<string, unknown>) => Promise<boolean>
+}) {
+  const isSet = item.kind === 'document_set'
+  const [fields, setFields] = useState<Record<string, string>>({
+    name: item.name,
+    assignedTo: item.assignedTo ?? '',
+    approver: item.approver ?? '',
+    effectiveDate: item.effectiveDate?.slice(0, 10) ?? '',
+    reviewDate: item.reviewDate?.slice(0, 10) ?? '',
+    classification: item.classification ?? structure.classifications[0] ?? '',
+  })
+  const [deal, setDeal] = useState<Record<string, string>>({ ...item.deal })
+  const f = (k: string) => (v: string) => setFields((x) => ({ ...x, [k]: v }))
+  const d = (k: string) => (v: string) => setDeal((x) => ({ ...x, [k]: v }))
+  const valid = isSet ? Boolean(deal['Deal Name']?.trim()) : Boolean(fields.name.trim())
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg" data-testid="dms-edit-dialog">
+        <DialogHeader>
+          <DialogTitle>Edit properties</DialogTitle>
+          <DialogDescription>
+            {isSet
+              ? 'Changes to the deal metadata are shared with every document in this set.'
+              : `${item.name} · ${item.contentType}. Set the Approver before submitting for approval.`}
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (valid) onSave(isSet ? { deal } : fields)
+          }}
+        >
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+          {!isSet && (
+            <>
+              <Field label="Name" htmlFor="dms-edit-name">
+                <Input id="dms-edit-name" value={fields.name} onChange={(e) => f('name')(e.target.value)} />
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Assigned To" htmlFor="dms-edit-assigned">
+                  <PeopleInput id="dms-edit-assigned" value={fields.assignedTo} onChange={f('assignedTo')} people={people} />
+                </Field>
+                <Field label="Approver" htmlFor="dms-edit-approver">
+                  <PeopleInput id="dms-edit-approver" value={fields.approver} onChange={f('approver')} people={people} />
+                </Field>
+                <Field label="Effective Date" htmlFor="dms-edit-effective">
+                  <Input id="dms-edit-effective" type="date" value={fields.effectiveDate} onChange={(e) => f('effectiveDate')(e.target.value)} />
+                </Field>
+                <Field label="Review Date" htmlFor="dms-edit-review">
+                  <Input id="dms-edit-review" type="date" value={fields.reviewDate} onChange={(e) => f('reviewDate')(e.target.value)} />
+                </Field>
+                <Field label="Classification" htmlFor="dms-edit-class">
+                  <select id="dms-edit-class" className={selectClass} value={fields.classification} onChange={(e) => f('classification')(e.target.value)}>
+                    {structure.classifications.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            </>
+          )}
+          {isSet && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {Object.keys(deal).map((k) => (
+                <Field key={k} label={k} htmlFor={`dms-edit-deal-${k}`}>
+                  {k === 'Deal Owner' ? (
+                    <PeopleInput id={`dms-edit-deal-${k}`} value={deal[k] ?? ''} onChange={d(k)} people={people} />
+                  ) : k === 'Deal Type' || k === 'Deal Stage' || k === 'Classification' ? (
+                    <select id={`dms-edit-deal-${k}`} className={selectClass} value={deal[k]} onChange={(e) => d(k)(e.target.value)}>
+                      {(k === 'Deal Type' ? structure.dealTypes : k === 'Deal Stage' ? structure.dealStages : structure.classifications).map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <Input
+                      id={`dms-edit-deal-${k}`}
+                      type={k.includes('Date') ? 'date' : 'text'}
+                      value={deal[k] ?? ''}
+                      onChange={(e) => d(k)(e.target.value)}
+                    />
+                  )}
+                </Field>
+              ))}
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!valid} data-testid="dms-edit-save">
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function DecisionDialog({
   item,
   action,
   approverName,
+  me,
+  error,
+  onEdit,
   onClose,
   onConfirm,
 }: {
   item: DmsItem
   action: 'submit' | 'approve' | 'reject'
   approverName: string
+  me: string | null
+  error: string | null
+  onEdit: () => void
   onClose: () => void
   onConfirm: (comment: string) => void
 }) {
   const [comment, setComment] = useState('')
+  // The same rules the API enforces, said before the click rather than after.
+  const blocked =
+    action !== 'submit'
+      ? null
+      : !item.approver
+        ? 'Set an Approver before submitting.'
+        : me && item.approver.toLowerCase() === me.toLowerCase()
+          ? 'You are the Approver of this document, and you can’t approve your own submission. Choose a different Approver.'
+          : null
   const title = action === 'submit' ? 'Submit for approval' : action === 'approve' ? 'Approve' : 'Reject'
   const needsComment = action === 'reject'
   return (
@@ -891,25 +1088,39 @@ function DecisionDialog({
           </DialogTitle>
           <DialogDescription>
             {action === 'submit'
-              ? `${approverName} will be asked to approve it.`
+              ? blocked
+                ? 'It needs a different Approver first.'
+                : `${approverName} will be asked to approve it.`
               : action === 'approve'
                 ? 'It will be marked Approved, published to Published Documents, and its owner notified.'
                 : 'It stays in Project Documents as Rejected, and its owner is notified with your comments.'}
           </DialogDescription>
         </DialogHeader>
-        <Textarea
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder={needsComment ? 'Why is it rejected? (required)' : 'Comments (optional)'}
-          aria-label="Comments"
-        />
+        {(blocked || error) && (
+          <Alert variant="destructive">
+            <AlertDescription>{blocked ?? error}</AlertDescription>
+          </Alert>
+        )}
+        {!blocked && (
+          <Textarea
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={needsComment ? 'Why is it rejected? (required)' : 'Comments (optional)'}
+            aria-label="Comments"
+          />
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
+          {blocked && (
+            <Button variant="outline" onClick={onEdit} data-testid="dms-decision-edit">
+              Edit properties
+            </Button>
+          )}
           <Button
             variant={action === 'reject' ? 'destructive' : 'default'}
-            disabled={needsComment && !comment.trim()}
+            disabled={Boolean(blocked) || (needsComment && !comment.trim())}
             onClick={() => onConfirm(comment)}
             data-testid="dms-decision-confirm"
           >

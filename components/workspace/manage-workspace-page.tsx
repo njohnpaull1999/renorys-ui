@@ -17,6 +17,8 @@ import {
   Link2,
   Loader2,
   MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RotateCcw,
   Search,
@@ -112,6 +114,8 @@ export function ManageWorkspacePage({
   const [error, setError] = useState<string | null>(null)
   const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
   const [filter, setFilter] = useState<Filter>('all')
+  // Picking a workspace folds the list into a rail, so its tabs get the full width.
+  const [listCollapsed, setListCollapsed] = useState(false)
   const { scans, setScan, scanAll, scanningAll, scanError } = usePermissionScans()
 
   const { items: workspaces, loading } = useSectionData<ApiWorkspace, ApiWorkspace>(
@@ -175,12 +179,31 @@ export function ManageWorkspacePage({
       </div>
       <DataSourceBanner error={error} />
 
-      <div className="grid flex-1 grid-cols-1 items-start gap-4 lg:grid-cols-[24rem_minmax(0,1fr)]">
+      <div
+        className={cn(
+          'grid flex-1 grid-cols-1 items-start gap-4',
+          listCollapsed ? 'lg:grid-cols-[3rem_minmax(0,1fr)]' : 'lg:grid-cols-[24rem_minmax(0,1fr)]',
+        )}
+      >
+        {listCollapsed ? (
+          <button
+            type="button"
+            onClick={() => setListCollapsed(false)}
+            aria-label="Show workspace list"
+            title="Show workspace list"
+            data-testid="workspace-list-expand"
+            className="flex items-center gap-2 rounded-xl border border-border/70 bg-card px-3 py-2.5 text-sm font-medium text-foreground shadow-xs transition-colors hover:bg-muted/50 lg:sticky lg:top-4 lg:flex-col lg:px-0 lg:py-3"
+          >
+            <PanelLeftOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="lg:[writing-mode:vertical-rl]">Workspaces ({filtered.length})</span>
+          </button>
+        ) : (
         <aside
           aria-label="Workspaces"
           className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/70 bg-card p-4 shadow-xs lg:sticky lg:top-4"
         >
-          <div className="relative">
+          <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <input
               value={query}
@@ -189,6 +212,17 @@ export function ManageWorkspacePage({
               aria-label="Search workspaces"
               className="h-10 w-full rounded-lg border border-input bg-card pr-3 pl-9 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
             />
+          </div>
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => setListCollapsed(true)}
+              aria-label="Hide workspace list"
+              title="Hide workspace list"
+              data-testid="workspace-list-collapse"
+            >
+              <PanelLeftClose aria-hidden />
+            </Button>
           </div>
 
           <div className="flex flex-wrap gap-1.5" aria-label="Filter workspaces">
@@ -256,7 +290,10 @@ export function ManageWorkspacePage({
                     type="button"
                     ref={w.id === initialWorkspaceId ? scrollToInitial : undefined}
                     aria-current={isSelected ? 'true' : undefined}
-                    onClick={() => setSelectedId(w.id)}
+                    onClick={() => {
+                      setSelectedId(w.id)
+                      setListCollapsed(true)
+                    }}
                     className={cn(
                       'relative flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150',
                       isSelected ? 'bg-brand-muted/70' : 'hover:bg-muted/40',
@@ -277,6 +314,7 @@ export function ManageWorkspacePage({
             })}
           </ul>
         </aside>
+        )}
 
         <div className="min-w-0">
           {!selected ? (

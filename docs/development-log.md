@@ -280,6 +280,52 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 · DMS Documents tab: edit properties, visible submit refusals; collapsible workspace list
+
+**What:**
+- **Edit properties** (Documents tab row menu and the details sheet), using the existing `PATCH /dms/.../items/{id}`.
+  - **Files:** name, Assigned To, Approver, Effective and Review dates, Classification.
+  - **Deal Document Sets:** deal metadata, pushed to their documents. The set's own classification now follows its deal Classification, as at creation (`dms_service.update`).
+  - It is hidden where the API would refuse: Published Documents, records, folders, and documents pending approval.
+- **Submit for approval:** says up front when it can't go (no Approver, or the Approver is the submitter), disables the button and offers "Edit properties".
+  - Refusals from the API now show inside the open dialog or sheet.
+  - The dialog only closes on success (`run` and `act` return whether they succeeded).
+- **Manage Workspace (Modern):** choosing a workspace collapses the list into a narrow "Workspaces (n)" rail, so the tabs get the full width. The rail expands it again, and a button in the list header collapses it by hand. Classic is unchanged.
+
+**Why:** the user submitted a proposal whose Approver was themselves. The API refused ("You can't approve your own submission"), but the message showed in the panel's alert behind the details sheet, so nothing seemed to happen, and Pending Approval stayed empty. There was also no way to change a document's Approver after creating it.
+
+**Rejected:**
+- Allowing self-approval (it defeats the four-eyes rule).
+- A toast for errors (the project has no toaster, and errors belong next to the action).
+- Remembering the collapsed state across visits (not asked for; choosing a workspace collapses it anyway).
+
+### 2026-10-07 · Site script views: "query" must come before "rowLimit"
+
+**What:** `test_scripts_are_valid_site_scripts` now also fails if a view's `query` key comes after `rowLimit`.
+
+**Why:** confirmed on the tenant. The same `tpl-dms` content was rejected ("Parameter query is missing") with `query` as the last key, and accepted once the keys followed Microsoft's documented order. SharePoint's site-script parser is order-sensitive here, which the JSON schema doesn't say.
+
+### 2026-10-07 · tpl-dms views: keys in Microsoft's documented order
+
+**What:** each `addSPView` in `tpl-dms/site-script.json` now lists its keys as `verb, name, viewFields, query, rowLimit, isPaged, makeDefault`, Microsoft's documented order. Content is unchanged.
+
+**Why:** after the all-items queries were added, SharePoint still returned "List subaction 7 (addSPView) is invalid. Parameter query is missing" at the same position. Every view does have a query: Windows PowerShell's `ConvertFrom-Json` sees it, and the published schema lists `query` as required. In ours, `query` was the last key; in Microsoft's examples it follows `viewFields`. It isn't confirmed that SharePoint cares about key order, but this is the cheapest difference to remove.
+
+**Rejected:** guessing at the CAML first. `Test-DmsViews.ps1` (scratchpad) tests each view on its own, so the next change is based on evidence.
+
+### 2026-10-07 · tpl-dms: every view needs a query
+
+**What:** the two "All Documents" views in `tpl-dms/site-script.json` (Project Documents and Published Documents) had no `query`. SharePoint rejected the whole site script: "List subaction 7 (addSPView) is invalid. Parameter query is missing." Both now use an all-items query, `<Where><IsNotNull><FieldRef Name="ID" /></IsNotNull></Where>`. `test_scripts_are_valid_site_scripts` now fails for any `addSPView` without a query. Checked: it fails on the old file and passes on the fixed one.
+
+**Why:** `addSPView` treats `query` as required, although the schema allows leaving it out. The local tests only validated verbs and field IDs, so the error first appeared at publish time.
+
+**Rejected:**
+- An empty `query` (likely still read as missing).
+- An `OrderBy`-only query (not certain SharePoint accepts it without `Where`).
+- Dropping the views (the default view would lose the Polaris columns).
+
+**Follow-ups:** commit, and deploy with the next API release. Publishing reads the file locally, so the tenant fix doesn't wait on the deploy.
+
 ### 2026-10-07 · DMS Template: libraries, content types, document sets, approval in code, records
 
 **What:** a sixth workspace type, `DMS Workspace` (template "DMS Template", `tpl-dms`).
@@ -4617,6 +4663,164 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-07 — DMS in SharePoint asked for; submit didn't respond; collapse workspace list
+
+- **The user asked for:**
+  - Project Proposal and Deal Document Set in the real SharePoint library of the DMS template;
+  - how to modify a document and submit it in the Polaris Documents tab;
+  - collapsing the workspace list once one is selected.
+- **The user then reported:** submit after check-in didn't respond, and nothing was in Pending Approval.
+  - **Cause:** the Approver was the submitter, so the API refused, and the message was hidden behind the details sheet.
+- **Code:**
+  - `components/workspace/dms/documents-panel.tsx`: Edit properties dialog; submit pre-check and in-dialog errors; errors shown in the details sheet.
+  - `components/workspace/manage-workspace-page.tsx`: collapsible list.
+  - `services/api/app/services/dms_service.py`: a set's classification follows its deal Classification on edit.
+  - `services/api/tests/test_dms.py`: 2 tests.
+- **Checks:**
+  - DMS tests: 13 passed;
+  - `tsc` clean;
+  - `pnpm check:design`: only the 4 known issues.
+  - Restarted the local API and created a local HR DMS workspace through the API.
+  - A Playwright run (scratchpad `dms-submit.js`) confirmed:
+    - the list collapses on selection, expands from the rail, and collapses from its button;
+    - a self-approver submit is blocked with the reason and the button disabled;
+    - after Edit properties sets another Approver, the submit goes through and the document appears in Pending Approval;
+    - no page errors.
+- **Started, not finished:** applying the content types to SharePoint. Tried to list staging workspaces from the API to find the DMS sites' URLs (wrong path, 404). No tenant changes.
+- Not committed or deployed.
+
+### 2026-10-07 — DMS content types and approval missing from the SharePoint library (diagnosis)
+
+- The user's new DMS site shows SharePoint's default New menu: no Project Proposal, no Deal Document Set.
+- **Finding:** nothing reads `contentTypes` in `tpl-dms/manifest.json`. `app/providers/dms.py` is only an in-app demo seam. So content types, document templates, document sets and the approval workflow exist only in Polaris's Documents tab (`dms_items`), not in the SharePoint site.
+- The 2026-10-07 DMS write-up wrongly said Polaris applies them after the site script.
+- **Corrected:** `docs/design/workspace-creation.md` (DMS content types bullet) and the `notes` in `tpl-dms/manifest.json`. Template tests: 17 passed.
+- Asked the user how to proceed. No tenant changes.
+
+### 2026-10-07 — tpl-dms published to the tenant
+
+- **Microsoft 365 (by the user):**
+  - Ran `Publish-DmsTemplate2.ps1` as a SharePoint admin on `cloudaventa-admin.sharepoint.com`.
+  - Created site script `b7487835-1d57-4e58-8df7-da06820375a7` and site template `8384dc72-4267-4f6e-a457-c08df526400e` ("Polaris · DMS Template", WebTemplate 64, marker `[polaris:tpl-dms v1]`).
+  - View rights only for CloudAventa@.
+- **Checked by me:** a read-only `scripts.publish_site_templates --dry-run` with staging credentials shows `tpl-dms ... same version`, so Polaris finds it.
+- **Code:** `tests/test_site_templates.py` now requires `query` before `rowLimit` in views. Full suite: 521 passed, 22 skipped.
+- **Not committed or deployed:**
+  - `tpl-dms/site-script.json` (view queries and key order);
+  - the test.
+  - The deployed API doesn't need them to apply the published template.
+
+### 2026-10-07 — tpl-dms still rejected ("Parameter query is missing")
+
+- The user's rerun failed with the same message. Nothing was created.
+- Checked: the file on disk has queries on all 6 views, and Windows PowerShell parses them. Read Microsoft's site script schema and docs for `addSPView`.
+- **Code:** reordered the view keys in `services/api/app/site_templates/tpl-dms/site-script.json`; template tests: 17 passed.
+- Wrote `Test-DmsViews.ps1` in the scratchpad. It uploads the whole script, each list's columns only, and each view on its own as temporary site scripts, reports OK or FAILED for each, and deletes them.
+  - Checked that it parses, and that its generated JSON keeps the query (PS 5.1).
+  - Not run by me. No tenant changes by me.
+
+### 2026-10-07 — tpl-dms rejected by SharePoint: view without a query
+
+- The user ran `Publish-DmsTemplate2.ps1` in ISE. Sign-in worked, then `Add-SPOSiteScript` failed with "Parameter query is missing". Nothing was created in the tenant.
+- **Code:** `services/api/app/site_templates/tpl-dms/site-script.json` (an all-items query on both "All Documents" views; template version unchanged at v1 because it was never published) and `services/api/tests/test_site_templates.py` (a query is now required on every view).
+- **Checks:**
+  - template and DMS tests: 28 passed;
+  - the new check fails without the fix;
+  - full suite: 521 passed, 22 skipped.
+- Not committed or deployed.
+
+### 2026-10-07 — Publish script still showing the old wildcard line (PowerShell ISE)
+
+- The user ran the script in PowerShell ISE and got the same wildcard error from the old line 68, although the file on disk has the fix (checked).
+- ISE was running its own open copy.
+- Copied the fixed script to a new name in the scratchpad, `Publish-DmsTemplate2.ps1`. No tenant changes.
+
+### 2026-10-07 — Checked whether tpl-dms is published
+
+- The user sent the run commands without output.
+- Ran a read-only dry run of `scripts.publish_site_templates` with staging's credentials held in memory. `tpl-dms` is still "new" (not published); the other 5 templates are unchanged.
+- No changes.
+
+### 2026-10-07 — Publish-DmsTemplate.ps1: wildcard error on the marker
+
+- Sign-in to the SharePoint admin site succeeded.
+- The "already published" check used `-like "*[polaris:tpl-dms v1]*"`, and `[...]` is a wildcard character set, so PowerShell rejected it.
+- Replaced it with a literal `.Contains($marker)` in the scratchpad script. No tenant changes before the failure: it stopped at the first read.
+
+### 2026-10-07 — Publish-DmsTemplate.ps1: "No valid OAuth 2.0 authentication session exists"
+
+- The user's run failed at `Connect-SPOService`.
+- Changed the scratchpad script:
+  - It now refuses to run under PowerShell 7, because the module's compatibility session can't show the sign-in window.
+  - It tries the sign-in methods the installed module supports, in this order: `-UseSystemBrowser`, plain, then `-ModernAuth` with the organizations authority. Each failure is printed as a warning.
+- Checked that it parses; not run. No tenant changes.
+
+### 2026-10-07 — PowerShell script to publish tpl-dms (instead of the browser snippet)
+
+- Wrote `Publish-DmsTemplate.ps1` in the session scratchpad. It uses the SharePoint Online Management Shell with the admin's own sign-in, with the same title, marker, description, WebTemplate 64 and View rights as `scripts.publish_site_templates`.
+- It is safe to re-run: it stops if the marker is already published, and it reuses an existing site script with the same title.
+- Under PowerShell 7 it loads the module with `-UseWindowsPowerShell`.
+- Checked that it parses; not run. No tenant changes.
+
+### 2026-10-07 — Browser publish snippet returned 400 (diagnosis)
+
+- The user reported a 400 Bad Request when running `publish-dms-template.js` (scratchpad).
+- Updated the snippet so it:
+  - refuses to run anywhere but `<tenant>-admin.sharepoint.com`;
+  - logs each step;
+  - prints the failing call with SharePoint's error message instead of only the status code.
+- Checked the syntax with `node --check`. Waiting for the error text to fix the cause.
+- No tenant changes made by me.
+
+### 2026-10-07 — Publishing tpl-dms from the tenant UI (question)
+
+- The SharePoint admin center has no UI for custom site templates (site scripts and site designs); they need PowerShell or REST.
+- Generated a browser-console snippet in the session scratchpad (`publish-dms-template.js`) that makes the same REST calls as `SharePointSiteTemplates.publish`, using the signed-in admin's session.
+  - Calls: contextinfo digest, CreateSiteScript, CreateSiteDesign (WebTemplate 64, marker in the description), GrantSiteDesignRights (View).
+  - It skips everything if the marker is already published.
+  - Checked the syntax with `node --check`; not run.
+- No tenant changes.
+
+### 2026-10-07 — Publishing tpl-dms without the service principal (question)
+
+- Read `app/providers/site_templates.py`. Polaris finds a published template by the `[polaris:<id> v<n>]` marker in the site design's description, not by who published it.
+- Printed `tpl-dms` metadata (title, marker, description, WebTemplate 64, v1) and confirmed the published script equals `app/site_templates/tpl-dms/site-script.json`.
+- Gave the user SharePoint Online Management Shell commands to publish it as a SharePoint admin (delegated sign-in).
+- No changes made.
+
+### 2026-10-07 — How to put SharePoint credentials in services/api/.env (question)
+
+- Answered from `app/config.py`: the publisher needs `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `SHAREPOINT_HOST`, `SHAREPOINT_CERT_PATH` / `SHAREPOINT_KEY_PATH` and `SITE_TEMPLATE_VIEWERS`. The certificate files stay outside the repo; `services/api/.env` is git-ignored (checked).
+- No changes made and no secret values read or written.
+
+### 2026-10-07 — Fix DMS gaps on staging: retention mapped; template publish blocked
+
+- **Azure:** on Function App `func-polapi-perrm346wmhua` (`rg-polaris-api`), set `RETENTION_LABELS` to `SharePoint Site=7-year,DMS Workspace=7-year` and read it back. The app restarts on a settings change.
+- **Template publish:**
+  - Wrote a scratchpad wrapper that reads staging's SharePoint app settings in memory (nothing printed or saved) and runs `scripts.publish_site_templates`, with `SITE_TEMPLATE_VIEWERS` set to the same admin account as the 2026-09-26 publish.
+  - The dry run succeeded: `tpl-dms` (DMS Template v1, 21 actions) is new, and the other 5 templates are unchanged.
+  - The real publish was **denied** by the local permission check (it was not run), so nothing changed in Microsoft 365 and `tpl-dms` is still unpublished.
+- No code changes.
+
+### 2026-10-07 — DMS workspace gaps: template not published, no retention label (diagnosis)
+
+- Read `apply_retention` (`app/providers/graph.py`) and `retention_label_map` (`app/config.py`).
+- Read the staging Function App settings (names only, except `RETENTION_LABELS`, which holds no secrets). `RETENTION_LABELS` is `SharePoint Site=7-year`, so DMS Workspace (7 years) has no label mapped.
+- `SITE_TEMPLATE_VIEWERS` is not set, and there are no SharePoint certificate paths locally. As a result, `tpl-dms` was never published (`scripts.publish_site_templates`).
+- No changes made. Proposed adding `DMS Workspace=7-year` to `RETENTION_LABELS` and publishing `tpl-dms`; both await the user's go-ahead (Azure and Microsoft 365 changes).
+
+### 2026-10-07 — How to switch to Polaris Modern (question)
+
+- Answered from the code: the theme switch (`ThemeMenuGroup`, `components/ui-theme.tsx`) sits in the account menu in the Classic sidebar footer, and in the Modern sidebar and top bar.
+- No code changes, deployments, or Azure / Microsoft 365 changes.
+
+### 2026-10-07 — Theme default check ("keep both, leave default as before")
+
+- Checked `components/ui-theme.tsx` at each deployed commit (93bea54, 707908b, 9268bc5, aa9d2d5, cc22967, 758daee). The default was `'classic'` at all of them.
+- No code change. Both themes stay, and Polaris Classic remains the default.
+- A browser that once picked Modern keeps it, because the choice is saved per site in `localStorage` (`polaris-ui-theme`). To switch back, use profile menu → Polaris Classic.
+- Nothing deployed and no Azure or Microsoft 365 changes.
 
 ### 2026-10-07 — DMS Template live on staging
 
