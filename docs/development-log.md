@@ -4618,6 +4618,12 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 — DMS Template live on staging
+
+- API deploy run 37631011975 succeeded: tests, image, and migrations including 0019.
+- The staging catalogue now lists DMS Workspace.
+- The production front end serves the Documents tab, and `/dms-templates/Project Proposal Template.docx` returns 200.
+
 ### 2026-10-07 — DMS Template built, tested, deployed
 
 - **Backend:**
