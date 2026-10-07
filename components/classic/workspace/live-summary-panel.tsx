@@ -20,6 +20,7 @@ import type {
   WorkspaceTypeSpec,
 } from '@/lib/api/types'
 import { displayText } from '@/lib/branding'
+import { rotCleanupFor } from '@/lib/workspace-rules'
 
 /**
  * The governed workspace summary, populated from the service rather than from
@@ -36,6 +37,8 @@ interface Slot {
   value: string | null | undefined
 }
 
+const yesNo = (v: boolean | null | undefined) => (v === true ? 'Yes' : v === false ? 'No' : null)
+
 function buildSlots(
   body: WorkspaceRequestBody,
   preview: NamePreview | null,
@@ -50,8 +53,12 @@ function buildSlots(
     { label: 'PII/GDPR data', value: body.personalData },
     { label: 'Primary owner', value: body.primaryOwner },
     { label: 'Secondary owner', value: body.secondaryOwner },
-    { label: 'External sharing', value: body.externalSharing },
+    { label: 'External guests', value: yesNo(body.externalGuestAccess) },
+    { label: 'AI-ready', value: yesNo(body.aiReady) },
   ]
+  // An AI-ready workspace carries a recurring ROT cleanup requirement (from the spec).
+  const rot = rotCleanupFor(spec, body.aiReady)
+  if (rot) slots.push({ label: 'ROT cleanup', value: rot })
 
   // Deal-specific slots only appear for the types that require them, so the
   // panel does not show permanently-empty rows for a plain SharePoint site.

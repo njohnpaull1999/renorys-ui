@@ -104,6 +104,10 @@ test.describe('create a GADD deal site', () => {
 
     await answerText(page, 'e.g. Project Northwind', 'Project Northwind')
 
+    // Asked for every type; "No" leaves the standard labels to choose from.
+    await expect(page.getByText('Will external guests need access to this workspace?')).toBeVisible()
+    await choose(page, 'No')
+
     // A GADD deal site permits only Confidential and Strictly Confidential.
     // If the UI were using a hardcoded list, Internal would be offered here.
     await expect(page.getByText(/sensitivity classification/i)).toBeVisible()
@@ -118,12 +122,14 @@ test.describe('create a GADD deal site', () => {
     }
     await choose(page, 'Yes')
 
+    await expect(page.getByText('Do you want to make this workspace AI-ready?')).toBeVisible()
+    await choose(page, 'No')
+
     // Asked only because the service says this type requires it.
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0142')
 
     // Search matches the hint as well as the label: an email finds its owner.
     await searchAndChoose(page, 'amara.okafor@', 'Amara Okafor')
-    await choose(page, 'Disabled')
     await answerText(
       page,
       'e.g. Buy-side advisory mandate for a live transaction.',
@@ -178,26 +184,21 @@ test.describe('create a GADD deal site', () => {
     await page.getByTestId('command-create-workspace').click()
 
     await choose(page, 'GADD Deal Site')
-    await answerText(page, 'e.g. Project Northwind', 'Project Halcyon')
+    // Too short for a governed name: the text box accepts it, policy doesn't.
+    await answerText(page, 'e.g. Project Northwind', 'AB')
+    await choose(page, 'No')
     await choose(page, 'Strictly Confidential')
+    await choose(page, 'No')
     await choose(page, 'No')
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0999')
     await choose(page, 'Amara Okafor')
-
-    // Strictly Confidential workspaces may not share externally. The option is
-    // still offered by the type, so this is the policy engine's call, not the
-    // option list's.
-    await choose(page, 'Approved Domains')
-    await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.com')
     await answerText(
       page,
       'e.g. Buy-side advisory mandate for a live transaction.',
       'Testing the guardrail.',
     )
 
-    await expect(
-      page.getByText('Strictly Confidential workspaces may not enable external sharing.'),
-    ).toBeVisible()
+    await expect(page.getByText('Workspace names must be at least 3 characters.')).toBeVisible()
     await expect(page.getByText(/policy check\(s\) failing/)).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Provision workspace' }),
@@ -214,5 +215,33 @@ test.describe('create a GADD deal site', () => {
     ).toBeVisible()
     await choose(page, 'Microsoft Team')
     await expect(page.getByPlaceholder('e.g. Project Northwind')).toBeVisible()
+  })
+
+  test('external guests force External Limited; AI-ready brings monthly ROT cleanup', async ({ page }) => {
+    await page.goto('/')
+    await page.getByTestId('command-create-workspace').click()
+
+    await choose(page, 'SharePoint Site')
+    await answerText(page, 'e.g. Project Northwind', 'Partner Portal')
+    await choose(page, 'Information Technology (IT)')
+    await choose(page, 'Yes')
+    await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.com')
+
+    // Only the guest label is offered, with the reason; no internal label.
+    await expect(
+      page.getByText(/External Limited — automatically selected because external guest access is enabled/),
+    ).toBeVisible()
+    await expect(page.getByRole('option', { name: /^External Limited/ })).toBeVisible()
+    for (const internal of ['Internal', 'Confidential', 'Strictly Confidential']) {
+      await expect(page.getByRole('option', { name: internal, exact: true })).toHaveCount(0)
+    }
+    await page.getByRole('option', { name: /^External Limited/ }).click()
+
+    await choose(page, 'No')
+    await page.getByRole('option', { name: /^Yes/ }).click()
+    await expect(page.getByText(/AI-ready workspaces are prepared for approved AI, Copilot and agent capabilities/)).toBeVisible()
+    await expect(page.getByText('ROT cleanup', { exact: true })).toBeVisible()
+    await expect(page.getByText('Monthly', { exact: true })).toBeVisible()
+    await page.screenshot({ path: 'screenshots/07-guests-ai-ready.png', fullPage: true })
   })
 })

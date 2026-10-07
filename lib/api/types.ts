@@ -59,6 +59,10 @@ export interface WorkspaceRequestBody {
   templateId?: string | null
   justification?: string | null
   personalData?: PersonalData | null
+  /** "Will external guests need access to this workspace?" */
+  externalGuestAccess?: boolean | null
+  /** "Do you want to make this workspace AI-ready?" */
+  aiReady?: boolean | null
 }
 
 export interface PolicyFinding {
@@ -137,6 +141,11 @@ export interface ApiWorkspace {
   dealCode: string | null
   /** Null for workspaces created before the question was asked. */
   personalData?: PersonalData | null
+  externalGuestAccess?: boolean | null
+  aiReady?: boolean | null
+  /** "Monthly" when AI-ready; null otherwise. */
+  rotCleanup?: string | null
+  nextRotAssessment?: string | null
   certificationDue: string | null
   createdAt: string
   controlGaps: ControlGapCard[]
@@ -193,7 +202,12 @@ export interface WorkspaceTypeSpec {
   containerKind: string
   templateId: string
   templateName: string
+  /** Labels for a workspace without external guests. */
   allowedSensitivities: Sensitivity[]
+  /** The label every workspace with external guest access carries. */
+  guestSensitivity: Sensitivity
+  /** ROT cleanup cadence an AI-ready workspace takes on. */
+  aiReadyRotCleanup: string
   defaultSensitivity: Sensitivity
   allowedExternalSharing: ExternalSharing[]
   defaultExternalSharing: ExternalSharing

@@ -280,6 +280,38 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 · External guests drive the label; AI-ready workspaces; Live Summary flag
+
+**What:**
+1. **External guests question.** Every template asks "Will external guests need access to this workspace?" (Yes/No). It replaces the old sharing-options question and comes before sensitivity.
+   - **Yes:** sets `externalGuestAccess`, sharing to Approved Domains (partner domains are then asked), and the label to the type's `guestSensitivity` (External Limited). The label question then offers only that label, "automatically selected because external guest access is enabled".
+   - **No:** offers the standard labels the type permits.
+   - **Changing the answer:** the rule (`guestAccessPatch`) replaces or clears the label.
+   - **Server side:** `apply_spec_defaults` derives sharing and label from the answer, and `sensitivity-allowed` enforces guests ⇔ External Limited both ways. External Collaboration's `allowed_sensitivities` are now its no-guest labels; it still only allows guests.
+   - **Storage:** `externalGuestAccess` and `sensitivityLabel` (`sensitivity`) are stored independently.
+2. **AI-ready question** (Yes/No), required by policy (`ai-ready-declared`).
+   - Yes shows the supporting text and records `ai_ready` with `rot_cleanup` "Monthly" and `next_rot_assessment` one month out (`app/domain/ai_ready.py`).
+   - Nothing is deleted automatically. The assessment is a requirement on the workspace; no job runs yet.
+3. **Live Summary feature flag.** `liveSummaryEnabled` in `lib/config.ts`, from `NEXT_PUBLIC_LIVE_SUMMARY_ENABLED` (default true, documented in `.env.local.example`).
+   - Off: the panel and its toggle aren't rendered.
+   - On: a "Hide / Show live summary" header toggle, remembered per browser (`hooks/use-live-summary.ts`).
+   - The implementation stays either way.
+
+**Also:**
+- **Summary panels:** both now show External guests, AI-ready and ROT cleanup.
+- **Manage Workspace:** both themes show the same three.
+- **API:** the spec exposes `guestSensitivity` and `aiReadyRotCleanup`, so the UI doesn't hard-code them.
+- **Database:** migration 0018 adds the new workspace columns.
+
+**Why:** the user's specification (rules: reuse components, configuration-driven, business rules not in UI components).
+
+**Rejected:**
+- Keeping the three-option sharing question alongside Yes/No (two questions for one decision).
+- A client-only rule for the label (the service must enforce it).
+- Hard-coding "External Limited" or "Monthly" in components.
+
+**Not merged or pushed,** at the user's request ("I do not want this to be merged now").
+
 ### 2026-10-06 · Create flow: no type badge before a type is chosen; site shown by name, linked
 
 **What:**
@@ -4550,6 +4582,30 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-07 — External guests, AI-ready, Live Summary flag (local only)
+
+- **Backend:**
+  - `app/domain/{ai_ready.py (new), specs.py, models.py, provisioning.py, policy.py, serialisation.py}`;
+  - `app/api/schemas.py`, `app/db/repositories.py`, `app/services/workspace_service.py`;
+  - migration `0018_workspace_guests_ai_ready.py`;
+  - new `tests/test_guests_ai_ready.py`; AI-ready answers added to the existing fixtures.
+- **Front end:**
+  - new `lib/config.ts`, `lib/workspace-rules.ts`, `hooks/use-live-summary.ts`;
+  - `lib/api/types.ts`;
+  - both `live-create-flow.tsx`, both `live-summary-panel.tsx`, both `manage-workspace-page.tsx`;
+  - `.env.local.example`.
+- **E2E:** `create-workspace.spec.ts` (new order; blocked case now a too-short name; new guests/AI-ready test) and `live-external-collaboration.spec.ts`.
+- **Checks:**
+  - `pytest`: 510 passed, 22 skipped;
+  - alembic: single head 0018;
+  - `tsc` clean;
+  - `pnpm check:design`: the 4 known issues;
+  - local Playwright: 7 passed, 1 skipped.
+  - Live Summary toggle hides/shows and persists in both themes. With `NEXT_PUBLIC_LIVE_SUMMARY_ENABLED=false`, neither panel nor toggle appears; the dev server was restored with it on.
+  - Manage Workspace shows External guests, AI-ready and "ROT cleanup: Monthly · next …" for a locally created AI-ready workspace.
+  - Restarted the local API afterwards.
+- Not committed, merged or pushed.
 
 ### 2026-10-06 — Create Workspace hero fits short screens (local only)
 

@@ -320,6 +320,18 @@ function WorkspaceDetail({
           label="PII/GDPR data"
           value={<PersonalDataField workspace={workspace} canEdit={owner} onUpdated={onWorkspaceUpdated} />}
         />
+        <Field label="External guests" value={yesNo(workspace.externalGuestAccess)} />
+        <Field label="AI-ready" value={yesNo(workspace.aiReady)} />
+        {workspace.rotCleanup && (
+          <Field
+            label="ROT cleanup"
+            value={`${workspace.rotCleanup}${
+              workspace.nextRotAssessment
+                ? ` · next ${new Date(workspace.nextRotAssessment).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                : ''
+            }`}
+          />
+        )}
         <Field label="Template" value={workspace.templateId ?? '—'} />
         <Field label="Certification due" value={workspace.certificationDue ?? '—'} />
         <Field
@@ -464,6 +476,11 @@ function usePermissionScans() {
   }, [refresh])
 
   return { scans, setScan, scanAll, scanningAll, scanError }
+}
+
+/** A recorded yes/no answer; workspaces made before the question read "Not recorded". */
+function yesNo(value: boolean | null | undefined) {
+  return value === true ? 'Yes' : value === false ? 'No' : 'Not recorded'
 }
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {

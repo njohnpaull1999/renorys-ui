@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, ExternalLink, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react'
+import { ArrowUp, Check, ExternalLink, PanelRight, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -58,6 +58,8 @@ import type {
 import { getDivisions } from '@/lib/api/client'
 import { displayText } from '@/lib/branding'
 import { useConversationClearance } from '@/hooks/use-conversation-clearance'
+import { guestAccessChoices, guestAccessPatch, sensitivityChoices } from '@/lib/workspace-rules'
+import { useLiveSummary } from '@/hooks/use-live-summary'
 
 /**
  * The create-workspace conversation, driven by the governance service.
@@ -76,6 +78,15 @@ import { useConversationClearance } from '@/hooks/use-conversation-clearance'
  *  the duplicate-question guard compares prompt text exactly. */
 const TYPE_QUESTION = 'What type of workspace are you setting up?'
 
+/** Said after "Yes" to the AI-ready question. */
+function aiReadyNote(rotCleanup: string): string {
+  return (
+    'AI-ready workspaces are prepared for approved AI, Copilot and agent capabilities and are subject ' +
+    `to enhanced content governance. ROT cleanup: ${rotCleanup} — redundant, obsolete and trivial ` +
+    'content is assessed for remediation; nothing is deleted without an approved remediation action.'
+  )
+}
+
 const PERSONAL_DATA_CHOICES = [
   { label: 'Yes', hint: 'Personal data of clients, staff or other individuals' },
   { label: 'No' },
@@ -86,12 +97,13 @@ type StepKey =
   | 'type'
   | 'name'
   | 'division'
+  | 'externalGuests'
+  | 'guestDomains'
   | 'sensitivity'
   | 'personalData'
+  | 'aiReady'
   | 'dealCode'
   | 'secondaryOwner'
-  | 'externalSharing'
-  | 'guestDomains'
   | 'justification'
 
 interface Choice {
@@ -111,6 +123,8 @@ interface StepDef {
   apply: (answer: string) => Partial<WorkspaceRequestBody>
   /** What the user's reply reads as in the transcript. */
   echo?: (answer: string) => string
+  /** Something the assistant says after this answer, before the next question. */
+  note?: (answer: string) => string | undefined
 }
 
 type Phase =
@@ -135,6 +149,8 @@ function typePatch(chosen: WorkspaceTypeSpec | undefined, type: string): Partial
     divisionCode: chosen?.lockedDivisionCode ?? null,
     sensitivity: null,
     externalSharing: null,
+    externalGuestAccess: null,
+    guestDomains: [],
   }
 }
 
@@ -188,15 +204,54 @@ function buildSteps(
   }
 
   if (spec) {
+    // Asked for every type, before the label: guest access decides it.
+    steps.push({
+      key: 'externalGuests',
+      prompt: 'Will external guests need access to this workspace?',
+      kind: 'choice',
+      placeholder: 'Choose an answer…',
+      choices: guestAccessChoices(spec).map((answer) => ({
+        label: answer,
+        hint:
+          answer === 'Yes'
+            ? `Guests from named, approved domains · labelled ${spec.guestSensitivity}`
+            : 'Internal only',
+      })),
+      apply: (answer) => guestAccessPatch(spec, answer === 'Yes'),
+    })
+  }
+
+  if (body.externalGuestAccess) {
+    steps.push({
+      key: 'guestDomains',
+      prompt:
+        'Which partner domains should be allowed? Separate multiple domains with commas.',
+      kind: 'text',
+      placeholder: 'e.g. partner.com, advisers.co.uk',
+      apply: (answer) => ({
+        guestDomains: answer
+          .split(',')
+          .map((d) => d.trim())
+          .filter(Boolean),
+      }),
+    })
+  }
+
+  if (spec) {
+    const guests = Boolean(body.externalGuestAccess)
     steps.push({
       key: 'sensitivity',
-      prompt:
-        'What is the sensitivity classification? This drives the label, encryption and sharing controls.',
+      prompt: guests
+        ? `Sensitivity label: ${spec.guestSensitivity} — automatically selected because external guest access is enabled.`
+        : 'What is the sensitivity classification? This drives the label, encryption and sharing controls.',
       kind: 'choice',
-      placeholder: 'Choose a classification…',
-      // Only the classifications this type actually permits are offered, so
-      // the user cannot pick one the policy engine will reject.
-      choices: spec.allowedSensitivities.map((s) => ({ label: s })),
+      placeholder: guests ? 'Confirm the label…' : 'Choose a classification…',
+      // With guests only the guest label is offered; without, only the standard
+      // labels this type permits, so nothing the policy engine rejects.
+      choices: sensitivityChoices(spec, body).map((s) => ({
+        label: s,
+        hint: guests ? 'Automatically selected because external guest access is enabled' : undefined,
+      })),
       apply: (answer) => ({
         sensitivity: answer as WorkspaceRequestBody['sensitivity'],
       }),
@@ -213,6 +268,22 @@ function buildSteps(
       apply: (answer) => ({
         personalData: answer as WorkspaceRequestBody['personalData'],
       }),
+    })
+
+    steps.push({
+      key: 'aiReady',
+      prompt: 'Do you want to make this workspace AI-ready?',
+      kind: 'choice',
+      placeholder: 'Choose an answer…',
+      choices: [
+        {
+          label: 'Yes',
+          hint: `Approved AI, Copilot and agents · ROT cleanup ${spec.aiReadyRotCleanup.toLowerCase()}`,
+        },
+        { label: 'No' },
+      ],
+      apply: (answer) => ({ aiReady: answer === 'Yes' }),
+      note: (answer) => (answer === 'Yes' ? aiReadyNote(spec.aiReadyRotCleanup) : undefined),
     })
   }
 
@@ -241,44 +312,6 @@ function buildSteps(
       apply: (answer) => ({
         secondaryOwner:
           people.find((p) => p.displayName === answer)?.upn ?? answer,
-      }),
-    })
-  }
-
-  if (spec) {
-    steps.push({
-      key: 'externalSharing',
-      prompt: 'Will external guests need access?',
-      kind: 'choice',
-      placeholder: 'Choose a sharing option…',
-      choices: spec.allowedExternalSharing.map((option) => ({
-        label: option,
-        hint:
-          option === 'Disabled'
-            ? 'Internal only'
-            : 'Guests from named, approved domains',
-      })),
-      // Domains are cleared here and collected by the guestDomains step that
-      // this answer may add.
-      apply: (answer) => ({
-        externalSharing: answer as WorkspaceRequestBody['externalSharing'],
-        guestDomains: [],
-      }),
-    })
-  }
-
-  if (body.externalSharing === 'Approved Domains') {
-    steps.push({
-      key: 'guestDomains',
-      prompt:
-        'Which partner domains should be allowed? Separate multiple domains with commas.',
-      kind: 'text',
-      placeholder: 'e.g. partner.com, advisers.co.uk',
-      apply: (answer) => ({
-        guestDomains: answer
-          .split(',')
-          .map((d) => d.trim())
-          .filter(Boolean),
       }),
     })
   }
@@ -435,6 +468,7 @@ export function LiveCreateFlow({
 
   // Scrolls the conversation (not the page) to its end, leaving room for an
   // open answer list so the question being asked stays visible above it.
+  const liveSummary = useLiveSummary()
   const { onPopupChange, spacerStyle } = useConversationClearance(
     scrollRef,
     `${messages.length}:${typing}:${phase}`,
@@ -497,6 +531,8 @@ export function LiveCreateFlow({
 
   function advance(answer: string, step: StepDef) {
     say('user', step.echo ? step.echo(answer) : answer)
+    const note = step.note?.(answer)
+    if (note) say('assistant', note)
     const patch = step.apply(answer)
     setBody((b) => ({ ...b, ...patch }))
     setAnswered(true)
@@ -716,6 +752,19 @@ export function LiveCreateFlow({
           ) : undefined
         }
       >
+        {liveSummary.available && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={liveSummary.toggle}
+            aria-pressed={liveSummary.visible}
+            className="hidden text-muted-foreground md:inline-flex"
+            data-testid="toggle-live-summary"
+          >
+            <PanelRight data-icon="inline-start" aria-hidden />
+            {liveSummary.visible ? 'Hide live summary' : 'Show live summary'}
+          </Button>
+        )}
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close">
           <X className="size-4" />
         </Button>
@@ -944,15 +993,19 @@ export function LiveCreateFlow({
           </div>
         </div>
 
-        <div className="hidden w-[400px] shrink-0 border-l border-border/70 md:block lg:w-[440px]">
-          <LiveSummaryPanel
-            body={body}
-            preview={preview}
-            spec={spec}
-            evaluation={evaluation}
-            request={request}
-          />
-        </div>
+        {/* Configuration (liveSummaryEnabled) decides whether it exists at all;
+            the header toggle, whether it is shown. */}
+        {liveSummary.visible && (
+          <div className="hidden w-[400px] shrink-0 border-l border-border/70 md:block lg:w-[440px]">
+            <LiveSummaryPanel
+              body={body}
+              preview={preview}
+              spec={spec}
+              evaluation={evaluation}
+              request={request}
+            />
+          </div>
+        )}
       </div>
 
       <DiscardDialog

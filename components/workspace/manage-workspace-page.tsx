@@ -4,12 +4,14 @@ import { isValidElement, useCallback, useEffect, useMemo, useState } from 'react
 import type { LucideIcon } from 'lucide-react'
 import {
   Archive,
+  Bot,
   BadgeCheck,
   CalendarClock,
   CalendarPlus,
   ChevronRight,
   Copy,
   ExternalLink,
+  Globe,
   FileText,
   LayoutGrid,
   Link2,
@@ -18,6 +20,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Recycle,
   Share2,
   ShieldAlert,
   Tag,
@@ -441,6 +444,14 @@ function WorkspaceDetail({
               <InfoRow icon={ShieldAlert} label="PII/GDPR data">
                 <PersonalDataField workspace={workspace} canEdit={owner} onUpdated={onWorkspaceUpdated} />
               </InfoRow>
+              <InfoRow icon={Globe} label="External guests">{yesNo(workspace.externalGuestAccess)}</InfoRow>
+              <InfoRow icon={Bot} label="AI-ready">{yesNo(workspace.aiReady)}</InfoRow>
+              {workspace.rotCleanup && (
+                <InfoRow icon={Recycle} label="ROT cleanup">
+                  {workspace.rotCleanup}
+                  {workspace.nextRotAssessment ? ` · next ${formatDate(workspace.nextRotAssessment)}` : ''}
+                </InfoRow>
+              )}
               <InfoRow icon={FileText} label="Template">{workspace.templateId ?? '—'}</InfoRow>
               <InfoRow icon={CalendarClock} label="Certification due">{workspace.certificationDue ?? '—'}</InfoRow>
               <InfoRow icon={Link2} label="Site URL">
@@ -603,6 +614,11 @@ function InfoRow({
       <dd className="min-w-0 truncate font-medium text-foreground">{children}</dd>
     </div>
   )
+}
+
+/** A recorded yes/no answer; workspaces made before the question read "Not recorded". */
+function yesNo(value: boolean | null | undefined) {
+  return value === true ? 'Yes' : value === false ? 'No' : 'Not recorded'
 }
 
 function formatDate(iso: string) {

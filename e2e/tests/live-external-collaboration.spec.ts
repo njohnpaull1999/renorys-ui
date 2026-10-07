@@ -19,7 +19,8 @@ import { expect, test, type Page, type Response } from '@playwright/test'
 
 const API = process.env.LIVE_API_URL ?? ''
 const SECONDARY = process.env.LIVE_SECONDARY_OWNER ?? ''
-const SENSITIVITY = process.env.LIVE_SENSITIVITY ?? 'Confidential'
+const SENSITIVITY = process.env.LIVE_SENSITIVITY ?? 'External Limited'
+const AI_READY = process.env.LIVE_AI_READY ?? 'No'
 const DIVISION = process.env.LIVE_DIVISION ?? 'Information Technology (IT)'
 const PERSONAL_DATA = process.env.LIVE_PERSONAL_DATA ?? 'No'
 
@@ -69,22 +70,24 @@ test('provisions an External Collaboration workspace end to end', async ({ page 
   await answerText(page, 'e.g. Project Northwind', name)
   await choose(page, DIVISION)
 
-  // The options are the service's, so this asserts what the deployed spec allows.
-  await expect(page.getByText(/sensitivity classification/i)).toBeVisible()
-  await choose(page, SENSITIVITY)
+  // External Collaboration always has guests: only "Yes" is offered.
+  await expect(page.getByText('Will external guests need access to this workspace?')).toBeVisible()
+  await expect(page.getByRole('option', { name: 'No', exact: true })).toHaveCount(0)
+  await page.getByRole('option', { name: /^Yes/ }).click()
+  await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.example.com')
+
+  // Guests mean the guest label (External Limited), selected for the user.
+  await page.getByRole('option', { name: new RegExp(`^${SENSITIVITY}`) }).click()
   await expect(page.getByText('Will the workspace contain PII/GDPR information?')).toBeVisible()
   await choose(page, PERSONAL_DATA)
+  await expect(page.getByText('Do you want to make this workspace AI-ready?')).toBeVisible()
+  await page.getByRole('option', { name: new RegExp(`^${AI_READY}`) }).click()
 
   const people = page.getByRole('combobox')
   await expect(people).toBeVisible()
   await people.fill(SECONDARY.split('@')[0])
   await expect(page.getByRole('option')).toHaveCount(1)
   await people.press('Enter')
-
-  // External Collaboration allows Approved Domains only.
-  await expect(page.getByRole('option', { name: 'Disabled', exact: true })).toHaveCount(0)
-  await choose(page, 'Approved Domains')
-  await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.example.com')
   await answerText(
     page,
     'e.g. Buy-side advisory mandate for a live transaction.',
