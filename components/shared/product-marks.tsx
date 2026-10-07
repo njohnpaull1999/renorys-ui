@@ -112,6 +112,17 @@ export function OnPremisesMark({ className, ...props }: MarkProps) {
   )
 }
 
+/** DMS workspace: a stack of governed documents. */
+function DmsMark(props: MarkProps) {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden {...props}>
+      <rect x="10" y="3.5" width="17" height="21" rx="2.5" fill="var(--color-primary)" opacity="0.35" />
+      <rect x="5.5" y="7.5" width="17" height="21" rx="2.5" fill="var(--color-primary)" />
+      <path d="M9.5 14h9M9.5 18h9M9.5 22h5.5" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 /** The mark for a workspace type, by the catalogue's type name. */
 export const workspaceTypeMarks: Record<string, (props: MarkProps) => React.JSX.Element> = {
   'SharePoint Site': SharePointLogo,
@@ -119,6 +130,7 @@ export const workspaceTypeMarks: Record<string, (props: MarkProps) => React.JSX.
   'External Collaboration': HandshakeMark,
   'GADD Deal Site': GaddMark,
   'Five Arrows Deal Site': FiveArrowsMark,
+  'DMS Workspace': DmsMark,
 }
 
 export function WorkspaceTypeMark({ type, ...props }: MarkProps & { type: string }) {
@@ -133,6 +145,7 @@ const typeChip: Record<string, { label: string; tint: string }> = {
   'External Collaboration': { label: 'External', tint: 'bg-brand-muted text-primary' },
   'GADD Deal Site': { label: 'GADD', tint: 'bg-brand-muted text-primary' },
   'Five Arrows Deal Site': { label: 'Five Arrows', tint: 'bg-brand-muted text-primary' },
+  'DMS Workspace': { label: 'DMS', tint: 'bg-brand-muted text-primary' },
 }
 
 export const workspaceTypeLabel = (type: string) => typeChip[type]?.label ?? type

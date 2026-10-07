@@ -133,6 +133,17 @@ These are the questions, in order, built by `buildSteps` from the type's spec.
 - **"Do not know"** is a valid answer that is kept for a privacy review to follow up. It is distinct from null, which means "created before the question existed".
 - **Extending it.** To make a "Yes" answer drive behaviour, for example requiring approval or a stricter sensitivity, add a policy rule (§15.2) or condition an approval stage on it (§15.4).
 
+### DMS Workspace (DMS Template, added 2026-10-07)
+
+A sixth type, `DMS Workspace`, provisions like a SharePoint Site (group-backed, base steps, no approval) with template `tpl-dms`:
+
+- **Libraries.** Project Documents and Published Documents. Both have the columns Assigned To and Approver (Person), Document Status, Effective Date, Review Date and Classification. The site script defines views for All Documents, Checked Out, Assigned to Me (`<UserID/>`), Pending Approval and Approved. Recently Viewed comes from activity.
+- **Content types.** Project Proposal uses the document template `Project Proposal Template.docx`. Deal Document Set has three default documents (Deal Summary.docx, Due Diligence Checklist.xlsx and Investment Committee Deal Review.pptx) and shares its deal metadata with them. These are listed in the template's `manifest.json`, because site scripts can't create them. Polaris applies them after the script (`app/providers/dms.py`).
+- **In-Polaris demo library.** Manage Workspace has a Documents tab. The demo stores items in `dms_items` (migration 0019), and `app/services/dms_service.py` runs everything in code, not Power Automate:
+  - **Approval:** Draft → submit → the approver approves or rejects. On approval, the document is published to Published Documents and its owner is notified in the app and by email.
+  - **Records:** available in the records divisions (`RECORDS_DIVISIONS`, default HR). A record is locked. Workspace owners and `GOVERNANCE_ADMINS` can remove record status.
+- **Templates in the tenant.** `tpl-dms` must be published to the tenant (`python -m scripts.publish_site_templates`) before real provisioning applies it. Until then, the `apply_template` step records a gap.
+
 ---
 
 ## 4. Policy checks

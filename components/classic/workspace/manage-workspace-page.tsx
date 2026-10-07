@@ -46,6 +46,7 @@ import {
   useArchiveConfigured,
 } from '@/components/shared/workspace-archive'
 import { PersonalDataBadge, PersonalDataField } from '@/components/shared/personal-data-field'
+import { DocumentsPanel } from '@/components/workspace/dms/documents-panel'
 
 /**
  * Per-workspace management: a catalog to pick from, a detail pane for the
@@ -361,6 +362,13 @@ function WorkspaceDetail({
           })}
         />
       </dl>
+
+      {workspace.type === 'DMS Workspace' && (
+        <section aria-label="Documents" className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium text-foreground">Documents</h3>
+          <DocumentsPanel workspace={workspace} />
+        </section>
+      )}
 
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium text-foreground">People and groups</h3>

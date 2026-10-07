@@ -16,6 +16,7 @@ export type WorkspaceType =
   | 'External Collaboration'
   | 'GADD Deal Site'
   | 'Five Arrows Deal Site'
+  | 'DMS Workspace'
 
 export type Sensitivity = 'Internal' | 'Confidential' | 'Strictly Confidential' | 'External Limited'
 
@@ -730,3 +731,75 @@ export interface NotificationList {
   items: AppNotification[]
   unread: number
 }
+
+// --- DMS workspaces (services/api/app/api/routes/dms.py) -----------------------
+
+export interface DmsColumn {
+  name: string
+  type: string
+  choices: string[]
+}
+
+export interface DmsStructure {
+  libraries: string[]
+  columns: DmsColumn[]
+  views: string[]
+  newMenu: string[]
+  proposalTemplate: string
+  dealSetDefaultContent: string[]
+  dealFields: string[]
+  dealTypes: string[]
+  dealStages: string[]
+  classifications: string[]
+  recordsEnabled: boolean
+  recordDescription: string
+  canEdit: boolean
+  canReleaseRecords: boolean
+}
+
+export interface DmsApprovalEvent {
+  action: 'submitted' | 'approved' | 'rejected' | 'published' | 'notified' | string
+  actor: string
+  at: string
+  comment: string | null
+}
+
+export interface DmsItem {
+  id: string
+  library: string
+  name: string
+  kind: 'file' | 'folder' | 'document_set'
+  contentType: string
+  parentId: string | null
+  fileType: string | null
+  template: string | null
+  assignedTo: string | null
+  approver: string | null
+  status: 'Draft' | 'Pending Approval' | 'Approved' | 'Rejected' | 'Published' | null
+  effectiveDate: string | null
+  reviewDate: string | null
+  classification: string | null
+  deal: Record<string, string>
+  checkedOutBy: string | null
+  version: string
+  createdBy: string
+  createdAt: string
+  modifiedBy: string
+  modifiedAt: string
+  approval: DmsApprovalEvent[]
+  record: { isRecord: boolean; declaredAt: string | null; declaredBy: string | null; label: string | null }
+  publishedFrom: string | null
+  lastViewedByMe: string | null
+  canSubmit: boolean
+  canDecide: boolean
+}
+
+export interface DmsCreateBody {
+  library: string
+  contentType: string
+  name: string
+  parentId?: string | null
+  fields?: Partial<Record<'assignedTo' | 'approver' | 'effectiveDate' | 'reviewDate' | 'classification', string>>
+  deal?: Record<string, string>
+}
+

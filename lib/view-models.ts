@@ -31,6 +31,7 @@ export type WorkspaceType =
   | 'External Collaboration'
   | 'GADD Deal Site'
   | 'Five Arrows Deal Site'
+  | 'DMS Workspace'
 
 export type Role = 'Owner' | 'Secondary Owner' | 'Member' | 'Reviewer'
 

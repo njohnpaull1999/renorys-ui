@@ -280,6 +280,41 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 · DMS Template: libraries, content types, document sets, approval in code, records
+
+**What:** a sixth workspace type, `DMS Workspace` (template "DMS Template", `tpl-dms`).
+
+- **Site script.**
+  - **Project Documents:** custom columns Assigned To and Approver (User), Document Status, Effective Date, Review Date and Classification. Views: All Documents, Checked Out, Assigned to Me, Pending Approval and Approved.
+  - **Published Documents:** the same columns.
+- **Content types.** Project Proposal (document template "Project Proposal Template.docx", the renamed `SharePoint_Content_Type_Sample_Template.docx`) and Deal Document Set (default content Deal Summary.docx, Due Diligence Checklist.xlsx and Investment Committee Deal Review.pptx, from `Inputfile/`). Both are described in the manifest, with the files in `site_templates/tpl-dms/files/` and `public/dms-templates/`.
+- **Demo library.** In Polaris, behind provider seams (`app/providers/dms.py`: `DocumentContent`, `RecordsProvider`), stored in `dms_items` (migration 0019, JSON per item).
+- **Documents tab (Manage Workspace).**
+  - **Navigation:** a library switch, view chips (including Recently Viewed from opens), and the SharePoint-style "Create or upload" menu.
+  - **Document sets:** a document-set breadcrumb and a shared-metadata panel.
+  - **Items:** a details sheet, check-out and check-in, delete, and the template download.
+- **Approval workflow** (`app/services/dms_service.py`, in code, not Power Automate):
+  - **Submit:** owner/member → Pending Approval, and the approver is notified.
+  - **Approve:** approver only, not their own submission. The document is marked Approved, an approved copy is published to Published Documents, approval metadata is recorded, and the owner is notified ("Project Proposal Approved" with the requested body).
+  - **Reject:** comments are required, and the document stays in Project Documents as Rejected. The owner is notified and the document can be resubmitted.
+  - **Notifications:** new kinds `document_submitted`, `document_approved` and `document_rejected` reuse the bell and the mailer (emailed when `NOTIFICATION_SENDER` is set).
+- **Records** (DMS workspaces in `RECORDS_DIVISIONS`, default HR):
+  - "Make document a record" sets `isRecord`, the declaration date and declared-by, and a Record badge. A record blocks edit, check-out, delete and resubmission.
+  - "Remove record status" is only for the workspace's owners or `GOVERNANCE_ADMINS`.
+  - The label name mirrors a Purview record label, for later integration.
+
+**Interpretations:**
+- **"HR template":** there is no HR workspace template, so records are enabled for DMS workspaces of the HR division, configurable via `RECORDS_DIVISIONS`.
+- **"Governance/admin permissions":** there is no such role in the app, so this means workspace owners plus a configurable `GOVERNANCE_ADMINS` list.
+- **Opening a file:** opening a demo file downloads its template; no real document content is stored.
+
+**Rejected:**
+- Power Automate (the user prefers code).
+- Site-script verbs for content types and document sets (not allowed by the template tests, and not app-only friendly).
+- A table per entity (one JSON document per item keeps the demo store disposable once SharePoint takes over).
+
+**Fixed during testing:** the create dialog sent pre-filled deal metadata with every content type, so a root Project Proposal showed deal fields. Now only Deal Document Sets carry deal metadata (dialog and service), and a set's classification comes from its deal Classification. A regression test was added.
+
 ### 2026-10-07 · External guests drive the label; AI-ready workspaces; Live Summary flag
 
 **What:**
@@ -4582,6 +4617,35 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-07 — DMS Template built, tested, deployed
+
+- **Backend:**
+  - new `app/domain/dms.py`, `app/services/dms_service.py`, `app/providers/dms.py`, `app/api/routes/dms.py`, `app/site_templates/tpl-dms/` (manifest, site script, files);
+  - edited `domain/enums.py` and `specs.py` (new type), `domain/notifications.py`, `config.py` (`governance_admins`, `records_divisions`), `store/memory.py`, `db/repositories.py`, `api/deps.py`, `main.py`;
+  - migration `0019_dms_items.py`;
+  - new `tests/test_dms.py` (11 tests); `tests/test_api.py` now expects six types.
+- **Front end:**
+  - new `components/workspace/dms/documents-panel.tsx` and `public/dms-templates/*`;
+  - edited `lib/api/{types,client}.ts` (PATCH allowed), `components/shared/product-marks.tsx` (DMS mark), both `manage-workspace-page.tsx`.
+- **Files:** copied from `Inputfile/` (the user's) and renamed per content type. The Foundry transcript and JSON in that folder are unused.
+- **Checks:**
+  - `pytest`: 521 passed, 22 skipped;
+  - alembic: single head 0019;
+  - ruff: only warnings matching the existing route and exception conventions; test imports sorted;
+  - `tsc` clean;
+  - `pnpm check:design`: the 4 known issues;
+  - `pnpm build` passed;
+  - local Playwright: 7 passed, 1 skipped.
+  - **Scripted UI walkthrough** against a local HR DMS workspace, as the owner and then the approver (via a header override):
+    - the Create menu shows the six items;
+    - the Deal Document Set gets its 3 default files;
+    - submit → Assigned to Me → approve → a published copy appears in Published Documents;
+    - "Project Proposal Approved" reaches the owner;
+    - record declared, with the badge and details;
+    - no page errors.
+  - The Classic Documents section renders the same menu. Restarted the local API afterwards.
+- **Not done:** `tpl-dms` was not published to the tenant (a Microsoft 365 change). Until it is, staging's `apply_template` step records a gap for new DMS workspaces.
 
 ### 2026-10-07 — External guests / AI-ready / Live Summary flag merged and deployed
 

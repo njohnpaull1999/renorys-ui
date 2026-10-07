@@ -76,6 +76,7 @@ import {
   isArchived,
   useArchiveConfigured,
 } from '@/components/shared/workspace-archive'
+import { DocumentsPanel } from '@/components/workspace/dms/documents-panel'
 
 /**
  * Per-workspace management: a catalog to pick from, a detail pane for the
@@ -305,12 +306,13 @@ const FILTERS: { id: Filter; label: string; title?: string }[] = [
   { id: 'unscanned', label: 'Not scanned' },
 ]
 
-type Tab = 'overview' | 'members' | 'access'
+type Tab = 'overview' | 'members' | 'access' | 'documents'
 
 const TABS: { id: Tab | 'policies' | 'activity' | 'settings'; label: string; available: boolean }[] = [
   { id: 'overview', label: 'Overview', available: true },
   { id: 'members', label: 'Members', available: true },
   { id: 'access', label: 'Access', available: true },
+  { id: 'documents', label: 'Documents', available: true },
   { id: 'policies', label: 'Policies', available: false },
   { id: 'activity', label: 'Activity', available: false },
   { id: 'settings', label: 'Settings', available: false },
@@ -336,6 +338,8 @@ function WorkspaceDetail({
   const archiveConfigured = useArchiveConfigured()
   const archived = isArchived(workspace.archive)
   const owner = workspace.role === 'Owner' || workspace.role === 'Secondary Owner'
+  // Document libraries, approval and records are a DMS workspace's (DMS Template).
+  const isDms = workspace.type === 'DMS Workspace'
   const refresh = () => {
     getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
   }
@@ -374,7 +378,7 @@ function WorkspaceDetail({
           </div>
         </div>
         <nav aria-label="Workspace sections" className="mt-3 flex gap-1 overflow-x-auto px-3">
-          {TABS.map((t) => {
+          {TABS.filter((t) => t.id !== 'documents' || isDms).map((t) => {
             const active = t.id === tab
             return (
               <button
@@ -431,6 +435,8 @@ function WorkspaceDetail({
       )}
 
       <section className="flex flex-col gap-5 rounded-xl border border-border/70 bg-card px-5 py-4 shadow-xs">
+        {tab === 'documents' && isDms && <DocumentsPanel workspace={workspace} />}
+
         {tab === 'overview' && (
           <div className="flex flex-col gap-3">
             <h3 className="text-base font-semibold text-foreground">Key information</h3>

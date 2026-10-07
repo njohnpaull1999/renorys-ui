@@ -53,6 +53,9 @@ import type {
   WorkspaceRequestBody,
   WorkspaceTypeSpec,
   PersonalData,
+  DmsCreateBody,
+  DmsItem,
+  DmsStructure,
 } from '@/lib/api/types'
 
 const RAW_BASE_URL = process.env.NEXT_PUBLIC_POLARIS_API_URL ?? ''
@@ -109,7 +112,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   signal?: AbortSignal
 }
@@ -559,3 +562,43 @@ export const cancelMigration = (id: string, signal?: AbortSignal) =>
     method: 'POST',
     signal,
   })
+
+// --- DMS workspaces -------------------------------------------------------------
+
+const dms = (workspaceId: string, path = '') => v1(`/workspaces/${workspaceId}/dms${path}`)
+
+export const getDmsStructure = (workspaceId: string, signal?: AbortSignal) =>
+  request<DmsStructure>(dms(workspaceId), { signal })
+
+export const listDmsItems = (
+  workspaceId: string,
+  library: string,
+  view: string,
+  parentId: string | null,
+  signal?: AbortSignal,
+) => {
+  const q = new URLSearchParams({ library, view })
+  if (parentId) q.set('parentId', parentId)
+  return request<DmsItem[]>(dms(workspaceId, `/items?${q.toString()}`), { signal })
+}
+
+export const createDmsItem = (workspaceId: string, body: DmsCreateBody) =>
+  request<DmsItem>(dms(workspaceId, '/items'), { method: 'POST', body })
+
+export const updateDmsItem = (workspaceId: string, itemId: string, fields: Record<string, unknown>) =>
+  request<DmsItem>(dms(workspaceId, `/items/${itemId}`), { method: 'PATCH', body: { fields } })
+
+export const deleteDmsItem = (workspaceId: string, itemId: string) =>
+  request<void>(dms(workspaceId, `/items/${itemId}`), { method: 'DELETE' })
+
+export type DmsAction = 'open' | 'checkout' | 'checkin' | 'submit' | 'approve' | 'reject' | 'record'
+
+export const dmsAction = (workspaceId: string, itemId: string, action: DmsAction, comment?: string) =>
+  request<DmsItem>(dms(workspaceId, `/items/${itemId}/${action}`), {
+    method: 'POST',
+    body: comment ? { comment } : {},
+  })
+
+export const removeDmsRecord = (workspaceId: string, itemId: string) =>
+  request<DmsItem>(dms(workspaceId, `/items/${itemId}/record`), { method: 'DELETE' })
+
