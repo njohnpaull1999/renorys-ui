@@ -56,6 +56,7 @@ function buildSlots(
     { label: 'Secondary owner', value: body.secondaryOwner },
     { label: 'External guests', value: yesNo(body.externalGuestAccess) },
     { label: 'AI-ready', value: yesNo(body.aiReady) },
+    { label: 'File archiving', value: yesNo(body.fileArchiving) },
   ]
   // An AI-ready workspace carries a recurring ROT cleanup requirement (from the spec).
   const rot = rotCleanupFor(spec, body.aiReady)

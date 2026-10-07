@@ -302,6 +302,14 @@ export const setPersonalData = (workspaceId: string, personalData: PersonalData,
     signal,
   })
 
+/** An owner turns file archiving on or off for a workspace. */
+export const setFileArchiving = (workspaceId: string, enabled: boolean, signal?: AbortSignal) =>
+  request<ApiWorkspace>(v1(`/workspaces/${workspaceId}/file-archiving`), {
+    method: 'PUT',
+    body: { enabled },
+    signal,
+  })
+
 /** Workspaces whose Microsoft 365 group was deleted (left out of `listWorkspaces`). */
 export const listDeletedWorkspaces = (signal?: AbortSignal) =>
   request<ApiWorkspace[]>(v1('/workspaces?status_filter=Deleted'), { signal })

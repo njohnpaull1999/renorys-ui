@@ -91,6 +91,7 @@ type StepKey =
   | 'sensitivity'
   | 'personalData'
   | 'aiReady'
+  | 'fileArchiving'
   | 'dealCode'
   | 'secondaryOwner'
   | 'justification'
@@ -264,6 +265,18 @@ function buildSteps(
       ],
       apply: (answer) => ({ aiReady: answer === 'Yes' }),
       note: (answer) => (answer === 'Yes' ? aiReadyNote(spec.aiReadyRotCleanup) : undefined),
+    })
+
+    steps.push({
+      key: 'fileArchiving',
+      prompt: 'Do you want to enable file archiving for this workspace?',
+      kind: 'choice',
+      placeholder: 'Choose an answer…',
+      choices: [
+        { label: 'Yes', hint: 'Owners can archive inactive files to Microsoft 365 Archive' },
+        { label: 'No', hint: 'Files stay in active storage' },
+      ],
+      apply: (answer) => ({ fileArchiving: answer === 'Yes' }),
     })
   }
 

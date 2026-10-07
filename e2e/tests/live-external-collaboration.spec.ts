@@ -82,6 +82,8 @@ test('provisions an External Collaboration workspace end to end', async ({ page 
   await choose(page, PERSONAL_DATA)
   await expect(page.getByText('Do you want to make this workspace AI-ready?')).toBeVisible()
   await page.getByRole('option', { name: new RegExp(`^${AI_READY}`) }).click()
+  await expect(page.getByText('Do you want to enable file archiving for this workspace?')).toBeVisible()
+  await page.getByRole('option', { name: /^Yes/ }).click()
 
   const people = page.getByRole('combobox')
   await expect(people).toBeVisible()

@@ -125,6 +125,9 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByText('Do you want to make this workspace AI-ready?')).toBeVisible()
     await choose(page, 'No')
 
+    await expect(page.getByText('Do you want to enable file archiving for this workspace?')).toBeVisible()
+    await page.getByRole('option', { name: /^Yes/ }).click()
+
     // Asked only because the service says this type requires it.
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0142')
 
@@ -190,6 +193,7 @@ test.describe('create a GADD deal site', () => {
     await choose(page, 'Strictly Confidential')
     await choose(page, 'No')
     await choose(page, 'No')
+    await page.getByRole('option', { name: /^No/ }).click() // file archiving
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0999')
     await choose(page, 'Amara Okafor')
     await answerText(

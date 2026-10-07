@@ -64,6 +64,8 @@ export interface WorkspaceRequestBody {
   externalGuestAccess?: boolean | null
   /** "Do you want to make this workspace AI-ready?" */
   aiReady?: boolean | null
+  /** "Do you want to enable file archiving for this workspace?" */
+  fileArchiving?: boolean | null
 }
 
 export interface PolicyFinding {
@@ -144,6 +146,8 @@ export interface ApiWorkspace {
   personalData?: PersonalData | null
   externalGuestAccess?: boolean | null
   aiReady?: boolean | null
+  /** Null for workspaces created before it was asked (archiving stays available). */
+  fileArchiving?: boolean | null
   /** "Monthly" when AI-ready; null otherwise. */
   rotCleanup?: string | null
   nextRotAssessment?: string | null

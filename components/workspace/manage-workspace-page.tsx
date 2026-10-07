@@ -69,6 +69,7 @@ import {
 import { UniquePermissions, formatScanTime } from '@/components/workspace/unique-permissions'
 import { WorkspaceAccessPanel } from '@/components/workspace/workspace-access-panel'
 import { PersonalDataBadge, PersonalDataField } from '@/components/shared/personal-data-field'
+import { FileArchivingField } from '@/components/shared/file-archiving-field'
 import { displayText } from '@/lib/branding'
 import { useScrollIntoViewOnce } from '@/components/shared/workspace-navigation'
 import {
@@ -490,6 +491,9 @@ function WorkspaceDetail({
               </InfoRow>
               <InfoRow icon={Globe} label="External guests">{yesNo(workspace.externalGuestAccess)}</InfoRow>
               <InfoRow icon={Bot} label="AI-ready">{yesNo(workspace.aiReady)}</InfoRow>
+              <InfoRow icon={Archive} label="File archiving">
+                <FileArchivingField workspace={workspace} canEdit={owner} onUpdated={onWorkspaceUpdated} />
+              </InfoRow>
               {workspace.rotCleanup && (
                 <InfoRow icon={Recycle} label="ROT cleanup">
                   {workspace.rotCleanup}

@@ -280,6 +280,22 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 · "Do you want to enable file archiving for this workspace?"
+
+**What:** a required Yes/No question in both create flows (after AI-ready), stored as `Workspace.file_archiving`.
+- **Policy:** rule `file-archiving-declared` (Blocking when unanswered); migration 0020.
+- **Owners:** can change it in Manage Workspace via `PUT /workspaces/{id}/file-archiving`, owners only, audited "set file archiving".
+- **When it's off:**
+  - `file_archive_service` refuses new archive previews and jobs ("File archiving is turned off for this workspace…").
+  - Reactivating files already archived stays allowed.
+  - Archive & Restore leaves such workspaces out of the archive form and says how many and why.
+- **Older workspaces:** `None` (never asked) keeps archiving available and reads "Enabled (not asked)".
+
+**Rejected:**
+- Treating unanswered older workspaces as off (it would silently take away a feature people use).
+- Hiding the reactivate action (files already archived must stay recoverable).
+- Making it a tenant setting (the user asked per workspace).
+
 ### 2026-10-07 · DMS content types in the real SharePoint library
 
 **What:** the DMS Template's content types are now added to the SharePoint site, in the "Applying workspace template" step straight after the site script.
@@ -4694,6 +4710,28 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-07 — File archiving question; merge and deploy; large AI and agents spec received
+
+- **Deploy of `81a23d4`** (master, pushed earlier at the user's request):
+  - the API workflow succeeded (Test and Build image and deploy);
+  - E2E succeeded;
+  - "Web" failed only on the 4 known design-check issues;
+  - Vercel production answered 200.
+- **File archiving question:**
+  - **Backend:** `models.py`, `schemas.py` (`FileArchivingBody`), `serialisation.py`, `workspace_service.py`, `policy.py`, `db/repositories.py`, `store/memory.py`, `routes/workspaces.py`, `file_archive_service.py`; migration `0020_workspace_file_archiving.py`.
+  - **Tests:** fixtures answer the new question; new tests in `test_policy.py`, `test_api.py`, `test_file_archive_service.py`.
+  - **Front end:**
+    - new `components/shared/file-archiving-field.tsx`;
+    - both `live-create-flow.tsx`, `live-summary-panel.tsx` and `manage-workspace-page.tsx`;
+    - `components/shared/file-archive.tsx`;
+    - `lib/api/{types,client}.ts`;
+    - E2E specs answer the question.
+- **Checks:**
+  - pytest: 532 passed, 22 skipped;
+  - `tsc` clean;
+  - E2E: 7 passed, 1 skipped, after updating the policy-violation test and restarting the local API.
+- **Received:** spec sections 11–24 (AI Document Generator, AI actions, Taxonomy, Home KPIs, Create and Manage Agents, Power Platform, migration assessment, final navigation, data model), to merge and deploy when complete.
 
 ### 2026-10-07 — Merge and deploy (user request)
 

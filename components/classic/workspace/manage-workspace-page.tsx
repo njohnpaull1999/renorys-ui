@@ -46,6 +46,7 @@ import {
   useArchiveConfigured,
 } from '@/components/shared/workspace-archive'
 import { PersonalDataBadge, PersonalDataField } from '@/components/shared/personal-data-field'
+import { FileArchivingField } from '@/components/shared/file-archiving-field'
 import { DocumentsPanel } from '@/components/workspace/dms/documents-panel'
 
 /**
@@ -323,6 +324,10 @@ function WorkspaceDetail({
         />
         <Field label="External guests" value={yesNo(workspace.externalGuestAccess)} />
         <Field label="AI-ready" value={yesNo(workspace.aiReady)} />
+        <Field
+          label="File archiving"
+          value={<FileArchivingField workspace={workspace} canEdit={owner} onUpdated={onWorkspaceUpdated} />}
+        />
         {workspace.rotCleanup && (
           <Field
             label="ROT cleanup"

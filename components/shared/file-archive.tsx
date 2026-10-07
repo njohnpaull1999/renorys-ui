@@ -32,6 +32,8 @@ import { Textarea } from '@/components/ui/textarea'
 const isOwner = (w: ApiWorkspace) => w.role === 'Owner' || w.role === 'Secondary Owner'
 const canReactivate = (w: ApiWorkspace) => isOwner(w) || w.role === 'Member'
 const siteActive = (w: ApiWorkspace) => !w.archive || w.archive.state === 'Active'
+/** Owners chose at creation (or later in Manage Workspace); null means it was never asked. */
+const archivingOn = (w: ApiWorkspace) => w.fileArchiving !== false
 
 export function formatBytes(n: number) {
   if (n < 1024) return `${n} B`
@@ -256,10 +258,12 @@ export function FileArchiveJobProgress({ jobId }: { jobId: string }) {
 
 /** Archive files: choose a workspace and library, then by rule or by picking files. */
 export function FileArchiveForm({ workspaces, loading }: { workspaces: ApiWorkspace[]; loading: boolean }) {
+  const owned = useMemo(() => workspaces.filter((w) => isOwner(w) && w.siteUrl && siteActive(w)), [workspaces])
   const choices = useMemo(
-    () => workspaces.filter((w) => isOwner(w) && w.siteUrl && siteActive(w)).sort((a, b) => a.displayName.localeCompare(b.displayName)),
-    [workspaces],
+    () => owned.filter(archivingOn).sort((a, b) => a.displayName.localeCompare(b.displayName)),
+    [owned],
   )
+  const turnedOff = owned.length - choices.length
   const [workspaceId, setWorkspaceId] = useState('')
   const { libraries, error: libraryError } = useLibraries(workspaceId)
   const [driveId, setDriveId] = useState('')
@@ -285,7 +289,13 @@ export function FileArchiveForm({ workspaces, loading }: { workspaces: ApiWorksp
 
   if (loading) return <Skeleton className="h-40 w-full" />
   if (choices.length === 0) {
-    return <p className="text-sm text-muted-foreground">You don&apos;t own any workspace whose files could be archived.</p>
+    return (
+      <p className="text-sm text-muted-foreground">
+        {turnedOff > 0
+          ? 'File archiving is turned off for every workspace you own. An owner can turn it on in Manage Workspace.'
+          : 'You don’t own any workspace whose files could be archived.'}
+      </p>
+    )
   }
 
   async function runPreview() {
@@ -347,6 +357,12 @@ export function FileArchiveForm({ workspaces, loading }: { workspaces: ApiWorksp
               <option key={w.id} value={w.id}>{w.displayName}</option>
             ))}
           </select>
+          {turnedOff > 0 && (
+            <span className="text-xs text-muted-foreground" data-testid="file-archive-turned-off">
+              {turnedOff} of your workspaces {turnedOff === 1 ? 'has' : 'have'} file archiving turned off, so{' '}
+              {turnedOff === 1 ? 'it isn’t' : 'they aren’t'} listed. Change it in Manage Workspace.
+            </span>
+          )}
         </Field>
         <Field label="Library">
           <select className={selectClass} value={driveId} disabled={!libraries} onChange={(e) => { setDriveId(e.target.value); setFolder('') }}>
