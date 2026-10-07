@@ -280,6 +280,35 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 · RenOrisX Home and navigation redesign (Modern theme, branch feature/renorisx-home-redesign)
+
+**What** (front end only, Modern theme only; Classic and `/platform` unchanged):
+- **Sidebar:**
+  - collapsible groups in the user's order: Workspace Governance, Operations, Power Platform, AI & Copilot, Governance (now with Policies & Compliance → `/platform/policies`), Administration;
+  - Home always visible; one group open at a time, the current page's group opening itself, Workspace Governance open on Home;
+  - live counts, blue active item and the scrolling sidebar kept;
+  - group names in sentence case with Power Platform / Copilot marks;
+  - the same page ids, so every route is unchanged.
+- **Home:**
+  - "Welcome to RenOrisX" banner with Microsoft 365 product marks;
+  - six feature cards with honest availability: Available for Workspace Governance, Migrations, Archive & Restore; Preview for Power Platform and AI Agent Governance (demo or simulated parts, explained in the tooltip); Planned for Copilot Governance (no link);
+  - the command bar (every existing action) kept;
+  - Platform overview built from live endpoints (workspaces, governance violations, agents, migrations; "Archived data — Not reported yet"), with the KPI row kept;
+  - Recent workspaces, Active migrations and Needs attention (failing policy rules, workspaces with unique permissions, access reviews due, certifications due, approvals pending — each from its governance source);
+  - Recent activity kept.
+- **New files:** `components/shared/m365-icons.tsx` (SVG product-style marks) and `components/dashboard/renorisx-home.tsx`.
+
+**Why:** the user's approved visual reference and brief ("UI/UX change only").
+
+**Notes:**
+- The design system forbids all-caps micro labels, raw palette colours and icons on tinted tiles, so group names are sentence case, colours are theme tokens, and marks sit in sized slots.
+- The Needs attention row says "Failing policy rules": the sidebar's Policy Violations badge counts workspaces in Policy Violation status, and changing that metric would be a backend change.
+
+**Rejected:**
+- Changing Classic (the user had asked earlier to keep its look).
+- Inventing figures for Active policies or Archived data (no source exists).
+- Linking Copilot Governance to anything.
+
 ### 2026-10-07 · AI & Agents, Power Platform, assessment, taxonomy, governance pages (spec 11–24)
 
 **What:** see `docs/design/ai-agents-and-platform.md` for the full reference.
@@ -4743,6 +4772,37 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-07 — RenOrisX Home & navigation redesign (preview, not pushed)
+
+- Created branch `feature/renorisx-home-redesign` from `dev/rjp` at `a2419df`. The working tree had an uncommitted `docs/development-log.md` change and an untracked `Inputfile/`; both were carried over untouched.
+- **Changed:**
+  - `components/app-shell/nav-config.ts`, `components/app-shell/app-sidebar.tsx`;
+  - `components/dashboard/home-dashboard.tsx`;
+  - new `components/dashboard/renorisx-home.tsx` and `components/shared/m365-icons.tsx`.
+  - **E2E updates for the new Home:**
+    - the dashboard test checks the new banner, sections and live API calls;
+    - the create test finds the new workspace by its governed name;
+    - the manage test waits for the list count.
+- **Checks:**
+  - `tsc` clean;
+  - `check:design`: only the 4 known issues;
+  - `pnpm build` passed;
+  - lint: no lint script exists (`pnpm lint` not found);
+  - E2E: 7 passed, 1 skipped, after restarting the local API;
+  - navigation smoke test: all 29 pages open from the sidebar with the correct group auto-expanded, only one group open at a time, no page errors;
+  - Classic Home screenshot unchanged.
+- No backend, database, migration, deployment-setting or Graph-permission changes. Committed on the feature branch only; **not pushed, merged or deployed**, pending the user's approval.
+
+### 2026-10-07 — Where is the AvePoint-style landing page? (question)
+
+- It is the RenOrisX Platform Home at `/platform` (`components/platform/platform-home.tsx`, commit b11c323), unchanged.
+- **Checked:** local and production `/platform` both return 200, and a local screenshot shows the module tiles.
+- **Why the user can't find it:**
+  - it's linked only from the Modern top bar ("RenOrisX Home");
+  - Classic, the default look, has no link to it;
+  - `/` opens the Workspace Governance app.
+- No changes made.
 
 ### 2026-10-07 — Deployed 83e01b5 (spec 11–24, file archiving question) to staging
 

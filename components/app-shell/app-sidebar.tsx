@@ -1,6 +1,7 @@
 'use client'
 
-import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, UserCog } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, ShieldCheck, UserCog } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { ThemeMenuGroup } from '@/components/ui-theme'
@@ -33,7 +34,8 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { navGroups } from '@/components/app-shell/nav-config'
+import { groupOf, navGroups, type NavGroupMark, type NavItem } from '@/components/app-shell/nav-config'
+import { CopilotIcon, PowerPlatformIcon } from '@/components/shared/m365-icons'
 
 /**
  * The PolarisX navigation: deep navy rail, brand at the top, REN-IT
@@ -52,6 +54,16 @@ export function AppSidebar({
   // service doesn't answer.
   const { data: metrics } = useApi(getMetrics)
   const counts = new Map((metrics ?? []).map((m) => [m.id, m.value]))
+  // One group open at a time; the one holding the current page opens itself.
+  // On Home (no group), Workspace Governance starts open.
+  const [openGroup, setOpenGroup] = useState<string | null>(() => {
+    const g = groupOf(activeItem)
+    return g && g !== 'top' ? g : 'workspaces'
+  })
+  useEffect(() => {
+    const g = groupOf(activeItem)
+    if (g && g !== 'top') setOpenGroup(g)
+  }, [activeItem])
 
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
@@ -66,90 +78,51 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent className="gap-0 px-2 pb-2">
-        {navGroups.map((group) => (
-          <SidebarGroup key={group.id} className="px-0 py-1">
-            {group.label && (
-              <SidebarGroupLabel className="mt-1.5 h-6 px-2.5 text-xs font-medium text-sidebar-foreground/50">
-                {group.label}
-              </SidebarGroupLabel>
-            )}
-            <SidebarGroupContent>
-              <SidebarMenu className="gap-px">
-                {group.items.map((item) => {
-                  const Icon = item.icon
-                  const children = item.children ?? []
-                  // A section with sub-pages opens while any of them is shown.
-                  const expanded =
-                    children.length > 0 &&
-                    (activeItem === item.id || children.some((c) => c.id === activeItem))
-                  // Expanded, the sub-page carries the selection; collapsed to
-                  // icons, the sub-pages are hidden, so the section does.
-                  const isActive =
-                    children.length > 0
-                      ? expanded && state === 'collapsed'
-                      : activeItem === item.id
-                  const count = item.metricId ? counts.get(item.metricId) : undefined
-                  const Chevron = expanded ? ChevronDown : ChevronRight
-                  return (
-                    <SidebarMenuItem key={item.id}>
-                      <SidebarMenuButton
-                        isActive={isActive}
-                        aria-expanded={children.length > 0 ? expanded : undefined}
-                        aria-current={isActive ? 'page' : undefined}
-                        tooltip={item.label}
-                        onClick={() => onNavigate(item.id)}
-                        className={cn(
-                          'h-8 gap-2.5 rounded-md px-2.5 text-[13px] text-sidebar-foreground/80 transition-colors duration-150',
-                          'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-                          'data-active:bg-primary data-active:font-medium data-active:text-primary-foreground data-active:shadow-xs',
-                          expanded && 'text-sidebar-accent-foreground',
-                        )}
-                      >
-                        <Icon />
-                        <span>{item.label}</span>
-                        {count != null && count > 0 && (
-                          <span
-                            className={cn(
-                              'ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10.5px] font-semibold tabular-nums group-data-[collapsible=icon]:hidden',
-                              item.risk
-                                ? 'bg-destructive text-destructive-foreground'
-                                : 'bg-sidebar-primary/85 text-sidebar-primary-foreground',
-                            )}
-                          >
-                            {count}
-                          </span>
-                        )}
-                        {children.length > 0 && (
-                          <Chevron
-                            aria-hidden
-                            className="ml-auto size-4! text-sidebar-foreground/45 group-data-[collapsible=icon]:hidden"
-                          />
-                        )}
-                      </SidebarMenuButton>
-                      {expanded && (
-                        <SidebarMenuSub className="mr-0 border-sidebar-border py-0.5">
-                          {children.map((child) => (
-                            <SidebarMenuSubItem key={child.id}>
-                              <SidebarMenuSubButton
-                                render={<button type="button" />}
-                                isActive={activeItem === child.id}
-                                aria-current={activeItem === child.id ? 'page' : undefined}
-                                onClick={() => onNavigate(child.id)}
-                                className="h-7 w-full text-[12.5px] text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-active:bg-primary data-active:font-medium data-active:text-primary-foreground"
-                              >
-                                <span>{child.label}</span>
-                              </SidebarMenuSubButton>
-                            </SidebarMenuSubItem>
-                          ))}
-                        </SidebarMenuSub>
-                      )}
-                    </SidebarMenuItem>
-                  )
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
+        {navGroups.map((group) => {
+          const open = !group.collapsible || state === 'collapsed' || openGroup === group.id
+          return (
+            <SidebarGroup key={group.id} className="px-0 py-0.5">
+              {group.label && group.collapsible && (
+                <button
+                  type="button"
+                  onClick={() => setOpenGroup((g) => (g === group.id ? null : group.id))}
+                  aria-expanded={open}
+                  className="mt-1.5 flex h-7 w-full items-center gap-2 rounded-md px-2.5 text-left text-xs font-semibold text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none group-data-[collapsible=icon]:hidden"
+                  data-testid={`nav-group-${group.id}`}
+                >
+                  {group.mark && <GroupMark mark={group.mark} />}
+                  <span className="flex-1 truncate">{group.label}</span>
+                  {open ? (
+                    <ChevronDown aria-hidden className="size-3.5 text-sidebar-foreground/45" />
+                  ) : (
+                    <ChevronRight aria-hidden className="size-3.5 text-sidebar-foreground/45" />
+                  )}
+                </button>
+              )}
+              {group.label && !group.collapsible && (
+                <SidebarGroupLabel className="mt-1.5 h-6 px-2.5 text-xs font-medium text-sidebar-foreground/50">
+                  {group.label}
+                </SidebarGroupLabel>
+              )}
+              {open && (
+                <SidebarGroupContent>
+                  <SidebarMenu className="gap-px">
+                    {group.items.map((item) => (
+                      <NavEntry
+                        key={item.id}
+                        item={item}
+                        activeItem={activeItem}
+                        collapsed={state === 'collapsed'}
+                        count={item.metricId ? counts.get(item.metricId) : undefined}
+                        onNavigate={onNavigate}
+                      />
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              )}
+            </SidebarGroup>
+          )
+        })}
       </SidebarContent>
 
       <SidebarFooter className="gap-2 p-2 pb-4">
@@ -161,6 +134,88 @@ export function AppSidebar({
         </p>
       </SidebarFooter>
     </Sidebar>
+  )
+}
+
+/** The Microsoft 365 product mark beside a group name. */
+function GroupMark({ mark }: { mark: NavGroupMark }) {
+  if (mark === 'power-platform') return <PowerPlatformIcon className="size-4 shrink-0" />
+  if (mark === 'copilot') return <CopilotIcon className="size-4 shrink-0" />
+  return <ShieldCheck aria-hidden className="size-4 shrink-0 text-sidebar-primary" />
+}
+
+/** One navigation entry, with its sub-pages while it or one of them is open. */
+function NavEntry({
+  item,
+  activeItem,
+  collapsed,
+  count,
+  onNavigate,
+}: {
+  item: NavItem
+  activeItem: string
+  collapsed: boolean
+  count: number | undefined
+  onNavigate: (id: string) => void
+}) {
+  const Icon = item.icon
+  const children = item.children ?? []
+  // A section with sub-pages opens while any of them is shown.
+  const expanded =
+    children.length > 0 && (activeItem === item.id || children.some((c) => c.id === activeItem))
+  // Expanded, the sub-page carries the selection; collapsed to icons, the
+  // sub-pages are hidden, so the section does.
+  const isActive = children.length > 0 ? expanded && collapsed : activeItem === item.id
+  const Chevron = expanded ? ChevronDown : ChevronRight
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={isActive}
+        aria-expanded={children.length > 0 ? expanded : undefined}
+        aria-current={isActive ? 'page' : undefined}
+        tooltip={item.label}
+        onClick={() => (item.href ? window.location.assign(item.href) : onNavigate(item.id))}
+        className={cn(
+          'h-8 gap-2.5 rounded-md px-2.5 text-[13px] text-sidebar-foreground/80 transition-colors duration-150',
+          'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+          'data-active:bg-primary data-active:font-medium data-active:text-primary-foreground data-active:shadow-xs',
+          expanded && 'text-sidebar-accent-foreground',
+        )}
+      >
+        <Icon />
+        <span>{item.label}</span>
+        {count != null && count > 0 && (
+          <span
+            className={cn(
+              'ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10.5px] font-semibold tabular-nums group-data-[collapsible=icon]:hidden',
+              item.risk ? 'bg-destructive text-destructive-foreground' : 'bg-sidebar-primary/85 text-sidebar-primary-foreground',
+            )}
+          >
+            {count}
+          </span>
+        )}
+        {children.length > 0 && (
+          <Chevron aria-hidden className="ml-auto size-4! text-sidebar-foreground/45 group-data-[collapsible=icon]:hidden" />
+        )}
+      </SidebarMenuButton>
+      {expanded && (
+        <SidebarMenuSub className="mr-0 border-sidebar-border py-0.5">
+          {children.map((child) => (
+            <SidebarMenuSubItem key={child.id}>
+              <SidebarMenuSubButton
+                render={<button type="button" />}
+                isActive={activeItem === child.id}
+                aria-current={activeItem === child.id ? 'page' : undefined}
+                onClick={() => onNavigate(child.id)}
+                className="h-7 w-full text-[12.5px] text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-active:bg-primary data-active:font-medium data-active:text-primary-foreground"
+              >
+                <span>{child.label}</span>
+              </SidebarMenuSubButton>
+            </SidebarMenuSubItem>
+          ))}
+        </SidebarMenuSub>
+      )}
+    </SidebarMenuItem>
   )
 }
 

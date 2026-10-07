@@ -1,14 +1,10 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { MessageSquareText } from 'lucide-react'
 
 import { ConceptIcon as I } from '@/lib/icons'
 import { resolveIntent } from '@/lib/intents'
-import { listMyWorkspaces } from '@/lib/api/client'
-import { toWorkspace } from '@/lib/api/adapters'
-import { useSectionData } from '@/hooks/use-section-data'
-import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -19,14 +15,17 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
-import { HomeHeader } from '@/components/dashboard/home-header'
-import { HomeMetrics } from '@/components/dashboard/home-metrics'
+import {
+  ActiveMigrations,
+  FeatureCards,
+  NeedsAttentionPanel,
+  PlatformOverview,
+  RecentWorkspaces,
+  WelcomeBanner,
+} from '@/components/dashboard/renorisx-home'
 import { HomeKpis } from '@/components/shared/home-kpis'
-import { NeedsAttention } from '@/components/dashboard/needs-attention'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
-import { HomeWorkspacesTable } from '@/components/dashboard/home-workspaces-table'
 import { RecentActivity } from '@/components/dashboard/recent-activity'
-import { StorageOverview } from '@/components/dashboard/storage-overview'
 import { CreateFlow } from '@/components/workspace/create-flow'
 import { CommandBar } from '@/components/shared/command-bar'
 import { DataSourceBanner } from '@/components/shared/data-source'
@@ -70,7 +69,7 @@ export function HomeDashboard() {
   return (
     <>
       <div className="flex-1 overflow-auto">
-        <HomeBody key={refreshKey} onStart={start} onRefresh={() => setRefreshKey((k) => k + 1)} />
+        <HomeBody key={refreshKey} onStart={start} />
         <VersionFooter />
       </div>
 
@@ -86,45 +85,18 @@ export function HomeDashboard() {
   )
 }
 
-function HomeBody({
-  onStart,
-  onRefresh,
-}: {
-  onStart: (intent: string, seed?: string) => void
-  onRefresh: () => void
-}) {
-  const navigate = useShellNavigation()
+function HomeBody({ onStart }: { onStart: (intent: string, seed?: string) => void }) {
   const [describing, setDescribing] = useState(false)
 
-  // Every section reports independently: one endpoint failing while others
-  // succeed must still surface, or a partial outage looks like healthy data.
-  const [errors, setErrors] = useState<Record<string, string | null>>({})
-  const report = useCallback(
-    (key: string) => (message: string | null) =>
-      setErrors((previous) =>
-        previous[key] === message ? previous : { ...previous, [key]: message },
-      ),
-    [],
-  )
-  const apiError = useMemo(() => Object.values(errors).find(Boolean) ?? null, [errors])
-  const reportMetrics = useMemo(() => report('metrics'), [report])
-  const reportWorkspaces = useMemo(() => report('workspaces'), [report])
-  const reportActivity = useMemo(() => report('activity'), [report])
-
-  // One fetch feeds both "Needs your attention" and "My workspaces".
-  const { items: workspaces, loading } = useSectionData(
-    listMyWorkspaces,
-    toWorkspace,
-    reportWorkspaces,
-  )
+  // Sections load independently and say so in place when their source fails;
+  // the banner reports Recent activity, the one section without its own state.
+  const [activityError, setActivityError] = useState<string | null>(null)
 
   return (
     <>
-      <HomeHeader />
-
-      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-4 pt-3 pb-6 md:px-6 lg:px-8">
-        <HomeMetrics onError={reportMetrics} />
-        <HomeKpis />
+      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-4 pt-4 pb-6 md:px-6 lg:px-8">
+        <WelcomeBanner />
+        <FeatureCards />
 
         <CommandBar
           primary={{
@@ -159,29 +131,21 @@ function HomeBody({
           ]}
         />
 
-        <DataSourceBanner error={apiError} />
+        <PlatformOverview />
+        <HomeKpis />
 
-        <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)]">
-          <NeedsAttention
-            workspaces={workspaces}
-            loading={loading}
-            onStart={onStart}
-            onViewAll={() => navigate('my-workspaces')}
-          />
-          <StorageOverview />
+        <DataSourceBanner error={activityError} />
+
+        <div className="grid items-stretch gap-4 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
+          <RecentWorkspaces />
+          <ActiveMigrations />
+          <div className="lg:col-span-2 2xl:col-span-1">
+            <NeedsAttentionPanel />
+          </div>
         </div>
 
-        <HomeWorkspacesTable
-          workspaces={workspaces}
-          loading={loading}
-          onStart={onStart}
-          onViewAll={() => navigate('my-workspaces')}
-          onRefresh={onRefresh}
-          onError={reportWorkspaces}
-        />
-
         <Panel title="Recent activity" flush>
-          <RecentActivity onError={reportActivity} limit={5} />
+          <RecentActivity onError={setActivityError} limit={5} />
         </Panel>
       </div>
 

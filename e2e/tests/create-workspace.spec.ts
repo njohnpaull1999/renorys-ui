@@ -54,9 +54,7 @@ test.describe('dashboard', () => {
     const calls = recordApiCalls(page)
     await page.goto('/')
 
-    await expect(
-      page.getByRole('heading', { level: 1, name: /^(Good (morning|afternoon|evening)|Welcome back)/ }),
-    ).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /Welcome to RenOrisX/ })).toBeVisible()
 
     // The banner only renders when the app has no API configured or cannot
     // reach it. Its absence is the assertion that this is live data.
@@ -73,18 +71,16 @@ test.describe('dashboard', () => {
 
     expect(calls.some((c) => c.includes('/api/v1/workspaces'))).toBeTruthy()
     expect(calls.some((c) => c.includes('/api/v1/audit'))).toBeTruthy()
-    // "Needs your attention" is derived from the user's workspaces, not from
-    // /dashboard/pending-actions (whose access-review count is hard-coded
-    // server-side), so it must render from the workspaces call above.
-    await expect(page.getByTestId('needs-attention')).toBeVisible()
+    expect(calls.some((c) => c.includes('/api/v1/migrations'))).toBeTruthy()
+    expect(calls.some((c) => c.includes('/api/v1/governance/violations'))).toBeTruthy()
+    await expect(page.getByTestId('home-needs-attention')).toBeVisible()
 
-    // Seeded workspaces served by the API. Scoped to the table because the
-    // audit timeline also mentions this workspace as "GA · Project Atlas",
-    // and an unscoped text match resolves to both.
+    // Seeded workspaces served by the API, in Recent workspaces (governed name).
     await expect(
-      page.getByRole('row').filter({ hasText: 'Project Atlas' }),
+      page.getByTestId('home-recent-workspaces').getByRole('row').filter({ hasText: 'ProjectAtlas' }),
     ).toHaveCount(1)
-    await expect(page.getByText('Project Atlas', { exact: true })).toBeVisible()
+    // Feature availability is stated honestly: Copilot Governance isn't built.
+    await expect(page.getByTestId('feature-copilot')).toContainText('Planned')
     await page.screenshot({ path: 'screenshots/01-dashboard.png', fullPage: true })
   })
 })
@@ -178,7 +174,8 @@ test.describe('create a GADD deal site', () => {
 
     // Back on the dashboard, the workspace the conversation just created is there.
     await page.getByRole('button', { name: 'Back to Home' }).click()
-    await expect(page.getByText('Project Northwind').first()).toBeVisible()
+    // Recent workspaces shows the governed name, newest first.
+    await expect(page.getByTestId('home-recent-workspaces').getByText(/ProjectNorthwind/).first()).toBeVisible()
     await page.screenshot({ path: 'screenshots/05-dashboard-after.png', fullPage: true })
   })
 

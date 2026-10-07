@@ -13,6 +13,8 @@ export interface NavItem {
   /** Pages under this one, shown indented while any of them is open. The
    *  item itself opens the first. */
   children?: NavSubItem[]
+  /** A separate route (e.g. a RenOrisX module page) instead of a view. */
+  href?: string
 }
 
 export interface NavSubItem {
@@ -20,9 +22,16 @@ export interface NavSubItem {
   label: string
 }
 
+/** Which Microsoft 365 product mark a group shows beside its name. */
+export type NavGroupMark = 'power-platform' | 'copilot' | 'governance'
+
 export interface NavGroup {
   id: string
   label?: string
+  /** Collapsible: only one is open at a time, and the group holding the
+   *  current page opens by itself. Groups without a label are always shown. */
+  collapsible?: boolean
+  mark?: NavGroupMark
   items: NavItem[]
 }
 
@@ -33,7 +42,8 @@ export const navGroups: NavGroup[] = [
   },
   {
     id: 'workspaces',
-    label: 'Workspaces',
+    label: 'Workspace Governance',
+    collapsible: true,
     items: [
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: I.create },
@@ -41,30 +51,9 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
-    id: 'power-platform',
-    label: 'Power Platform',
-    items: [
-      { id: 'pp-overview', label: 'Overview', icon: I.powerPlatform },
-      { id: 'pp-environments', label: 'My Environments', icon: I.environment },
-      { id: 'pp-create-environment', label: 'Create Environment', icon: I.create },
-      { id: 'pp-apps', label: 'My Apps', icon: I.app },
-      { id: 'pp-flows', label: 'My Flows', icon: I.flow },
-    ],
-  },
-  {
-    id: 'ai-agents',
-    label: 'AI & Agents',
-    items: [
-      { id: 'ai-overview', label: 'Overview', icon: I.ai },
-      { id: 'ai-my-agents', label: 'My Agents', icon: I.agent },
-      { id: 'ai-create-agent', label: 'Create Agent', icon: I.createAgent },
-      { id: 'ai-manage-agents', label: 'Manage Agents', icon: I.manageAgents },
-      { id: 'ai-document-generator', label: 'AI Document Generator', icon: I.documentGenerator },
-    ],
-  },
-  {
     id: 'operations',
     label: 'Operations',
+    collapsible: true,
     items: [
       {
         id: 'migrations',
@@ -81,9 +70,39 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
+    id: 'power-platform',
+    label: 'Power Platform',
+    collapsible: true,
+    mark: 'power-platform',
+    items: [
+      { id: 'pp-overview', label: 'Overview', icon: I.powerPlatform },
+      { id: 'pp-environments', label: 'My Environments', icon: I.environment },
+      { id: 'pp-create-environment', label: 'Create Environment', icon: I.create },
+      { id: 'pp-apps', label: 'My Apps', icon: I.app },
+      { id: 'pp-flows', label: 'My Flows', icon: I.flow },
+    ],
+  },
+  {
+    id: 'ai-agents',
+    label: 'AI & Copilot',
+    collapsible: true,
+    mark: 'copilot',
+    items: [
+      { id: 'ai-overview', label: 'Overview', icon: I.ai },
+      { id: 'ai-my-agents', label: 'My Agents', icon: I.agent },
+      { id: 'ai-create-agent', label: 'Create Agent', icon: I.createAgent },
+      { id: 'ai-manage-agents', label: 'Manage Agents', icon: I.manageAgents },
+      { id: 'ai-document-generator', label: 'AI Document Generator', icon: I.documentGenerator },
+    ],
+  },
+  {
     id: 'governance',
     label: 'Governance',
+    collapsible: true,
+    mark: 'governance',
     items: [
+      // The RenOrisX Policies & Compliance module is its own page (/platform/policies).
+      { id: 'policies-compliance', label: 'Policies & Compliance', icon: I.policy, href: '/platform/policies' },
       { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview },
       { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
       { id: 'recertify-renew', label: 'Recertify & Renew', icon: I.recertify },
@@ -101,6 +120,7 @@ export const navGroups: NavGroup[] = [
   {
     id: 'administration',
     label: 'Administration',
+    collapsible: true,
     items: [
       { id: 'templates', label: 'Templates', icon: I.template },
       { id: 'policies', label: 'Policies', icon: I.policy },
@@ -110,6 +130,13 @@ export const navGroups: NavGroup[] = [
     ],
   },
 ]
+
+/** The group whose items (or sub-pages) include a page, if any. */
+export function groupOf(pageId: string): string | undefined {
+  return navGroups.find((g) =>
+    g.items.some((i) => i.id === pageId || (i.children ?? []).some((c) => c.id === pageId)),
+  )?.id
+}
 
 /** Every page id and its title, sub-pages included. A parent comes before its
  *  children, so an id shared with the first child takes the parent's title. */

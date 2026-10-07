@@ -37,8 +37,9 @@ test.describe('manage workspace', () => {
     const all = panel.getByRole('button', { name: /^All \(\d+\)$/ })
     await expect(all).toHaveAttribute('aria-pressed', 'true')
     const rows = panel.getByRole('listitem')
+    // Wait for the list to load before reading its count.
+    await expect.poll(async () => Number((await all.innerText()).match(/\d+/)![0])).toBeGreaterThan(1)
     const total = Number((await all.innerText()).match(/\d+/)![0])
-    expect(total).toBeGreaterThan(1)
 
     // By name.
     const search = panel.getByRole('textbox', { name: 'Search workspaces' })
