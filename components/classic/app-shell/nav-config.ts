@@ -36,7 +36,29 @@ export const navGroups: NavGroup[] = [
     items: [
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: I.create },
-      { id: 'manage-workspace', label: 'Manage Workspace', icon: I.manage },
+      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage },
+    ],
+  },
+  {
+    id: 'power-platform',
+    label: 'Power Platform',
+    items: [
+      { id: 'pp-overview', label: 'Overview', icon: I.powerPlatform },
+      { id: 'pp-environments', label: 'My Environments', icon: I.environment },
+      { id: 'pp-create-environment', label: 'Create Environment', icon: I.create },
+      { id: 'pp-apps', label: 'My Apps', icon: I.app },
+      { id: 'pp-flows', label: 'My Flows', icon: I.flow },
+    ],
+  },
+  {
+    id: 'ai-agents',
+    label: 'AI & Agents',
+    items: [
+      { id: 'ai-overview', label: 'Overview', icon: I.ai },
+      { id: 'ai-my-agents', label: 'My Agents', icon: I.agent },
+      { id: 'ai-create-agent', label: 'Create Agent', icon: I.createAgent },
+      { id: 'ai-manage-agents', label: 'Manage Agents', icon: I.manageAgents },
+      { id: 'ai-document-generator', label: 'AI Document Generator', icon: I.documentGenerator },
     ],
   },
   {
@@ -49,6 +71,8 @@ export const navGroups: NavGroup[] = [
         icon: I.migration,
         children: [
           { id: 'migrations', label: 'New Migration' },
+          { id: 'migration-assessment', label: 'Pre-Migration Assessment' },
+          { id: 'rot-detection', label: 'AI-Driven ROT Detection' },
           { id: 'migration-history', label: 'Migration History' },
         ],
       },
@@ -70,6 +94,7 @@ export const navGroups: NavGroup[] = [
         risk: true,
       },
       { id: 'approvals', label: 'Approvals', icon: I.approval, badge: 3 },
+      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
     ],
   },
   {

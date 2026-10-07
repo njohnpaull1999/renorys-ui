@@ -21,6 +21,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { HomeHeader } from '@/components/dashboard/home-header'
 import { HomeMetrics } from '@/components/dashboard/home-metrics'
+import { HomeKpis } from '@/components/shared/home-kpis'
 import { NeedsAttention } from '@/components/dashboard/needs-attention'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { HomeWorkspacesTable } from '@/components/dashboard/home-workspaces-table'
@@ -123,6 +124,7 @@ function HomeBody({
 
       <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-4 pt-3 pb-6 md:px-6 lg:px-8">
         <HomeMetrics onError={reportMetrics} />
+        <HomeKpis />
 
         <CommandBar
           primary={{

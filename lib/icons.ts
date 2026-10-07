@@ -37,6 +37,16 @@ import {
   Unlink,
   Users,
   type LucideIcon,
+  AppWindow,
+  Bot,
+  BotMessageSquare,
+  Boxes,
+  FileSearch,
+  Gauge,
+  Sparkles,
+  Tags,
+  WandSparkles,
+  Workflow,
 } from 'lucide-react'
 
 export const ConceptIcon = {
@@ -69,6 +79,21 @@ export const ConceptIcon = {
   /** Migration sources. SharePoint uses its product mark, `SharePointLogo`. */
   fileShare: FolderTree,
   onPremises: Server,
+  /** Power Platform: environments, apps and flows. */
+  powerPlatform: Boxes,
+  environment: Server,
+  app: AppWindow,
+  flow: Workflow,
+  /** AI & Agents. */
+  ai: Sparkles,
+  agent: Bot,
+  createAgent: BotMessageSquare,
+  manageAgents: Gauge,
+  documentGenerator: WandSparkles,
+  /** Pre-migration assessment and ROT detection. */
+  assessment: FileSearch,
+  /** Taxonomy / managed metadata. */
+  taxonomy: Tags,
 } satisfies Record<string, LucideIcon>
 
 /** Icons that *are* a status; always shown with a word (see StatusBadge). */

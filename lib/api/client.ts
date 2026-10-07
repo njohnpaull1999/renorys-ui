@@ -129,7 +129,7 @@ function fallbackMessage(status: number): string {
   return 'The request could not be completed.'
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (!isApiConfigured) {
     throw new ApiError(
       'No API is configured. Set NEXT_PUBLIC_POLARIS_API_URL to the PolarisX API origin.',
@@ -179,7 +179,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return (await response.json()) as T
 }
 
-const v1 = (path: string) => `/api/v1${path}`
+export const v1 = (path: string) => `/api/v1${path}`
 
 // --- reference data ------------------------------------------------------
 

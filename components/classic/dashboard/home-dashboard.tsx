@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/card'
 import { AICommandPanel } from '@/components/classic/dashboard/ai-command-panel'
 import { GovernanceOverview } from '@/components/classic/dashboard/governance-overview'
+import { HomeKpis } from '@/components/shared/home-kpis'
 import { PendingActions } from '@/components/classic/dashboard/pending-actions'
 import { MyWorkspacesTable } from '@/components/classic/dashboard/my-workspaces-table'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
@@ -81,6 +82,8 @@ export function HomeDashboard() {
             key={`metrics-${refreshKey}`}
             onError={reportMetrics}
           />
+
+          <HomeKpis key={`kpis-${refreshKey}`} />
 
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="flex flex-col gap-6 lg:col-span-2">

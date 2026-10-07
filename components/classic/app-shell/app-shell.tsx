@@ -9,6 +9,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { AppSidebar } from '@/components/classic/app-shell/app-sidebar'
 import { TopBar } from '@/components/classic/app-shell/top-bar'
 import { allNavPages } from '@/components/classic/app-shell/nav-config'
+import { renderSharedView } from '@/components/shared/views'
 import { NewMigrationPage } from '@/components/classic/operations/new-migration-page'
 import { MigrationHistoryPage } from '@/components/classic/operations/migration-history-page'
 import { ArchiveRestorePage } from '@/components/classic/operations/archive-restore-page'
@@ -138,7 +139,8 @@ export function AppShell({
   } else if (activeItem === 'recertify-renew') {
     content = <RecertifyRenewPage />
   } else {
-    content = <ComingSoon label={titleFor(activeItem)} />
+    // Pages shared by both themes (AI & Agents, Power Platform, assessment, taxonomy…).
+    content = renderSharedView(activeItem, navigate) ?? <ComingSoon label={titleFor(activeItem)} />
   }
 
   return (
