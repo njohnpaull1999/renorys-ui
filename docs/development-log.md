@@ -4695,6 +4695,24 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 — Merge and deploy (user request)
+
+- The user asked to "merge and deploy the code" while I was scoping the file-archiving question; that work isn't started, so it isn't included.
+- Fast-forwarded master to dev/rjp. Origin/master had no other commits, so no one else's work is affected.
+- Includes:
+  - Edit properties and submit refusals;
+  - the collapsible workspace list;
+  - the tpl-dms view fix;
+  - DMS content types in SharePoint at provisioning.
+- The content types haven't been verified on the tenant yet (IT-dmstest2-INT trial pending). A failure there is recorded as a control gap on the template step, not a failed provisioning.
+
+### 2026-10-07 — Approval in both places (scoping only)
+
+- The user wants the approval workflow on the real SharePoint files as well as in the Polaris Documents tab ("add, not move"), now if feasible, otherwise later.
+- Scoped it: the Document Status column, a polling sync on the existing 10-minute timer, a Graph copy to Published Documents, and notifications. It also needs a comments column and tenant testing that my permission settings block.
+- Recommended doing it after the content types are verified on IT-dmstest2-INT and deployed.
+- No code or tenant changes.
+
 ### 2026-10-07 — "yes": deploy the fixes; build DMS content types for SharePoint
 
 - **Deploy:**
