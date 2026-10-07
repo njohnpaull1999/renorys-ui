@@ -49,7 +49,7 @@ export function TopBar({ title }: { title: string }) {
             <Search className="text-muted-foreground" />
           </InputGroupAddon>
           <InputGroupInput
-            placeholder="Search workspaces, users, policies..."
+            placeholder="Search workspaces, agents, apps…"
             aria-label="Global search"
             className="text-[13px]"
           />

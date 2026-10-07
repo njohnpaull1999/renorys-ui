@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, ShieldCheck, UserCog } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, UserCog } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { ThemeMenuGroup } from '@/components/ui-theme'
@@ -35,7 +35,14 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { groupOf, navGroups, type NavGroupMark, type NavItem } from '@/components/app-shell/nav-config'
-import { CopilotIcon, PowerPlatformIcon } from '@/components/shared/m365-icons'
+import {
+  AdminIcon,
+  CopilotIcon,
+  GovernanceIcon,
+  MigrationIcon,
+  PowerPlatformIcon,
+  WorkspacesIcon,
+} from '@/components/shared/m365-icons'
 
 /**
  * The PolarisX navigation: deep navy rail, brand at the top, REN-IT
@@ -87,7 +94,7 @@ export function AppSidebar({
                   type="button"
                   onClick={() => setOpenGroup((g) => (g === group.id ? null : group.id))}
                   aria-expanded={open}
-                  className="mt-1.5 flex h-7 w-full items-center gap-2 rounded-md px-2.5 text-left text-xs font-semibold text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none group-data-[collapsible=icon]:hidden"
+                  className="mt-2 flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[11.5px] font-semibold text-sidebar-foreground/70 uppercase transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none group-data-[collapsible=icon]:hidden"
                   data-testid={`nav-group-${group.id}`}
                 >
                   {group.mark && <GroupMark mark={group.mark} />}
@@ -139,9 +146,19 @@ export function AppSidebar({
 
 /** The Microsoft 365 product mark beside a group name. */
 function GroupMark({ mark }: { mark: NavGroupMark }) {
-  if (mark === 'power-platform') return <PowerPlatformIcon className="size-4 shrink-0" />
-  if (mark === 'copilot') return <CopilotIcon className="size-4 shrink-0" />
-  return <ShieldCheck aria-hidden className="size-4 shrink-0 text-sidebar-primary" />
+  const Mark = {
+    workspaces: WorkspacesIcon,
+    operations: MigrationIcon,
+    'power-platform': PowerPlatformIcon,
+    copilot: CopilotIcon,
+    governance: GovernanceIcon,
+    administration: AdminIcon,
+  }[mark]
+  return (
+    <span className="inline-flex size-4 shrink-0">
+      <Mark className="size-full" />
+    </span>
+  )
 }
 
 /** One navigation entry, with its sub-pages while it or one of them is open. */
@@ -176,7 +193,7 @@ function NavEntry({
         tooltip={item.label}
         onClick={() => (item.href ? window.location.assign(item.href) : onNavigate(item.id))}
         className={cn(
-          'h-8 gap-2.5 rounded-md px-2.5 text-[13px] text-sidebar-foreground/80 transition-colors duration-150',
+          'h-9 gap-3 rounded-md px-3 text-sm text-sidebar-foreground/85 transition-colors duration-150 [&_svg]:size-[18px]',
           'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
           'data-active:bg-primary data-active:font-medium data-active:text-primary-foreground data-active:shadow-xs',
           expanded && 'text-sidebar-accent-foreground',

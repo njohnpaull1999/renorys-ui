@@ -1,11 +1,15 @@
-import type { LucideIcon } from 'lucide-react'
+import type { ComponentType } from 'react'
 
 import { ConceptIcon as I } from '@/lib/icons'
+import { AppsIcon, CopilotIcon, EnvironmentIcon, FlowsIcon, PowerPlatformIcon } from '@/components/shared/m365-icons'
+
+/** A line icon (lucide) or a colour product mark (`m365-icons`). */
+export type NavIcon = ComponentType<{ className?: string }>
 
 export interface NavItem {
   id: string
   label: string
-  icon: LucideIcon
+  icon: NavIcon
   /** A `/dashboard/metrics` id whose value is shown as the item's counter.
    *  Counters are only ever real: no metric, no counter. */
   metricId?: string
@@ -23,7 +27,7 @@ export interface NavSubItem {
 }
 
 /** Which Microsoft 365 product mark a group shows beside its name. */
-export type NavGroupMark = 'power-platform' | 'copilot' | 'governance'
+export type NavGroupMark = 'workspaces' | 'operations' | 'power-platform' | 'copilot' | 'governance' | 'administration'
 
 export interface NavGroup {
   id: string
@@ -44,6 +48,7 @@ export const navGroups: NavGroup[] = [
     id: 'workspaces',
     label: 'Workspace Governance',
     collapsible: true,
+    mark: 'workspaces',
     items: [
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: I.create },
@@ -54,6 +59,7 @@ export const navGroups: NavGroup[] = [
     id: 'operations',
     label: 'Operations',
     collapsible: true,
+    mark: 'operations',
     items: [
       {
         id: 'migrations',
@@ -75,11 +81,11 @@ export const navGroups: NavGroup[] = [
     collapsible: true,
     mark: 'power-platform',
     items: [
-      { id: 'pp-overview', label: 'Overview', icon: I.powerPlatform },
-      { id: 'pp-environments', label: 'My Environments', icon: I.environment },
+      { id: 'pp-overview', label: 'Overview', icon: PowerPlatformIcon },
+      { id: 'pp-environments', label: 'My Environments', icon: EnvironmentIcon },
       { id: 'pp-create-environment', label: 'Create Environment', icon: I.create },
-      { id: 'pp-apps', label: 'My Apps', icon: I.app },
-      { id: 'pp-flows', label: 'My Flows', icon: I.flow },
+      { id: 'pp-apps', label: 'My Apps', icon: AppsIcon },
+      { id: 'pp-flows', label: 'My Flows', icon: FlowsIcon },
     ],
   },
   {
@@ -88,7 +94,7 @@ export const navGroups: NavGroup[] = [
     collapsible: true,
     mark: 'copilot',
     items: [
-      { id: 'ai-overview', label: 'Overview', icon: I.ai },
+      { id: 'ai-overview', label: 'Overview', icon: CopilotIcon },
       { id: 'ai-my-agents', label: 'My Agents', icon: I.agent },
       { id: 'ai-create-agent', label: 'Create Agent', icon: I.createAgent },
       { id: 'ai-manage-agents', label: 'Manage Agents', icon: I.manageAgents },
@@ -121,6 +127,7 @@ export const navGroups: NavGroup[] = [
     id: 'administration',
     label: 'Administration',
     collapsible: true,
+    mark: 'administration',
     items: [
       { id: 'templates', label: 'Templates', icon: I.template },
       { id: 'policies', label: 'Policies', icon: I.policy },

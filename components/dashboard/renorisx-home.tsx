@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, BadgeCheck, ChevronRight, ClipboardCheck, KeyRound, MoreHorizontal, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { ArrowRight, ChevronRight, Clock, FileText, Hexagon, MoreHorizontal, TriangleAlert, Users } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useApi } from '@/hooks/use-api'
@@ -13,7 +13,7 @@ import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { ToneBadge, type Tone } from '@/components/shared/status'
 import { WorkspaceTypeChip, WorkspaceTypeMark } from '@/components/shared/product-marks'
-import { AgentIcon, PowerPlatformIcon } from '@/components/shared/m365-icons'
+import { AgentIcon, CopilotIcon, PowerPlatformIcon } from '@/components/shared/m365-icons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -25,41 +25,40 @@ import {
 
 /* ------------------------------------------------------------------ banner */
 
-/** "Welcome to RenOrisX": the supplied cloud artwork and Microsoft 365 product logos. */
+/** "Welcome to RenOrisX": light blue, the supplied wave artwork, and the Microsoft 365 products it governs. */
 export function WelcomeBanner() {
   return (
     <section
       aria-label="Welcome"
-      className="relative min-h-40 overflow-hidden rounded-xl border border-border/70 bg-card px-6 py-7 shadow-xs md:px-8"
+      className="relative min-h-40 overflow-hidden rounded-xl border border-brand/15 bg-gradient-to-r from-card via-brand-muted/50 to-brand-muted px-6 py-7 shadow-xs md:px-8"
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- static brand artwork */}
       <img
         src="/brand/renorisx/hero-clouds.png"
         alt=""
         aria-hidden
-        className="pointer-events-none absolute -top-2 right-0 hidden h-[118%] w-auto max-w-[55%] object-contain object-right opacity-90 lg:block"
+        className="pointer-events-none absolute right-0 bottom-0 hidden h-full w-auto max-w-[62%] object-contain object-right-bottom opacity-45 lg:block"
       />
       <div className="relative z-10 max-w-2xl">
-        <h1 className="text-[28px] leading-9 font-bold tracking-tight text-foreground md:text-[32px]">
-          Welcome to <span className="text-primary">RenOrisX</span>
+        <h1 className="text-[32px] leading-10 font-bold tracking-tight text-foreground md:text-[36px]">
+          Welcome to <span className="text-foreground">RenOris</span>
+          <span className="text-primary">X</span>
         </h1>
-        <p className="mt-1 text-[15px] font-semibold text-foreground/80">Microsoft 365 Governance &amp; Data Platform</p>
+        <p className="mt-1 text-lg font-medium text-foreground/80">Microsoft 365 Governance &amp; Data Platform</p>
         <p className="mt-2 text-sm text-muted-foreground">
           Govern workspaces, automate operations and protect your Microsoft 365 environment.
         </p>
       </div>
-      <div aria-hidden className="pointer-events-none absolute top-1/2 right-10 hidden -translate-y-1/2 items-center gap-3 lg:flex">
-        {['sharepoint', 'exchange', 'teams', 'onedrive'].map((k, i) => (
-          // eslint-disable-next-line @next/next/no-img-element -- static brand asset
-          <img
-            key={k}
-            src={`/brand/renorisx/${k}.png`}
-            alt=""
-            width={64}
-            height={64}
-            className={cn('size-14 object-contain drop-shadow-sm xl:size-16', i % 2 === 1 && 'translate-y-3')}
-          />
-        ))}
+      <div aria-hidden className="pointer-events-none absolute top-1/2 right-8 hidden -translate-y-1/2 items-center gap-5 lg:flex xl:right-12 xl:gap-7">
+        <Art name="sharepoint" className="size-16 translate-y-3 drop-shadow-md" />
+        <Art name="teams" className="size-16 -translate-y-3 drop-shadow-md" />
+        <span className="inline-flex size-16 translate-y-2 drop-shadow-md">
+          <CopilotIcon className="size-full" />
+        </span>
+        <span className="inline-flex size-16 -translate-y-4 drop-shadow-md">
+          <PowerPlatformIcon className="size-full" />
+        </span>
+        <Art name="onedrive" className="size-16 translate-y-3 drop-shadow-md" />
       </div>
     </section>
   )
@@ -100,7 +99,7 @@ const FEATURES: Feature[] = [
     id: 'workspaces',
     title: 'Workspace Governance',
     description: 'Create, manage and govern SharePoint and Teams workspaces.',
-    icon: <Art name="workspaces" />,
+    icon: <Art name="sharepoint" className="size-14" />,
     availability: 'Available',
     view: 'my-workspaces',
   },
@@ -108,7 +107,7 @@ const FEATURES: Feature[] = [
     id: 'migrations',
     title: 'Migrations',
     description: 'File share and SharePoint Online migrations, with pre-migration assessment.',
-    icon: <Art name="migration" />,
+    icon: <Art name="migration" className="size-14" />,
     availability: 'Available',
     view: 'migrations',
   },
@@ -116,7 +115,7 @@ const FEATURES: Feature[] = [
     id: 'archive',
     title: 'Archive & Restore',
     description: 'Archive inactive Microsoft 365 content and restore it when required.',
-    icon: <Art name="archive" />,
+    icon: <Art name="archive" className="size-14" />,
     availability: 'Available',
     view: 'archive-restore',
   },
@@ -124,7 +123,7 @@ const FEATURES: Feature[] = [
     id: 'power-platform',
     title: 'Power Platform Governance',
     description: 'Request environments and review your apps and flows against DLP policy.',
-    icon: <span className="inline-flex size-11"><PowerPlatformIcon className="size-full" /></span>,
+    icon: <span className="inline-flex size-14"><PowerPlatformIcon className="size-full" /></span>,
     availability: 'Preview',
     note: 'The Power Platform admin connection is not configured yet: environments, apps and flows are demo data and environment creation is simulated.',
     view: 'pp-overview',
@@ -133,7 +132,7 @@ const FEATURES: Feature[] = [
     id: 'copilot',
     title: 'Copilot Governance',
     description: 'Govern Copilot access, notebooks and AI content with compliance controls.',
-    icon: <Art name="ai" />,
+    icon: <span className="inline-flex size-14"><CopilotIcon className="size-full" /></span>,
     availability: 'Planned',
     note: 'Not built yet.',
   },
@@ -141,7 +140,7 @@ const FEATURES: Feature[] = [
     id: 'agents',
     title: 'AI Agent Governance',
     description: 'Create, review and manage AI agents with ownership, audience and data controls.',
-    icon: <span className="inline-flex size-11"><AgentIcon className="size-full" /></span>,
+    icon: <span className="inline-flex size-14"><AgentIcon className="size-full" /></span>,
     availability: 'Preview',
     note: 'Agents are RenOrisX-managed records; Copilot Studio publishing is simulated until it is connected.',
     view: 'ai-manage-agents',
@@ -156,7 +155,7 @@ export function FeatureCards() {
         const enabled = Boolean(f.view)
         const body = (
           <>
-            <div className="flex h-12 items-center">{f.icon}</div>
+            <div className="flex h-14 items-center">{f.icon}</div>
             <h3 className="mt-3 text-[15px] leading-5 font-semibold text-foreground">{f.title}</h3>
             <p className="mt-1.5 line-clamp-3 flex-1 text-[13px] leading-5 text-muted-foreground">{f.description}</p>
             <div className="mt-3 flex items-center justify-between">
@@ -201,6 +200,7 @@ function OverviewStat({
   icon,
   value,
   label,
+  title,
   sub,
   subTone,
   loading,
@@ -208,12 +208,14 @@ function OverviewStat({
   icon: ReactNode
   value: string | null
   label: string
+  /** Tooltip, e.g. why a figure isn't shown. */
+  title?: string
   sub?: string | null
   subTone?: 'danger' | 'muted'
   loading: boolean
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+    <div className="flex min-w-0 items-center gap-3 px-4 py-3" title={title}>
       <span className="shrink-0">{icon}</span>
       <div className="min-w-0">
         {loading ? (
@@ -249,36 +251,37 @@ export function PlatformOverview() {
       <div className="grid grid-cols-1 divide-border/70 sm:grid-cols-2 lg:grid-cols-5 lg:divide-x">
         <OverviewStat
           loading={workspaces.loading}
-          icon={<Art name="workspaces" className="size-9" />}
+          icon={<Art name="workspaces" className="size-10" />}
           value={workspaces.data ? String(workspaces.data.length) : null}
           label="Managed workspaces"
         />
         <OverviewStat
           loading={violations.loading}
-          icon={<Art name="insights" className="size-9" />}
-          value={violatingWorkspaces != null ? String(violatingWorkspaces) : null}
-          label="Workspaces with violations"
-          sub={violations.data ? `${violations.data.length} failing rule${violations.data.length === 1 ? '' : 's'}` : null}
-          subTone={violations.data?.length ? 'danger' : 'muted'}
+          icon={<Art name="policies" className="size-10" />}
+          value={null}
+          label="Active policies"
+          title="No policy-rule count is reported yet"
+          sub={violatingWorkspaces != null ? `${violatingWorkspaces} workspace${violatingWorkspaces === 1 ? '' : 's'} with violations` : null}
+          subTone={violatingWorkspaces ? 'danger' : 'muted'}
         />
         <OverviewStat
           loading={agents.loading}
-          icon={<Art name="ai" className="size-9" />}
+          icon={<Art name="insights" className="size-10" />}
           value={activeAgents ? String(activeAgents.length) : null}
           label={demoAgents ? 'Active agents · demo' : 'Active agents'}
-          sub={atRisk ? `${atRisk} need review` : null}
+          sub={atRisk ? `${atRisk} at risk` : null}
           subTone="danger"
         />
         <OverviewStat
           loading={migrations.loading}
-          icon={<Art name="migration" className="size-9" />}
+          icon={<Art name="migration" className="size-10" />}
           value={running != null ? String(running) : null}
           label="Active migrations"
           sub={migrations.data ? `${migrations.data.length} in history` : null}
         />
         <OverviewStat
           loading={false}
-          icon={<Art name="archive" className="size-9" />}
+          icon={<Art name="archive" className="size-10" />}
           value={null}
           label="Archived data"
           sub="Not reported yet"
@@ -512,17 +515,17 @@ export function NeedsAttentionPanel() {
   const items: { id: string; icon: ReactNode; count: number | null; label: string; view: string; loading: boolean; tone: string }[] = [
     {
       id: 'violations',
-      icon: <ShieldAlert className="size-5 text-destructive" aria-hidden />,
+      icon: <TriangleAlert className="size-5 text-destructive" aria-hidden />,
       count: violations.data?.length ?? null,
-      // Failing rules (the sidebar badge counts workspaces in Policy Violation status).
-      label: 'Failing policy rules',
+      // Each failing rule (the sidebar badge counts workspaces in Policy Violation status).
+      label: 'Policy violations',
       view: 'policy-violations',
       loading: violations.loading,
       tone: 'text-destructive',
     },
     {
       id: 'unique',
-      icon: <KeyRound className="size-5 text-warning" aria-hidden />,
+      icon: <Hexagon className="size-5 text-warning" aria-hidden />,
       count: scans.data ? scans.data.filter((s) => s.uniqueCount > 0).length : null,
       label: 'Workspaces with unique permissions',
       view: 'access-reviews',
@@ -531,25 +534,25 @@ export function NeedsAttentionPanel() {
     },
     {
       id: 'reviews',
-      icon: <ShieldCheck className="size-5 text-primary" aria-hidden />,
+      icon: <Users className="size-5 text-primary" aria-hidden />,
       count: reviews.data ? reviews.data.filter((r) => r.state === 'Due' && r.canReview).length : null,
-      label: 'Access reviews pending',
+      label: 'Access review pending',
       view: 'access-reviews',
       loading: reviews.loading,
       tone: 'text-primary',
     },
     {
       id: 'certifications',
-      icon: <BadgeCheck className="size-5 text-governance" aria-hidden />,
+      icon: <Clock className="size-5 text-governance" aria-hidden />,
       count: metrics.data?.find((m) => m.id === 'm-cert')?.value ?? null,
-      label: 'Certifications due',
+      label: 'Certifications expiring',
       view: 'certifications',
       loading: metrics.loading,
       tone: 'text-governance',
     },
     {
       id: 'approvals',
-      icon: <ClipboardCheck className="size-5 text-primary" aria-hidden />,
+      icon: <FileText className="size-5 text-primary" aria-hidden />,
       count: approvals.data?.pending.length ?? null,
       label: 'Approvals pending',
       view: 'approvals',

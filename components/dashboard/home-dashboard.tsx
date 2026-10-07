@@ -98,6 +98,18 @@ function HomeBody({ onStart }: { onStart: (intent: string, seed?: string) => voi
         <WelcomeBanner />
         <FeatureCards />
 
+        <PlatformOverview />
+
+        <DataSourceBanner error={activityError} />
+
+        <div className="grid items-stretch gap-4 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
+          <RecentWorkspaces />
+          <ActiveMigrations />
+          <div className="lg:col-span-2 2xl:col-span-1">
+            <NeedsAttentionPanel />
+          </div>
+        </div>
+
         <CommandBar
           primary={{
             id: 'create',
@@ -131,18 +143,7 @@ function HomeBody({ onStart }: { onStart: (intent: string, seed?: string) => voi
           ]}
         />
 
-        <PlatformOverview />
         <HomeKpis />
-
-        <DataSourceBanner error={activityError} />
-
-        <div className="grid items-stretch gap-4 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
-          <RecentWorkspaces />
-          <ActiveMigrations />
-          <div className="lg:col-span-2 2xl:col-span-1">
-            <NeedsAttentionPanel />
-          </div>
-        </div>
 
         <Panel title="Recent activity" flush>
           <RecentActivity onError={setActivityError} limit={5} />

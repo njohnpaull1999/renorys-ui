@@ -280,6 +280,33 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 · Redesign matched to the mockup (sidebar icons, all-caps groups, product marks)
+
+**What:**
+- **Sidebar:**
+  - all-caps group headings, each with an icon: Workspace Governance (tiles), Operations (migration arrows), Power Platform, AI & Copilot, Governance (shield), Administration (gear);
+  - colour product icons on Power Platform Overview / Environments / Apps / Flows and AI Overview (`m365-icons.tsx`: `EnvironmentIcon`, `AppsIcon`, `FlowsIcon`, `GovernanceIcon`, `WorkspacesIcon`, `AdminIcon`, fuller `CopilotIcon`);
+  - rows h-9 with 18px icons;
+  - Modern sidebar width 14rem → 17rem (`--shell-sidebar-width`, used only by the Modern shell).
+- **Home:**
+  - the banner is light blue with the supplied wave artwork faded, and SharePoint, Teams, Copilot, Power Platform and OneDrive logos, as in the mockup;
+  - cards use the SharePoint, migration, archive, Power Platform, Copilot and agent marks;
+  - Platform overview follows the mockup's order: workspaces, active policies (not reported; the sub-line shows workspaces with violations), active agents, migrations, archived data;
+  - Needs attention uses the mockup's wording and coloured icons;
+  - the command bar, KPI row and recent activity sit below the mockup sections.
+- **Top bar:** search placeholder "Search workspaces, agents, apps…".
+
+**Why:** the user asked for the page to look exactly like the mockup, with icons for Workspace and Operations and the other small icons.
+
+**Kept honest despite the mockup:**
+- Copilot Governance stays "Planned", not "New".
+- Power Platform stays "Preview", not "Available".
+- Active policies and Archived data show no invented figures.
+- The migrations description doesn't claim On-Premises.
+
+**Rejected:**
+- Removing the command bar and KPI row (existing functions, and the user's earlier spec 17).
+
 ### 2026-10-07 · Redesign uses the supplied RenOrisX artwork
 
 **What:**
@@ -4783,6 +4810,20 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-07 — Redesign matched to the mockup (preview, not pushed)
+
+- **Changed:**
+  - `components/shared/m365-icons.tsx`, `components/app-shell/nav-config.ts`, `components/app-shell/app-sidebar.tsx`, `components/app-shell/top-bar.tsx`;
+  - `app/globals.css` (Modern sidebar width only);
+  - `components/dashboard/renorisx-home.tsx`, `components/dashboard/home-dashboard.tsx`.
+- **Checks:**
+  - `tsc` clean;
+  - `check:design`: the 4 known issues;
+  - `pnpm build` passed;
+  - E2E: 7 passed, 1 skipped;
+  - screenshots of Home and the expanded Power Platform group, with no page errors.
+- Committed on `feature/renorisx-home-redesign`; not pushed, merged or deployed.
 
 ### 2026-10-07 — Redesign: original artwork restored (preview, not pushed)
 

@@ -92,18 +92,23 @@ export function CopilotIcon(props: IconProps) {
     <Svg {...props}>
       <defs>
         <linearGradient id={`${id}a`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#1e8fff" />
-          <stop offset=".55" stopColor="#3cc6a8" />
-          <stop offset="1" stopColor="#7fd34f" />
+          <stop offset="0" stopColor="#0f6cbd" />
+          <stop offset=".45" stopColor="#1fa5e8" />
+          <stop offset="1" stopColor="#38c88a" />
         </linearGradient>
         <linearGradient id={`${id}b`} x1="1" y1="1" x2="0" y2="0">
-          <stop offset="0" stopColor="#ff8c3b" />
-          <stop offset=".5" stopColor="#f2457f" />
+          <stop offset="0" stopColor="#ffb02e" />
+          <stop offset=".45" stopColor="#f2457f" />
           <stop offset="1" stopColor="#8c4be0" />
         </linearGradient>
+        <linearGradient id={`${id}c`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#5b8def" stopOpacity=".9" />
+          <stop offset="1" stopColor="#c04ad6" stopOpacity=".9" />
+        </linearGradient>
       </defs>
-      <path d="M16.5 5H30c3.2 0 5.8 2.1 6.6 5.2L41 27H24.6c-3.2 0-5.9-2.1-6.7-5.2L13.6 9C13 6.9 14.4 5 16.5 5z" fill={`url(#${id}a)`} />
-      <path d="M31.5 43H18c-3.2 0-5.8-2.1-6.6-5.2L7 21h16.4c3.2 0 5.9 2.1 6.7 5.2L34.4 39c.6 2.1-.8 4-2.9 4z" fill={`url(#${id}b)`} opacity=".95" />
+      <path d="M17.2 4h13c3.4 0 6.2 2.2 7 5.4l4.3 16.9c.3 1.3-.6 2.5-1.9 2.5H25.4c-3.4 0-6.3-2.3-7.1-5.6L12.9 8.6C12.3 6.2 14.6 4 17.2 4z" fill={`url(#${id}a)`} />
+      <path d="M30.8 44h-13c-3.4 0-6.2-2.2-7-5.4L6.5 21.7c-.3-1.3.6-2.5 1.9-2.5h14.2c3.4 0 6.3 2.3 7.1 5.6l5.4 14.6c.6 2.4-1.7 4.6-4.3 4.6z" fill={`url(#${id}b)`} />
+      <path d="M18.6 19.2h4c3.4 0 6.3 2.3 7.1 5.6l.7 1.9c-1.4 1.3-3.2 2.1-5 2.1-3.4 0-6.3-2.3-7.1-5.6z" fill={`url(#${id}c)`} />
     </Svg>
   )
 }
@@ -171,6 +176,88 @@ export function OneDriveIcon(props: IconProps) {
         </linearGradient>
       </defs>
       <path d="M19 15a11 11 0 0 1 19.6 5.2A8.5 8.5 0 0 1 38 37H12a9 9 0 0 1-1.5-17.9A11 11 0 0 1 19 15z" fill={`url(#${id}a)`} />
+    </Svg>
+  )
+}
+
+/** Power Platform environment: green stacked layers. */
+export function EnvironmentIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M24 6 42 14.5 24 23 6 14.5z" fill="#2fb36b" />
+      <path d="M6 22.5 24 31l18-8.5-5.2-2.4L24 26.2 11.2 20.1z" fill="#1f9d57" />
+      <path d="M6 30.5 24 39l18-8.5-5.2-2.4L24 34.2 11.2 28.1z" fill="#16804a" />
+    </Svg>
+  )
+}
+
+/** Power Apps: a magenta-to-purple app window. */
+export function AppsIcon(props: IconProps) {
+  const id = useId()
+  return (
+    <Svg {...props}>
+      <defs>
+        <linearGradient id={`${id}a`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#e84a8a" />
+          <stop offset="1" stopColor="#8a2fbf" />
+        </linearGradient>
+      </defs>
+      <rect x="5" y="7" width="38" height="34" rx="7" fill={`url(#${id}a)`} />
+      <rect x="10" y="17" width="28" height="19" rx="3" fill="#fff" opacity=".92" />
+      <circle cx="11.5" cy="12" r="1.8" fill="#fff" />
+      <circle cx="17" cy="12" r="1.8" fill="#fff" />
+    </Svg>
+  )
+}
+
+/** Power Automate flows: two blue chevrons. */
+export function FlowsIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M6 8h16l12 16-12 16H6l12-16z" fill="#0f6cbd" />
+      <path d="M22 8h12l10 16-10 16H22l12-16z" fill="#4aa3f0" />
+    </Svg>
+  )
+}
+
+/** Governance: a blue shield with a check. */
+export function GovernanceIcon(props: IconProps) {
+  const id = useId()
+  return (
+    <Svg {...props}>
+      <defs>
+        <linearGradient id={`${id}a`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#4aa3f0" />
+          <stop offset="1" stopColor="#1f5fd6" />
+        </linearGradient>
+      </defs>
+      <path d="M24 4 40 10v12c0 10.5-6.8 18.4-16 22-9.2-3.6-16-11.5-16-22V10z" fill={`url(#${id}a)`} />
+      <path d="m16.5 24 5 5 10-10" fill="none" stroke="#fff" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  )
+}
+
+/** Workspaces: a blue tile grid. */
+export function WorkspacesIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="6" y="6" width="16" height="16" rx="4" fill="#0f6cbd" />
+      <rect x="26" y="6" width="16" height="16" rx="4" fill="#4aa3f0" />
+      <rect x="6" y="26" width="16" height="16" rx="4" fill="#4aa3f0" />
+      <rect x="26" y="26" width="16" height="16" rx="4" fill="#038387" />
+    </Svg>
+  )
+}
+
+/** Administration: a slate gear. */
+export function AdminIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path
+        d="M27.5 4l1.2 5a15 15 0 0 1 4 2.3l4.9-1.6 3.5 6.1-3.8 3.4a15 15 0 0 1 0 4.6l3.8 3.4-3.5 6.1-4.9-1.6a15 15 0 0 1-4 2.3l-1.2 5h-7l-1.2-5a15 15 0 0 1-4-2.3l-4.9 1.6-3.5-6.1 3.8-3.4a15 15 0 0 1 0-4.6L6.9 19.8l3.5-6.1 4.9 1.6a15 15 0 0 1 4-2.3l1.2-5z"
+        fill="#7c8ba1"
+      />
+      <circle cx="24" cy="24" r="6.5" fill="#fff" />
     </Svg>
   )
 }
