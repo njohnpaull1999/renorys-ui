@@ -280,6 +280,17 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 · Redesign uses the supplied RenOrisX artwork
+
+**What:**
+- The Home banner uses the supplied cloud/mountain illustration (`public/brand/renorisx/hero-clouds.png`) and the supplied SharePoint, Exchange, Teams and OneDrive logos, as `/platform` does.
+- Feature cards and Platform overview use the supplied icons (`workspaces`, `migration`, `archive`, `insights`, `ai`).
+- Power Platform and AI Agent Governance keep drawn marks, because no supplied artwork exists for them.
+
+**Why:** the user pointed out the missing mountain artwork and that the icons weren't the originals. This overrides the brief's "no mountain illustrations" line.
+
+**Rejected:** keeping the hand-drawn SVGs where originals exist.
+
 ### 2026-10-07 · RenOrisX Home and navigation redesign (Modern theme, branch feature/renorisx-home-redesign)
 
 **What** (front end only, Modern theme only; Classic and `/platform` unchanged):
@@ -4772,6 +4783,12 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-07 — Redesign: original artwork restored (preview, not pushed)
+
+- **Changed:** `components/dashboard/renorisx-home.tsx`. The banner, feature cards and Platform overview now use `public/brand/renorisx/*.png`; unused helpers and imports removed.
+- **Checks:** `tsc` clean; `check:design` only the 4 known issues; navigation and screenshot script re-run with no page errors.
+- Committed on `feature/renorisx-home-redesign` only; not pushed, merged or deployed.
 
 ### 2026-10-07 — RenOrisX Home & navigation redesign (preview, not pushed)
 

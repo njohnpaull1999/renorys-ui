@@ -1,11 +1,10 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, ChevronRight, MoreHorizontal, ShieldAlert, ShieldCheck, Users, BadgeCheck, ClipboardCheck, KeyRound } from 'lucide-react'
+import { ArrowRight, BadgeCheck, ChevronRight, ClipboardCheck, KeyRound, MoreHorizontal, ShieldAlert, ShieldCheck } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useApi } from '@/hooks/use-api'
-import { useCurrentUser } from '@/hooks/use-current-user'
 import { getMetrics, listMigrations, listMyWorkspaces, listPermissionScans, listWorkspaces } from '@/lib/api/client'
 import type { ApiWorkspace, MigrationJob, MigrationStatus } from '@/lib/api/types'
 import { listAgents } from '@/lib/api/agents'
@@ -14,16 +13,7 @@ import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { ToneBadge, type Tone } from '@/components/shared/status'
 import { WorkspaceTypeChip, WorkspaceTypeMark } from '@/components/shared/product-marks'
-import {
-  AgentIcon,
-  AzureStorageIcon,
-  CopilotIcon,
-  MigrationIcon,
-  OneDriveIcon,
-  PowerPlatformIcon,
-  SharePointIcon,
-  TeamsIcon,
-} from '@/components/shared/m365-icons'
+import { AgentIcon, PowerPlatformIcon } from '@/components/shared/m365-icons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -35,33 +25,51 @@ import {
 
 /* ------------------------------------------------------------------ banner */
 
-/** "Welcome to RenOrisX" with the Microsoft 365 products it governs. */
+/** "Welcome to RenOrisX": the supplied cloud artwork and Microsoft 365 product logos. */
 export function WelcomeBanner() {
-  const { user } = useCurrentUser()
-  const first = user?.displayName?.split(/\s+/)[0]
   return (
     <section
       aria-label="Welcome"
-      className="relative overflow-hidden rounded-xl border border-brand/15 bg-gradient-to-r from-card via-brand-muted/60 to-brand-muted px-6 py-6 shadow-xs md:px-8"
+      className="relative min-h-40 overflow-hidden rounded-xl border border-border/70 bg-card px-6 py-7 shadow-xs md:px-8"
     >
+      {/* eslint-disable-next-line @next/next/no-img-element -- static brand artwork */}
+      <img
+        src="/brand/renorisx/hero-clouds.png"
+        alt=""
+        aria-hidden
+        className="pointer-events-none absolute -top-2 right-0 hidden h-[118%] w-auto max-w-[55%] object-contain object-right opacity-90 lg:block"
+      />
       <div className="relative z-10 max-w-2xl">
         <h1 className="text-[28px] leading-9 font-bold tracking-tight text-foreground md:text-[32px]">
           Welcome to <span className="text-primary">RenOrisX</span>
-          {first ? <span className="sr-only">, {first}</span> : null}
         </h1>
-        <p className="mt-1 text-[15px] font-medium text-foreground/80">Microsoft 365 Governance &amp; Data Platform</p>
+        <p className="mt-1 text-[15px] font-semibold text-foreground/80">Microsoft 365 Governance &amp; Data Platform</p>
         <p className="mt-2 text-sm text-muted-foreground">
           Govern workspaces, automate operations and protect your Microsoft 365 environment.
         </p>
       </div>
-      <div aria-hidden className="pointer-events-none absolute inset-y-0 right-4 hidden items-center gap-3 md:flex lg:right-8 lg:gap-5">
-        <span className="inline-flex size-12 drop-shadow-sm lg:size-14"><SharePointIcon className="size-full" /></span>
-        <span className="inline-flex size-12 -translate-y-3 drop-shadow-sm lg:size-14"><TeamsIcon className="size-full" /></span>
-        <span className="inline-flex size-12 translate-y-2 drop-shadow-sm lg:size-14"><CopilotIcon className="size-full" /></span>
-        <span className="inline-flex size-12 -translate-y-2 drop-shadow-sm lg:size-14"><PowerPlatformIcon className="size-full" /></span>
-        <span className="inline-flex size-12 translate-y-3 drop-shadow-sm lg:size-14"><OneDriveIcon className="size-full" /></span>
+      <div aria-hidden className="pointer-events-none absolute top-1/2 right-10 hidden -translate-y-1/2 items-center gap-3 lg:flex">
+        {['sharepoint', 'exchange', 'teams', 'onedrive'].map((k, i) => (
+          // eslint-disable-next-line @next/next/no-img-element -- static brand asset
+          <img
+            key={k}
+            src={`/brand/renorisx/${k}.png`}
+            alt=""
+            width={64}
+            height={64}
+            className={cn('size-14 object-contain drop-shadow-sm xl:size-16', i % 2 === 1 && 'translate-y-3')}
+          />
+        ))}
       </div>
     </section>
+  )
+}
+
+/** One of the supplied RenOrisX icons (public/brand/renorisx). */
+function Art({ name, className = 'size-12' }: { name: string; className?: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- static brand asset
+    <img src={`/brand/renorisx/${name}.png`} alt="" aria-hidden width={48} height={48} className={cn('object-contain', className)} />
   )
 }
 
@@ -92,16 +100,7 @@ const FEATURES: Feature[] = [
     id: 'workspaces',
     title: 'Workspace Governance',
     description: 'Create, manage and govern SharePoint and Teams workspaces.',
-    icon: (
-      <span className="relative inline-flex size-12">
-        <span className="size-10">
-          <SharePointIcon className="size-full" />
-        </span>
-        <span className="absolute -right-1 bottom-0 size-7">
-          <TeamsIcon className="size-full" />
-        </span>
-      </span>
-    ),
+    icon: <Art name="workspaces" />,
     availability: 'Available',
     view: 'my-workspaces',
   },
@@ -109,7 +108,7 @@ const FEATURES: Feature[] = [
     id: 'migrations',
     title: 'Migrations',
     description: 'File share and SharePoint Online migrations, with pre-migration assessment.',
-    icon: <span className="inline-flex size-11"><MigrationIcon className="size-full" /></span>,
+    icon: <Art name="migration" />,
     availability: 'Available',
     view: 'migrations',
   },
@@ -117,7 +116,7 @@ const FEATURES: Feature[] = [
     id: 'archive',
     title: 'Archive & Restore',
     description: 'Archive inactive Microsoft 365 content and restore it when required.',
-    icon: <span className="inline-flex size-11"><AzureStorageIcon className="size-full" /></span>,
+    icon: <Art name="archive" />,
     availability: 'Available',
     view: 'archive-restore',
   },
@@ -134,7 +133,7 @@ const FEATURES: Feature[] = [
     id: 'copilot',
     title: 'Copilot Governance',
     description: 'Govern Copilot access, notebooks and AI content with compliance controls.',
-    icon: <span className="inline-flex size-11"><CopilotIcon className="size-full" /></span>,
+    icon: <Art name="ai" />,
     availability: 'Planned',
     note: 'Not built yet.',
   },
@@ -231,20 +230,6 @@ function OverviewStat({
   )
 }
 
-/** A product mark at overview size (marks are not interface icons). */
-function MarkBox({ children }: { children: ReactNode }) {
-  return <span className="inline-flex size-9">{children}</span>
-}
-
-/** An interface icon in the same slot as a product mark, for figures without one. */
-function StatTile({ tone, children }: { tone: 'success' | 'brand'; children: ReactNode }) {
-  return (
-    <span className={cn('inline-flex size-9 items-center justify-center', tone === 'success' ? 'text-success' : 'text-primary')}>
-      {children}
-    </span>
-  )
-}
-
 /** Platform-wide figures, each from the governance service; "Not reported" where none exists yet. */
 export function PlatformOverview() {
   const workspaces = useApi(listWorkspaces)
@@ -264,13 +249,13 @@ export function PlatformOverview() {
       <div className="grid grid-cols-1 divide-border/70 sm:grid-cols-2 lg:grid-cols-5 lg:divide-x">
         <OverviewStat
           loading={workspaces.loading}
-          icon={<StatTile tone="success"><Users className="size-5" aria-hidden /></StatTile>}
+          icon={<Art name="workspaces" className="size-9" />}
           value={workspaces.data ? String(workspaces.data.length) : null}
           label="Managed workspaces"
         />
         <OverviewStat
           loading={violations.loading}
-          icon={<StatTile tone="brand"><ShieldAlert className="size-5" aria-hidden /></StatTile>}
+          icon={<Art name="insights" className="size-9" />}
           value={violatingWorkspaces != null ? String(violatingWorkspaces) : null}
           label="Workspaces with violations"
           sub={violations.data ? `${violations.data.length} failing rule${violations.data.length === 1 ? '' : 's'}` : null}
@@ -278,7 +263,7 @@ export function PlatformOverview() {
         />
         <OverviewStat
           loading={agents.loading}
-          icon={<MarkBox><AgentIcon className="size-full" /></MarkBox>}
+          icon={<Art name="ai" className="size-9" />}
           value={activeAgents ? String(activeAgents.length) : null}
           label={demoAgents ? 'Active agents · demo' : 'Active agents'}
           sub={atRisk ? `${atRisk} need review` : null}
@@ -286,14 +271,14 @@ export function PlatformOverview() {
         />
         <OverviewStat
           loading={migrations.loading}
-          icon={<MarkBox><MigrationIcon className="size-full" /></MarkBox>}
+          icon={<Art name="migration" className="size-9" />}
           value={running != null ? String(running) : null}
           label="Active migrations"
           sub={migrations.data ? `${migrations.data.length} in history` : null}
         />
         <OverviewStat
           loading={false}
-          icon={<MarkBox><AzureStorageIcon className="size-full" /></MarkBox>}
+          icon={<Art name="archive" className="size-9" />}
           value={null}
           label="Archived data"
           sub="Not reported yet"
