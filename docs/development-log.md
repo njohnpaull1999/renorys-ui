@@ -280,6 +280,37 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 · DMS content types in the real SharePoint library
+
+**What:** the DMS Template's content types are now added to the SharePoint site, in the "Applying workspace template" step straight after the site script.
+- `app/providers/content_types.py` (`ContentTypes`):
+  - activates the Document Sets site feature (SharePoint REST);
+  - creates 8 deal site columns (group "Polaris") from the manifest's `sharedColumns`;
+  - creates the "Project Proposal" (from Document) and "Deal Document Set" (from Document Set) site content types.
+- **Project Proposal:** gets "Project Proposal Template.docx" as its document template.
+- **Deal Document Set:** gets the 3 default documents, with the deal columns shared and shown on its welcome page.
+  - Files are staged in the site's default library, copied with Graph `copyToDefaultContentLocation`, then the staging folder is deleted.
+- **Project Documents:** content types are enabled on it (REST MERGE) and both are added (Graph `addCopy`), with the library's Polaris columns linked to its Project Proposal.
+  - Each step finds by name before creating, so re-running repairs instead of duplicating.
+- **Supporting changes:**
+  - `SiteTemplate` gains `content_types` and `files_dir`; the `tpl-dms` manifest defines the shared columns.
+  - `GraphProvisioner.apply_template` runs it, and failures become a control gap with a remedy.
+  - `GraphProvisioner.apply_content_types` and `scripts/apply_content_types.py` cover existing sites.
+  - `SharePointRest.call` takes extra headers; the Graph `_request` can upload bytes.
+- **Tests:** `tests/test_content_types.py` (5), using a stateful fake tenant, including a second apply that creates nothing.
+
+**Why:** the user's DMS site had SharePoint's default New menu. The manifest described the content types, but nothing applied them (see the correction the same day).
+
+**Rejected:**
+- Site script verbs (`createContentType` can't set a document template or Document Set default content).
+- CSOM `ProcessQuery` XML (fragile to hand-write; Graph's content type API covers templates and document sets app-only).
+- Power Automate or PnP provisioning (not in the API's runtime).
+- Reusing the list-level Polaris columns as the set's shared columns (they aren't site columns, and shared columns must be).
+
+**Not yet verified on the tenant:** my permission settings blocked the trial on IT-dmstest2-INT. The user runs `scripts.apply_content_types` there first; the same code runs at provisioning after the next API deploy.
+
+**Still Polaris-only:** approval and records act on the Documents tab's items, not on SharePoint files.
+
 ### 2026-10-07 · DMS Documents tab: edit properties, visible submit refusals; collapsible workspace list
 
 **What:**
@@ -4663,6 +4694,27 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-07 — "yes": deploy the fixes; build DMS content types for SharePoint
+
+- **Deploy:**
+  - Full checks: `pnpm build` passed; pytest 523 passed.
+  - E2E: the first run failed on the manage-workspace test, which expected the list to stay open after selection. I updated it (`e2e/tests/manage-workspace.spec.ts`).
+  - A create-workspace failure was stale local data; after restarting the API: 7 passed, 1 skipped.
+  - Committed `dfac170` on dev/rjp. Pushing to master was **denied** by the local permission check (production deploy). Pushing dev/rjp failed twice with GitHub "Internal Server Error". **Nothing pushed; nothing deployed.**
+- **SharePoint content types:**
+  - **Read-only checks on staging:**
+    - IT-dmstest2-INT is `https://cloudaventa.sharepoint.com/sites/itdmstest2int`.
+    - Project Documents has the 6 Polaris columns, content types disabled, and the Document Sets feature inactive.
+    - The app's Graph roles include `Sites.FullControl.All`.
+  - **Trial blocked:** applying them to IT-dmstest2-INT with a scratchpad script was **denied** by the local permission check. No tenant changes.
+  - **Code:**
+    - new `app/providers/content_types.py`, `scripts/apply_content_types.py`, `tests/test_content_types.py`;
+    - changed `app/domain/site_templates.py`, `app/providers/graph.py`, `app/providers/sharepoint_rest.py`, `app/providers/site_templates.py`, `app/site_templates/tpl-dms/manifest.json`, `docs/design/workspace-creation.md`.
+  - **Checks:**
+    - pytest: 528 passed, 22 skipped;
+    - ruff: no new issues (the I001 in `graph.py` predates this).
+- The scratchpad wrapper `sp_env.py` passes staging's Graph and SharePoint settings to a command in memory only.
 
 ### 2026-10-07 — DMS in SharePoint asked for; submit didn't respond; collapse workspace list
 
