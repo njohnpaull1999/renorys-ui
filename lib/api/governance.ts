@@ -1,0 +1,168 @@
+/**
+ * Governance and administration endpoints (services/api/app/api/routes/governance.py).
+ *
+ * Read models over data the service already keeps — workspaces, requests,
+ * permission scans, the audit log — plus access-review sign-off. Approve and
+ * reject still go through `approveRequest` / `rejectRequest` in the client.
+ */
+
+import { request, v1 } from '@/lib/api/client'
+import type { AuditEvent } from '@/lib/api/types'
+
+export type ViolationSeverity = 'High' | 'Medium' | 'Low'
+
+interface WorkspaceRef {
+  workspaceId: string
+  /** The governed name, e.g. GA-ProjectAtlas-CONF. */
+  workspaceName: string
+  /** The friendly name, e.g. Project Atlas. */
+  workspaceTitle: string
+  workspaceType: string
+  division: string
+  sensitivity: string
+  status: string
+  owners: string[]
+}
+
+export interface Violation extends WorkspaceRef {
+  id: string
+  ruleId: string
+  rule: string
+  detail: string
+  remedy: string
+  severity: ViolationSeverity
+  category: string
+  /** Set for a control gap, which an owner can mark resolved. */
+  stepKey: string | null
+  canResolve: boolean
+}
+
+export interface ApprovalFinding {
+  ruleId: string
+  severity: string
+  title: string
+  detail: string
+}
+
+export interface Approval {
+  id: string
+  displayName: string
+  workspaceName: string | null
+  workspaceType: string
+  divisionCode: string | null
+  sensitivity: string | null
+  externalSharing: string | null
+  guestDomains: string[]
+  primaryOwner: string | null
+  secondaryOwner: string | null
+  dealCode: string | null
+  justification: string | null
+  personalData: string | null
+  externalGuestAccess: boolean | null
+  aiReady: boolean | null
+  fileArchiving: boolean | null
+  requestedBy: string | null
+  approver: string | null
+  status: string
+  /** The rejection reason, for a rejected request. */
+  comment: string | null
+  createdAt: string
+  updatedAt: string
+  findings: ApprovalFinding[]
+  blockingCount: number
+  warningCount: number
+  isOwnRequest: boolean
+  canDecide: boolean
+  cannotDecideReason: string | null
+}
+
+export interface Approvals {
+  pending: Approval[]
+  recent: Approval[]
+}
+
+export interface AccessReviewRecord {
+  id: string
+  workspaceId: string
+  workspaceName: string
+  reviewer: string
+  outcome: string
+  notes: string | null
+  completedAt: string
+}
+
+export interface AccessReviewItem extends WorkspaceRef {
+  externalSharing: string
+  uniquePermissions: number | null
+  guests: number | null
+  scannedAt: string | null
+  certificationDue: string | null
+  certificationDays: number | null
+  reasons: string[]
+  risk: ViolationSeverity
+  state: 'Due' | 'Reviewed'
+  lastReview: AccessReviewRecord | null
+  canReview: boolean
+}
+
+export interface AccessRow extends WorkspaceRef {
+  ownerCount: number
+  memberCount: number
+  reviewerCount: number
+  externalSharing: string
+  externalGuestAccess: boolean | null
+  /** Null until the workspace has been scanned. */
+  uniquePermissions: number | null
+  guests: number | null
+  scannedAt: string | null
+  lastReviewAt: string | null
+  canManage: boolean
+}
+
+export interface GovernanceSettings {
+  environment: string
+  storage: string
+  databaseReady: boolean
+  graphCredentialsPresent: boolean
+  graphConfigured: boolean
+  sharepointRestConfigured: boolean
+  aiEngine: string
+  notificationSenderSet: boolean
+  m365ArchiveEnabled: boolean
+  archiveSuggestAfterDays: number | null
+  migrationEngineConfigured: boolean
+  recordsDivisions: string[]
+  governanceAdmins: number
+  retentionLabels: { workspaceType: string; label: string }[]
+  sensitivityLabelsMapped: string[]
+  accessReviewValidDays: number
+  reviewOutcomes: string[]
+}
+
+export const getViolations = (signal?: AbortSignal) =>
+  request<Violation[]>(v1('/governance/violations'), { signal })
+
+export const getApprovals = (signal?: AbortSignal) =>
+  request<Approvals>(v1('/governance/approvals'), { signal })
+
+export const getAccessReviews = (signal?: AbortSignal) =>
+  request<AccessReviewItem[]>(v1('/governance/access-reviews'), { signal })
+
+export const getAccessReviewHistory = (signal?: AbortSignal) =>
+  request<AccessReviewRecord[]>(v1('/governance/access-reviews/history'), { signal })
+
+/** Owners, reviewers or a governance admin sign off a workspace's access. Audited. */
+export const completeAccessReview = (workspaceId: string, outcome: string, notes?: string) =>
+  request<AccessReviewRecord>(v1(`/governance/access-reviews/${encodeURIComponent(workspaceId)}`), {
+    method: 'POST',
+    body: { outcome, notes: notes || null },
+  })
+
+export const getAccessOverview = (signal?: AbortSignal) =>
+  request<AccessRow[]>(v1('/governance/access'), { signal })
+
+export const getAuditLog = (limit = 1000, signal?: AbortSignal) =>
+  request<AuditEvent[]>(v1(`/governance/audit?limit=${limit}`), { signal })
+
+export const getGovernanceSettings = (signal?: AbortSignal) =>
+  request<GovernanceSettings>(v1('/governance/settings'), { signal })

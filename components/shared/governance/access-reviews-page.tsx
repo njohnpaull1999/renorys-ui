@@ -1,0 +1,371 @@
+'use client'
+
+/**
+ * Access reviews: workspaces whose access needs a person's sign-off — unique
+ * permissions or guests found by the permission scan, external sharing, or a
+ * certification that's due. An owner, a named reviewer or a governance admin
+ * signs off with an outcome; the sign-off is stored and audited, and counts
+ * for the period the service reports.
+ */
+
+import { useMemo, useState } from 'react'
+import { ClipboardCheck, ExternalLink, ScanSearch } from 'lucide-react'
+
+import { scanAllPermissions } from '@/lib/api/client'
+import {
+  completeAccessReview,
+  getAccessReviewHistory,
+  getAccessReviews,
+  type AccessReviewItem,
+  type AccessReviewRecord,
+} from '@/lib/api/governance'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Textarea } from '@/components/ui/textarea'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { CountTabs, ExportButton, ListSearch } from '@/components/shared/list-page'
+import { StatusIndicator } from '@/components/shared/status'
+import type { Navigate } from '@/components/shared/views'
+import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
+import {
+  ActionError,
+  EmptyNote,
+  GovernancePage,
+  LoadingRows,
+  RefreshButton,
+  WithTip,
+  errorText,
+  formatWhen,
+  severityTone,
+  shortUpn,
+  useLoad,
+} from '@/components/shared/governance/kit-page'
+
+type Tab = 'Due' | 'Reviewed' | 'all'
+
+const OUTCOMES: { id: string; hint: string }[] = [
+  { id: 'No changes needed', hint: 'Everyone with access should keep it.' },
+  { id: 'Access removed', hint: 'You removed people or groups that should not have access.' },
+  { id: 'Changes requested', hint: 'Someone else needs to change access; say who and what.' },
+  { id: 'Escalated', hint: 'Needs a governance or security decision; say why.' },
+]
+
+function SignOffDialog({
+  item,
+  onClose,
+  onDone,
+}: {
+  item: AccessReviewItem | null
+  onClose: () => void
+  onDone: () => void
+}) {
+  const [outcome, setOutcome] = useState(OUTCOMES[0].id)
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const needsNotes = outcome !== 'No changes needed'
+
+  const submit = async () => {
+    if (!item) return
+    setBusy(true)
+    setError(null)
+    try {
+      await completeAccessReview(item.workspaceId, outcome, notes.trim())
+      setNotes('')
+      setOutcome(OUTCOMES[0].id)
+      onDone()
+    } catch (cause) {
+      setError(errorText(cause, "Couldn't record the review."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={item !== null} onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Sign off access to {item?.workspaceTitle}</DialogTitle>
+          <DialogDescription>
+            Confirm you've checked who has access. Your sign-off is recorded under your name in the audit log.
+          </DialogDescription>
+        </DialogHeader>
+        {item && (
+          <ul className="list-disc pl-5 text-xs text-muted-foreground">
+            {item.reasons.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        )}
+        <RadioGroup value={outcome} onValueChange={(v) => setOutcome(v as string)} aria-label="Outcome">
+          {OUTCOMES.map((o) => (
+            <label key={o.id} className="flex cursor-pointer items-start gap-2.5 rounded-md px-1 py-1">
+              <RadioGroupItem value={o.id} className="mt-0.5" />
+              <span className="flex flex-col">
+                <span className="text-sm font-medium text-foreground">{o.id}</span>
+                <span className="text-xs text-muted-foreground">{o.hint}</span>
+              </span>
+            </label>
+          ))}
+        </RadioGroup>
+        <Textarea
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder={needsNotes ? 'What changed, or why is it escalated? (required)' : 'Notes (optional)'}
+          aria-label="Review notes"
+          rows={3}
+          maxLength={2000}
+        />
+        <ActionError message={error} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={busy || (needsNotes && !notes.trim())}>
+            {busy ? 'Saving…' : 'Sign off'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function History({ records }: { records: AccessReviewRecord[] }) {
+  if (records.length === 0) return null
+  return (
+    <section className="flex flex-col gap-2" aria-label="Recent sign-offs">
+      <h2 className="text-base font-semibold text-foreground">Recent sign-offs</h2>
+      <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Workspace</TableHead>
+              <TableHead>Outcome</TableHead>
+              <TableHead className="hidden md:table-cell">Reviewer</TableHead>
+              <TableHead>When</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {records.slice(0, 10).map((r) => (
+              <TableRow key={r.id}>
+                <TableCell className="font-medium">{r.workspaceName}</TableCell>
+                <TableCell className="max-w-sm whitespace-normal">
+                  {r.outcome}
+                  {r.notes && <span className="block text-xs text-muted-foreground">{r.notes}</span>}
+                </TableCell>
+                <TableCell className="hidden md:table-cell">
+                  <WithTip tip={r.reviewer}>{shortUpn(r.reviewer)}</WithTip>
+                </TableCell>
+                <TableCell className="tabular-nums">{formatWhen(r.completedAt)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+  )
+}
+
+export function AccessReviewsPage(_: { navigate: Navigate }) {
+  const openWorkspace = useOpenWorkspace()
+  const reviews = useLoad(getAccessReviews)
+  const history = useLoad(getAccessReviewHistory)
+  const [tab, setTab] = useState<Tab>('Due')
+  const [query, setQuery] = useState('')
+  const [signing, setSigning] = useState<AccessReviewItem | null>(null)
+  const [scanNote, setScanNote] = useState<string | null>(null)
+  const [scanError, setScanError] = useState<string | null>(null)
+
+  const items = useMemo(() => reviews.data ?? [], [reviews.data])
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return items.filter(
+      (r) =>
+        (tab === 'all' || r.state === tab) &&
+        (!q || [r.workspaceName, r.workspaceTitle, r.division, ...r.owners, ...r.reasons].join(' ').toLowerCase().includes(q)),
+    )
+  }, [items, tab, query])
+
+  const reload = () => {
+    reviews.reload()
+    history.reload()
+  }
+
+  const scanAll = async () => {
+    setScanError(null)
+    setScanNote(null)
+    try {
+      const { started } = await scanAllPermissions()
+      setScanNote(`Scanning ${started} workspace${started === 1 ? '' : 's'} for unique permissions. Refresh in a few minutes.`)
+    } catch (cause) {
+      setScanError(errorText(cause, "Couldn't start the permission scans."))
+    }
+  }
+
+  return (
+    <GovernancePage
+      title="Access reviews"
+      description="Workspaces whose access needs an owner's sign-off: unique permissions, guests, external sharing or certification due."
+      actions={
+        <>
+          <Tooltip>
+            <TooltipTrigger render={<Button variant="outline" className="h-9 bg-card shadow-xs" onClick={scanAll} />}>
+              <ScanSearch data-icon="inline-start" />
+              Scan permissions
+            </TooltipTrigger>
+            <TooltipContent>
+              Read every workspace's unique permissions and guests from SharePoint (read-only). Results feed this list.
+            </TooltipContent>
+          </Tooltip>
+          <RefreshButton onClick={reload} loading={reviews.loading} />
+          <ExportButton
+            filename="access-reviews.csv"
+            header={['Workspace', 'Name', 'State', 'Risk', 'Why', 'Owners', 'Last review', 'Reviewer', 'Outcome']}
+            rows={shown.map((r) => [
+              r.workspaceName,
+              r.workspaceTitle,
+              r.state,
+              r.risk,
+              r.reasons.join('; '),
+              r.owners.join('; '),
+              r.lastReview?.completedAt ?? '',
+              r.lastReview?.reviewer ?? '',
+              r.lastReview?.outcome ?? '',
+            ])}
+          />
+        </>
+      }
+      error={reviews.error}
+      testId="access-reviews-page"
+    >
+      {scanNote && <p className="text-sm text-muted-foreground">{scanNote}</p>}
+      <ActionError message={scanError} />
+
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border/70">
+        <CountTabs<Tab>
+          label="Review state"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: 'Due', label: 'Due', count: items.filter((r) => r.state === 'Due').length, tone: 'warning', dot: true },
+            { id: 'Reviewed', label: 'Reviewed', count: items.filter((r) => r.state === 'Reviewed').length, tone: 'success', dot: true },
+            { id: 'all', label: 'All', count: items.length },
+          ]}
+        />
+        <div className="pb-2">
+          <ListSearch value={query} onChange={setQuery} label="Search access reviews" placeholder="Search workspace, owner…" />
+        </div>
+      </div>
+
+      {reviews.loading && !reviews.data && <LoadingRows />}
+      {reviews.data && shown.length === 0 && (
+        <EmptyNote>
+          {tab === 'Due' ? 'No workspace is waiting for an access review.' : 'Nothing to show here.'}
+        </EmptyNote>
+      )}
+      {shown.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Workspace</TableHead>
+                <TableHead>Why it needs review</TableHead>
+                <TableHead>Risk</TableHead>
+                <TableHead className="hidden md:table-cell">Last review</TableHead>
+                <TableHead className="text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((r) => (
+                <TableRow key={r.workspaceId} className="align-top" data-testid="access-review-row">
+                  <TableCell className="max-w-56">
+                    <button
+                      type="button"
+                      onClick={() => openWorkspace(r.workspaceId)}
+                      className="block max-w-full truncate text-left font-medium text-foreground hover:text-primary hover:underline"
+                    >
+                      {r.workspaceTitle}
+                    </button>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {r.workspaceName} · <WithTip tip={r.owners.join(', ') || 'No owner'}>{shortUpn(r.owners[0])}</WithTip>
+                    </span>
+                  </TableCell>
+                  <TableCell className="max-w-sm whitespace-normal">
+                    <ul className="flex flex-col gap-0.5 text-sm">
+                      {r.reasons.map((reason) => (
+                        <li key={reason}>{reason}</li>
+                      ))}
+                    </ul>
+                    {r.uniquePermissions == null && (
+                      <span className="text-xs text-muted-foreground">Not scanned yet</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <StatusIndicator tone={severityTone[r.risk]}>{r.risk}</StatusIndicator>
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell">
+                    {r.lastReview ? (
+                      <WithTip tip={`${r.lastReview.outcome}${r.lastReview.notes ? ` — ${r.lastReview.notes}` : ''}`}>
+                        <span className="block tabular-nums">{formatWhen(r.lastReview.completedAt, false)}</span>
+                        <span className="block text-xs text-muted-foreground">by {shortUpn(r.lastReview.reviewer)}</span>
+                      </WithTip>
+                    ) : (
+                      <span className="text-muted-foreground">Never</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-1.5">
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              variant={r.state === 'Due' ? 'default' : 'outline'}
+                              size="sm"
+                              onClick={() => setSigning(r)}
+                              disabled={!r.canReview}
+                            />
+                          }
+                        >
+                          <ClipboardCheck data-icon="inline-start" />
+                          Sign off
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {r.canReview
+                            ? 'Record that you have checked who has access, with an outcome.'
+                            : "Only this workspace's owners, its reviewers or a governance admin can sign off."}
+                        </TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger render={<Button variant="ghost" size="sm" onClick={() => openWorkspace(r.workspaceId)} />}>
+                          <ExternalLink data-icon="inline-start" />
+                          Access
+                        </TooltipTrigger>
+                        <TooltipContent>See and change who has access in Manage Workspace</TooltipContent>
+                      </Tooltip>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      <History records={history.data ?? []} />
+
+      <SignOffDialog item={signing} onClose={() => setSigning(null)} onDone={() => {
+        setSigning(null)
+        reload()
+      }} />
+    </GovernancePage>
+  )
+}

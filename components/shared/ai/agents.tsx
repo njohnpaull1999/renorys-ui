@@ -1,17 +1,12 @@
 'use client'
 
-import type { Navigate } from '@/components/shared/views'
+/**
+ * AI & Agents pages (services/api/app/api/routes/agents.py). Split across
+ * agents-overview.tsx (Overview, My Agents), agents-create.tsx (the six-step
+ * wizard), agents-manage.tsx (governance list and detail panel) and
+ * agents-common.tsx (shared editors).
+ */
 
-// Placeholder: replaced by the feature implementation.
-export function AiOverviewPage(_: { navigate: Navigate }) {
-  return null
-}
-export function MyAgentsPage(_: { navigate: Navigate }) {
-  return null
-}
-export function CreateAgentPage(_: { navigate: Navigate }) {
-  return null
-}
-export function ManageAgentsPage(_: { navigate: Navigate }) {
-  return null
-}
+export { AiOverviewPage, MyAgentsPage } from '@/components/shared/ai/agents-overview'
+export { CreateAgentPage } from '@/components/shared/ai/agents-create'
+export { ManageAgentsPage } from '@/components/shared/ai/agents-manage'

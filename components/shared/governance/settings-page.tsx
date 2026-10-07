@@ -1,0 +1,222 @@
+'use client'
+
+/**
+ * Settings: what this PolarisX deployment is connected to and which features
+ * are switched on, read from the service and the build. Read-only — each item
+ * names the setting that changes it. No secret value is ever shown; the
+ * service reports booleans, counts and names only.
+ */
+
+import { useCallback, useEffect, useState } from 'react'
+
+import { API_BASE_URL, getHealth, getMe, isApiConfigured } from '@/lib/api/client'
+import { getGovernanceSettings, type GovernanceSettings } from '@/lib/api/governance'
+import type { Health, Principal } from '@/lib/api/types'
+import { isAuthConfigured } from '@/lib/auth/msal-config'
+import { featureFlags } from '@/lib/config'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { UI_THEMES, setUiTheme, useUiTheme, type UiTheme } from '@/components/ui-theme'
+import { ToneBadge, type Tone } from '@/components/shared/status'
+import type { Navigate } from '@/components/shared/views'
+import { GovernancePage, InfoTip, LoadingRows, RefreshButton, errorText } from '@/components/shared/governance/kit-page'
+
+interface Loaded {
+  health: Health | null
+  settings: GovernanceSettings | null
+  me: Principal | null
+}
+
+function Row({
+  label,
+  tip,
+  children,
+}: {
+  label: string
+  /** What it means and which setting changes it. */
+  tip: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border/70 px-4 py-2.5 first:border-t-0">
+      <span className="flex items-center gap-1.5 text-sm text-foreground">
+        {label}
+        <InfoTip label={`About ${label.toLowerCase()}`}>{tip}</InfoTip>
+      </span>
+      <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 text-sm text-muted-foreground">{children}</span>
+    </div>
+  )
+}
+
+function Flag({ on, onText = 'On', offText = 'Off', offTone = 'neutral' }: { on: boolean | null | undefined; onText?: string; offText?: string; offTone?: Tone }) {
+  if (on == null) return <span>—</span>
+  return <ToneBadge tone={on ? 'success' : offTone}>{on ? onText : offText}</ToneBadge>
+}
+
+function Section({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col rounded-lg border border-border/70 bg-card shadow-xs" aria-label={title}>
+      <header className="flex flex-col px-4 pt-3 pb-2">
+        <h2 className="text-base font-semibold text-foreground">{title}</h2>
+        <p className="text-xs text-muted-foreground">{description}</p>
+      </header>
+      <div className="flex flex-col border-t border-border/70">{children}</div>
+    </section>
+  )
+}
+
+export function SettingsPage(_: { navigate: Navigate }) {
+  const theme = useUiTheme()
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(isApiConfigured)
+
+  const load = useCallback((signal?: AbortSignal) => {
+    if (!isApiConfigured) return
+    setLoading(true)
+    // Each read stands alone: one failing shouldn't hide the others.
+    Promise.allSettled([getHealth(signal), getGovernanceSettings(signal), getMe(signal)]).then(([h, s, m]) => {
+      if (signal?.aborted) return
+      setLoaded({
+        health: h.status === 'fulfilled' ? h.value : null,
+        settings: s.status === 'fulfilled' ? s.value : null,
+        me: m.status === 'fulfilled' ? m.value : null,
+      })
+      const failed = [h, s].find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined
+      setError(failed ? errorText(failed.reason, "Couldn't read the service's configuration.") : null)
+      setLoading(false)
+    })
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    load(controller.signal)
+    return () => controller.abort()
+  }, [load])
+
+  const health = loaded?.health ?? null
+  const s = loaded?.settings ?? null
+  const reachable = health !== null
+
+  return (
+    <GovernancePage
+      title="Settings"
+      description="What this deployment is connected to and which features are on. Read-only: each item names the setting that changes it."
+      actions={<RefreshButton onClick={() => load()} loading={loading} />}
+      error={error}
+      testId="settings-page"
+    >
+      {loading && !loaded && <LoadingRows rows={5} />}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Section title="Connection" description="Where this app reads its data from, and who it thinks you are.">
+          <Row label="Governance API" tip="NEXT_PUBLIC_POLARIS_API_URL, set at build time.">
+            {isApiConfigured ? <span className="max-w-64 truncate font-mono text-xs">{API_BASE_URL}</span> : <ToneBadge tone="warning">Not configured</ToneBadge>}
+          </Row>
+          <Row label="Data source" tip="Live: read from the governance service. PolarisX never shows sample data in place of real data.">
+            {!isApiConfigured ? (
+              <ToneBadge tone="warning">None</ToneBadge>
+            ) : loading && !loaded ? (
+              <span>Checking…</span>
+            ) : reachable ? (
+              <ToneBadge tone="success">Live</ToneBadge>
+            ) : (
+              <ToneBadge tone="danger">Unreachable</ToneBadge>
+            )}
+          </Row>
+          <Row label="Sign-in" tip="Microsoft Entra ID sign-in (NEXT_PUBLIC_AZURE_CLIENT_ID and NEXT_PUBLIC_AZURE_TENANT_ID). Without it, a development identity is used.">
+            <Flag on={isAuthConfigured} onText="Entra ID" offText="Development identity" offTone="warning" />
+          </Row>
+          <Row label="Signed in as" tip="The identity sent with every request; used for audit records and approvals.">
+            {loaded?.me ? `${loaded.me.displayName} (${loaded.me.upn})` : '—'}
+          </Row>
+          <Row label="Environment" tip="ENVIRONMENT on the service, and its version.">
+            {health ? `${health.environment} · v${health.version}` : '—'}
+          </Row>
+          <Row label="Storage" tip="DATABASE_URL. In memory, state is lost when the service restarts.">
+            {s ? (
+              s.storage === 'postgres' ? (
+                <Flag on={s.databaseReady} onText="Database" offText="Database unavailable" offTone="danger" />
+              ) : (
+                <ToneBadge tone="warning">In memory</ToneBadge>
+              )
+            ) : (
+              '—'
+            )}
+          </Row>
+        </Section>
+
+        <Section title="Microsoft 365" description="What PolarisX can read and change in your tenant.">
+          <Row label="App registration" tip="AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET. Needed to read users, groups and sites.">
+            <Flag on={s?.graphCredentialsPresent} onText="Configured" offText="Not configured" offTone="warning" />
+          </Row>
+          <Row label="Provisioning" tip="GRAPH_ENABLED with the app registration. Off: workspaces are simulated and nothing is written to Microsoft 365.">
+            <Flag on={s?.graphConfigured} onText="Writes to Microsoft 365" offText="Simulated" offTone="warning" />
+          </Row>
+          <Row label="SharePoint access" tip="SHAREPOINT_CERT_PATH (or PEM). Needed for site groups, permission scans and last activity.">
+            <Flag on={s?.sharepointRestConfigured} onText="Certificate configured" offText="Not configured" />
+          </Row>
+          <Row label="Microsoft 365 Archive" tip="M365_ARCHIVE_ENABLED. The tenant must have Archive turned on first.">
+            <Flag on={s?.m365ArchiveEnabled} />
+            {s?.m365ArchiveEnabled && s.archiveSuggestAfterDays != null && <span className="text-xs">suggest after {s.archiveSuggestAfterDays} days idle</span>}
+          </Row>
+          <Row label="Email notifications" tip="NOTIFICATION_SENDER. Off: notifications appear in the app only.">
+            <Flag on={s?.notificationSenderSet} onText="On" offText="In app only" />
+          </Row>
+          <Row label="Migration engine" tip="MIGRATION_EVENTS_TOPIC_ENDPOINT and key. Off: migrations can't be started.">
+            <Flag on={s?.migrationEngineConfigured} onText="Connected" offText="Not connected" />
+          </Row>
+        </Section>
+
+        <Section title="Governance" description="Labels, retention and who administers records.">
+          <Row label="AI engine" tip="AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY and AZURE_OPENAI_DEPLOYMENT. Without all three, a built-in demo engine works from the source text only.">
+            {s ? <ToneBadge tone={s.aiEngine === 'Azure OpenAI' ? 'success' : 'neutral'}>{s.aiEngine}</ToneBadge> : '—'}
+          </Row>
+          <Row label="Sensitivity labels mapped" tip="PURVIEW_LABEL_GUIDS (or the labels table). A classification with no label mapped is recorded as a control gap.">
+            {s ? (s.sensitivityLabelsMapped.length ? s.sensitivityLabelsMapped.join(', ') : <ToneBadge tone="warning">None</ToneBadge>) : '—'}
+          </Row>
+          <Row label="Retention labels" tip="RETENTION_LABELS: workspace type = Purview retention label name.">
+            {s ? (
+              s.retentionLabels.length ? (
+                <span className="text-right">{s.retentionLabels.map((r) => `${r.workspaceType}: ${r.label}`).join(' · ')}</span>
+              ) : (
+                <ToneBadge tone="warning">None</ToneBadge>
+              )
+            ) : (
+              '—'
+            )}
+          </Row>
+          <Row label="Records management divisions" tip="RECORDS_DIVISIONS: divisions whose DMS workspaces can declare records.">
+            {s ? s.recordsDivisions.join(', ') || 'None' : '—'}
+          </Row>
+          <Row label="Governance admins" tip="GOVERNANCE_ADMINS: people who may remove record status and sign off any access review.">
+            {s ? `${s.governanceAdmins} ${s.governanceAdmins === 1 ? 'person' : 'people'}` : '—'}
+          </Row>
+          <Row label="Access review validity" tip="How long an access sign-off counts before the workspace is due again.">
+            {s ? `${s.accessReviewValidDays} days` : '—'}
+          </Row>
+        </Section>
+
+        <Section title="This app" description="Build-time feature flags and your appearance preference.">
+          <Row label="Live summary panel" tip="NEXT_PUBLIC_LIVE_SUMMARY_ENABLED: the panel beside the create-workspace conversation.">
+            <Flag on={featureFlags.liveSummaryEnabled} />
+          </Row>
+          <Row label="Theme" tip="Saved in this browser only. Also in the account menu.">
+            <ToggleGroup
+              variant="outline"
+              size="sm"
+              spacing={0}
+              value={theme ? [theme] : []}
+              onValueChange={(v: string[]) => v[0] && setUiTheme(v[0] as UiTheme)}
+              aria-label="Theme"
+            >
+              {UI_THEMES.map((t) => (
+                <ToggleGroupItem key={t.id} value={t.id} aria-label={t.label} title={t.hint}>
+                  {t.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </Row>
+        </Section>
+      </div>
+    </GovernancePage>
+  )
+}

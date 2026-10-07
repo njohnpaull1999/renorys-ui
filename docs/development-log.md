@@ -280,6 +280,39 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 · AI & Agents, Power Platform, assessment, taxonomy, governance pages (spec 11–24)
+
+**What:** see `docs/design/ai-agents-and-platform.md` for the full reference.
+- **Navigation:** both themes gain Power Platform (5 pages), AI & Agents (5), Pre-Migration Assessment, AI-Driven ROT Detection and Taxonomy, and "Manage Workspaces" is renamed.
+  - The Governance and Administration pages that said "Coming soon" now work: Access Reviews, Policy Violations, Approvals, Access Governance, Audit, Settings.
+  - All new pages live in `components/shared/**` and are routed through `components/shared/views.tsx`, so both themes show them without changing either look.
+- **Storage:** a generic JSON record store, `app_records` (migration 0021), for agents, AI sources, drafts and outputs, environment requests, assessments, term sets and tags, and access-review sign-offs.
+- **Agents:** a six-step wizard and Manage Agents with tabs and actions. The governance rules mirror the workspace rules (external sharing ⇔ External Limited; two owners; organisation-wide audience refused for sensitive agents; 180-day review). Copilot Studio publishing is simulated and says so.
+- **AI Document Generator:**
+  - **Inputs:** sources (file, transcript, audio and video refused honestly, SharePoint URLs), plus a configurable action selector.
+  - **Templates:** Project Proposal with the 17 spec fields, plus five more and Custom.
+  - **Working with a draft:** an editable preview with Regenerate, Edit, Edit with AI, Download (Word, PowerPoint, Excel, PDF) and Save to workspace. Saving to a DMS workspace creates a Project Proposal document.
+  - **Other flows:** Summarise with "Ask AI to update this output…", and the Create AI Output wizard.
+  - **Engines:** the demo engine is the default, grounded in the source by construction; Azure OpenAI is used when configured.
+- **Power Platform:** governed environment requests (Production needs approval by someone else) plus a demo inventory of environments, apps and flows.
+- **Home:** one compact row of KPI cards (My Workspaces, My Teams, My Agents, AI-ready Workspaces, Environments, Apps, Flows).
+- **Assessment:** seven areas, a rules-based ROT model with an AI hook, CSV export and audited decisions, with no delete action. Inventory comes from Graph when configured, otherwise a labelled demo inventory.
+- **Taxonomy:** seven term sets, owner tagging of workspaces, a coverage and AI-readiness score, and an explanation of AI and Copilot readiness. The SharePoint Term Store has a seam ready.
+- **Dashboard:** the "Access reviews" pending-action count was a hard-coded 5. It now counts reviews due that the caller can sign off.
+- **CORS:** `Content-Disposition` is exposed, so downloads keep their file name.
+
+**Why:** the user's spec sections 11–24, to be merged and deployed when complete, with instructions for anything outside deployment.
+
+**Rejected:**
+- Front-end-only mock data (the spec asked to extend the data model).
+- A table per entity (one JSON record store is enough for document-shaped data).
+- New Python packages for Office export.
+- Calling an LLM without configuration, or inventing values when no model is connected.
+- An automatic ROT delete.
+- Theme-specific copies of each page.
+
+**Built with five parallel helpers** on disjoint files, then integrated: the Home "My Agents" count uses the agents service, so it matches My Agents (it had read a raw kind before the demo agents were seeded); the KPI test now creates a real agent; safe lint fixes applied to the new files.
+
 ### 2026-10-07 · "Do you want to enable file archiving for this workspace?"
 
 **What:** a required Yes/No question in both create flows (after AI-ready), stored as `Workspace.file_archiving`.
@@ -4710,6 +4743,44 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-07 — Spec 11–24 built, integrated, merged and deployed
+
+- **Scaffolding commit `eced755`:**
+  - nav (both themes), icons;
+  - `components/shared/views.tsx` with placeholder pages;
+  - `HomeKpis` placed on both Home pages;
+  - `app/store/records.py`, migration `0021_app_records.py`, `container.records`;
+  - placeholder routers mounted;
+  - `AZURE_OPENAI_*` and `AI_ACTIONS` settings;
+  - `request`/`v1` exported from `lib/api/client.ts`.
+- Copied the sample transcript and expected extraction into `services/api/app/ai_samples/`.
+- **Helpers:** five background helpers built Agents, the AI Document Generator, Power Platform plus Home KPIs, assessment/ROT plus Taxonomy, and the Governance/Admin pages. They committed nothing and made no tenant changes.
+- **Integration:**
+  - the real access-review count (`routes/dashboard.py`);
+  - the Home agent count via `agents_service` and its test;
+  - CORS `expose_headers` (`main.py`);
+  - the summary refine placeholder;
+  - safe ruff fixes;
+  - the design doc `docs/design/ai-agents-and-platform.md`.
+- **Checks:**
+  - pytest: 643 passed, 22 skipped (111 new tests);
+  - `tsc` clean;
+  - `check:design`: the 4 known issues;
+  - `pnpm build` passed;
+  - Playwright: all 20 new/changed pages load in both themes with no errors or "Coming soon".
+  - **Document-generator journey** on the sample transcript:
+    - Project Proposal fields match the expected extraction;
+    - Edit with AI ran;
+    - the Word file downloaded;
+    - Summarise produced all sections, and the refine step ran.
+  - **API smoke tests:**
+    - an agent was created (201), and the external-sharing rule refused one (409);
+    - Power Platform overview;
+    - an assessment completed with 7 areas, and its CSV exported;
+    - a taxonomy tag was saved (200);
+    - Home KPIs and governance settings answered.
+  - E2E: 7 passed, 1 skipped.
 
 ### 2026-10-07 — File archiving question; merge and deploy; large AI and agents spec received
 

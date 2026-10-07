@@ -1,23 +1,14 @@
 'use client'
 
-import type { Navigate } from '@/components/shared/views'
+/**
+ * Governance and Administration pages shared by both themes. Each lives in
+ * its own file; this module is the entry point `components/shared/views.tsx`
+ * imports from.
+ */
 
-// Placeholder: replaced by the feature implementation.
-export function AccessReviewsPage(_: { navigate: Navigate }) {
-  return null
-}
-export function PolicyViolationsPage(_: { navigate: Navigate }) {
-  return null
-}
-export function ApprovalsPage(_: { navigate: Navigate }) {
-  return null
-}
-export function AccessGovernancePage(_: { navigate: Navigate }) {
-  return null
-}
-export function AuditPage(_: { navigate: Navigate }) {
-  return null
-}
-export function SettingsPage(_: { navigate: Navigate }) {
-  return null
-}
+export { AccessReviewsPage } from '@/components/shared/governance/access-reviews-page'
+export { PolicyViolationsPage } from '@/components/shared/governance/policy-violations-page'
+export { ApprovalsPage } from '@/components/shared/governance/approvals-page'
+export { AccessGovernancePage } from '@/components/shared/governance/access-governance-page'
+export { AuditPage } from '@/components/shared/governance/audit-page'
+export { SettingsPage } from '@/components/shared/governance/settings-page'

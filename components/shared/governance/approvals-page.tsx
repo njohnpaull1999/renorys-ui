@@ -1,0 +1,296 @@
+'use client'
+
+/**
+ * Approvals: workspace requests waiting for a decision. Approve starts
+ * provisioning; Reject needs a reason, which the requester sees. Segregation
+ * of duties is enforced by the service (nobody approves their own request) and
+ * mirrored here so the button explains itself rather than failing.
+ */
+
+import { useState } from 'react'
+import { Check, ShieldAlert, X } from 'lucide-react'
+
+import { ACTING_USER, approveRequest, rejectRequest } from '@/lib/api/client'
+import { getApprovals, type Approval } from '@/lib/api/governance'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Textarea } from '@/components/ui/textarea'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { StatusIndicator, ToneBadge, type Tone } from '@/components/shared/status'
+import type { Navigate } from '@/components/shared/views'
+import {
+  ActionError,
+  EmptyNote,
+  Figure,
+  GovernancePage,
+  InfoTip,
+  LoadingRows,
+  RefreshButton,
+  WithTip,
+  errorText,
+  formatWhen,
+  severityTone,
+  shortUpn,
+  useLoad,
+} from '@/components/shared/governance/kit-page'
+
+const statusTone: Record<string, Tone> = {
+  Provisioning: 'info',
+  Completed: 'success',
+  Rejected: 'danger',
+  Failed: 'danger',
+  Discarded: 'neutral',
+}
+
+function yesNo(value: boolean | null): string {
+  return value == null ? 'Not answered' : value ? 'Yes' : 'No'
+}
+
+function Fact({ label, value, tip }: { label: string; value: React.ReactNode; tip?: string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="flex items-center gap-1 text-xs text-muted-foreground">
+        {label}
+        {tip && <InfoTip label={`About ${label.toLowerCase()}`}>{tip}</InfoTip>}
+      </dt>
+      <dd className="truncate text-sm text-foreground">{value || '—'}</dd>
+    </div>
+  )
+}
+
+function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) {
+  const [busy, setBusy] = useState<'approve' | 'reject' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [rejecting, setRejecting] = useState(false)
+  const [reason, setReason] = useState('')
+
+  const approve = async () => {
+    setBusy('approve')
+    setError(null)
+    try {
+      await approveRequest(item.id, ACTING_USER)
+      onDone()
+    } catch (cause) {
+      setError(errorText(cause, "Couldn't approve the request."))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const reject = async () => {
+    setBusy('reject')
+    setError(null)
+    try {
+      await rejectRequest(item.id, ACTING_USER, reason.trim())
+      setRejecting(false)
+      setReason('')
+      onDone()
+    } catch (cause) {
+      setError(errorText(cause, "Couldn't reject the request."))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const sharing = item.externalSharing
+    ? item.externalSharing + (item.guestDomains.length ? ` (${item.guestDomains.join(', ')})` : '')
+    : null
+
+  return (
+    <article className="flex flex-col gap-3 rounded-lg border border-border/70 bg-card p-4 shadow-xs" data-testid="approval-card">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h2 className="truncate text-base font-semibold text-foreground">{item.workspaceName || item.displayName}</h2>
+          <p className="text-xs text-muted-foreground">
+            {item.displayName} · {item.workspaceType} · requested by{' '}
+            <WithTip tip={item.requestedBy ?? 'Unknown'}>{shortUpn(item.requestedBy)}</WithTip> on {formatWhen(item.createdAt)}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {item.sensitivity && <ToneBadge tone="governance">{item.sensitivity}</ToneBadge>}
+          {item.blockingCount > 0 && <ToneBadge tone="danger">{item.blockingCount} blocking</ToneBadge>}
+          {item.warningCount > 0 && <ToneBadge tone="warning">{item.warningCount} warning{item.warningCount === 1 ? '' : 's'}</ToneBadge>}
+          {item.isOwnRequest && <ToneBadge tone="neutral">Your request</ToneBadge>}
+        </div>
+      </header>
+
+      <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+        <span className="text-xs text-muted-foreground">Business justification</span>
+        <p className="text-foreground">{item.justification || 'None given.'}</p>
+      </div>
+
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 lg:grid-cols-4">
+        <Fact label="Division" value={item.divisionCode} />
+        <Fact label="Primary owner" value={item.primaryOwner} />
+        <Fact label="Secondary owner" value={item.secondaryOwner} tip="Confidential and above need two owners (POL-003)." />
+        <Fact label="External sharing" value={sharing} />
+        <Fact label="Personal data (PII/GDPR)" value={item.personalData ?? 'Not answered'} />
+        <Fact label="External guests" value={yesNo(item.externalGuestAccess)} />
+        <Fact label="AI-ready" value={yesNo(item.aiReady)} tip="Approved AI, Copilot and agents may use its content; monthly ROT clean-up applies." />
+        <Fact label="File archiving" value={yesNo(item.fileArchiving)} />
+        {item.dealCode && <Fact label="Deal code" value={item.dealCode} />}
+      </dl>
+
+      {item.findings.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <ShieldAlert className="size-3.5 text-warning" aria-hidden />
+            Policy findings
+          </span>
+          <ul className="flex flex-col gap-1">
+            {item.findings.map((f) => (
+              <li key={f.ruleId + f.title} className="flex flex-wrap items-baseline gap-2 text-sm">
+                <StatusIndicator tone={severityTone[f.severity] ?? 'neutral'}>{f.severity}</StatusIndicator>
+                <span className="font-medium text-foreground">{f.title}</span>
+                <span className="text-xs text-muted-foreground">{f.ruleId} · {f.detail}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <ActionError message={error} />
+
+      <footer className="flex flex-wrap items-center justify-end gap-2">
+        {!item.canDecide && item.cannotDecideReason && (
+          <span className="mr-auto text-xs text-muted-foreground">{item.cannotDecideReason}</span>
+        )}
+        <Tooltip>
+          <TooltipTrigger
+            render={<Button variant="outline" onClick={() => setRejecting(true)} disabled={!item.canDecide || busy !== null} />}
+          >
+            <X data-icon="inline-start" />
+            Reject
+          </TooltipTrigger>
+          <TooltipContent>Decline the request. You'll be asked for a reason the requester will see.</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger render={<Button onClick={approve} disabled={!item.canDecide || busy !== null} />}>
+            <Check data-icon="inline-start" />
+            {busy === 'approve' ? 'Approving…' : 'Approve'}
+          </TooltipTrigger>
+          <TooltipContent>Approve and start provisioning the workspace in Microsoft 365.</TooltipContent>
+        </Tooltip>
+      </footer>
+
+      <Dialog open={rejecting} onOpenChange={(open) => !busy && setRejecting(open)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reject {item.workspaceName || item.displayName}?</DialogTitle>
+            <DialogDescription>
+              The request is closed and nothing is created. The requester sees your reason.
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Why is this request being rejected?"
+            aria-label="Reason for rejecting"
+            rows={4}
+            maxLength={2000}
+          />
+          <ActionError message={error} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejecting(false)} disabled={busy !== null}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={reject} disabled={!reason.trim() || busy !== null}>
+              {busy === 'reject' ? 'Rejecting…' : 'Reject request'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </article>
+  )
+}
+
+export function ApprovalsPage(_: { navigate: Navigate }) {
+  const { data, error, loading, reload } = useLoad(getApprovals)
+  const pending = data?.pending ?? []
+  const recent = data?.recent ?? []
+  const mine = pending.filter((p) => p.canDecide).length
+
+  return (
+    <GovernancePage
+      title="Approvals"
+      description="Workspace requests waiting for a decision. Approving starts provisioning; rejecting needs a reason."
+      actions={<RefreshButton onClick={reload} loading={loading} />}
+      error={error}
+      testId="approvals-page"
+    >
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Figure label="Awaiting approval" value={data ? pending.length : null} tone="governance" />
+        <Figure
+          label="You can decide"
+          value={data ? mine : null}
+          tip="Requests you didn't raise yourself. Segregation of duties: nobody approves their own request."
+        />
+        <Figure
+          label="With blocking findings"
+          value={data ? pending.filter((p) => p.blockingCount > 0).length : null}
+          tone="danger"
+          tip="Requests where a policy rule failed. Read the findings before approving."
+        />
+      </div>
+
+      {loading && !data && <LoadingRows rows={3} />}
+      {data && pending.length === 0 && <EmptyNote>Nothing is waiting for approval.</EmptyNote>}
+      {pending.map((item) => (
+        <ApprovalCard key={item.id} item={item} onDone={reload} />
+      ))}
+
+      {recent.length > 0 && (
+        <section className="flex flex-col gap-2" aria-label="Recent decisions">
+          <h2 className="text-base font-semibold text-foreground">Recent decisions</h2>
+          <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Request</TableHead>
+                  <TableHead>Outcome</TableHead>
+                  <TableHead className="hidden md:table-cell">Decided by</TableHead>
+                  <TableHead className="hidden md:table-cell">Requested by</TableHead>
+                  <TableHead>When</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {recent.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell className="max-w-xs">
+                      <span className="block truncate font-medium">{r.workspaceName || r.displayName}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{r.workspaceType}</span>
+                    </TableCell>
+                    <TableCell>
+                      {r.comment ? (
+                        <WithTip tip={r.comment}>
+                          <StatusIndicator tone={statusTone[r.status] ?? 'neutral'}>{r.status}</StatusIndicator>
+                        </WithTip>
+                      ) : (
+                        <StatusIndicator tone={statusTone[r.status] ?? 'neutral'}>{r.status}</StatusIndicator>
+                      )}
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      <WithTip tip={r.approver ?? '—'}>{shortUpn(r.approver)}</WithTip>
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      <WithTip tip={r.requestedBy ?? '—'}>{shortUpn(r.requestedBy)}</WithTip>
+                    </TableCell>
+                    <TableCell className="tabular-nums">{formatWhen(r.updatedAt)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+      )}
+    </GovernancePage>
+  )
+}
