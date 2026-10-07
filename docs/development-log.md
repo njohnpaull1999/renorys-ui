@@ -280,6 +280,19 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 · Redesign uses the supplied product icon sheet; no repeated sidebar icons
+
+**What:**
+- Cut the eight icons from the user's sheet (Copilot, Power Platform, AI Agent, Apps, SharePoint, Teams, Flows, Azure Storage) into transparent 256px PNGs in `public/brand/renorisx/`:
+  - names: `copilot`, `power-platform`, `agent`, `apps`, `sharepoint-365`, `teams-365`, `flows`, `azure-storage`;
+  - the background was removed by filling in from the edges, so the white S and T and the Copilot gap stay, and a 2px edge softening avoids a white rim on the dark sidebar.
+- `brandIcon()` in `m365-icons.tsx` renders them, and they replace the drawn marks on the banner, cards and sidebar.
+- **Sidebar:** every heading and item has a distinct icon (29 entries, no repeats, checked by script).
+  - **Headings:** SharePoint (Workspace Governance), sync arrows (Operations), Power Platform, Copilot (AI & Copilot), shield (Governance), building (Administration).
+  - **New item icons:** Create Workspace → folder-plus; Archive & Restore → Azure Storage; PP Overview → dashboard; Create Environment → package-plus; Apps / Flows → product art; AI Overview → brain-circuit (the sparkle glyph is reserved by the design system); My Agents → agent art; Policies & Compliance → book-check; Access Reviews → user-check.
+
+**Why:** the user supplied the exact icon sheet and asked for the sidebar icons not to repeat.
+
 ### 2026-10-07 · Redesign matched to the mockup (sidebar icons, all-caps groups, product marks)
 
 **What:**
@@ -4810,6 +4823,17 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-07 — Supplied icons applied; unique sidebar icons (preview, not pushed)
+
+- **Created in a scratch environment (not a project dependency):** a Pillow venv for cutting the icons from the user's sheet. Added 8 PNGs to `public/brand/renorisx/`.
+- **Changed:** `components/shared/m365-icons.tsx`, `components/app-shell/nav-config.ts`, `components/app-shell/app-sidebar.tsx`, `components/dashboard/renorisx-home.tsx`.
+- **Checks:**
+  - `tsc` clean;
+  - `check:design`: the 4 known issues;
+  - `pnpm build` passed;
+  - screenshots of Home and every sidebar group with no page errors.
+- Committed on `feature/renorisx-home-redesign`; not pushed, merged or deployed.
 
 ### 2026-10-07 — Redesign matched to the mockup (preview, not pushed)
 

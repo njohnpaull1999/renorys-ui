@@ -1,7 +1,16 @@
 import type { ComponentType } from 'react'
 
 import { ConceptIcon as I } from '@/lib/icons'
-import { AppsIcon, CopilotIcon, EnvironmentIcon, FlowsIcon, PowerPlatformIcon } from '@/components/shared/m365-icons'
+import {
+  BookCheck,
+  FolderPlus,
+  LayoutDashboard,
+  PackagePlus,
+  BrainCircuit,
+  UserCheck,
+} from 'lucide-react'
+
+import { AgentArt, AppsArt, AzureStorageArt, EnvironmentIcon, FlowsArt } from '@/components/shared/m365-icons'
 
 /** A line icon (lucide) or a colour product mark (`m365-icons`). */
 export type NavIcon = ComponentType<{ className?: string }>
@@ -51,7 +60,7 @@ export const navGroups: NavGroup[] = [
     mark: 'workspaces',
     items: [
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
-      { id: 'create-workspace', label: 'Create Workspace', icon: I.create },
+      { id: 'create-workspace', label: 'Create Workspace', icon: FolderPlus },
       { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage },
     ],
   },
@@ -72,7 +81,7 @@ export const navGroups: NavGroup[] = [
           { id: 'migration-history', label: 'Migration History' },
         ],
       },
-      { id: 'archive-restore', label: 'Archive & Restore', icon: I.archive },
+      { id: 'archive-restore', label: 'Archive & Restore', icon: AzureStorageArt },
     ],
   },
   {
@@ -81,11 +90,11 @@ export const navGroups: NavGroup[] = [
     collapsible: true,
     mark: 'power-platform',
     items: [
-      { id: 'pp-overview', label: 'Overview', icon: PowerPlatformIcon },
+      { id: 'pp-overview', label: 'Overview', icon: LayoutDashboard },
       { id: 'pp-environments', label: 'My Environments', icon: EnvironmentIcon },
-      { id: 'pp-create-environment', label: 'Create Environment', icon: I.create },
-      { id: 'pp-apps', label: 'My Apps', icon: AppsIcon },
-      { id: 'pp-flows', label: 'My Flows', icon: FlowsIcon },
+      { id: 'pp-create-environment', label: 'Create Environment', icon: PackagePlus },
+      { id: 'pp-apps', label: 'My Apps', icon: AppsArt },
+      { id: 'pp-flows', label: 'My Flows', icon: FlowsArt },
     ],
   },
   {
@@ -94,8 +103,8 @@ export const navGroups: NavGroup[] = [
     collapsible: true,
     mark: 'copilot',
     items: [
-      { id: 'ai-overview', label: 'Overview', icon: CopilotIcon },
-      { id: 'ai-my-agents', label: 'My Agents', icon: I.agent },
+      { id: 'ai-overview', label: 'Overview', icon: BrainCircuit },
+      { id: 'ai-my-agents', label: 'My Agents', icon: AgentArt },
       { id: 'ai-create-agent', label: 'Create Agent', icon: I.createAgent },
       { id: 'ai-manage-agents', label: 'Manage Agents', icon: I.manageAgents },
       { id: 'ai-document-generator', label: 'AI Document Generator', icon: I.documentGenerator },
@@ -108,8 +117,8 @@ export const navGroups: NavGroup[] = [
     mark: 'governance',
     items: [
       // The RenOrisX Policies & Compliance module is its own page (/platform/policies).
-      { id: 'policies-compliance', label: 'Policies & Compliance', icon: I.policy, href: '/platform/policies' },
-      { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview },
+      { id: 'policies-compliance', label: 'Policies & Compliance', icon: BookCheck, href: '/platform/policies' },
+      { id: 'access-reviews', label: 'Access Reviews', icon: UserCheck },
       { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
       { id: 'recertify-renew', label: 'Recertify & Renew', icon: I.recertify },
       {

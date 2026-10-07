@@ -2,6 +2,8 @@
 
 import { useId } from 'react'
 
+import { cn } from '@/lib/utils'
+
 /**
  * Microsoft 365 product-style icons for RenOrisX feature cards and navigation:
  * Fluent-like shapes in each product's colours, drawn as SVG so they stay
@@ -258,6 +260,72 @@ export function AdminIcon(props: IconProps) {
         fill="#7c8ba1"
       />
       <circle cx="24" cy="24" r="6.5" fill="#fff" />
+    </Svg>
+  )
+}
+
+/**
+ * The supplied Microsoft 365 product artwork (public/brand/renorisx), cut from
+ * the approved icon sheet. Used wherever an exact product icon is wanted.
+ */
+export type BrandArt =
+  | 'copilot'
+  | 'power-platform'
+  | 'agent'
+  | 'apps'
+  | 'flows'
+  | 'azure-storage'
+  | 'sharepoint-365'
+  | 'teams-365'
+  | 'onedrive'
+  | 'migration'
+
+export function brandIcon(name: BrandArt) {
+  function BrandIcon({ className }: { className?: string }) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- static brand asset
+      <img
+        src={`/brand/renorisx/${name}.png`}
+        alt=""
+        aria-hidden
+        className={cn('size-[18px] shrink-0 object-contain', className)}
+      />
+    )
+  }
+  BrandIcon.displayName = `BrandIcon(${name})`
+  return BrandIcon
+}
+
+export const CopilotArt = brandIcon('copilot')
+export const PowerPlatformArt = brandIcon('power-platform')
+export const AgentArt = brandIcon('agent')
+export const AppsArt = brandIcon('apps')
+export const FlowsArt = brandIcon('flows')
+export const AzureStorageArt = brandIcon('azure-storage')
+export const SharePointArt = brandIcon('sharepoint-365')
+export const TeamsArt = brandIcon('teams-365')
+export const OneDriveArt = brandIcon('onedrive')
+
+/** Operations: two blue sync arrows (heading mark, distinct from the Migrations item). */
+export function OperationsIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M38.5 18A15 15 0 0 0 11.3 13l-3-3V20h10l-3.9-3.9A10.5 10.5 0 0 1 33.9 18z" fill="#0f6cbd" />
+      <path d="M9.5 30a15 15 0 0 0 27.2 5l3 3V28h-10l3.9 3.9A10.5 10.5 0 0 1 14.1 30z" fill="#4aa3f0" />
+    </Svg>
+  )
+}
+
+/** Administration: a slate building (heading mark, distinct from the Settings gear). */
+export function AdministrationIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M24 5 42 14v4H6v-4z" fill="#8796ad" />
+      <rect x="9" y="20" width="5" height="16" rx="1.5" fill="#7c8ba1" />
+      <rect x="18" y="20" width="5" height="16" rx="1.5" fill="#7c8ba1" />
+      <rect x="27" y="20" width="5" height="16" rx="1.5" fill="#7c8ba1" />
+      <rect x="36" y="20" width="5" height="16" rx="1.5" fill="#7c8ba1" />
+      <rect x="6" y="38" width="36" height="5" rx="1.5" fill="#8796ad" />
     </Svg>
   )
 }

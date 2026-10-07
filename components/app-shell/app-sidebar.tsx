@@ -36,12 +36,12 @@ import {
 } from '@/components/ui/sidebar'
 import { groupOf, navGroups, type NavGroupMark, type NavItem } from '@/components/app-shell/nav-config'
 import {
-  AdminIcon,
-  CopilotIcon,
+  AdministrationIcon,
+  CopilotArt,
   GovernanceIcon,
-  MigrationIcon,
-  PowerPlatformIcon,
-  WorkspacesIcon,
+  OperationsIcon,
+  PowerPlatformArt,
+  SharePointArt,
 } from '@/components/shared/m365-icons'
 
 /**
@@ -147,15 +147,15 @@ export function AppSidebar({
 /** The Microsoft 365 product mark beside a group name. */
 function GroupMark({ mark }: { mark: NavGroupMark }) {
   const Mark = {
-    workspaces: WorkspacesIcon,
-    operations: MigrationIcon,
-    'power-platform': PowerPlatformIcon,
-    copilot: CopilotIcon,
+    workspaces: SharePointArt,
+    operations: OperationsIcon,
+    'power-platform': PowerPlatformArt,
+    copilot: CopilotArt,
     governance: GovernanceIcon,
-    administration: AdminIcon,
+    administration: AdministrationIcon,
   }[mark]
   return (
-    <span className="inline-flex size-4 shrink-0">
+    <span className="inline-flex size-[18px] shrink-0">
       <Mark className="size-full" />
     </span>
   )

@@ -13,7 +13,6 @@ import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { ToneBadge, type Tone } from '@/components/shared/status'
 import { WorkspaceTypeChip, WorkspaceTypeMark } from '@/components/shared/product-marks'
-import { AgentIcon, CopilotIcon, PowerPlatformIcon } from '@/components/shared/m365-icons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -50,14 +49,10 @@ export function WelcomeBanner() {
         </p>
       </div>
       <div aria-hidden className="pointer-events-none absolute top-1/2 right-8 hidden -translate-y-1/2 items-center gap-5 lg:flex xl:right-12 xl:gap-7">
-        <Art name="sharepoint" className="size-16 translate-y-3 drop-shadow-md" />
-        <Art name="teams" className="size-16 -translate-y-3 drop-shadow-md" />
-        <span className="inline-flex size-16 translate-y-2 drop-shadow-md">
-          <CopilotIcon className="size-full" />
-        </span>
-        <span className="inline-flex size-16 -translate-y-4 drop-shadow-md">
-          <PowerPlatformIcon className="size-full" />
-        </span>
+        <Art name="sharepoint-365" className="size-16 translate-y-3 drop-shadow-md" />
+        <Art name="teams-365" className="size-16 -translate-y-3 drop-shadow-md" />
+        <Art name="copilot" className="size-16 translate-y-2 drop-shadow-md" />
+        <Art name="power-platform" className="size-16 -translate-y-4 drop-shadow-md" />
         <Art name="onedrive" className="size-16 translate-y-3 drop-shadow-md" />
       </div>
     </section>
@@ -99,7 +94,7 @@ const FEATURES: Feature[] = [
     id: 'workspaces',
     title: 'Workspace Governance',
     description: 'Create, manage and govern SharePoint and Teams workspaces.',
-    icon: <Art name="sharepoint" className="size-14" />,
+    icon: <Art name="sharepoint-365" className="size-14" />,
     availability: 'Available',
     view: 'my-workspaces',
   },
@@ -115,7 +110,7 @@ const FEATURES: Feature[] = [
     id: 'archive',
     title: 'Archive & Restore',
     description: 'Archive inactive Microsoft 365 content and restore it when required.',
-    icon: <Art name="archive" className="size-14" />,
+    icon: <Art name="azure-storage" className="size-14" />,
     availability: 'Available',
     view: 'archive-restore',
   },
@@ -123,7 +118,7 @@ const FEATURES: Feature[] = [
     id: 'power-platform',
     title: 'Power Platform Governance',
     description: 'Request environments and review your apps and flows against DLP policy.',
-    icon: <span className="inline-flex size-14"><PowerPlatformIcon className="size-full" /></span>,
+    icon: <Art name="power-platform" className="size-14" />,
     availability: 'Preview',
     note: 'The Power Platform admin connection is not configured yet: environments, apps and flows are demo data and environment creation is simulated.',
     view: 'pp-overview',
@@ -132,7 +127,7 @@ const FEATURES: Feature[] = [
     id: 'copilot',
     title: 'Copilot Governance',
     description: 'Govern Copilot access, notebooks and AI content with compliance controls.',
-    icon: <span className="inline-flex size-14"><CopilotIcon className="size-full" /></span>,
+    icon: <Art name="copilot" className="size-14" />,
     availability: 'Planned',
     note: 'Not built yet.',
   },
@@ -140,7 +135,7 @@ const FEATURES: Feature[] = [
     id: 'agents',
     title: 'AI Agent Governance',
     description: 'Create, review and manage AI agents with ownership, audience and data controls.',
-    icon: <span className="inline-flex size-14"><AgentIcon className="size-full" /></span>,
+    icon: <Art name="agent" className="size-14" />,
     availability: 'Preview',
     note: 'Agents are RenOrisX-managed records; Copilot Studio publishing is simulated until it is connected.',
     view: 'ai-manage-agents',
