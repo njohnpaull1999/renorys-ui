@@ -4583,6 +4583,14 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 — External guests / AI-ready / Live Summary flag merged and deployed
+
+- User: "merge it please". No new commits from others on master or `dev/rjp`.
+- Committed `cc22967` on `dev/rjp`, pushed, and fast-forwarded `master`.
+- **API deploy:** run 37625434922 succeeded (tests, image build, migrations including 0018). The Function App runs `polaris-api-func:cc22967…`, and the staging spec returns `guestSensitivity` "External Limited" and `aiReadyRotCleanup` "Monthly".
+- **Front end:** the production bundle at `polaris-eight-rust.vercel.app` contains the new flow.
+- The first API check after the deploy still reached the previous revision.
+
 ### 2026-10-07 — External guests, AI-ready, Live Summary flag (local only)
 
 - **Backend:**
