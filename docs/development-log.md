@@ -4744,6 +4744,20 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-07 — Deployed 83e01b5 (spec 11–24, file archiving question) to staging
+
+- Fast-forwarded master to `83e01b5`; no other commits on master.
+- **GitHub workflows:**
+  - API (Azure Functions container): Test and Build image and deploy succeeded; migrations through 0021 run by the image.
+  - E2E: succeeded.
+  - "Web": failed only on the 4 known design-check issues.
+  - Vercel production and preview: success on `83e01b5`.
+- **Staging API checks:**
+  - All 13 new endpoints returned 200. The first calls during the rollout gave 404, served by the old instance.
+  - `/home/kpis` reported `teamsSource: graph`, so the Teams count is read from Microsoft Graph with the existing app permissions.
+  - `/ai/engine` reports the demo engine: no Azure OpenAI settings are configured.
+- The production web pages sit behind Microsoft sign-in, so the automated page check stopped at the sign-in screen. The pages were verified locally in both themes.
+
 ### 2026-10-07 — Spec 11–24 built, integrated, merged and deployed
 
 - **Scaffolding commit `eced755`:**
