@@ -4701,7 +4701,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - Full checks: `pnpm build` passed; pytest 523 passed.
   - E2E: the first run failed on the manage-workspace test, which expected the list to stay open after selection. I updated it (`e2e/tests/manage-workspace.spec.ts`).
   - A create-workspace failure was stale local data; after restarting the API: 7 passed, 1 skipped.
-  - Committed `dfac170` on dev/rjp. Pushing to master was **denied** by the local permission check (production deploy). Pushing dev/rjp failed twice with GitHub "Internal Server Error". **Nothing pushed; nothing deployed.**
+  - Committed `dfac170` on dev/rjp. Pushing to master was **denied** by the local permission check (production deploy). Pushing dev/rjp failed twice with GitHub "Internal Server Error"; a third try after the content-type commit succeeded (dev/rjp at `30d5e38`). **master not pushed; nothing deployed.**
 - **SharePoint content types:**
   - **Read-only checks on staging:**
     - IT-dmstest2-INT is `https://cloudaventa.sharepoint.com/sites/itdmstest2int`.
