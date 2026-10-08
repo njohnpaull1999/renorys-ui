@@ -4855,6 +4855,15 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-08 — Redesigns live (01c7d00)
+
+- **Vercel:** Production and Preview deployments on `01c7d00`; the production site answers 200.
+- **Live asset check:** `/brand/renorisx/v2/ai-agent-robot-480.webp` served as `image/webp`, 39,940 bytes, `Cache-Control: public, max-age=31536000, immutable`.
+- **GitHub workflows:**
+  - E2E: success.
+  - "Web": failed only on the 4 known design-check issues (`file-archive.tsx`, `restore-jobs.tsx`).
+  - The API workflow didn't run: no API changes.
+
 ### 2026-10-08 — Commit and deploy the Home, navigation and Create Agent redesigns (user request)
 
 - The user approved with "commit and deploy".
