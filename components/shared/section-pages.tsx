@@ -12,11 +12,9 @@ import { ArrowRight, Info } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useApi } from '@/hooks/use-api'
-import { listWorkspaces } from '@/lib/api/client'
 import { listPpApps, listPpFlows } from '@/lib/api/power-platform'
 import { focusAgent, listAgents, reviewAgent, type Agent } from '@/lib/api/agents'
-import { NeedsAttentionPanel, RecentWorkspaces } from '@/components/dashboard/renorisx-home'
-import { WorkspaceTypeChip } from '@/components/shared/product-marks'
+import { HomeDashboard } from '@/components/dashboard/home-dashboard'
 import { ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { Button } from '@/components/ui/button'
@@ -49,46 +47,9 @@ function fmt(iso: string | null | undefined) {
 
 /* -------------------------------------------------------- workspaces overview */
 
-export function WorkspacesOverviewPage({ navigate }: { navigate: Navigate }) {
-  const { data, loading } = useApi(listWorkspaces)
-  const ws = data ?? []
-  const by = (f: (w: (typeof ws)[number]) => boolean) => (data ? ws.filter(f).length : null)
-  const types = Object.entries(
-    ws.reduce<Record<string, number>>((acc, w) => ({ ...acc, [w.type]: (acc[w.type] ?? 0) + 1 }), {}),
-  ).sort((a, b) => b[1] - a[1])
-
-  return (
-    <Frame title="Workspaces overview" description="SharePoint and Teams workspaces under governance: what exists, and what needs attention.">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat loading={loading} value={data ? ws.length : null} label="Managed workspaces" />
-        <Stat loading={loading} value={by((w) => w.status === 'Active')} label="Active" />
-        <Stat loading={loading} value={by((w) => /violation/i.test(w.status))} label="Policy violation" hint="Workspaces in Policy Violation status" />
-        <Stat loading={loading} value={by((w) => /certification/i.test(w.status))} label="Certification due" />
-        <Stat loading={loading} value={by((w) => w.externalGuestAccess === true)} label="With external guests" />
-        <Stat loading={loading} value={by((w) => w.aiReady === true)} label="AI-ready" />
-      </div>
-
-      <section aria-label="By type" className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card px-4 py-3 shadow-xs">
-        <span className="mr-1 text-sm font-semibold text-foreground">By type</span>
-        {loading && <Skeleton className="h-6 w-60" />}
-        {!loading &&
-          types.map(([type, n]) => (
-            <span key={type} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-              <WorkspaceTypeChip type={type} size="sm" />
-              <span className="font-medium text-foreground tabular-nums">{n}</span>
-            </span>
-          ))}
-        <Button variant="link" size="sm" className="ml-auto h-auto px-0" onClick={() => navigate('my-workspaces')}>
-          All workspaces <ArrowRight data-icon="inline-end" />
-        </Button>
-      </section>
-
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <RecentWorkspaces />
-        <NeedsAttentionPanel />
-      </div>
-    </Frame>
-  )
+/** The governance dashboard for workspaces: Home's sections without its banner and feature cards. */
+export function WorkspacesOverviewPage(_: { navigate: Navigate }) {
+  return <HomeDashboard variant="workspaces" />
 }
 
 /* --------------------------------------------- Power Platform policy violations */

@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowRight, ChevronRight, Clock, FileText, Hexagon, MoreHorizontal, TriangleAlert, Users } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
@@ -124,63 +124,165 @@ const FEATURES: Feature[] = [
     title: 'Copilot Governance',
     description: 'Govern Copilot access, notebooks and AI content with compliance controls.',
     icon: <BrandImage name="copilot" size={56} className="size-14" />,
-    availability: 'Planned',
-    note: 'Not built yet.',
+    availability: 'Preview',
+    note: 'Built on test data until the Microsoft 365 Copilot reporting and Purview connections are configured.',
+    view: 'copilot-overview',
   },
   {
-    id: 'agents',
-    title: 'AI Agent Governance',
-    description: 'Create, review and manage AI agents with ownership, audience and data controls.',
-    icon: <BrandImage name="agent" size={56} className="size-14" />,
+    id: 'document-generator',
+    title: 'AI Document Generator',
+    description: 'Turn transcripts, files and SharePoint content into summaries and governed documents.',
+    icon: <BrandImage name="documents" size={56} className="size-14" />,
     availability: 'Preview',
-    note: 'Agents are RenOrisX-managed records; Copilot Studio publishing is simulated until it is connected.',
-    view: 'ai-manage-agents',
+    note: 'Runs on the built-in demo engine (quotes the source) until Azure OpenAI is configured.',
+    view: 'ai-document-generator',
   },
 ]
 
+/** Each user's tile order, kept in their browser (a convenience, not shared state). */
+const TILE_ORDER_KEY = 'renorisx-home-tile-order'
+
+function readOrder(): string[] {
+  try {
+    const raw = localStorage.getItem(TILE_ORDER_KEY)
+    const ids = raw ? (JSON.parse(raw) as string[]) : []
+    const known = FEATURES.map((f) => f.id)
+    // Keep saved ids that still exist, then any new tiles in their default place.
+    return [...ids.filter((id) => known.includes(id)), ...known.filter((id) => !ids.includes(id))]
+  } catch {
+    return FEATURES.map((f) => f.id)
+  }
+}
+
+function saveOrder(ids: string[]) {
+  try {
+    localStorage.setItem(TILE_ORDER_KEY, JSON.stringify(ids))
+  } catch {
+    /* storage unavailable: the order lasts for this visit */
+  }
+}
+
+/** The capability tiles. Drag a tile to reorder; Alt+← / Alt+→ moves the focused tile. */
 export function FeatureCards() {
   const navigate = useShellNavigation()
+  const [order, setOrder] = useState<string[]>(() => FEATURES.map((f) => f.id))
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [over, setOver] = useState<string | null>(null)
+  const [announce, setAnnounce] = useState('')
+
+  useEffect(() => setOrder(readOrder()), [])
+
+  const move = (id: string, to: number) => {
+    setOrder((prev) => {
+      const from = prev.indexOf(id)
+      if (from < 0 || to < 0 || to >= prev.length || from === to) return prev
+      const next = [...prev]
+      next.splice(from, 1)
+      next.splice(to, 0, id)
+      saveOrder(next)
+      const title = FEATURES.find((f) => f.id === id)?.title
+      setAnnounce(`${title} moved to position ${to + 1} of ${next.length}.`)
+      return next
+    })
+  }
+  const custom = order.join() !== FEATURES.map((f) => f.id).join()
+  const tiles = order.map((id) => FEATURES.find((f) => f.id === id)!).filter(Boolean)
+
   return (
-    <section aria-label="Platform capabilities" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-      {FEATURES.map((f) => {
-        const enabled = Boolean(f.view)
-        const body = (
-          <>
-            <div className="flex h-14 items-center">{f.icon}</div>
-            <h3 className="mt-3 text-[15px] leading-5 font-semibold text-foreground">{f.title}</h3>
-            <p className="mt-1.5 line-clamp-3 flex-1 text-[13px] leading-5 text-muted-foreground">{f.description}</p>
-            <div className="mt-3 flex items-center justify-between">
-              <span
-                title={f.note}
-                className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium ring-1 ring-inset', AVAILABILITY_TONE[f.availability])}
-              >
-                {f.availability}
-              </span>
-              {enabled && (
-                <ArrowRight aria-hidden className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+    <section aria-label="Platform capabilities" className="flex flex-col gap-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6" data-testid="feature-tiles">
+        {tiles.map((f, index) => {
+          const enabled = Boolean(f.view)
+          return (
+            <div
+              key={f.id}
+              draggable
+              onDragStart={(e) => {
+                setDragging(f.id)
+                e.dataTransfer.effectAllowed = 'move'
+                e.dataTransfer.setData('text/plain', f.id)
+              }}
+              onDragOver={(e) => {
+                e.preventDefault()
+                if (over !== f.id) setOver(f.id)
+              }}
+              onDragLeave={() => setOver((o) => (o === f.id ? null : o))}
+              onDrop={(e) => {
+                e.preventDefault()
+                const id = e.dataTransfer.getData('text/plain') || dragging
+                if (id) move(id, index)
+                setDragging(null)
+                setOver(null)
+              }}
+              onDragEnd={() => {
+                setDragging(null)
+                setOver(null)
+              }}
+              className={cn(
+                'rounded-xl transition-all',
+                dragging === f.id && 'opacity-50',
+                over === f.id && dragging !== f.id && 'ring-2 ring-primary/50 ring-offset-2',
               )}
+              data-testid={`feature-${f.id}`}
+            >
+              <button
+                type="button"
+                onClick={() => enabled && navigate(f.view!)}
+                onKeyDown={(e) => {
+                  if (e.altKey && e.key === 'ArrowLeft') {
+                    e.preventDefault()
+                    move(f.id, index - 1)
+                  } else if (e.altKey && e.key === 'ArrowRight') {
+                    e.preventDefault()
+                    move(f.id, index + 1)
+                  }
+                }}
+                aria-disabled={!enabled}
+                title={`${f.note ?? (enabled ? `Open ${f.title}` : '')}${f.note || enabled ? '\n' : ''}Drag to reorder (or Alt+← / Alt+→).`}
+                className={cn(
+                  'group flex h-full min-h-48 w-full cursor-grab flex-col rounded-xl border border-border/70 bg-card p-4 text-left shadow-xs transition-all duration-200 active:cursor-grabbing',
+                  'hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none',
+                )}
+              >
+                <div className="flex h-14 items-center">{f.icon}</div>
+                <h3 className="mt-3 text-[15px] leading-5 font-semibold text-foreground">{f.title}</h3>
+                <p className="mt-1.5 line-clamp-3 flex-1 text-[13px] leading-5 text-muted-foreground">{f.description}</p>
+                <div className="mt-3 flex items-center justify-between">
+                  <span
+                    className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium ring-1 ring-inset', AVAILABILITY_TONE[f.availability])}
+                  >
+                    {f.availability}
+                  </span>
+                  {enabled && (
+                    <ArrowRight aria-hidden className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                  )}
+                </div>
+              </button>
             </div>
-          </>
-        )
-        const card =
-          'group flex min-h-48 flex-col rounded-xl border border-border/70 bg-card p-4 text-left shadow-xs transition-all duration-200'
-        return enabled ? (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => navigate(f.view!)}
-            title={f.note ?? `Open ${f.title}`}
-            data-testid={`feature-${f.id}`}
-            className={cn(card, 'hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none')}
+          )
+        })}
+      </div>
+      <div className="flex items-center justify-end gap-3 text-xs text-muted-foreground">
+        <span>Drag the tiles to arrange them; your order is remembered on this device.</span>
+        {custom && (
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto px-0 text-xs"
+            onClick={() => {
+              const ids = FEATURES.map((f) => f.id)
+              setOrder(ids)
+              saveOrder(ids)
+              setAnnounce('Tile order reset.')
+            }}
           >
-            {body}
-          </button>
-        ) : (
-          <div key={f.id} title={f.note} data-testid={`feature-${f.id}`} className={cn(card, 'opacity-90')}>
-            {body}
-          </div>
-        )
-      })}
+            Reset order
+          </Button>
+        )}
+      </div>
+      <p className="sr-only" aria-live="polite">
+        {announce}
+      </p>
     </section>
   )
 }

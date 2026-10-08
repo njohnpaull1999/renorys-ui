@@ -64,23 +64,30 @@ test.describe('dashboard', () => {
     ).toHaveCount(0)
 
     await expect
+      .poll(() => calls.filter((c) => c.includes('/api/v1/audit')).length, {
+        message: 'Home should have fetched recent activity from the API',
+      })
+      .toBeGreaterThan(0)
+    await expect
       .poll(() => calls.filter((c) => c.includes('/dashboard/metrics')).length, {
         message: 'the dashboard should have fetched metrics from the API',
       })
       .toBeGreaterThan(0)
 
+    // Home: the capability tiles, honest about availability.
+    await expect(page.getByTestId('feature-tiles').locator('[data-testid^="feature-"]')).toHaveCount(6)
+    await expect(page.getByTestId('feature-document-generator')).toBeVisible()
+
+    // Workspaces > Overview: the governance dashboard from live data.
+    await page.goto('/?view=workspaces-overview')
+    await expect(page.getByTestId('home-needs-attention')).toBeVisible()
     expect(calls.some((c) => c.includes('/api/v1/workspaces'))).toBeTruthy()
-    expect(calls.some((c) => c.includes('/api/v1/audit'))).toBeTruthy()
     expect(calls.some((c) => c.includes('/api/v1/migrations'))).toBeTruthy()
     expect(calls.some((c) => c.includes('/api/v1/governance/violations'))).toBeTruthy()
-    await expect(page.getByTestId('home-needs-attention')).toBeVisible()
-
     // Seeded workspaces served by the API, in Recent workspaces (governed name).
     await expect(
       page.getByTestId('home-recent-workspaces').getByRole('row').filter({ hasText: 'ProjectAtlas' }),
     ).toHaveCount(1)
-    // Feature availability is stated honestly: Copilot Governance isn't built.
-    await expect(page.getByTestId('feature-copilot')).toContainText('Planned')
     await page.screenshot({ path: 'screenshots/01-dashboard.png', fullPage: true })
   })
 })
@@ -88,7 +95,7 @@ test.describe('dashboard', () => {
 test.describe('create a GADD deal site', () => {
   test('completes the governed create path through the UI', async ({ page }) => {
     const calls = recordApiCalls(page)
-    await page.goto('/')
+    await page.goto('/?view=workspaces-overview')
 
     await page.getByTestId('command-create-workspace').click()
 
@@ -180,7 +187,7 @@ test.describe('create a GADD deal site', () => {
   })
 
   test('blocks a policy violation before anything is submitted', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/?view=workspaces-overview')
     await page.getByTestId('command-create-workspace').click()
 
     await choose(page, 'GADD Deal Site')
@@ -219,7 +226,7 @@ test.describe('create a GADD deal site', () => {
   })
 
   test('external guests force External Limited; AI-ready brings monthly ROT cleanup', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/?view=workspaces-overview')
     await page.getByTestId('command-create-workspace').click()
 
     await choose(page, 'SharePoint Site')

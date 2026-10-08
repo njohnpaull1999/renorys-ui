@@ -35,6 +35,24 @@ import {
   WorkspacesOverviewPage,
 } from '@/components/shared/section-pages'
 
+import {
+  CopilotAccessPage,
+  CopilotDataProtectionPage,
+  CopilotNotebooksPage,
+  CopilotOverviewPage,
+  CopilotUsagePage,
+  CopilotViolationsPage,
+} from '@/components/shared/ai/copilot-governance'
+
+import {
+  FoundryApprovalsPage,
+  FoundryConnectorsPage,
+  FoundryInventoryPage,
+  FoundryKnowledgePage,
+  FoundryMonitoringPage,
+  FoundrySecurityPage,
+} from '@/components/shared/ai/ai-foundry-governance'
+
 export type Navigate = (id: string) => void
 
 export function renderSharedView(id: string, navigate: Navigate): ReactNode | null {
@@ -92,8 +110,34 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
     case 'pp-access-reviews':
     case 'pp-certifications':
     case 'pp-recertify-renew':
-    case 'copilot-governance':
       return <PlannedPage id={id} navigate={navigate} />
+    // Copilot Governance (test data until connected)
+    case 'copilot-governance':
+    case 'copilot-overview':
+      return <CopilotOverviewPage navigate={navigate} />
+    case 'copilot-access':
+      return <CopilotAccessPage navigate={navigate} />
+    case 'copilot-notebooks':
+      return <CopilotNotebooksPage navigate={navigate} />
+    case 'copilot-data-protection':
+      return <CopilotDataProtectionPage navigate={navigate} />
+    case 'copilot-usage':
+      return <CopilotUsagePage navigate={navigate} />
+    case 'copilot-violations':
+      return <CopilotViolationsPage navigate={navigate} />
+    // AI Foundry Governance (test data until connected)
+    case 'foundry-inventory':
+      return <FoundryInventoryPage navigate={navigate} />
+    case 'foundry-approvals':
+      return <FoundryApprovalsPage navigate={navigate} />
+    case 'foundry-knowledge':
+      return <FoundryKnowledgePage navigate={navigate} />
+    case 'foundry-connectors':
+      return <FoundryConnectorsPage navigate={navigate} />
+    case 'foundry-security':
+      return <FoundrySecurityPage navigate={navigate} />
+    case 'foundry-monitoring':
+      return <FoundryMonitoringPage navigate={navigate} />
     default:
       return null
   }

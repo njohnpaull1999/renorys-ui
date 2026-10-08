@@ -280,6 +280,32 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-08 · Home split, movable tiles, Copilot Governance and AI Foundry Governance (test data)
+
+**What:**
+- **Home:** the welcome banner, six capability tiles and Recent activity, per the user's screenshot.
+  - **Workspaces → Overview** now shows the governance dashboard: Platform overview, Recent workspaces, Active migrations, Needs attention, the command bar and KPIs (`HomeDashboard variant="workspaces"`).
+- **Tiles:**
+  - "AI Agent Governance" is replaced by "AI Document Generator" (Preview: demo engine until Azure OpenAI is configured).
+  - Copilot Governance is now Preview and opens its pages.
+  - Tiles can be reordered by dragging (HTML5 drag and drop) or with Alt+← / Alt+→ on a focused tile, announced to screen readers.
+  - The order is saved per browser in `localStorage` (`renorisx-home-tile-order`), as a viewer convenience, with "Reset order".
+- **Copilot Governance** (Agents → Operations, expandable): Overview, Access & Sharing, Copilot Notebooks, Data Protection, Usage & Audit, Policy Violations.
+  - **API:** `GET /copilot/{overview,access,notebooks,data-protection,usage,violations}` from `app/providers/copilot_governance.py`.
+- **AI Foundry Governance** (replaces "Agent Governance" in the nav; the agent governance page still exists):
+  - **Pages:** Agent Inventory, Agent Approvals, Knowledge Sources, Connectors & Permissions, Security Policies, Monitoring & Lifecycle.
+  - **API:** `GET /ai-foundry/governance` from `app/providers/ai_foundry_governance.py`.
+- **Test data:** both sources are deterministic test data, and every response carries `source: "demo"` and a note shown on each page.
+  - The provider modules name the real sources: Graph Copilot usage reports, Purview, SharePoint Advanced Management, Azure Resource Manager (Foundry accounts, deployments, RAI policies), the Foundry agent APIs and Cost Management.
+  - Approve and Reject aren't offered for Foundry approvals until the connection exists.
+
+**Why:** the user's requests ("add these options with test data", "AI Foundry Governance instead of Agent Governance", the six Agent Governance options, the Home and Workspaces Overview screenshots, movable tiles).
+
+**Rejected:**
+- Hard-coding test data in the pages (an API seam lets the real sources replace it).
+- A drag-and-drop library (native drag events are enough).
+- Shared or server-side tile order (not asked for; a per-viewer preference).
+
 ### 2026-10-08 · Sectioned, collapsible navigation: Workspaces / Environments / Agents / Administration
 
 **What** (Modern only; Classic unchanged):
@@ -4875,6 +4901,26 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-08 — Home split, movable tiles, Copilot and AI Foundry Governance (branch feature/renorisx-nav-sections)
+
+- **Front end:**
+  - `components/dashboard/{home-dashboard,renorisx-home}.tsx`;
+  - `components/app-shell/nav-config.ts`, `components/shared/views.tsx`, `components/shared/section-pages.tsx`;
+  - new `components/shared/ai/{copilot-governance,ai-foundry-governance}.tsx`, `lib/api/copilot.ts`;
+  - E2E specs now start the create flow from Workspaces Overview, and the dashboard test checks Home and Overview separately.
+- **API:**
+  - new `app/providers/copilot_governance.py`, `app/providers/ai_foundry_governance.py`, `app/api/routes/copilot.py` (mounted in `main.py`);
+  - `tests/test_copilot_governance.py` (4 tests).
+- **Checks:**
+  - pytest: 647 passed, 22 skipped;
+  - `tsc` clean;
+  - `check:design`: the 4 known issues;
+  - `pnpm build` passed;
+  - E2E: 7 passed, 1 skipped;
+  - tile drag, persistence after reload, keyboard move and reset verified in the browser;
+  - all 13 new or changed pages load with no page errors.
+- Committed on the feature branch; not pushed or deployed.
 
 ### 2026-10-08 — Sectioned navigation (branch feature/renorisx-nav-sections)
 

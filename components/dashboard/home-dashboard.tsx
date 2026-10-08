@@ -43,7 +43,10 @@ interface FlowState {
  * user's workspaces, in that order. Every number and row comes from the
  * governance service.
  */
-export function HomeDashboard() {
+export function HomeDashboard({ variant = 'home' }: {
+  /** `workspaces`: the dashboard sections without Home's banner and feature cards. */
+  variant?: 'home' | 'workspaces'
+} = {}) {
   const [flow, setFlow] = useState<FlowState | null>(null)
   // Bumped when a flow closes so every section remounts and refetches — a
   // workspace provisioned through the conversation appears without a reload.
@@ -69,7 +72,7 @@ export function HomeDashboard() {
   return (
     <>
       <div className="flex-1 overflow-auto">
-        <HomeBody key={refreshKey} onStart={start} />
+        <HomeBody key={refreshKey} onStart={start} variant={variant} />
         <VersionFooter />
       </div>
 
@@ -85,7 +88,13 @@ export function HomeDashboard() {
   )
 }
 
-function HomeBody({ onStart }: { onStart: (intent: string, seed?: string) => void }) {
+function HomeBody({
+  onStart,
+  variant,
+}: {
+  onStart: (intent: string, seed?: string) => void
+  variant: 'home' | 'workspaces'
+}) {
   const [describing, setDescribing] = useState(false)
 
   // Sections load independently and say so in place when their source fails;
@@ -95,59 +104,63 @@ function HomeBody({ onStart }: { onStart: (intent: string, seed?: string) => voi
   return (
     <>
       <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-4 pt-4 pb-6 md:px-6 lg:px-8">
-        <WelcomeBanner />
-        <FeatureCards />
+        {variant === 'home' ? (
+          <>
+            <WelcomeBanner />
+            <FeatureCards />
+            <DataSourceBanner error={activityError} />
+            <Panel title="Recent activity" flush>
+              <RecentActivity onError={setActivityError} limit={5} />
+            </Panel>
+          </>
+        ) : (
+          <>
+            <PlatformOverview />
 
-        <PlatformOverview />
+            <div className="grid items-stretch gap-4 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
+              <RecentWorkspaces />
+              <ActiveMigrations />
+              <div className="lg:col-span-2 2xl:col-span-1">
+                <NeedsAttentionPanel />
+              </div>
+            </div>
 
-        <DataSourceBanner error={activityError} />
+            <CommandBar
+              primary={{
+                id: 'create',
+                label: 'Create workspace',
+                icon: I.create,
+                testId: 'command-create-workspace',
+                onSelect: () => onStart('create', 'Create a workspace'),
+              }}
+              primaryMenu={[
+                { id: 'gadd', label: 'Create a GADD deal site', icon: I.template, onSelect: () => onStart('create', 'Create a GADD deal site') },
+                {
+                  id: 'five-arrows',
+                  label: 'Create a Five Arrows deal site',
+                  icon: I.template,
+                  onSelect: () => onStart('create', 'Create a Five Arrows deal site'),
+                },
+              ]}
+              secondary={[
+                { id: 'manage', label: 'Manage workspace', icon: I.manage, onSelect: () => onStart('manage', 'Manage a workspace') },
+                { id: 'review', label: 'Review access', icon: I.accessReview, onSelect: () => onStart('review', 'Review access') },
+                { id: 'migrate', label: 'Migrate content', icon: I.migration, onSelect: () => onStart('migrate', 'Migrate content') },
+              ]}
+              overflow={[
+                {
+                  id: 'describe',
+                  label: 'Describe a task…',
+                  icon: MessageSquareText,
+                  testId: 'command-describe-task',
+                  onSelect: () => setDescribing(true),
+                },
+              ]}
+            />
 
-        <div className="grid items-stretch gap-4 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
-          <RecentWorkspaces />
-          <ActiveMigrations />
-          <div className="lg:col-span-2 2xl:col-span-1">
-            <NeedsAttentionPanel />
-          </div>
-        </div>
-
-        <CommandBar
-          primary={{
-            id: 'create',
-            label: 'Create workspace',
-            icon: I.create,
-            testId: 'command-create-workspace',
-            onSelect: () => onStart('create', 'Create a workspace'),
-          }}
-          primaryMenu={[
-            { id: 'gadd', label: 'Create a GADD deal site', icon: I.template, onSelect: () => onStart('create', 'Create a GADD deal site') },
-            {
-              id: 'five-arrows',
-              label: 'Create a Five Arrows deal site',
-              icon: I.template,
-              onSelect: () => onStart('create', 'Create a Five Arrows deal site'),
-            },
-          ]}
-          secondary={[
-            { id: 'manage', label: 'Manage workspace', icon: I.manage, onSelect: () => onStart('manage', 'Manage a workspace') },
-            { id: 'review', label: 'Review access', icon: I.accessReview, onSelect: () => onStart('review', 'Review access') },
-            { id: 'migrate', label: 'Migrate content', icon: I.migration, onSelect: () => onStart('migrate', 'Migrate content') },
-          ]}
-          overflow={[
-            {
-              id: 'describe',
-              label: 'Describe a task…',
-              icon: MessageSquareText,
-              testId: 'command-describe-task',
-              onSelect: () => setDescribing(true),
-            },
-          ]}
-        />
-
-        <HomeKpis />
-
-        <Panel title="Recent activity" flush>
-          <RecentActivity onError={setActivityError} limit={5} />
-        </Panel>
+            <HomeKpis />
+          </>
+        )}
       </div>
 
       <DescribeTaskDialog

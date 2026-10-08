@@ -62,7 +62,7 @@ test('provisions an External Collaboration workspace end to end', async ({ page 
     }
   })
 
-  await page.goto('/')
+  await page.goto('/?view=workspaces-overview')
   await page.getByTestId('command-create-workspace').click()
 
   await expect(page.getByText('What type of workspace are you setting up?')).toBeVisible()
