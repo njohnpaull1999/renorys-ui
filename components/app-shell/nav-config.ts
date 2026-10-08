@@ -147,6 +147,12 @@ export const navGroups: NavGroup[] = [
   },
 ]
 
+/** The section a page sits in, for the breadcrumb ("AI & Copilot"); none for Home. */
+export function sectionLabelOf(pageId: string): string | undefined {
+  const id = groupOf(pageId)
+  return navGroups.find((g) => g.id === id)?.label
+}
+
 /** The group whose items (or sub-pages) include a page, if any. */
 export function groupOf(pageId: string): string | undefined {
   return navGroups.find((g) =>

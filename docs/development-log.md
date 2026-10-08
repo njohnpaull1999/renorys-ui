@@ -280,6 +280,37 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-08 · Create AI Agent redesign; production image optimisation; "Cloud Governance"
+
+**What** (front end only; branch `feature/renorisx-create-agent-redesign`, uncommitted pending approval):
+- **Create Agent** (`components/shared/ai/agents-create.tsx`), layout only:
+  - a banner with the AI Agent icon, the user's heading and text, faint wave artwork, product logos and the supplied robot (a smaller robot below the text on phones);
+  - a vertical stepper with numbers, outline icons, subtitles, check marks, a connecting line and the active step highlighted (a compact "Step n of 6" bar below lg);
+  - Agent details in two columns: name, description and business purpose on the left; division, a light-blue accountable-owners panel and a "Good agent names" panel on the right;
+  - a sticky footer with Cancel, Back (steps 2–6), Next, and on Review, Save as draft and Create Agent.
+  - **Unchanged:** state, step validation, the people pickers (live directory), Save as draft (existing draft persistence) and `createAgent`.
+  - The required markers match the existing rules: Description stays optional. Character counts are shown without a limit, because the service sets none (the mockup's "/500" would have been a new rule).
+- **Sidebar:**
+  - sentence-case group rows (15px) with 24px product marks, the open group highlighted;
+  - the subtitle under RenOrisX is now "Cloud Governance" (Modern sidebar and `/platform`; Classic unchanged).
+- **Top bar:** a breadcrumb (Home › section › page) from `sectionLabelOf()` in nav-config.
+- **Assets** (`components/shared/brand-image.tsx`, `public/brand/renorisx/v2/`):
+  - every RenOrisX image is WebP at its display size: 48px (navigation) or 128px (cards and banners), the hero 1200px (624 KB PNG → 33 KB), and the robot 480/960px with transparency (39/97 KB, from a 1.3 MB PNG);
+  - 24 icons cut cleanly from the user's second sheet;
+  - explicit width and height on every image; lazy below the fold; the banner artwork fetched with high priority;
+  - `/brand/renorisx/v2/*` served `public, max-age=31536000, immutable` (next.config `headers()`). A changed image goes in a new folder (v3).
+  - The logo was already an inline SVG. The Microsoft product icons are raster artwork with no vector source, so they are size-matched WebP rather than SVG.
+- **Measured** (local production build, Lighthouse 12 desktop, Modern theme):
+  - Home: 57 → 95 (images 1,207 → 110 KB; page 1,847 → 751 KB);
+  - Create Agent: 68 → 91 (images 188 → 111 KB, robot included).
+  - TBT also fell (1,750 → 90 ms on Home), though local TBT varies between runs.
+
+**Rejected:**
+- `next/image` optimisation: `images.unoptimized` is set deliberately, and turning it on would change production configuration.
+- Base64-embedding images.
+- An icon CDN.
+- Recreating the robot.
+
 ### 2026-10-07 · Redesign uses the supplied product icon sheet; no repeated sidebar icons
 
 **What:**
@@ -4823,6 +4854,30 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-08 — Create AI Agent redesign and image optimisation (uncommitted, awaiting approval)
+
+- Created branch `feature/renorisx-create-agent-redesign` from `feature/renorisx-home-redesign` at `cc58ce2`; the working tree had only the untracked `Inputfile/`.
+- **Measurement tools:** baseline measured first: a local production build on port 3100, and Lighthouse via Puppeteer with the Modern theme set before load. Lighthouse and Puppeteer were installed in the session scratchpad, not the project; so was a Pillow venv for image work.
+- **Assets:** added `public/brand/renorisx/v2/` (WebP set, robot as `ai-agent-robot-480/960.webp`), cut from the user's sheets and existing PNGs. The original PNGs are kept and unused by these pages.
+- **Changed:**
+  - `components/shared/ai/agents-create.tsx`;
+  - `components/app-shell/{app-sidebar,nav-config,top-bar,app-shell}.tsx`;
+  - `components/dashboard/renorisx-home.tsx`, `components/shared/m365-icons.tsx`;
+  - `components/platform/{platform-home,platform-chrome}.tsx`;
+  - `next.config.mjs` (cache headers);
+  - new `components/shared/brand-image.tsx`.
+- **Checks:**
+  - `tsc` clean;
+  - `check:design`: the 4 known issues;
+  - `pnpm build` passed;
+  - API `test_agents`: 17 passed;
+  - E2E: 7 passed, 1 skipped;
+  - **Wizard walkthrough:** Next blocked on an empty name, both owners picked, data kept after Back, all 6 steps, agent created via the existing API;
+  - no horizontal overflow at 390px;
+  - Home, Create Agent, `/platform` and My Apps: 0 broken images, 0 PNGs, all with explicit dimensions;
+  - cache header confirmed.
+- **Not committed, pushed, merged or deployed**, per the user's instruction.
 
 ### 2026-10-07 — Supplied icons applied; unique sidebar icons (preview, not pushed)
 

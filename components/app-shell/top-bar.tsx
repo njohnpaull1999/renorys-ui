@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ChevronDown, CircleHelp, LayoutGrid, LogOut, Search, Stethoscope } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleHelp, House, LayoutGrid, LogOut, Search, Stethoscope } from 'lucide-react'
 import { useMsal } from '@azure/msal-react'
 
 import { cn } from '@/lib/utils'
@@ -27,18 +27,38 @@ import { SidebarTrigger } from '@/components/ui/sidebar'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { NotificationBell } from '@/components/shared/notification-bell'
+import { useShellNavigation } from '@/components/app-shell/app-shell'
 
-export function TopBar({ title }: { title: string }) {
+export function TopBar({ title, section }: { title: string; section?: string }) {
+  const navigate = useShellNavigation()
   return (
     <header className="sticky top-0 z-20 flex h-(--shell-topbar-height) shrink-0 items-center gap-3 border-b border-border bg-card px-3 md:px-4">
       <SidebarTrigger className="text-muted-foreground" />
 
-      {/* Home's greeting is its context; every other page names itself here. */}
+      {/* Home's banner is its context; every other page shows where it sits. */}
       {title !== 'Home' && (
         <>
           <Separator orientation="vertical" className="h-5" />
-          <nav aria-label="Breadcrumb" className="min-w-0 shrink-0">
-            <span className="truncate text-sm font-semibold text-foreground">{title}</span>
+          <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-2 text-sm">
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label="Home"
+              title="Home"
+              onClick={() => navigate('home')}
+              className="text-primary"
+            >
+              <House />
+            </Button>
+            {section && (
+              <>
+                <span className="truncate text-muted-foreground">{section}</span>
+                <ChevronRight aria-hidden className="size-3.5 text-muted-foreground" />
+              </>
+            )}
+            <span className="truncate font-semibold text-foreground" aria-current="page">
+              {title}
+            </span>
           </nav>
         </>
       )}

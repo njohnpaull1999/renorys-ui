@@ -7,7 +7,7 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { AppSidebar } from '@/components/app-shell/app-sidebar'
 import { TopBar } from '@/components/app-shell/top-bar'
-import { allNavPages } from '@/components/app-shell/nav-config'
+import { allNavPages, sectionLabelOf } from '@/components/app-shell/nav-config'
 import { renderSharedView } from '@/components/shared/views'
 import { NewMigrationPage } from '@/components/operations/new-migration-page'
 import { MigrationHistoryPage } from '@/components/operations/migration-history-page'
@@ -173,7 +173,7 @@ export function AppShell({
         {/* min-w-0: a wide table scrolls inside its own box instead of pushing
             the whole page sideways under the sidebar. */}
         <SidebarInset className="min-w-0 bg-canvas">
-          <TopBar title={titleFor(activeItem)} />
+          <TopBar title={titleFor(activeItem)} section={sectionLabelOf(activeItem)} />
           {content}
         </SidebarInset>
         {flow && (

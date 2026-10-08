@@ -12,6 +12,16 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  // Brand artwork in a versioned folder never changes in place (a change is a
+  // new folder), so browsers and CDNs may keep it for a year.
+  async headers() {
+    return [
+      {
+        source: '/brand/renorisx/v2/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+    ]
+  },
   env: {
     // UI and API ship under one version tag (see `services/api/app/version.py`).
     // Baked in at build time so the homepage can show it — and, by comparing

@@ -109,7 +109,7 @@ export function PlatformChrome({
           <PolarisXMark className="size-9" />
           <span className="grid leading-tight">
             <PolarisXWordmark className="text-xl text-sidebar-accent-foreground" />
-            <span className="text-[11px] text-sidebar-foreground/60">Workspace Governance</span>
+            <span className="text-[11px] text-sidebar-foreground/60">Cloud Governance</span>
           </span>
         </Link>
         <nav aria-label="RenOrisX" className="flex flex-1 flex-col gap-1">

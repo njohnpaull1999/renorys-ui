@@ -29,7 +29,7 @@ interface Service {
 const SERVICES: Service[] = [
   {
     id: 'workspaces',
-    icon: '/brand/renorisx/workspaces.png',
+    icon: '/brand/renorisx/v2/workspaces-128.webp',
     title: 'Workspace Governance',
     description: 'Create, manage and govern SharePoint and Teams workspaces.',
     pills: [{ label: 'Available', tone: 'available' }],
@@ -37,7 +37,7 @@ const SERVICES: Service[] = [
   },
   {
     id: 'policies',
-    icon: '/brand/renorisx/policies.png',
+    icon: '/brand/renorisx/v2/policies-128.webp',
     title: 'Policies & Compliance',
     description: 'Detect governance violations, enforce membership rules and remediate policy breaches.',
     pills: [{ label: 'Build next', tone: 'next' }],
@@ -45,7 +45,7 @@ const SERVICES: Service[] = [
   },
   {
     id: 'migration',
-    icon: '/brand/renorisx/migration.png',
+    icon: '/brand/renorisx/v2/migration-128.webp',
     title: 'Migration',
     description: 'File Share, SharePoint Online and SharePoint On-Premises migration.',
     pills: [{ label: 'Available', tone: 'available' }],
@@ -53,7 +53,7 @@ const SERVICES: Service[] = [
   },
   {
     id: 'archive',
-    icon: '/brand/renorisx/archive.png',
+    icon: '/brand/renorisx/v2/archive-128.webp',
     title: 'Archive & Restore',
     description: 'Archive inactive Microsoft 365 content to Azure storage and restore when required.',
     pills: [{ label: 'Available', tone: 'available' }],
@@ -61,14 +61,14 @@ const SERVICES: Service[] = [
   },
   {
     id: 'insights',
-    icon: '/brand/renorisx/insights.png',
+    icon: '/brand/renorisx/v2/insights-128.webp',
     title: 'Insights & Risk',
     description: 'Governance posture, workspace risks, policy violations, activity and storage insights.',
     pills: [{ label: 'Planned', tone: 'planned' }],
   },
   {
     id: 'ai',
-    icon: '/brand/renorisx/ai.png',
+    icon: '/brand/renorisx/v2/ai-128.webp',
     title: 'RenOrisX AI',
     description: 'AI-powered enterprise knowledge, document intelligence, search and assistant capabilities.',
     pills: [{ label: 'UI preview', tone: 'next' }],
@@ -176,7 +176,9 @@ export function PlatformHome() {
           {/* The supplied cloud artwork, top right, behind the product logos. */}
           {/* eslint-disable-next-line @next/next/no-img-element -- static brand artwork */}
           <img
-            src="/brand/renorisx/hero-clouds.png"
+            src="/brand/renorisx/v2/hero-clouds-1200.webp"
+            width={1200}
+            height={298}
             alt=""
             aria-hidden
             className="pointer-events-none absolute -top-2 right-0 hidden h-[115%] w-auto max-w-[52%] object-contain object-right opacity-90 lg:block"
@@ -193,7 +195,7 @@ export function PlatformHome() {
               // eslint-disable-next-line @next/next/no-img-element -- static brand asset
               <img
                 key={k}
-                src={`/brand/renorisx/${k}.png`}
+                src={`/brand/renorisx/v2/${k}-128.webp`}
                 alt=""
                 width={64}
                 height={64}
@@ -214,11 +216,11 @@ export function PlatformHome() {
             Platform overview
           </h2>
           <div className="grid grid-cols-2 divide-border/70 md:grid-cols-5 md:divide-x">
-            <Metric icon="/brand/renorisx/workspaces.png" label="Managed workspaces" value={workspaces} />
-            <Metric icon="/brand/renorisx/policies.png" label="Active policies" value={null} />
-            <Metric icon="/brand/renorisx/insights.png" label="Open violations" value={null} />
-            <Metric icon="/brand/renorisx/migration.png" label="Active migrations" value={migrations} />
-            <Metric icon="/brand/renorisx/archive.png" label="Archived data" value={null} />
+            <Metric icon="/brand/renorisx/v2/workspaces-128.webp" label="Managed workspaces" value={workspaces} />
+            <Metric icon="/brand/renorisx/v2/policies-128.webp" label="Active policies" value={null} />
+            <Metric icon="/brand/renorisx/v2/insights-128.webp" label="Open violations" value={null} />
+            <Metric icon="/brand/renorisx/v2/migration-128.webp" label="Active migrations" value={migrations} />
+            <Metric icon="/brand/renorisx/v2/archive-128.webp" label="Archived data" value={null} />
           </div>
         </section>
       </div>

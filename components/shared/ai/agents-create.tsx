@@ -1,7 +1,22 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CircleCheck,
+  Database,
+  FileText,
+  Info,
+  Lightbulb,
+  Settings2,
+  ShieldCheck,
+  Trash2,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { getMe } from '@/lib/api/client'
@@ -25,6 +40,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { DataSourceBanner } from '@/components/shared/data-source'
 import { ToneBadge } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
+import { BRAND_ASSETS, BrandImage } from '@/components/shared/brand-image'
 import {
   AudienceEditor,
   CopilotStudioNotice,
@@ -42,13 +58,13 @@ import {
   useWorkspaces,
 } from '@/components/shared/ai/agents-common'
 
-const STEPS = [
-  { title: 'Agent details', hint: 'Name, purpose, division and the two accountable owners.' },
-  { title: 'Knowledge sources', hint: 'What the agent can read to ground its answers.' },
-  { title: 'Audience', hint: 'Who can use the agent.' },
-  { title: 'Capabilities', hint: 'What the agent is allowed to do.' },
-  { title: 'Governance', hint: 'Classification and data-protection answers.' },
-  { title: 'Review', hint: 'Check everything, then create the agent.' },
+const STEPS: { title: string; short: string; hint: string; icon: LucideIcon }[] = [
+  { title: 'Agent details', short: 'Name, purpose and owners', hint: 'Provide a clear name, description and owners for your AI agent.', icon: FileText },
+  { title: 'Knowledge sources', short: 'Define data and content access', hint: 'What the agent can read to ground its answers.', icon: Database },
+  { title: 'Audience', short: 'Who can use this agent', hint: 'Choose who can use the agent.', icon: Users },
+  { title: 'Capabilities', short: 'Actions, tools and permissions', hint: 'What the agent is allowed to do.', icon: Settings2 },
+  { title: 'Governance', short: 'Compliance and policy settings', hint: 'Classification and data-protection answers.', icon: ShieldCheck },
+  { title: 'Review', short: 'Check and create', hint: 'Check everything, then create the agent.', icon: CircleCheck },
 ]
 
 const EMPTY: AgentInput = {
@@ -182,88 +198,182 @@ export function CreateAgentPage({ navigate }: { navigate: Navigate }) {
     )
   }
 
-  return (
-    <Page
-      title="Create agent"
-      description="Six steps to a governed AI agent: details, knowledge, audience, capabilities, governance and review."
-    >
-      <DataSourceBanner />
-      <div className="grid gap-4 lg:grid-cols-[15rem_1fr]">
-        <ol className="flex flex-row gap-1 overflow-x-auto lg:flex-col" aria-label="Wizard steps">
-          {STEPS.map((s, i) => (
-            <li key={s.title}>
-              <button
-                type="button"
-                onClick={() => i < step && setStep(i)}
-                disabled={i > step}
-                aria-current={i === step ? 'step' : undefined}
-                title={s.hint}
-                className={cn(
-                  'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap transition-colors',
-                  i === step && 'bg-brand-muted font-medium text-primary',
-                  i < step && 'text-foreground hover:bg-muted',
-                  i > step && 'text-muted-foreground',
-                )}
-              >
-                <span
-                  className={cn(
-                    'flex size-5 shrink-0 items-center justify-center rounded-full border text-xs',
-                    i < step ? 'border-success bg-success text-success-foreground' : 'border-border',
-                  )}
-                  aria-hidden
-                >
-                  {i < step ? <Check className="size-3.5" /> : i + 1}
-                </span>
-                {s.title}
-              </button>
-            </li>
-          ))}
-        </ol>
+  const StepIcon = STEPS[step].icon
+  const last = step === STEPS.length - 1
 
-        <section className="flex flex-col gap-4 rounded-xl border border-border/70 bg-card p-5">
-          <div>
-            <h2 className="text-lg font-semibold text-foreground">
-              {step + 1}. {STEPS[step].title}
-            </h2>
-            <p className="text-sm text-muted-foreground">{STEPS[step].hint}</p>
-          </div>
+  return (
+    <div className="flex w-full flex-1 flex-col gap-4 p-4 pb-24 md:px-6 md:py-5 md:pb-24">
+      <AgentBanner />
+      <DataSourceBanner />
+
+      {/* Compact progress for small screens; the vertical stepper from lg up. */}
+      <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-card px-4 py-3 lg:hidden" aria-label="Progress">
+        <span className="text-sm font-medium text-foreground">
+          Step {step + 1} of {STEPS.length}: {STEPS[step].title}
+        </span>
+        <span className="ml-auto h-1.5 w-28 overflow-hidden rounded-full bg-muted" aria-hidden>
+          <span className="block h-full rounded-full bg-primary" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
+        </span>
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)]">
+        <nav aria-label="Wizard steps" className="hidden rounded-xl border border-border/70 bg-card p-3 shadow-xs lg:block">
+          <ol className="relative flex flex-col gap-1">
+            {STEPS.map((s, i) => {
+              const Icon = s.icon
+              const done = i < step
+              const current = i === step
+              return (
+                <li key={s.title} className="relative">
+                  {i < STEPS.length - 1 && (
+                    <span aria-hidden className="absolute top-12 bottom-[-0.5rem] left-[1.6rem] w-px bg-border" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => i < step && setStep(i)}
+                    disabled={i > step}
+                    aria-current={current ? 'step' : undefined}
+                    title={done ? `Back to ${s.title}` : s.hint}
+                    className={cn(
+                      'relative flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition-colors',
+                      current && 'bg-brand-muted shadow-[inset_3px_0_0_var(--color-primary)]',
+                      done && 'hover:bg-muted/60',
+                      !current && !done && 'opacity-80',
+                    )}
+                  >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'z-10 flex size-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold',
+                        current && 'border-primary bg-primary text-primary-foreground',
+                        done && 'border-success bg-success text-success-foreground',
+                        !current && !done && 'border-border bg-card text-muted-foreground',
+                      )}
+                    >
+                      {done ? <Check className="size-4" /> : i + 1}
+                    </span>
+                    <Icon aria-hidden className={cn('size-5 shrink-0', current ? 'text-primary' : 'text-muted-foreground')} />
+                    <span className="flex min-w-0 flex-col">
+                      <span className={cn('text-sm font-semibold', current ? 'text-primary' : 'text-foreground')}>{s.title}</span>
+                      <span className="truncate text-xs text-muted-foreground">{s.short}</span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        </nav>
+
+        <section className="flex min-w-0 flex-col gap-5 rounded-xl border border-border/70 bg-card p-5 shadow-xs md:p-6" aria-labelledby="agent-step-title">
+          <header className="flex items-start gap-4">
+            <StepIcon aria-hidden className="mt-1 size-5 shrink-0 text-primary" />
+            <div>
+              <h2 id="agent-step-title" className="text-xl font-semibold tracking-tight text-foreground">
+                {step + 1}. {STEPS[step].title}
+              </h2>
+              <p className="text-sm text-muted-foreground">{STEPS[step].hint}</p>
+            </div>
+          </header>
 
           {step === 0 && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Agent name" hint="Shown to users in Copilot. Must be unique." className="sm:col-span-2">
-                <Input value={draft.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. HR Policy Assistant" />
-              </Field>
-              <Field label="Description" hint="One or two sentences on what it does." className="sm:col-span-2">
-                <Textarea value={draft.description} onChange={(e) => set({ description: e.target.value })} rows={2} />
-              </Field>
-              <Field label="Business purpose" hint="Why the business needs it; reviewers check this." className="sm:col-span-2">
-                <Textarea value={draft.businessPurpose} onChange={(e) => set({ businessPurpose: e.target.value })} rows={2} />
-              </Field>
-              <Field label="Division" hint="The division accountable for the agent.">
-                <select className={selectClass} value={draft.division} onChange={(e) => set({ division: e.target.value })}>
-                  <option value="">Choose a division…</option>
-                  {divisions.map((d) => (
-                    <option key={d.code} value={d.code}>
-                      {d.name} ({d.code})
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <div />
-              <Field label="Primary owner" hint="Defaults to you. Owners manage and review the agent.">
-                <PersonSelect value={draft.primaryOwner} onChange={(primaryOwner) => set({ primaryOwner })} people={people} />
-              </Field>
-              <Field label="Secondary owner" hint="Must be a different person from the primary owner.">
-                <PersonSelect
-                  value={draft.secondaryOwner}
-                  onChange={(secondaryOwner) => set({ secondaryOwner })}
-                  people={people}
-                  exclude={draft.primaryOwner ? [draft.primaryOwner] : []}
-                />
-              </Field>
+            <div className="grid gap-6 xl:grid-cols-2">
+              <div className="flex flex-col gap-4">
+                <Field label="Agent name *" hint="Shown to users in Copilot. Must be unique.">
+                  <Input
+                    value={draft.name}
+                    maxLength={80}
+                    required
+                    aria-required
+                    onChange={(e) => set({ name: e.target.value })}
+                    placeholder="e.g. HR Policy Assistant"
+                  />
+                </Field>
+                <Field label="Description" hint="One or two sentences on what it does.">
+                  <Textarea
+                    value={draft.description}
+                    onChange={(e) => set({ description: e.target.value })}
+                    rows={3}
+                    placeholder="Briefly describe what the agent does…"
+                  />
+                  <CharCount value={draft.description} />
+                </Field>
+                <Field label="Business purpose *" hint="Describe the business need and expected benefits; reviewers check this.">
+                  <Textarea
+                    value={draft.businessPurpose}
+                    required
+                    aria-required
+                    onChange={(e) => set({ businessPurpose: e.target.value })}
+                    rows={3}
+                    placeholder="Why do you need this agent? What business problem does it solve?"
+                  />
+                  <CharCount value={draft.businessPurpose} />
+                </Field>
+              </div>
+
+              <div className="flex flex-col gap-4">
+                <Field label="Division / Department *" hint="Business area owning this agent.">
+                  <select
+                    className={selectClass}
+                    value={draft.division}
+                    required
+                    aria-required
+                    onChange={(e) => set({ division: e.target.value })}
+                  >
+                    <option value="">Select division</option>
+                    {divisions.map((d) => (
+                      <option key={d.code} value={d.code}>
+                        {d.name} ({d.code})
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+
+                <fieldset className="flex flex-col gap-3 rounded-xl border border-brand/15 bg-brand-muted/50 p-4">
+                  <legend className="sr-only">Accountable owners</legend>
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                    Accountable owners (2 required) *
+                    <Info
+                      className="size-4 text-primary"
+                      aria-label="Two different people are accountable: they manage the agent and complete its governance reviews."
+                    >
+                      <title>Two different people are accountable: they manage the agent and complete its governance reviews.</title>
+                    </Info>
+                  </p>
+                  <OwnerField label="Primary owner *" hint="Person responsible for this agent. Defaults to you.">
+                    <PersonSelect value={draft.primaryOwner} onChange={(primaryOwner) => set({ primaryOwner })} people={people} />
+                  </OwnerField>
+                  <OwnerField label="Secondary owner *" hint="Second accountable owner for governance; a different person.">
+                    <PersonSelect
+                      value={draft.secondaryOwner}
+                      onChange={(secondaryOwner) => set({ secondaryOwner })}
+                      people={people}
+                      exclude={draft.primaryOwner ? [draft.primaryOwner] : []}
+                    />
+                  </OwnerField>
+                </fieldset>
+
+                <aside className="rounded-xl border border-success/20 bg-success-muted/60 p-4 text-sm" aria-label="Tips for agent names">
+                  <p className="flex items-center gap-2 font-semibold text-foreground">
+                    <Lightbulb aria-hidden className="size-4 text-success" />
+                    Good agent names
+                  </p>
+                  <ul className="mt-2 flex flex-col gap-1 text-[13px] text-foreground/80">
+                    {[
+                      'Use a clear and descriptive name',
+                      'Indicate the function (e.g. HR, Finance, Legal)',
+                      'Avoid generic names like “Assistant”',
+                      'Keep it short and easy to understand',
+                    ].map((t) => (
+                      <li key={t} className="flex items-start gap-2">
+                        <Check aria-hidden className="mt-0.5 size-3.5 shrink-0 text-success" />
+                        {t}
+                      </li>
+                    ))}
+                  </ul>
+                </aside>
+              </div>
             </div>
           )}
-
           {step === 1 && (
             <div className="flex flex-col gap-3">
               {draft.knowledgeSources.length === 0 ? (
@@ -391,50 +501,140 @@ export function CreateAgentPage({ navigate }: { navigate: Navigate }) {
           )}
 
           <ErrorAlert error={error} />
+        </section>
+      </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+      {/* Persistent actions. */}
+      <div className="sticky bottom-0 z-10 -mx-4 mt-auto border-t border-border bg-card/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="outline" onClick={() => navigate('ai-overview')} title="Leave without creating an agent">
+            Cancel
+          </Button>
+          {step > 0 && (
             <Button
-              variant="ghost"
+              variant="outline"
               onClick={() => {
                 setError(null)
-                if (step === 0) navigate('ai-overview')
-                else setStep(step - 1)
+                setStep(step - 1)
               }}
             >
               <ArrowLeft data-icon="inline-start" />
-              {step === 0 ? 'Cancel' : 'Back'}
+              Back
             </Button>
-            {step < STEPS.length - 1 ? (
+          )}
+          {!last ? (
+            <Button
+              onClick={() => {
+                if (problem) return setError(problem)
+                setError(null)
+                setStep(step + 1)
+              }}
+              title={problem ?? `Continue to ${STEPS[step + 1].title}`}
+              data-testid="agent-next"
+            >
+              Next
+              <ArrowRight data-icon="inline-end" />
+            </Button>
+          ) : (
+            <>
               <Button
-                onClick={() => {
-                  if (problem) return setError(problem)
-                  setError(null)
-                  setStep(step + 1)
-                }}
-                title={problem ?? `Continue to ${STEPS[step + 1].title}`}
+                variant="outline"
+                disabled={busy}
+                onClick={() => submit(true)}
+                title="Save without publishing; publish later from Manage Agents"
               >
-                Next
-                <ArrowRight data-icon="inline-end" />
+                Save as draft
               </Button>
-            ) : (
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => submit(true)}
-                  title="Save without publishing; publish later from Manage Agents"
-                >
-                  Save as draft
-                </Button>
-                <Button disabled={busy} onClick={() => submit(false)} title="Record the agent and start provisioning">
-                  {busy ? 'Creating…' : 'Create agent'}
-                </Button>
-              </div>
-            )}
-          </div>
-        </section>
+              <Button disabled={busy} onClick={() => submit(false)} title="Record the agent and start provisioning" data-testid="agent-create">
+                {busy ? 'Creating…' : 'Create Agent'}
+              </Button>
+            </>
+          )}
+        </div>
       </div>
-    </Page>
+    </div>
+  )
+}
+
+/** "Create AI Agent": the agent icon, the purpose, and the RenOrisX agent robot. */
+function AgentBanner() {
+  return (
+    <section
+      aria-label="Create AI Agent"
+      className="relative min-h-36 overflow-hidden rounded-xl border border-brand/15 bg-gradient-to-r from-card via-brand-muted/50 to-brand-muted px-6 py-6 shadow-xs md:px-8"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- static brand artwork */}
+      <img
+        src={`${BRAND_ASSETS}/hero-clouds-1200.webp`}
+        alt=""
+        aria-hidden
+        width={1200}
+        height={298}
+        className="pointer-events-none absolute right-0 bottom-0 hidden h-full w-auto max-w-[60%] object-contain object-right-bottom opacity-40 md:block"
+      />
+      <div className="relative z-10 flex max-w-xl items-start gap-4">
+        <BrandImage name="ai-agent" size={56} priority className="size-14" />
+        <div>
+          <h1 className="text-[28px] leading-9 font-bold tracking-tight text-foreground md:text-[32px]">Create AI Agent</h1>
+          <p className="text-base font-medium text-foreground/80 md:text-lg">Build a governed AI agent for your organisation</p>
+          <p className="mt-1 text-sm text-muted-foreground">Follow six steps to configure, secure and deploy your agent.</p>
+        </div>
+      </div>
+      {/* Small screens: the robot sits below the text, never over it. */}
+      <div aria-hidden className="relative z-10 mt-3 flex justify-end md:hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element -- optimised illustration, explicit size */}
+        <img
+          src={`${BRAND_ASSETS}/ai-agent-robot-480.webp`}
+          alt=""
+          width={480}
+          height={406}
+          decoding="async"
+          className="h-24 w-auto object-contain drop-shadow-lg"
+        />
+      </div>
+      <div aria-hidden className="pointer-events-none absolute inset-y-0 right-4 hidden items-center gap-4 md:flex lg:right-8">
+        <div className="hidden items-center gap-3 xl:flex">
+          <BrandImage name="sharepoint" size={44} className="size-11 translate-y-4 drop-shadow-md" />
+          <BrandImage name="teams" size={44} className="size-11 -translate-y-4 drop-shadow-md" />
+          <BrandImage name="copilot" size={52} className="size-13 drop-shadow-md" />
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element -- optimised illustration, explicit size */}
+        <img
+          src={`${BRAND_ASSETS}/ai-agent-robot-480.webp`}
+          srcSet={`${BRAND_ASSETS}/ai-agent-robot-480.webp 1x, ${BRAND_ASSETS}/ai-agent-robot-960.webp 2x`}
+          alt=""
+          width={480}
+          height={406}
+          fetchPriority="high"
+          decoding="async"
+          className="h-32 w-auto object-contain drop-shadow-lg lg:h-36"
+          data-testid="agent-robot"
+        />
+        <BrandImage name="outlook" size={44} className="hidden size-11 translate-y-5 drop-shadow-md xl:block" />
+      </div>
+    </section>
+  )
+}
+
+function OwnerField({ label, hint, children }: { label: string; hint: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
+      {label}
+      <span className="flex items-center gap-2">
+        <UserRound aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1">{children}</span>
+      </span>
+      <span className="pl-7 text-xs font-normal text-muted-foreground">{hint}</span>
+    </label>
+  )
+}
+
+/** Length, shown as information only: the service sets no limit. */
+function CharCount({ value }: { value: string }) {
+  return (
+    <span className="self-end text-xs font-normal text-muted-foreground tabular-nums">
+      {value.length} character{value.length === 1 ? '' : 's'}
+    </span>
   )
 }
 

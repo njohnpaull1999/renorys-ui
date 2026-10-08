@@ -35,14 +35,8 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { groupOf, navGroups, type NavGroupMark, type NavItem } from '@/components/app-shell/nav-config'
-import {
-  AdministrationIcon,
-  CopilotArt,
-  GovernanceIcon,
-  OperationsIcon,
-  PowerPlatformArt,
-  SharePointArt,
-} from '@/components/shared/m365-icons'
+import { AdministrationIcon } from '@/components/shared/m365-icons'
+import { BrandImage, type BrandArt } from '@/components/shared/brand-image'
 
 /**
  * The PolarisX navigation: deep navy rail, brand at the top, REN-IT
@@ -79,7 +73,7 @@ export function AppSidebar({
           <PolarisXMark className="size-9" />
           <div className="grid min-w-0 flex-1 gap-0.5 leading-tight group-data-[collapsible=icon]:hidden">
             <PolarisXWordmark className="text-xl text-sidebar-accent-foreground" />
-            <span className="truncate text-sm text-sidebar-foreground/60">Workspace Governance</span>
+            <span className="truncate text-sm text-sidebar-foreground/60">Cloud Governance</span>
           </div>
         </div>
       </SidebarHeader>
@@ -94,15 +88,18 @@ export function AppSidebar({
                   type="button"
                   onClick={() => setOpenGroup((g) => (g === group.id ? null : group.id))}
                   aria-expanded={open}
-                  className="mt-2 flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[11.5px] font-semibold text-sidebar-foreground/70 uppercase transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none group-data-[collapsible=icon]:hidden"
+                  className={cn(
+                    'mt-1 flex h-10 w-full items-center gap-3 rounded-lg px-2.5 text-left text-[15px] font-medium text-sidebar-foreground/90 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none group-data-[collapsible=icon]:hidden',
+                    open && 'bg-sidebar-accent/70 text-sidebar-accent-foreground',
+                  )}
                   data-testid={`nav-group-${group.id}`}
                 >
                   {group.mark && <GroupMark mark={group.mark} />}
                   <span className="flex-1 truncate">{group.label}</span>
                   {open ? (
-                    <ChevronDown aria-hidden className="size-3.5 text-sidebar-foreground/45" />
+                    <ChevronDown aria-hidden className="size-4 text-sidebar-foreground/55" />
                   ) : (
-                    <ChevronRight aria-hidden className="size-3.5 text-sidebar-foreground/45" />
+                    <ChevronRight aria-hidden className="size-4 text-sidebar-foreground/55" />
                   )}
                 </button>
               )}
@@ -145,20 +142,23 @@ export function AppSidebar({
 }
 
 /** The Microsoft 365 product mark beside a group name. */
+const GROUP_ART: Record<Exclude<NavGroupMark, 'administration'>, BrandArt> = {
+  workspaces: 'sharepoint-365',
+  operations: 'migrations',
+  'power-platform': 'power-platform',
+  copilot: 'copilot',
+  governance: 'governance',
+}
+
 function GroupMark({ mark }: { mark: NavGroupMark }) {
-  const Mark = {
-    workspaces: SharePointArt,
-    operations: OperationsIcon,
-    'power-platform': PowerPlatformArt,
-    copilot: CopilotArt,
-    governance: GovernanceIcon,
-    administration: AdministrationIcon,
-  }[mark]
-  return (
-    <span className="inline-flex size-[18px] shrink-0">
-      <Mark className="size-full" />
-    </span>
-  )
+  if (mark === 'administration') {
+    return (
+      <span className="inline-flex size-6 shrink-0">
+        <AdministrationIcon className="size-full" />
+      </span>
+    )
+  }
+  return <BrandImage name={GROUP_ART[mark]} size={24} className="size-6" />
 }
 
 /** One navigation entry, with its sub-pages while it or one of them is open. */

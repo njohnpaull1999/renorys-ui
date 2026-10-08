@@ -3,6 +3,7 @@
 import { useId } from 'react'
 
 import { cn } from '@/lib/utils'
+import { BrandImage, type BrandArt } from '@/components/shared/brand-image'
 
 /**
  * Microsoft 365 product-style icons for RenOrisX feature cards and navigation:
@@ -264,33 +265,10 @@ export function AdminIcon(props: IconProps) {
   )
 }
 
-/**
- * The supplied Microsoft 365 product artwork (public/brand/renorisx), cut from
- * the approved icon sheet. Used wherever an exact product icon is wanted.
- */
-export type BrandArt =
-  | 'copilot'
-  | 'power-platform'
-  | 'agent'
-  | 'apps'
-  | 'flows'
-  | 'azure-storage'
-  | 'sharepoint-365'
-  | 'teams-365'
-  | 'onedrive'
-  | 'migration'
-
+/** A navigation icon from the supplied artwork (optimised WebP, see BrandImage). */
 export function brandIcon(name: BrandArt) {
   function BrandIcon({ className }: { className?: string }) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- static brand asset
-      <img
-        src={`/brand/renorisx/${name}.png`}
-        alt=""
-        aria-hidden
-        className={cn('size-[18px] shrink-0 object-contain', className)}
-      />
-    )
+    return <BrandImage name={name} size={18} className={cn('size-[18px]', className)} />
   }
   BrandIcon.displayName = `BrandIcon(${name})`
   return BrandIcon

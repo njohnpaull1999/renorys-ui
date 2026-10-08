@@ -12,6 +12,7 @@ import { getAccessReviews, getApprovals, getViolations } from '@/lib/api/governa
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { ToneBadge, type Tone } from '@/components/shared/status'
+import { BRAND_ASSETS, BrandImage } from '@/components/shared/brand-image'
 import { WorkspaceTypeChip, WorkspaceTypeMark } from '@/components/shared/product-marks'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -33,9 +34,12 @@ export function WelcomeBanner() {
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- static brand artwork */}
       <img
-        src="/brand/renorisx/hero-clouds.png"
+        src={`${BRAND_ASSETS}/hero-clouds-1200.webp`}
         alt=""
         aria-hidden
+        width={1200}
+        height={298}
+        fetchPriority="high"
         className="pointer-events-none absolute right-0 bottom-0 hidden h-full w-auto max-w-[62%] object-contain object-right-bottom opacity-45 lg:block"
       />
       <div className="relative z-10 max-w-2xl">
@@ -49,21 +53,13 @@ export function WelcomeBanner() {
         </p>
       </div>
       <div aria-hidden className="pointer-events-none absolute top-1/2 right-8 hidden -translate-y-1/2 items-center gap-5 lg:flex xl:right-12 xl:gap-7">
-        <Art name="sharepoint-365" className="size-16 translate-y-3 drop-shadow-md" />
-        <Art name="teams-365" className="size-16 -translate-y-3 drop-shadow-md" />
-        <Art name="copilot" className="size-16 translate-y-2 drop-shadow-md" />
-        <Art name="power-platform" className="size-16 -translate-y-4 drop-shadow-md" />
-        <Art name="onedrive" className="size-16 translate-y-3 drop-shadow-md" />
+        <BrandImage name="sharepoint-365" size={64} priority className="size-16 translate-y-3 drop-shadow-md" />
+        <BrandImage name="teams-365" size={64} priority className="size-16 -translate-y-3 drop-shadow-md" />
+        <BrandImage name="copilot" size={64} priority className="size-16 translate-y-2 drop-shadow-md" />
+        <BrandImage name="power-platform" size={64} priority className="size-16 -translate-y-4 drop-shadow-md" />
+        <BrandImage name="onedrive" size={64} priority className="size-16 translate-y-3 drop-shadow-md" />
       </div>
     </section>
-  )
-}
-
-/** One of the supplied RenOrisX icons (public/brand/renorisx). */
-function Art({ name, className = 'size-12' }: { name: string; className?: string }) {
-  return (
-    // eslint-disable-next-line @next/next/no-img-element -- static brand asset
-    <img src={`/brand/renorisx/${name}.png`} alt="" aria-hidden width={48} height={48} className={cn('object-contain', className)} />
   )
 }
 
@@ -94,7 +90,7 @@ const FEATURES: Feature[] = [
     id: 'workspaces',
     title: 'Workspace Governance',
     description: 'Create, manage and govern SharePoint and Teams workspaces.',
-    icon: <Art name="sharepoint-365" className="size-14" />,
+    icon: <BrandImage name="sharepoint-365" size={56} className="size-14" />,
     availability: 'Available',
     view: 'my-workspaces',
   },
@@ -102,7 +98,7 @@ const FEATURES: Feature[] = [
     id: 'migrations',
     title: 'Migrations',
     description: 'File share and SharePoint Online migrations, with pre-migration assessment.',
-    icon: <Art name="migration" className="size-14" />,
+    icon: <BrandImage name="migration" size={56} className="size-14" />,
     availability: 'Available',
     view: 'migrations',
   },
@@ -110,7 +106,7 @@ const FEATURES: Feature[] = [
     id: 'archive',
     title: 'Archive & Restore',
     description: 'Archive inactive Microsoft 365 content and restore it when required.',
-    icon: <Art name="azure-storage" className="size-14" />,
+    icon: <BrandImage name="azure-storage" size={56} className="size-14" />,
     availability: 'Available',
     view: 'archive-restore',
   },
@@ -118,7 +114,7 @@ const FEATURES: Feature[] = [
     id: 'power-platform',
     title: 'Power Platform Governance',
     description: 'Request environments and review your apps and flows against DLP policy.',
-    icon: <Art name="power-platform" className="size-14" />,
+    icon: <BrandImage name="power-platform" size={56} className="size-14" />,
     availability: 'Preview',
     note: 'The Power Platform admin connection is not configured yet: environments, apps and flows are demo data and environment creation is simulated.',
     view: 'pp-overview',
@@ -127,7 +123,7 @@ const FEATURES: Feature[] = [
     id: 'copilot',
     title: 'Copilot Governance',
     description: 'Govern Copilot access, notebooks and AI content with compliance controls.',
-    icon: <Art name="copilot" className="size-14" />,
+    icon: <BrandImage name="copilot" size={56} className="size-14" />,
     availability: 'Planned',
     note: 'Not built yet.',
   },
@@ -135,7 +131,7 @@ const FEATURES: Feature[] = [
     id: 'agents',
     title: 'AI Agent Governance',
     description: 'Create, review and manage AI agents with ownership, audience and data controls.',
-    icon: <Art name="agent" className="size-14" />,
+    icon: <BrandImage name="agent" size={56} className="size-14" />,
     availability: 'Preview',
     note: 'Agents are RenOrisX-managed records; Copilot Studio publishing is simulated until it is connected.',
     view: 'ai-manage-agents',
@@ -246,13 +242,13 @@ export function PlatformOverview() {
       <div className="grid grid-cols-1 divide-border/70 sm:grid-cols-2 lg:grid-cols-5 lg:divide-x">
         <OverviewStat
           loading={workspaces.loading}
-          icon={<Art name="workspaces" className="size-10" />}
+          icon={<BrandImage name="workspaces" size={40} lazy className="size-10" />}
           value={workspaces.data ? String(workspaces.data.length) : null}
           label="Managed workspaces"
         />
         <OverviewStat
           loading={violations.loading}
-          icon={<Art name="policies" className="size-10" />}
+          icon={<BrandImage name="policies" size={40} lazy className="size-10" />}
           value={null}
           label="Active policies"
           title="No policy-rule count is reported yet"
@@ -261,7 +257,7 @@ export function PlatformOverview() {
         />
         <OverviewStat
           loading={agents.loading}
-          icon={<Art name="insights" className="size-10" />}
+          icon={<BrandImage name="insights" size={40} lazy className="size-10" />}
           value={activeAgents ? String(activeAgents.length) : null}
           label={demoAgents ? 'Active agents · demo' : 'Active agents'}
           sub={atRisk ? `${atRisk} at risk` : null}
@@ -269,14 +265,14 @@ export function PlatformOverview() {
         />
         <OverviewStat
           loading={migrations.loading}
-          icon={<Art name="migration" className="size-10" />}
+          icon={<BrandImage name="migration" size={40} lazy className="size-10" />}
           value={running != null ? String(running) : null}
           label="Active migrations"
           sub={migrations.data ? `${migrations.data.length} in history` : null}
         />
         <OverviewStat
           loading={false}
-          icon={<Art name="archive" className="size-10" />}
+          icon={<BrandImage name="archive" size={40} lazy className="size-10" />}
           value={null}
           label="Archived data"
           sub="Not reported yet"
