@@ -280,6 +280,27 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-08 · Sectioned, collapsible navigation: Workspaces / Environments / Agents / Administration
+
+**What** (Modern only; Classic unchanged):
+- **Sections:** Home stays pinned. Four collapsible sections in the user's structure, each with a product mark: Workspaces (SharePoint), Environments (Power Platform), Agents (AI Agent), Administration (building).
+- **Sub-headings:**
+  - Workspaces: "Operations" (Migrations, Archive & Restore) and "SharePoint & Teams Governance" (Access Reviews … Taxonomy);
+  - Environments: "Power Platform Governance";
+  - Agents: "Operations" (AI Document Generator).
+  - `NavItem.heading` renders a sub-heading; `NavItem.planned` adds a "Planned" chip.
+- **New pages** (`components/shared/section-pages.tsx`, existing APIs only):
+  - **Workspaces Overview:** counts by status, guests, AI-ready and type, plus Recent workspaces and Needs attention.
+  - **Power Platform Policy Violations:** apps and flows failing DLP (`dlpCompliant`), with the demo-data note.
+  - **Agent Governance:** every agent's status, classification, data answers, last review and review due, with "Run governance review" (existing `reviewAgent`, owners only).
+- **Planned:** Power Platform Access Reviews, Certifications, Recertify & Renew and Copilot Governance open a "Planned" page that says nothing exists yet, and links to what does.
+- **Removed from the nav (pages still exist):** the Governance-group entry "Policies & Compliance" (`/platform/policies`), because the user's list doesn't include it.
+- Every nav icon is still distinct.
+
+**Why:** the user's requested left-nav structure.
+
+**Rejected:** inventing Power Platform review or certification data, or a Copilot governance page, with nothing behind them.
+
 ### 2026-10-08 · Create AI Agent redesign; production image optimisation; "Cloud Governance"
 
 **What** (front end only; branch `feature/renorisx-create-agent-redesign`, uncommitted pending approval):
@@ -4854,6 +4875,19 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-08 — Sectioned navigation (branch feature/renorisx-nav-sections)
+
+- **Changed:**
+  - `components/app-shell/nav-config.ts`, `components/app-shell/app-sidebar.tsx`, `components/shared/views.tsx`;
+  - new `components/shared/section-pages.tsx`.
+- **Checks:**
+  - `tsc` clean;
+  - `check:design`: the 4 known issues;
+  - `pnpm build` passed;
+  - all 37 nav entries open with a heading and no page errors;
+  - E2E: 7 passed, 1 skipped.
+- Committed on the feature branch only; **not pushed or deployed**, pending the user's review.
 
 ### 2026-10-08 — Redesigns live (01c7d00)
 

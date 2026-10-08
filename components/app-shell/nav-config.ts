@@ -2,15 +2,29 @@ import type { ComponentType } from 'react'
 
 import { ConceptIcon as I } from '@/lib/icons'
 import {
-  BookCheck,
+  BrainCircuit,
+  CalendarClock,
   FolderPlus,
   LayoutDashboard,
   PackagePlus,
-  BrainCircuit,
+  PanelsTopLeft,
+  ShieldAlert,
   UserCheck,
 } from 'lucide-react'
 
-import { AgentArt, AppsArt, AzureStorageArt, EnvironmentIcon, FlowsArt } from '@/components/shared/m365-icons'
+import {
+  AgentArt,
+  AppsArt,
+  AzureStorageArt,
+  CopilotArt,
+  EnvironmentIcon,
+  FlowsArt,
+  brandIcon,
+} from '@/components/shared/m365-icons'
+
+const UsersArt = brandIcon('users')
+const ApprovalsArt = brandIcon('approvals')
+const GovernanceArt = brandIcon('governance')
 
 /** A line icon (lucide) or a colour product mark (`m365-icons`). */
 export type NavIcon = ComponentType<{ className?: string }>
@@ -28,6 +42,10 @@ export interface NavItem {
   children?: NavSubItem[]
   /** A separate route (e.g. a RenOrisX module page) instead of a view. */
   href?: string
+  /** A sub-heading shown above this item ("Operations", "Power Platform Governance"). */
+  heading?: string
+  /** Not built yet: the page says so, and the entry carries a "Planned" chip. */
+  planned?: boolean
 }
 
 export interface NavSubItem {
@@ -36,7 +54,7 @@ export interface NavSubItem {
 }
 
 /** Which Microsoft 365 product mark a group shows beside its name. */
-export type NavGroupMark = 'workspaces' | 'operations' | 'power-platform' | 'copilot' | 'governance' | 'administration'
+export type NavGroupMark = 'workspaces' | 'environments' | 'agents' | 'administration'
 
 export interface NavGroup {
   id: string
@@ -55,25 +73,19 @@ export const navGroups: NavGroup[] = [
   },
   {
     id: 'workspaces',
-    label: 'Workspace Governance',
+    label: 'Workspaces',
     collapsible: true,
     mark: 'workspaces',
     items: [
+      { id: 'workspaces-overview', label: 'Overview', icon: PanelsTopLeft },
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: FolderPlus },
       { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage },
-    ],
-  },
-  {
-    id: 'operations',
-    label: 'Operations',
-    collapsible: true,
-    mark: 'operations',
-    items: [
       {
         id: 'migrations',
         label: 'Migrations',
         icon: I.migration,
+        heading: 'Operations',
         children: [
           { id: 'migrations', label: 'New Migration' },
           { id: 'migration-assessment', label: 'Pre-Migration Assessment' },
@@ -82,54 +94,44 @@ export const navGroups: NavGroup[] = [
         ],
       },
       { id: 'archive-restore', label: 'Archive & Restore', icon: AzureStorageArt },
+      { id: 'access-reviews', label: 'Access Reviews', icon: UserCheck, heading: 'SharePoint & Teams Governance' },
+      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
+      { id: 'recertify-renew', label: 'Recertify & Renew', icon: I.recertify },
+      { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true },
+      { id: 'approvals', label: 'Approvals', icon: I.approval, metricId: 'm-approvals' },
+      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
     ],
   },
   {
-    id: 'power-platform',
-    label: 'Power Platform',
+    id: 'environments',
+    label: 'Environments',
     collapsible: true,
-    mark: 'power-platform',
+    mark: 'environments',
     items: [
       { id: 'pp-overview', label: 'Overview', icon: LayoutDashboard },
       { id: 'pp-environments', label: 'My Environments', icon: EnvironmentIcon },
       { id: 'pp-create-environment', label: 'Create Environment', icon: PackagePlus },
       { id: 'pp-apps', label: 'My Apps', icon: AppsArt },
       { id: 'pp-flows', label: 'My Flows', icon: FlowsArt },
+      { id: 'pp-access-reviews', label: 'Access Reviews', icon: UsersArt, heading: 'Power Platform Governance', planned: true },
+      { id: 'pp-certifications', label: 'Certifications', icon: ApprovalsArt, planned: true },
+      { id: 'pp-recertify-renew', label: 'Recertify & Renew', icon: CalendarClock, planned: true },
+      { id: 'pp-policy-violations', label: 'Policy Violations', icon: ShieldAlert },
     ],
   },
   {
-    id: 'ai-agents',
-    label: 'AI & Copilot',
+    id: 'agents',
+    label: 'Agents',
     collapsible: true,
-    mark: 'copilot',
+    mark: 'agents',
     items: [
       { id: 'ai-overview', label: 'Overview', icon: BrainCircuit },
       { id: 'ai-my-agents', label: 'My Agents', icon: AgentArt },
       { id: 'ai-create-agent', label: 'Create Agent', icon: I.createAgent },
       { id: 'ai-manage-agents', label: 'Manage Agents', icon: I.manageAgents },
-      { id: 'ai-document-generator', label: 'AI Document Generator', icon: I.documentGenerator },
-    ],
-  },
-  {
-    id: 'governance',
-    label: 'Governance',
-    collapsible: true,
-    mark: 'governance',
-    items: [
-      // The RenOrisX Policies & Compliance module is its own page (/platform/policies).
-      { id: 'policies-compliance', label: 'Policies & Compliance', icon: BookCheck, href: '/platform/policies' },
-      { id: 'access-reviews', label: 'Access Reviews', icon: UserCheck },
-      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
-      { id: 'recertify-renew', label: 'Recertify & Renew', icon: I.recertify },
-      {
-        id: 'policy-violations',
-        label: 'Policy Violations',
-        icon: I.violation,
-        metricId: 'm-violations',
-        risk: true,
-      },
-      { id: 'approvals', label: 'Approvals', icon: I.approval, metricId: 'm-approvals' },
-      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
+      { id: 'ai-document-generator', label: 'AI Document Generator', icon: I.documentGenerator, heading: 'Operations' },
+      { id: 'copilot-governance', label: 'Copilot Governance', icon: CopilotArt, planned: true },
+      { id: 'agent-governance', label: 'Agent Governance', icon: GovernanceArt },
     ],
   },
   {

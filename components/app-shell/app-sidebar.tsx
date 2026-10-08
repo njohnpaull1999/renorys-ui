@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, UserCog } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
@@ -112,14 +112,23 @@ export function AppSidebar({
                 <SidebarGroupContent>
                   <SidebarMenu className="gap-px">
                     {group.items.map((item) => (
-                      <NavEntry
-                        key={item.id}
-                        item={item}
-                        activeItem={activeItem}
-                        collapsed={state === 'collapsed'}
-                        count={item.metricId ? counts.get(item.metricId) : undefined}
-                        onNavigate={onNavigate}
-                      />
+                      <Fragment key={item.id}>
+                        {item.heading && (
+                          <li
+                            className="mt-2 px-3 pt-1 pb-0.5 text-xs font-semibold text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden"
+                            role="presentation"
+                          >
+                            {item.heading}
+                          </li>
+                        )}
+                        <NavEntry
+                          item={item}
+                          activeItem={activeItem}
+                          collapsed={state === 'collapsed'}
+                          count={item.metricId ? counts.get(item.metricId) : undefined}
+                          onNavigate={onNavigate}
+                        />
+                      </Fragment>
                     ))}
                   </SidebarMenu>
                 </SidebarGroupContent>
@@ -144,10 +153,8 @@ export function AppSidebar({
 /** The Microsoft 365 product mark beside a group name. */
 const GROUP_ART: Record<Exclude<NavGroupMark, 'administration'>, BrandArt> = {
   workspaces: 'sharepoint-365',
-  operations: 'migrations',
-  'power-platform': 'power-platform',
-  copilot: 'copilot',
-  governance: 'governance',
+  environments: 'power-platform',
+  agents: 'ai-agent',
 }
 
 function GroupMark({ mark }: { mark: NavGroupMark }) {
@@ -201,6 +208,14 @@ function NavEntry({
       >
         <Icon />
         <span>{item.label}</span>
+        {item.planned && (
+          <span
+            className="ml-auto rounded-full border border-sidebar-border px-1.5 text-[10px] font-medium text-sidebar-foreground/55 group-data-[collapsible=icon]:hidden"
+            title="Not built yet"
+          >
+            Planned
+          </span>
+        )}
         {count != null && count > 0 && (
           <span
             className={cn(

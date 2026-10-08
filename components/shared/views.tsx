@@ -28,6 +28,13 @@ import {
   SettingsPage,
 } from '@/components/shared/governance/admin-pages'
 
+import {
+  AgentGovernancePage,
+  PlannedPage,
+  PpPolicyViolationsPage,
+  WorkspacesOverviewPage,
+} from '@/components/shared/section-pages'
+
 export type Navigate = (id: string) => void
 
 export function renderSharedView(id: string, navigate: Navigate): ReactNode | null {
@@ -75,6 +82,18 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <AuditPage navigate={navigate} />
     case 'settings':
       return <SettingsPage navigate={navigate} />
+    // Sectioned navigation
+    case 'workspaces-overview':
+      return <WorkspacesOverviewPage navigate={navigate} />
+    case 'pp-policy-violations':
+      return <PpPolicyViolationsPage navigate={navigate} />
+    case 'agent-governance':
+      return <AgentGovernancePage navigate={navigate} />
+    case 'pp-access-reviews':
+    case 'pp-certifications':
+    case 'pp-recertify-renew':
+    case 'copilot-governance':
+      return <PlannedPage id={id} navigate={navigate} />
     default:
       return null
   }
