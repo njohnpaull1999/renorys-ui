@@ -4855,6 +4855,13 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-08 — Commit and deploy the Home, navigation and Create Agent redesigns (user request)
+
+- The user approved with "commit and deploy".
+- **Committed:** `33e2ebb` (Create Agent redesign, WebP assets, Cloud Governance) on `feature/renorisx-create-agent-redesign`, which sits on `feature/renorisx-home-redesign`.
+- **Merged:** both fast-forwarded into `dev/rjp`; master fast-forwarded from `dev/rjp`. Origin `master` and `dev/rjp` had no other commits, so no one else's work is affected.
+- **Deploys** are triggered by the master push: the API container workflow (no API changes in these commits) and Vercel for the web app.
+
 ### 2026-10-08 — Create AI Agent redesign and image optimisation (uncommitted, awaiting approval)
 
 - Created branch `feature/renorisx-create-agent-redesign` from `feature/renorisx-home-redesign` at `cc58ce2`; the working tree had only the untracked `Inputfile/`.
