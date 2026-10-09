@@ -80,9 +80,12 @@ test('provisions an External Collaboration workspace end to end', async ({ page 
   await page.getByRole('option', { name: new RegExp(`^${SENSITIVITY}`) }).click()
   await expect(page.getByText('Will the workspace contain PII/GDPR information?')).toBeVisible()
   await choose(page, PERSONAL_DATA)
-  await expect(page.getByText('Do you want to make this workspace AI-ready?')).toBeVisible()
-  await page.getByRole('option', { name: new RegExp(`^${AI_READY}`) }).click()
-  await expect(page.getByText('Do you want to enable file archiving for this workspace?')).toBeVisible()
+  // AI-ready is asked only when NEXT_PUBLIC_AI_READY_QUESTION_ENABLED is on.
+  const aiReady = page.getByText('Do you want to make this workspace AI-ready?')
+  const archiving = page.getByText('Do you want to enable file archiving for this workspace?')
+  await expect(aiReady.or(archiving)).toBeVisible()
+  if (await aiReady.isVisible()) await page.getByRole('option', { name: new RegExp(`^${AI_READY}`) }).click()
+  await expect(archiving).toBeVisible()
   await page.getByRole('option', { name: /^Yes/ }).click()
 
   const people = page.getByRole('combobox')

@@ -125,10 +125,10 @@ test.describe('create a GADD deal site', () => {
     }
     await choose(page, 'Yes')
 
-    await expect(page.getByText('Do you want to make this workspace AI-ready?')).toBeVisible()
-    await choose(page, 'No')
-
+    // The AI-ready question is hidden (NEXT_PUBLIC_AI_READY_QUESTION_ENABLED off);
+    // the request answers "No" for it.
     await expect(page.getByText('Do you want to enable file archiving for this workspace?')).toBeVisible()
+    await expect(page.getByText('Do you want to make this workspace AI-ready?')).toHaveCount(0)
     await page.getByRole('option', { name: /^Yes/ }).click()
 
     // Asked only because the service says this type requires it.
@@ -195,8 +195,7 @@ test.describe('create a GADD deal site', () => {
     await answerText(page, 'e.g. Project Northwind', 'AB')
     await choose(page, 'No')
     await choose(page, 'Strictly Confidential')
-    await choose(page, 'No')
-    await choose(page, 'No')
+    await choose(page, 'No') // PII/GDPR (AI-ready isn't asked while hidden)
     await page.getByRole('option', { name: /^No/ }).click() // file archiving
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0999')
     await choose(page, 'Amara Okafor')
@@ -225,7 +224,7 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByPlaceholder('e.g. Project Northwind')).toBeVisible()
   })
 
-  test('external guests force External Limited; AI-ready brings monthly ROT cleanup', async ({ page }) => {
+  test('external guests force External Limited; the hidden AI-ready question is skipped', async ({ page }) => {
     await page.goto('/?view=workspaces-overview')
     await page.getByTestId('command-create-workspace').click()
 
@@ -246,10 +245,11 @@ test.describe('create a GADD deal site', () => {
     await page.getByRole('option', { name: /^External Limited/ }).click()
 
     await choose(page, 'No')
-    await page.getByRole('option', { name: /^Yes/ }).click()
-    await expect(page.getByText(/AI-ready workspaces are prepared for approved AI, Copilot and agent capabilities/)).toBeVisible()
-    await expect(page.getByText('ROT cleanup', { exact: true })).toBeVisible()
-    await expect(page.getByText('Monthly', { exact: true })).toBeVisible()
+    // PII/GDPR goes straight to file archiving: AI-ready is hidden and recorded as "No",
+    // so no ROT cleanup requirement appears either.
+    await expect(page.getByText('Do you want to enable file archiving for this workspace?')).toBeVisible()
+    await expect(page.getByText('Do you want to make this workspace AI-ready?')).toHaveCount(0)
+    await expect(page.getByText('ROT cleanup', { exact: true })).toHaveCount(0)
     await page.screenshot({ path: 'screenshots/07-guests-ai-ready.png', fullPage: true })
   })
 })

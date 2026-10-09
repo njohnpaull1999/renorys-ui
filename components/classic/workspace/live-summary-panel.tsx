@@ -21,6 +21,7 @@ import type {
 } from '@/lib/api/types'
 import { displayText } from '@/lib/branding'
 import { rotCleanupFor } from '@/lib/workspace-rules'
+import { featureFlags } from '@/lib/config'
 
 /**
  * The governed workspace summary, populated from the service rather than from
@@ -54,7 +55,7 @@ function buildSlots(
     { label: 'Primary owner', value: body.primaryOwner },
     { label: 'Secondary owner', value: body.secondaryOwner },
     { label: 'External guests', value: yesNo(body.externalGuestAccess) },
-    { label: 'AI-ready', value: yesNo(body.aiReady) },
+    ...(featureFlags.aiReadyQuestionEnabled ? [{ label: 'AI-ready', value: yesNo(body.aiReady) }] : []),
     { label: 'File archiving', value: yesNo(body.fileArchiving) },
   ]
   // An AI-ready workspace carries a recurring ROT cleanup requirement (from the spec).

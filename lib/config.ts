@@ -20,4 +20,10 @@ export const featureFlags = {
    * only previews the workflow; nothing is approved from it.
    */
   rotApprovalsEnabled: flag(process.env.NEXT_PUBLIC_ROT_APPROVALS_ENABLED, false),
+  /**
+   * The "Do you want to make this workspace AI-ready?" question when creating a
+   * workspace (default off). While off, the question isn't asked and the request
+   * says "No", which the policy engine records as "Not AI-ready".
+   */
+  aiReadyQuestionEnabled: flag(process.env.NEXT_PUBLIC_AI_READY_QUESTION_ENABLED, false),
 } as const

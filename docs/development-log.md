@@ -280,6 +280,23 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · Create workspace: the AI-ready question is hidden behind a flag; the request answers "No"
+
+- **What:**
+  - New flag `featureFlags.aiReadyQuestionEnabled` (`NEXT_PUBLIC_AI_READY_QUESTION_ENABLED`, default **off**).
+  - While off, the Modern and Classic create conversations don't ask "Do you want to make this workspace AI-ready?". Every new request starts with `aiReady: false` (`startBody()`, also used by Start over), and the Live Summary hides the AI-ready row.
+  - Turning the flag on (and redeploying the web app) brings the question back unchanged.
+- **Backend:** no change needed. The policy rule still requires an answer and receives "No", recorded as "Not AI-ready".
+- **Why the frontend sends "No" rather than the backend defaulting it:** a backend default would weaken the "every workspace declares it" rule for all clients. The user said a backend change was only needed "if need".
+- **E2E:** the create tests now assert the question isn't asked. `live-external-collaboration` answers it only if it appears.
+
+### 2026-10-09 · "Manage workspace still shows deleted sites": they are the demo estate, not deleted sites
+
+- **Live API check:** 8 workspaces. One is real (IT-DMSDemoSite001-INT). Seven are the demo seed (`ws-meridian`, `ws-legacy-fs`, `ws-orion`, `ws-cedar`, `ws-atlas`, `ws-svcops`, `ws-hr-policy`), all on `contoso.sharepoint.com`.
+- **Cause:** `app/db/bootstrap.py` seeds the demo estate into an empty database, which is how they reached the live database. Tenant sync marks a workspace Deleted only on a definite "not found" from the tenant. These were never in the tenant, so they stay as seeded.
+- Real deleted workspaces are already left out of the working lists.
+- **Not changed:** removing them deletes production rows, so that waits for the user's approval.
+
 ### 2026-10-09 · Migration picker: libraries, drill-down tree, and several files and folders per migration
 
 **Asked:**
@@ -5085,6 +5102,18 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — Hide the AI-ready question; deleted-sites question; merge and deploy
+
+- **AI-ready:**
+  - Branch `feature/hide-ai-ready-question` (from `feature/migration-sharepoint-browser`).
+  - Edited `lib/config.ts`, the Modern and Classic `live-create-flow.tsx` and `live-summary-panel.tsx`, and `e2e/tests/{create-workspace,live-external-collaboration}.spec.ts`.
+- **Checks:**
+  - tsc clean; design check: the 4 known violations only.
+  - E2E: the first run failed 3 create tests (they answered the now-hidden question); tests updated.
+  - The rerun failed once with "A workspace already exists at /sites/ga-projectnorthwind-conf", left in the in-memory API by an earlier run. After an API restart: 7 passed, 1 skipped.
+- **Deleted sites:** read the live `GET /api/v1/workspaces` (read-only) and `app/db/bootstrap.py`; findings are in Decisions. No data changed.
+- The user asked to merge and deploy once complete. This releases the AI-ready change and the stacked migration-picker branch (`35e9e58`: API, web and migration engine). Results are recorded below.
 
 ### 2026-10-09 — Migration picker: library dropdowns, ShareGate-style tree, multiple items
 

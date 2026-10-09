@@ -49,6 +49,7 @@ import { displayText } from '@/lib/branding'
 import { useConversationClearance } from '@/hooks/use-conversation-clearance'
 import { guestAccessChoices, guestAccessPatch, sensitivityChoices } from '@/lib/workspace-rules'
 import { useLiveSummary } from '@/hooks/use-live-summary'
+import { featureFlags } from '@/lib/config'
 
 /**
  * The create-workspace conversation, driven by the governance service.
@@ -66,6 +67,15 @@ import { useLiveSummary } from '@/hooks/use-live-summary'
 /** Asked both by the opener and by the first step, so it lives in one place —
  *  the duplicate-question guard compares prompt text exactly. */
 const TYPE_QUESTION = 'What type of workspace are you setting up?'
+
+/** A new request. While the AI-ready question is hidden, it answers "No" for it. */
+function startBody(): WorkspaceRequestBody {
+  return {
+    workspaceType: 'SharePoint Site',
+    primaryOwner: ACTING_USER,
+    ...(featureFlags.aiReadyQuestionEnabled ? {} : { aiReady: false }),
+  }
+}
 
 /** Said after "Yes" to the AI-ready question. */
 function aiReadyNote(rotCleanup: string): string {
@@ -251,21 +261,24 @@ function buildSteps(
       }),
     })
 
-    steps.push({
-      key: 'aiReady',
-      prompt: 'Do you want to make this workspace AI-ready?',
-      kind: 'choice',
-      placeholder: 'Choose an answer…',
-      choices: [
-        {
-          label: 'Yes',
-          hint: `Approved AI, Copilot and agents · ROT cleanup ${spec.aiReadyRotCleanup.toLowerCase()}`,
-        },
-        { label: 'No' },
-      ],
-      apply: (answer) => ({ aiReady: answer === 'Yes' }),
-      note: (answer) => (answer === 'Yes' ? aiReadyNote(spec.aiReadyRotCleanup) : undefined),
-    })
+    // Hidden for now (featureFlags.aiReadyQuestionEnabled); the answer is "No" (startBody).
+    if (featureFlags.aiReadyQuestionEnabled) {
+      steps.push({
+        key: 'aiReady',
+        prompt: 'Do you want to make this workspace AI-ready?',
+        kind: 'choice',
+        placeholder: 'Choose an answer…',
+        choices: [
+          {
+            label: 'Yes',
+            hint: `Approved AI, Copilot and agents · ROT cleanup ${spec.aiReadyRotCleanup.toLowerCase()}`,
+          },
+          { label: 'No' },
+        ],
+        apply: (answer) => ({ aiReady: answer === 'Yes' }),
+        note: (answer) => (answer === 'Yes' ? aiReadyNote(spec.aiReadyRotCleanup) : undefined),
+      })
+    }
 
     steps.push({
       key: 'fileArchiving',
@@ -334,10 +347,7 @@ export function LiveCreateFlow({
   const [people, setPeople] = useState<Principal[]>([])
   const [catalogError, setCatalogError] = useState<string | null>(null)
 
-  const [body, setBody] = useState<WorkspaceRequestBody>({
-    workspaceType: 'SharePoint Site',
-    primaryOwner: ACTING_USER,
-  })
+  const [body, setBody] = useState<WorkspaceRequestBody>(startBody)
   // Which step the conversation is on. `answered` guards the very first
   // question, before which the type in `body` is only a placeholder.
   const [stepIndex, setStepIndex] = useState(0)
@@ -535,7 +545,7 @@ export function LiveCreateFlow({
   /** Return to the first question, keeping the conversation transcript. */
   function restart() {
     if (advanceTimer.current) clearTimeout(advanceTimer.current)
-    setBody({ workspaceType: 'SharePoint Site', primaryOwner: ACTING_USER })
+    setBody(startBody())
     setStepIndex(0)
     setAnswered(false)
     setPreview(null)
