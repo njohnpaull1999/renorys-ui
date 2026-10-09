@@ -5261,6 +5261,11 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - The Power Platform pages render 9 / 9 / 12 rows with no banned names and no page errors (screenshots `shots/pp-*.png`).
   - The archive mode change can't be exercised locally (M365 Archive off), so it's checked by typecheck/build only.
 - **Merge and deploy** (user: "fix this and merge and deploy"). Results are recorded below.
+- **Results:**
+  - master `74e17d4` (fast-forward). API workflow `37994716363`: success. Vercel: success.
+  - Live `GET /power-platform/governance/certifications`: demo data served. `GET /governance/approvals`: 0 pending; recent = GA-GADDDemosite-CONF only. IT-DMSDemoSite001-INT's request had no approver, so it was never in the history list.
+  - E2E: failed before tests (Docker Hub pull rate limit, as before).
+  - Web: the design check still fails on the 2 remaining violations in `restore-jobs.tsx`.
 
 ### 2026-10-09 — "Has it been merged and deployed?"
 
