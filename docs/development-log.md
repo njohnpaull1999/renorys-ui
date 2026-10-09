@@ -5213,7 +5213,12 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 
 - **Releasing** `805f43e`: the ethical-wall setting (default off), sensitivity colours, deleted sites dropped from Certifications / Recertify & Renew via `POST /governance/site-presence`, and the CloudAventa example text. Also development-log commits.
 - **Merge:** fast-forward of `origin/master` (`d0a682b`) and `origin/dev/rjp` (`99318dc`). No migrations; no new settings required (`INFORMATION_BARRIERS_ENABLED` defaults off).
-- Results are recorded below.
+- **Pushed** `0f81778`.
+- **Results:**
+  - API workflow `37990675089`: success (Test, Build image and deploy). Vercel: success.
+  - Live `POST /governance/site-presence`: itdmsdemosite001int "present"; wmtest13int and BlobDemo2 "deleted" (so they drop off Certifications).
+  - **E2E workflow `37990675165` failed before any test ran, twice (one re-run):** Docker Hub "toomanyrequests: unauthenticated pull rate limit" pulling `postgres:16`. An infrastructure limit, not a code failure. The same suites passed locally before release (7 passed, 1 skipped).
+  - Follow-up offered: pull Postgres from a mirror (e.g. `public.ecr.aws/docker/library/postgres:16`) or log in to Docker Hub in CI.
 
 ### 2026-10-09 — Removed the test identity's provisioning requests from the live database (user-approved)
 
