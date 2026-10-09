@@ -26,6 +26,7 @@ import {
   Share2,
   ShieldAlert,
   Tag,
+  RotateCw,
   TriangleAlert,
   UserRound,
   Wrench,
@@ -41,6 +42,7 @@ import {
   listPermissionScans,
   listWorkspaces,
   resolveControlGap,
+  retryControlGap,
   scanAllPermissions,
 } from '@/lib/api/client'
 import type { ApiWorkspace, PermissionScanSummary } from '@/lib/api/types'
@@ -768,7 +770,33 @@ function PolicyViolationDialog({
     user && (workspace.owners[0] === user.upn || workspace.owners.includes(user.upn)),
   )
   const [resolvingKey, setResolvingKey] = useState<string | null>(null)
+  const [retryingKey, setRetryingKey] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+
+  // Polaris tries the control again itself; SharePoint can take up to a minute.
+
+  async function retry(stepKey: string) {
+
+    setRetryingKey(stepKey)
+
+    setActionError(null)
+
+    try {
+
+      onWorkspaceUpdated(await retryControlGap(workspace.id, stepKey))
+
+    } catch (cause) {
+
+      setActionError(cause instanceof ApiError ? cause.message : 'Could not retry this control. Try again.')
+
+    } finally {
+
+      setRetryingKey(null)
+
+    }
+
+  }
+
 
   async function markApplied(stepKey: string) {
     setResolvingKey(stepKey)
@@ -822,10 +850,21 @@ function PolicyViolationDialog({
                   </span>
                 )}
                 <div className="mt-1 flex items-center gap-2">
+                  {gap.retryable && (
+                    <Button
+                      size="sm"
+                      disabled={!canResolve || retryingKey !== null}
+                      onClick={() => retry(gap.stepKey)}
+                      data-testid="control-gap-retry"
+                    >
+                      {retryingKey === gap.stepKey ? <Loader2 className="animate-spin" aria-hidden /> : <RotateCw aria-hidden />}
+                      {retryingKey === gap.stepKey ? 'Retrying… (up to a minute)' : 'Retry'}
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={!canResolve || resolvingKey === gap.stepKey}
+                    disabled={!canResolve || resolvingKey === gap.stepKey || retryingKey !== null}
                     onClick={() => markApplied(gap.stepKey)}
                   >
                     {resolvingKey === gap.stepKey && <Loader2 className="animate-spin" aria-hidden />}
@@ -833,7 +872,7 @@ function PolicyViolationDialog({
                   </Button>
                   {!canResolve && (
                     <span className="text-xs text-muted-foreground">
-                      Only this workspace's owner can confirm this.
+                      Only this workspace's owner can retry or confirm this.
                     </span>
                   )}
                 </div>

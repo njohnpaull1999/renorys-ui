@@ -125,6 +125,8 @@ export interface ControlGapCard {
   label: string
   reason: string
   remedy: string
+  /** Polaris can try this control again itself (Retry). */
+  retryable?: boolean
 }
 
 export interface ApiWorkspace {

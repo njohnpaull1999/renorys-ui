@@ -280,6 +280,39 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · DMS content types: wait for SharePoint, REST fallback, and a Retry button instead of a script
+
+**Problem:** IT-DMSDemoSite001-INT showed "content types weren't added: Graph 400 invalidRequest: Could not find file Project Proposal Template.docx". The remedy told the owner to run `scripts.apply_content_types`.
+
+- The file is in the repo (`app/site_templates/tpl-dms/files/`), and a missing file would raise Polaris's own "missing files/…" error. So the message comes from SharePoint.
+- Polaris uploads the file, copies it into the content type (`copyToDefaultContentLocation`), and straight away sets it as the document template. SharePoint hadn't made the copied file visible yet.
+- The failing step was first, so the Deal Document Set wasn't attempted either.
+- Not verified against the tenant: local machines have no tenant credentials, and production secrets weren't copied locally.
+
+**What changed** (branch `feature/dms-content-type-retry`)
+
+- **`content_types.py`:**
+  - `copyToDefaultContentLocation`, the documentTemplate PATCH and the Document Set default-content PATCH now wait and retry (3, 6, 12, 20 s) when SharePoint answers "Could not find file". Any other error fails at once.
+  - If Graph still can't set the template, the file is uploaded straight into the content type's resource folder (`_cts/<name>`) and `DocumentTemplate` is set over SharePoint REST, the way SharePoint's own tools do.
+- **`sharepoint_rest.call`** accepts raw bytes (`content=`).
+- **Retry:**
+  - New `POST /workspaces/{id}/control-gaps/{step}/retry` (`services/template_repair.py`). For an owner, it re-runs the template's content types; it's safe because every step finds before it creates.
+  - On success it closes the gap. On failure the gap stays open with SharePoint's reason. Both outcomes are audited.
+  - `ControlGapOut.retryable` marks gaps Polaris can retry: today only "content types weren't added".
+- **UI:** the Policy violation dialog (Modern and Classic) shows **Retry** for retryable gaps, next to "Mark as applied".
+- **Remedy text:** "Use Retry here…"; the script stays as the administrator's fallback.
+
+**Why:** owners shouldn't need a shell, credentials or a script to finish a workspace. The common cause is timing, which the code should absorb.
+
+**Rejected:**
+- *Only telling users to re-run the script:* the original complaint.
+- *A fixed long sleep before the PATCH:* slows every workspace.
+- *REST only:* Graph works on most sites, and REST may not be configured everywhere.
+
+**Follow-ups:**
+- Existing affected workspaces (IT-DMSDemoSite001-INT) need **Retry** once this is deployed.
+- If it still fails after the REST fallback, the next step is reading the site's `_cts` folder with tenant credentials.
+
 ### 2026-10-09 · Group explorer: link to Microsoft Entra when effective members exceed 2,000
 
 - **What:** when the effective-members view is truncated (more than 2,000 users), the popup says so and links to the group's Members page in the Microsoft Entra admin center (`entra.microsoft.com/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Members/groupId/<id>`). The link opens in a new tab with `noopener noreferrer`. Modern and Classic.
@@ -4998,6 +5031,26 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — DMS "Could not find file Project Proposal Template.docx": fix and Retry button
+
+- **Diagnosis:**
+  - Read `content_types.py`, `graph.py` (`apply_template`), `scripts/apply_content_types.py` and the template files; the docx is present.
+  - A read-only tenant diagnostic script couldn't run: there are no local Graph/REST credentials. Production secrets weren't copied locally.
+- Created branch `feature/dms-content-type-retry` from `feature/nested-group-explorer`.
+- **Edited:**
+  - `services/api/app/providers/{content_types,sharepoint_rest,graph}.py`;
+  - `app/api/{schemas.py,routes/workspaces.py}`;
+  - added `app/services/template_repair.py`;
+  - frontend: `lib/api/{client,types}.ts`, `lib/view-models.ts`, and `components/{,classic/}workspace/manage-workspace-page.tsx`.
+- **Tests:** `test_content_types.py` gained 4 tests (wait, REST fallback, no-REST error, no retry on other errors); new `test_template_repair.py` (5 tests).
+- **Checks:**
+  - pytest 670 passed, 22 skipped.
+  - tsc clean.
+  - Design check: the 4 known violations only.
+  - Build OK.
+  - Browser check of Retry with a simulated gap (Playwright route): the button shows "Retrying…", then the gap closes; no page errors. Screenshot `shots/retry-2-running.png` in the scratchpad.
+- Committed on the feature branch only. Not merged to master, not pushed, not deployed (the user said not to merge to master). No tenant or Azure changes.
 
 ### 2026-10-09 — "ok deploy this": already deployed, nothing pushed
 

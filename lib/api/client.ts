@@ -322,6 +322,13 @@ export const getWorkspace = (id: string, signal?: AbortSignal) =>
  *  was applied outside Polaris — see `README.md` on why Graph app-only
  *  credentials cannot write labels themselves. Clears the workspace back to
  *  `Active` once no gaps remain. */
+/** Polaris tries the control again itself; the gap closes when it works. */
+export const retryControlGap = (workspaceId: string, stepKey: string, signal?: AbortSignal) =>
+  request<ApiWorkspace>(v1(`/workspaces/${workspaceId}/control-gaps/${stepKey}/retry`), {
+    method: 'POST',
+    signal,
+  })
+
 export const resolveControlGap = (workspaceId: string, stepKey: string, signal?: AbortSignal) =>
   request<ApiWorkspace>(v1(`/workspaces/${workspaceId}/control-gaps/${stepKey}/resolve`), {
     method: 'POST',
