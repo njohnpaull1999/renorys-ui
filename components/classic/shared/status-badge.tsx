@@ -23,9 +23,9 @@ export function StatusBadge({ status }: { status: WorkspaceStatus }) {
 }
 
 /**
- * Purview sensitivity label. Not a status: a neutral label, with the lock
- * for anything above Internal and red text for Strictly Confidential, so the
- * most restrictive label is the one that stands out.
+ * Purview sensitivity label. Not a status: an outlined label, with the lock
+ * for anything above Internal, green text for Internal and grey for Strictly
+ * Confidential (the organisation's colour coding).
  */
 export function SensitivityBadge({ sensitivity }: { sensitivity: Sensitivity }) {
   const Lock = ConceptIcon.sensitivity
@@ -35,7 +35,11 @@ export function SensitivityBadge({ sensitivity }: { sensitivity: Sensitivity }) 
       variant="outline"
       className={cn(
         'h-6 gap-1 rounded-md bg-card px-2',
-        sensitivity === 'Strictly Confidential' ? 'text-destructive' : 'text-foreground',
+        sensitivity === 'Strictly Confidential'
+          ? 'text-muted-foreground'
+          : sensitivity === 'Internal'
+            ? 'text-success'
+            : 'text-foreground',
       )}
     >
       {restricted && <Lock data-icon="inline-start" aria-hidden />}

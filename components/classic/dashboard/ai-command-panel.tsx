@@ -77,7 +77,7 @@ export function AICommandPanel({
                   submit()
                 }
               }}
-              placeholder="e.g. Create a Strictly Confidential GADD deal site for Project Northwind"
+              placeholder="e.g. Create a Strictly Confidential GADD deal site for Project CloudAventa"
               aria-label="Describe a task"
               className="min-h-12 py-3"
             />

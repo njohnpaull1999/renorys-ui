@@ -177,7 +177,7 @@ function HomeBody({
 
 /**
  * Plain-language tasks ("Create a Strictly Confidential GADD deal site for
- * Project Northwind"), routed to the matching flow exactly as before — now
+ * Project CloudAventa"), routed to the matching flow exactly as before — now
  * opened from "More actions" instead of occupying the page.
  */
 function DescribeTaskDialog({
@@ -217,7 +217,7 @@ function DescribeTaskDialog({
               submit()
             }
           }}
-          placeholder="e.g. Create a Strictly Confidential GADD deal site for Project Northwind"
+          placeholder="e.g. Create a Strictly Confidential GADD deal site for Project CloudAventa"
           aria-label="Describe a task"
           className="min-h-20 text-[13px]"
           autoFocus

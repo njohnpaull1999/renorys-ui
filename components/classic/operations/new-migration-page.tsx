@@ -444,7 +444,7 @@ export function CreateMigrationForm({
           name="sourceSiteUrl"
           value={sourceSiteUrl}
           onChange={(e) => setSourceSiteUrl(e.target.value)}
-          placeholder="https://contoso.sharepoint.com/sites/legacy"
+          placeholder="https://cloudaventa.sharepoint.com/sites/legacy"
         />
       </Field>
       <Field label="Document library">
@@ -538,7 +538,7 @@ export function CreateMigrationForm({
           ) : workspacesLoading ? (
             'Loading governed workspaces…'
           ) : (
-            'e.g. https://contoso.sharepoint.com/sites/ProjectAtlas'
+            'e.g. https://cloudaventa.sharepoint.com/sites/ProjectAtlas'
           )
         }
       >
@@ -546,7 +546,7 @@ export function CreateMigrationForm({
           name="destinationSiteUrl"
           value={destSiteUrl}
           onChange={(e) => setDestSiteUrl(e.target.value)}
-          placeholder="https://contoso.sharepoint.com/sites/projectatlas"
+          placeholder="https://cloudaventa.sharepoint.com/sites/projectatlas"
         />
       </Field>
       <Field label="Document library">

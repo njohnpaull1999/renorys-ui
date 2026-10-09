@@ -561,6 +561,14 @@ export const getAudit = (limit = 20, signal?: AbortSignal) =>
 
 /** Start a migration. The service hands it to the migration engine
  *  immediately (or for `scheduledAt`); progress arrives on later reads. */
+/** Which of these site URLs still exist in the tenant: "present", "deleted" or "unknown". */
+export const getSitePresence = (siteUrls: string[], signal?: AbortSignal) =>
+  request<{ results: Record<string, 'present' | 'deleted' | 'unknown'> }>(v1('/governance/site-presence'), {
+    method: 'POST',
+    body: { siteUrls },
+    signal,
+  })
+
 /** The document libraries on a SharePoint site (migration picker). */
 export const listSharePointLibraries = (siteUrl: string, signal?: AbortSignal) =>
   request<SharePointLibrary[]>(v1(`/migrations/sharepoint/libraries?siteUrl=${encodeURIComponent(siteUrl)}`), {

@@ -49,10 +49,9 @@ export function WorkspaceStatusIndicator({
 }
 
 /**
- * Purview sensitivity label, as a tinted pill: grey Internal, blue
- * Confidential (shield), amber External Limited (shared with partners), red
- * Strictly Confidential (lock), so the most restrictive label is the one
- * that stands out.
+ * Purview sensitivity label, as a tinted pill: green Internal, blue
+ * Confidential (shield), amber External Limited (shared with partners), grey
+ * Strictly Confidential (lock). Colours as the organisation asked.
  */
 export function SensitivityBadge({
   sensitivity,
@@ -65,12 +64,12 @@ export function SensitivityBadge({
   const Icon = sensitivity === 'Confidential' ? ShieldCheck : ConceptIcon.sensitivity
   const tint =
     sensitivity === 'Strictly Confidential'
-      ? 'bg-destructive-muted text-destructive'
+      ? 'bg-muted text-foreground/85'
       : sensitivity === 'Confidential'
         ? 'bg-brand-muted text-primary'
         : sensitivity === 'External Limited'
           ? 'bg-warning-muted text-warning-foreground'
-          : 'bg-muted text-foreground/85'
+          : 'bg-success-muted text-success'
   return (
     <span
       className={cn(

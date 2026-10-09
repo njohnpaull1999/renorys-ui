@@ -52,10 +52,10 @@ import {
   campaigns,
   certification,
   formatDate,
-  sites,
   type CertificationState,
   type CertificationView,
 } from '@/lib/mock/site-lifecycle'
+import { useLiveSites } from '@/components/governance/use-live-sites'
 import type { Sensitivity } from '@/lib/view-models'
 
 const FILTERS: ('All' | CertificationState)[] = [
@@ -77,6 +77,8 @@ const ORDER: Record<CertificationState, number> = {
 }
 
 export function CertificationsPage() {
+  // The snapshot, minus sites since deleted in the tenant.
+  const sites = useLiveSites()
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('All')
   const [query, setQuery] = useState('')
 
@@ -90,7 +92,7 @@ export function CertificationsPage() {
             (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) ||
             a.site.name.localeCompare(b.site.name),
         ),
-    [],
+    [sites],
   )
 
   const counts = useMemo(() => {

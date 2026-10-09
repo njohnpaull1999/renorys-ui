@@ -280,6 +280,41 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · Ethical wall: no gap unless the tenant uses information barriers
+
+- **New setting** `INFORMATION_BARRIERS_ENABLED`, default **off** (`app/config.py`, passed to `GraphProvisioner`).
+  - Off: the deal-site step completes with "Not applied: this tenant doesn't use Purview information barriers … no ethical wall is in force". That's stated in the step detail, not recorded as a policy violation.
+  - On: it records the gap as before.
+- **Why:** the user asked to hide the warning. The tenant doesn't use information barriers, so flagging every deal site was noise. The step detail still says plainly that no wall is in force.
+- **Rejected:** hiding it in the UI only (the workspace would still be "Policy Violation").
+- **Tests:** `tests/test_ethical_wall.py`.
+- Existing deal sites keep their recorded gap; "Mark as applied" closes it.
+
+### 2026-10-09 · Sensitivity colours: Internal green, Strictly Confidential grey
+
+- `SensitivityBadge`:
+  - Modern: Internal `bg-success-muted text-success`; Strictly Confidential `bg-muted text-foreground/85` (lock kept).
+  - Classic: Internal `text-success`; Strictly Confidential `text-muted-foreground`.
+  - Confidential (blue) and External Limited (amber) are unchanged.
+- Asked by the user. The old comment's reasoning (red so the most restrictive label stands out) was replaced.
+
+### 2026-10-09 · Certifications / Recertify & Renew: drop sites deleted since the snapshot
+
+- **Problem:** both pages read a fixed snapshot of the tenant's group sites (`lib/mock/site-lifecycle`, 24 Sep 2026), so deleted sites stayed listed.
+- **What changed:**
+  - New `POST /governance/site-presence` (read-only): which site URLs still exist, via `GraphPresence.site()`. Only a 404 counts as "deleted"; other hosts, outages and no Graph give "unknown".
+  - New hook `useLiveSites()` (`components/governance/use-live-sites.ts`) shows the snapshot minus sites reported deleted, in Modern and Classic.
+- **Why:** it keeps the preview's illustrative certification data but stops showing sites that are gone. A real tenant inventory is a larger piece of work.
+
+### 2026-10-09 · Example text: CloudAventa instead of Northwind / contoso
+
+- In placeholders and hints (create flow, AI command bar, migrations, archive & restore, assessment, AI sources, Power Platform):
+  - `contoso.sharepoint.com` → `cloudaventa.sharepoint.com`;
+  - `name@contoso.com` → `name@cloudaventa.com`;
+  - "Project Northwind" → "Project CloudAventa".
+- E2E locators that find the name field by its placeholder were updated.
+- **Not changed:** the local demo seed and test inputs (they never reach the live app), and the backend's `contoso.sharepoint.com` placeholder default for `SHAREPOINT_HOST`, which the safeguards rely on.
+
 ### 2026-10-09 · Retention labels mapped for every workspace type; deal sites need a 10-year label
 
 - **Warning seen** on a new GADD Deal Site: "No retention label is mapped for a GADD Deal Site".
@@ -5173,6 +5208,25 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — Hide ethical-wall warning; colours; stale certification sites; dummy approvals (blocked); CloudAventa examples
+
+- **Branch:** `feature/ethical-wall-setting` (from `99318dc` + `1c683b7`).
+- **Edited:**
+  - API: `app/config.py`, `app/providers/graph.py`, `app/api/deps.py`, `app/providers/presence.py`, `app/api/routes/governance.py`;
+  - tests: `tests/test_ethical_wall.py` (new), `tests/test_tenant_sync.py`;
+  - frontend: `components/{,classic/}shared/status-badge.tsx`, `lib/api/client.ts`, `components/governance/use-live-sites.ts` (new), the Modern and Classic `certifications-page.tsx` and `recertify-renew-page.tsx`, and 12 components for the example text;
+  - E2E: `e2e/tests/create-workspace.spec.ts`.
+- **"Remove the dummy data"** (21 Project Northwind requests in Approvals, made by the `@contoso.com` test identity):
+  - The CI E2E uses its own Postgres, not the live database, so these came from an earlier run against the live API.
+  - I started an admin-only clean-up endpoint (dry run by default, one transaction, audit kept). Adding it was **refused by the permission classifier ("Cloud Storage Mass Delete")**.
+  - The draft file `app/services/test_data_cleanup.py` was deleted, uncommitted; nothing was mounted or run. The requests remain, to be rejected by the user in Approvals or removed with their permission.
+- **Checks:**
+  - pytest 684 passed, 22 skipped.
+  - tsc clean; design check: the 4 known violations; build OK.
+  - E2E: 7 passed, 1 skipped (after an API restart).
+  - Certifications screenshot (`shots/cert-colours.png`): new colours; the site-presence call returned 200; no page errors.
+- Committed on the branch only. Not merged or deployed.
 
 ### 2026-10-09 — GADD warnings: retention mapping set; 10-year label script; ethical wall explained
 

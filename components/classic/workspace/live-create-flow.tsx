@@ -171,7 +171,7 @@ function buildSteps(
       prompt:
         'What should the workspace be called? I’ll compose the governed name and reserve the URL.',
       kind: 'text',
-      placeholder: 'e.g. Project Northwind',
+      placeholder: 'e.g. Project CloudAventa',
       apply: (answer) => ({ name: answer }),
       echo: (answer) => `Call it ${answer}.`,
     },

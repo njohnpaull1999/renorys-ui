@@ -471,7 +471,7 @@ export function KnowledgeSourceForm({
               <Input
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
-                placeholder={kind === 'website' ? 'https://…' : 'https://contoso.sharepoint.com/sites/…'}
+                placeholder={kind === 'website' ? 'https://…' : 'https://cloudaventa.sharepoint.com/sites/…'}
                 inputMode="url"
               />
             </Field>

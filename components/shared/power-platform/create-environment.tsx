@@ -378,7 +378,7 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
             <Input
               id={`${ids}-po`}
               list={`${ids}-people`}
-              placeholder="name@contoso.com"
+              placeholder="name@cloudaventa.com"
               value={form.primaryOwner}
               onChange={(e) => set('primaryOwner', e.target.value)}
             />
@@ -387,7 +387,7 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
             <Input
               id={`${ids}-so`}
               list={`${ids}-people`}
-              placeholder="name@contoso.com"
+              placeholder="name@cloudaventa.com"
               value={form.secondaryOwner}
               onChange={(e) => set('secondaryOwner', e.target.value)}
             />

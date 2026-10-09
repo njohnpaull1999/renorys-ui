@@ -660,7 +660,7 @@ function SharePointLocationFields({ folderHint }: { folderHint: string }) {
           name="sourceSiteUrl"
           value={siteUrl}
           onChange={(e) => setSiteUrl(e.target.value)}
-          placeholder="https://contoso.sharepoint.com/sites/finance"
+          placeholder="https://cloudaventa.sharepoint.com/sites/finance"
         />
       </FormField>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -903,7 +903,7 @@ function M365SiteForm({
                 name="siteUrl"
                 value={siteUrl}
                 onChange={(e) => setSiteUrl(e.target.value)}
-                placeholder="https://contoso.sharepoint.com/sites/project-atlas"
+                placeholder="https://cloudaventa.sharepoint.com/sites/project-atlas"
               />
             </FormField>
             <InfoStrip>The whole site is archived: its libraries, lists and pages.</InfoStrip>

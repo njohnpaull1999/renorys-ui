@@ -546,14 +546,14 @@ export function CreateMigrationForm({
         label="SharePoint site URL"
         required
         info="The full address of the site the library is in."
-        hint="e.g. https://contoso.sharepoint.com/sites/Finance"
+        hint="e.g. https://cloudaventa.sharepoint.com/sites/Finance"
       >
         <IconInput
           icon={Link2}
           name="sourceSiteUrl"
           value={sourceSiteUrl}
           onChange={(e) => setSourceSiteUrl(e.target.value)}
-          placeholder="https://contoso.sharepoint.com/sites/legacy"
+          placeholder="https://cloudaventa.sharepoint.com/sites/legacy"
         />
       </FormField>
       <FormField label="Document library" required info="Every document library on the site is listed.">
@@ -680,7 +680,7 @@ export function CreateMigrationForm({
           ) : workspacesLoading ? (
             'Loading governed workspaces…'
           ) : (
-            'e.g. https://contoso.sharepoint.com/sites/ProjectAtlas'
+            'e.g. https://cloudaventa.sharepoint.com/sites/ProjectAtlas'
           )
         }
       >
@@ -689,7 +689,7 @@ export function CreateMigrationForm({
           name="destinationSiteUrl"
           value={destSiteUrl}
           onChange={(e) => setDestSiteUrl(e.target.value)}
-          placeholder="https://contoso.sharepoint.com/sites/projectatlas"
+          placeholder="https://cloudaventa.sharepoint.com/sites/projectatlas"
         />
       </FormField>
       <FormField label="Document library" required info="Every document library on the workspace's site is listed.">

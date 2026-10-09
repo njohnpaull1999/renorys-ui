@@ -67,7 +67,7 @@ test('provisions an External Collaboration workspace end to end', async ({ page 
 
   await expect(page.getByText('What type of workspace are you setting up?')).toBeVisible()
   await choose(page, 'External Collaboration')
-  await answerText(page, 'e.g. Project Northwind', name)
+  await answerText(page, 'e.g. Project CloudAventa', name)
   await choose(page, DIVISION)
 
   // External Collaboration always has guests. The guest question is asked only when

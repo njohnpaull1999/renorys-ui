@@ -190,11 +190,11 @@ export function SourcePicker({
         </Field>
       )}
       {value.kind === 'sharepoint' && (
-        <Field label="SharePoint site address" hint="Any site in the tenant, e.g. https://contoso.sharepoint.com/sites/finance">
+        <Field label="SharePoint site address" hint="Any site in the tenant, e.g. https://cloudaventa.sharepoint.com/sites/finance">
           <Input
             value={value.siteUrl}
             disabled={disabled}
-            placeholder="https://contoso.sharepoint.com/sites/…"
+            placeholder="https://cloudaventa.sharepoint.com/sites/…"
             onChange={(e) => onChange({ ...value, siteUrl: e.target.value })}
             data-testid="assessment-site-url"
           />

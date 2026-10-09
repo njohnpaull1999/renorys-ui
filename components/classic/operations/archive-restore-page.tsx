@@ -438,7 +438,7 @@ function SharePointLocationFields({ folderHint }: { folderHint: string }) {
           name="sourceSiteUrl"
           value={siteUrl}
           onChange={(e) => setSiteUrl(e.target.value)}
-          placeholder="https://contoso.sharepoint.com/sites/finance"
+          placeholder="https://cloudaventa.sharepoint.com/sites/finance"
         />
       </Field>
       <Field label="Library">
@@ -639,7 +639,7 @@ function M365SiteForm({
                 name="siteUrl"
                 value={siteUrl}
                 onChange={(e) => setSiteUrl(e.target.value)}
-                placeholder="https://contoso.sharepoint.com/sites/project-atlas"
+                placeholder="https://cloudaventa.sharepoint.com/sites/project-atlas"
               />
             </Field>
           </DirectionSection>

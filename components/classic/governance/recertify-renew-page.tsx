@@ -54,10 +54,10 @@ import {
   certification,
   formatDate,
   renewal,
-  sites,
   type CertificationView,
   type RenewalView,
 } from '@/lib/mock/site-lifecycle'
+import { useLiveSites } from '@/components/governance/use-live-sites'
 
 interface QueueItem {
   cert: CertificationView
@@ -95,13 +95,15 @@ function needsAttention(cert: CertificationView, renew: RenewalView): QueueItem 
 type Decision = 'renew-6' | 'renew-12' | 'archive' | 'delete'
 
 export function RecertifyRenewPage() {
+  // The snapshot, minus sites since deleted in the tenant.
+  const sites = useLiveSites()
   const queue = useMemo(
     () =>
       sites
         .map((s) => needsAttention(certification(s), renewal(s)))
         .filter((q): q is QueueItem => q !== null)
         .sort((a, b) => b.urgency - a.urgency || a.cert.site.name.localeCompare(b.cert.site.name)),
-    [],
+    [sites],
   )
   const [selectedId, setSelectedId] = useState(queue[0]?.cert.site.id)
   const selected = queue.find((q) => q.cert.site.id === selectedId) ?? queue[0]

@@ -105,7 +105,7 @@ test.describe('create a GADD deal site', () => {
     ).toBeVisible()
     await choose(page, 'GADD Deal Site')
 
-    await answerText(page, 'e.g. Project Northwind', 'Project Northwind')
+    await answerText(page, 'e.g. Project CloudAventa', 'Project Northwind')
 
     // The guest question is hidden (NEXT_PUBLIC_EXTERNAL_GUESTS_QUESTION_ENABLED off):
     // a deal site allows "No", so that is the answer and the standard labels follow.
@@ -192,7 +192,7 @@ test.describe('create a GADD deal site', () => {
 
     await choose(page, 'GADD Deal Site')
     // Too short for a governed name: the text box accepts it, policy doesn't.
-    await answerText(page, 'e.g. Project Northwind', 'AB')
+    await answerText(page, 'e.g. Project CloudAventa', 'AB')
     await choose(page, 'Strictly Confidential') // no guest question while hidden
     await choose(page, 'No') // PII/GDPR (AI-ready isn't asked while hidden)
     await page.getByRole('option', { name: /^No/ }).click() // file archiving
@@ -220,7 +220,7 @@ test.describe('create a GADD deal site', () => {
       page.getByText('What type of workspace are you setting up?').last(),
     ).toBeVisible()
     await choose(page, 'Microsoft Team')
-    await expect(page.getByPlaceholder('e.g. Project Northwind')).toBeVisible()
+    await expect(page.getByPlaceholder('e.g. Project CloudAventa')).toBeVisible()
   })
 
   test('a guests-only type still gets guests and External Limited; hidden questions are skipped', async ({ page }) => {
@@ -230,7 +230,7 @@ test.describe('create a GADD deal site', () => {
     // External Collaboration only allows guests: with the guest question hidden,
     // the type answers "Yes" and the partner domains are still asked.
     await choose(page, 'External Collaboration')
-    await answerText(page, 'e.g. Project Northwind', 'Partner Portal')
+    await answerText(page, 'e.g. Project CloudAventa', 'Partner Portal')
     await choose(page, 'Information Technology (IT)')
     await expect(page.getByText('Will external guests need access to this workspace?')).toHaveCount(0)
     await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.com')

@@ -60,10 +60,10 @@ const AUDIO_ACCEPT = '.mp3,.wav,.m4a,.aac,.ogg,.wma,.flac,audio/*'
 const VIDEO_ACCEPT = '.mp4,.mov,.avi,.mkv,.wmv,.webm,video/*'
 
 const SP_HINTS: Record<string, string> = {
-  'sharepoint-site': 'https://contoso.sharepoint.com/sites/<site>',
-  'sharepoint-library': 'https://contoso.sharepoint.com/sites/<site>/<library>',
-  'sharepoint-folder': 'https://contoso.sharepoint.com/sites/<site>/<library>/<folder>',
-  'sharepoint-file': 'https://contoso.sharepoint.com/sites/<site>/<library>/<file>.docx',
+  'sharepoint-site': 'https://cloudaventa.sharepoint.com/sites/<site>',
+  'sharepoint-library': 'https://cloudaventa.sharepoint.com/sites/<site>/<library>',
+  'sharepoint-folder': 'https://cloudaventa.sharepoint.com/sites/<site>/<library>/<folder>',
+  'sharepoint-file': 'https://cloudaventa.sharepoint.com/sites/<site>/<library>/<file>.docx',
 }
 
 export const statusTone: Record<AiSource['status'], Tone> = {
