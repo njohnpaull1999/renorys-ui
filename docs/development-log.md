@@ -280,6 +280,37 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · AI ROT Intelligence: redesigned ROT page on the existing API (front end only)
+
+**What:** `components/shared/operations/rot-detection.tsx` rewritten as a tabbed dashboard, at the same route and nav entry.
+- **Header:** New scan, Export report, Scan history, and the latest-scan status.
+- **Tabs:**
+  - **Overview:** six KPIs, a clickable SVG doughnut (clicking a category filters File intelligence), savings bars with "Not available" for unrealised savings, sites requiring attention from history, approval status, recent scans.
+  - **Scan configuration:** the existing run form plus schedule and rules, each marked Active or Coming later.
+  - **File intelligence:** the existing filters plus library, type, size and date; sorting, 50-row pages, multi-select and the existing decisions; a details drawer.
+  - **Approvals:** behind `NEXT_PUBLIC_ROT_APPROVALS_ENABLED`, default off.
+  - **Remediation:** the "Remediate later" queue, with execution not available.
+  - **Scan history:** with filters.
+- **API:** reuses `listAssessments`, `getAssessment`, `startAssessment`, `decideRot` and `downloadAssessmentCsv`, unchanged.
+- **Labels:** reasons are labelled "Rules-based, not AI-generated". Potential savings say "potential, not guaranteed". Each file is counted once.
+- **Top bar responsiveness** (shared Modern top bar): on wide screens only, the breadcrumb shows its section and the "RenOrisX Home" link appears; the breadcrumb and search box can shrink. This removes a horizontal overflow of up to 219px on several pages at 768–1280px, partly introduced by the breadcrumb.
+- **No backend, schema or endpoint changes.**
+
+**Backend gaps** (reported to the user; each needs approval):
+- the ROT items don't return owner, file URL or matched duplicate ID (the inventory has them);
+- no approvals API or persistence;
+- no remediation execution;
+- no near-duplicate, semantic AI, sensitive-information or retention checks;
+- no day-based thresholds;
+- no scheduler and no cancel;
+- no protected/excluded tracking;
+- no tenant-wide scan.
+
+**Rejected:**
+- A charting library (SVG is enough, with no new dependency).
+- Local-only approvals that look persisted.
+- Calling the rules "AI".
+
 ### 2026-10-08 · Home split, movable tiles, Copilot Governance and AI Foundry Governance (test data)
 
 **What:**
@@ -4901,6 +4932,47 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — AI ROT Intelligence redesign (branch feature/rot-intelligence-dashboard)
+
+- Branched from `feature/renorisx-nav-sections` (`ca0eb25`); the uncommitted development-log entries were carried over.
+- **Changed:**
+  - `components/shared/operations/rot-detection.tsx` (rewrite);
+  - `lib/config.ts` (the `rotApprovalsEnabled` flag);
+  - `components/app-shell/top-bar.tsx` (responsiveness).
+- **Checks:**
+  - `tsc` clean;
+  - `check:design`: the 4 known issues;
+  - `pnpm build` passed;
+  - API `test_assessment`: 16 passed;
+  - E2E: 7 passed, 1 skipped.
+  - **Browser test on a local assessment:**
+    - KPIs render;
+    - the doughnut click filters File intelligence to Obsolete;
+    - all filters work;
+    - a Keep decision persists across a reload (cleared again afterwards);
+    - the drawer opens;
+    - every tab renders;
+    - no page errors.
+  - Horizontal overflow is 0 on Home, My Workspaces, Pre-Migration Assessment and ROT at 390, 768, 820, 1024, 1280 and 1600px.
+- **Not merged, pushed or deployed.**
+
+### 2026-10-08 — Does the assessment use Azure AI? (question)
+
+- **Answer from the code:** no AI service.
+  - The file list is real when Graph is configured: `GraphContentInventory` in `app/providers/content_inventory.py`, chosen in `app/services/assessment_service.py`.
+  - Duplicates and ROT are rules in `app/domain/assessment.py`: `duplicate_groups` (identical Graph content hash, else name and size) and `RulesRotModel`.
+- The "AI-Driven" page title overstates this, though the engine label says "Rules-based". Flagged to the user.
+- No changes made.
+
+### 2026-10-08 — How is AI Foundry set up? (question, read-only checks)
+
+- **Staging API:** no `AZURE_OPENAI_*` or `AI_ACTIONS` settings. `/ai/engine` reports "Demo engine (no model)", so no model is prompted.
+- **Found an existing Azure OpenAI account:** `polaris-aoai-newmy3smxp6lk` (rg-polaris-governance, UK South), created 2026-09-16 by CloudAventa@, not by this work.
+  - One deployment: `polaris-agent-gpt`, gpt-4.1-mini 2025-04-14, GlobalStandard, capacity 1.
+  - Polaris isn't connected to it.
+- The AI Foundry Governance pages use test data (`app/providers/ai_foundry_governance.py`); nothing reads Azure AI Foundry.
+- No changes made, and no keys read.
 
 ### 2026-10-08 — Home split, movable tiles, Copilot and AI Foundry Governance (branch feature/renorisx-nav-sections)
 

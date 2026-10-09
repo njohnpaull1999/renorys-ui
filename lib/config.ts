@@ -14,4 +14,10 @@ function flag(value: string | undefined, fallback: boolean): boolean {
 export const featureFlags = {
   /** The Live Summary panel beside the create-workspace conversation (default on). */
   liveSummaryEnabled: flag(process.env.NEXT_PUBLIC_LIVE_SUMMARY_ENABLED, true),
+  /**
+   * The ROT approval workflow preview on AI ROT Intelligence (default off). The
+   * approval API and its persistence don't exist yet, so even when on the page
+   * only previews the workflow; nothing is approved from it.
+   */
+  rotApprovalsEnabled: flag(process.env.NEXT_PUBLIC_ROT_APPROVALS_ENABLED, false),
 } as const

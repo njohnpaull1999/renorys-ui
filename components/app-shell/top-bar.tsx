@@ -39,7 +39,7 @@ export function TopBar({ title, section }: { title: string; section?: string }) 
       {title !== 'Home' && (
         <>
           <Separator orientation="vertical" className="h-5" />
-          <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-2 text-sm">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 shrink items-center gap-2 text-sm">
             <Button
               variant="outline"
               size="icon-sm"
@@ -52,8 +52,8 @@ export function TopBar({ title, section }: { title: string; section?: string }) 
             </Button>
             {section && (
               <>
-                <span className="truncate text-muted-foreground">{section}</span>
-                <ChevronRight aria-hidden className="size-3.5 text-muted-foreground" />
+                <span className="hidden truncate text-muted-foreground xl:inline">{section}</span>
+                <ChevronRight aria-hidden className="hidden size-3.5 shrink-0 text-muted-foreground xl:inline" />
               </>
             )}
             <span className="truncate font-semibold text-foreground" aria-current="page">
@@ -63,7 +63,7 @@ export function TopBar({ title, section }: { title: string; section?: string }) 
         </>
       )}
 
-      <div className="hidden w-full max-w-sm lg:block">
+      <div className="hidden min-w-0 max-w-sm flex-1 lg:block">
         <InputGroup className="h-8 rounded-md bg-canvas">
           <InputGroupAddon>
             <Search className="text-muted-foreground" />
@@ -83,7 +83,7 @@ export function TopBar({ title, section }: { title: string; section?: string }) 
         {/* Back to the RenOrisX platform launcher (Level 1). */}
         <Link
           href="/platform"
-          className="hidden shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex"
+          className="hidden shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground xl:flex"
         >
           <LayoutGrid className="size-4" aria-hidden />
           RenOrisX Home
