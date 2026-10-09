@@ -17,6 +17,7 @@ import {
   FlowsPage,
   PowerPlatformOverviewPage,
 } from '@/components/shared/power-platform/pages'
+import { PpAccessReviewsPage, PpCertificationsPage, PpRecertifyRenewPage } from '@/components/shared/power-platform/governance'
 import { MigrationAssessmentPage, RotDetectionPage } from '@/components/shared/operations/assessment'
 import { TaxonomyPage } from '@/components/shared/governance/taxonomy-page'
 import {
@@ -30,7 +31,6 @@ import {
 
 import {
   AgentGovernancePage,
-  PlannedPage,
   PpPolicyViolationsPage,
   WorkspacesOverviewPage,
 } from '@/components/shared/section-pages'
@@ -107,10 +107,13 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <PpPolicyViolationsPage navigate={navigate} />
     case 'agent-governance':
       return <AgentGovernancePage navigate={navigate} />
+    // Power Platform governance (test data until connected)
     case 'pp-access-reviews':
+      return <PpAccessReviewsPage navigate={navigate} />
     case 'pp-certifications':
+      return <PpCertificationsPage navigate={navigate} />
     case 'pp-recertify-renew':
-      return <PlannedPage id={id} navigate={navigate} />
+      return <PpRecertifyRenewPage navigate={navigate} />
     // Copilot Governance (test data until connected)
     case 'copilot-governance':
     case 'copilot-overview':

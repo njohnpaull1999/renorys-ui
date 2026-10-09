@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 /**
  * Microsoft 365 Archive for files (docs/specs/m365-file-archive), shared by
@@ -377,34 +378,49 @@ export function FileArchiveForm({ workspaces, loading }: { workspaces: ApiWorksp
 
       {ready && (
         <>
-          <div role="radiogroup" aria-label="How to choose files" className="flex gap-2">
+          {/* Two real choices: the one not selected must not look disabled. */}
+          <ToggleGroup
+            variant="outline"
+            value={[mode]}
+            onValueChange={(v: string[]) => v[0] && setMode(v[0] as typeof mode)}
+            aria-label="How to choose files"
+            className="flex w-full gap-2"
+          >
             {(
               [
                 ['inactive', 'Inactive files', 'Everything not changed for a while'],
-                ['selection', 'Choose files', 'Pick files and folders'],
+                ['selection', 'Choose files', 'Tick the files and folders to archive'],
               ] as const
             ).map(([value, label, hint]) => (
-              <button
+              <ToggleGroupItem
                 key={value}
-                type="button"
-                role="radio"
-                aria-checked={mode === value}
-                onClick={() => setMode(value)}
+                value={value}
+                data-testid={`file-archive-mode-${value}`}
                 className={cn(
-                  'flex flex-1 flex-col rounded-lg border px-3 py-2 text-left text-sm transition-colors',
-                  mode === value ? 'border-primary bg-brand-muted/50 text-foreground' : 'border-border bg-card text-muted-foreground hover:text-foreground',
+                  'h-auto flex-1 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left whitespace-normal',
+                  mode === value ? 'border-primary bg-brand-muted/50 text-foreground' : 'border-border bg-card text-foreground',
                 )}
               >
                 <span className="font-medium">{label}</span>
-                <span className="text-xs">{hint}</span>
-              </button>
+                <span className="text-xs font-normal text-muted-foreground">{hint}</span>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
 
           {mode === 'inactive' ? (
             <div className="flex flex-col gap-3">
               <p className="text-xs text-muted-foreground">
                 Folder: <span className="font-medium text-foreground">{folder ? `/${folder}` : 'whole library'}</span> — open a folder below to narrow it.
+                {' '}To pick specific files or folders instead, use{' '}
+                <button
+                  type="button"
+                  onClick={() => setMode('selection')}
+                  className="font-medium text-primary hover:underline"
+                  data-testid="file-archive-switch-to-selection"
+                >
+                  Choose files
+                </button>
+                .
               </p>
               <FolderBrowser workspaceId={workspaceId} driveId={driveId} folder={folder} onFolder={setFolder} />
               <div className="flex flex-wrap items-end gap-3">

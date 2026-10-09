@@ -280,6 +280,38 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · Archive files: "Choose files" no longer looks disabled
+
+- **Problem:** the user couldn't pick files or folders to archive. The two modes were hand-rolled `role="radio"` buttons, and the unselected one ("Choose files") had muted text, so it read as disabled. Inactive mode has no checkboxes.
+- **Fix** (`components/shared/file-archive.tsx`):
+  - The modes use the shadcn `ToggleGroup`, and the unselected option keeps normal text.
+  - The hint reads "Tick the files and folders to archive".
+  - Inactive mode has a "Choose files" link above the folder list.
+  - This removes 2 of the 4 long-standing design-check violations (2 left, in `restore-jobs.tsx`).
+
+### 2026-10-09 · Approvals history follows the tenant
+
+- `governance_service.approvals`: decided requests whose workspace is Deleted or no longer in Polaris drop out of "recent". Decisions without a workspace (rejected, failed) stay. New decisions appear as before.
+- Test: `test_history_drops_decisions_about_deleted_sites`.
+
+### 2026-10-09 · Deal codes are checked before provisioning (deal sites were losing their workspace record)
+
+- **Found while cleaning the approval history:** every completed GADD / Five Arrows request had no workspace record.
+  - The database's `deal_code_shape` check (`^[A-Z]{2,6}-[0-9]{4}-[0-9]{3,6}$`, migration 0001) refused the insert, e.g. GA-GADDDemosite-CONF with deal code "0001".
+  - The policy rule only checked that a code was present, so the site was provisioned in Microsoft 365 while `workspaces.add` failed after the request was already saved as Completed: no record, no "created workspace" audit.
+- **Fix:**
+  - `_rule_deal_code` blocks codes of any other shape, with an example (the create form shows it before submission).
+  - Codes are trimmed and upper-cased when stored.
+  - Test: `test_deal_code_must_have_the_registered_shape`.
+- **Follow-up:** GA-GADDDemosite-CONF exists in the tenant with no Polaris record; it needs a valid deal code to be backfilled (asked the user).
+
+### 2026-10-09 · Power Platform governance pages (test data)
+
+- New `app/providers/pp_governance.py` (`DemoPowerPlatformGovernance`) and `GET /power-platform/governance/{access-reviews,certifications,recertify}`, each response marked `source: "demo"` with a note.
+- Pages in `components/shared/power-platform/governance.tsx` (reusing the Copilot Governance `Frame`/`Card`/`Table`), client `lib/api/pp-governance.ts`.
+- Access Reviews, Certifications and Recertify & Renew are no longer "Planned".
+- Names are CloudAventa's own: no Northwind, Contoso, Fabrikam etc.; a test asserts that. The existing Power Platform demo's "Contoso (default)" environment and `@contoso.com` owners became "CloudAventa (default)" and `@cloudaventa.onmicrosoft.com`.
+
 ### 2026-10-09 · Ethical wall: no gap unless the tenant uses information barriers
 
 - **New setting** `INFORMATION_BARRIERS_ENABLED`, default **off** (`app/config.py`, passed to `GraphProvisioner`).
@@ -5208,6 +5240,27 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — Archive file picking, approval history removed, deal-code bug, Power Platform governance; merge and deploy
+
+- **Code** (branch `feature/archive-approvals-pp-governance`):
+  - `components/shared/file-archive.tsx`;
+  - `services/api/app/services/governance_service.py`, `app/domain/policy.py`, `app/services/workspace_service.py`;
+  - `app/providers/pp_governance.py` (new), `app/api/routes/power_platform.py`, `app/services/power_platform_service.py`;
+  - `lib/api/pp-governance.ts` (new), `components/shared/power-platform/governance.tsx` (new), `components/app-shell/nav-config.ts`, `components/shared/views.tsx`;
+  - tests: `test_governance.py`, `test_policy.py`, `test_pp_governance.py` (new).
+- **Live database** (user: "permanently remove existing approval history", production changes allowed this session):
+  - `purge_history.py` (scratchpad) removes decided requests not tied to a live workspace.
+  - The dry run listed 71 decided requests (56 Completed, 15 Failed); 1 kept by link (IT-DMSDemoSite001-INT).
+  - GA-GADDDemosite-CONF had no link. The live `site-presence` check showed its site **present**, so it was kept; seven other unlinked deal sites were confirmed deleted.
+  - **Applied:** 69 requests, 643 request_steps and 69 policy_evaluations deleted, with a JSON backup first (`approval-history-backup-20261009-223252.json`). Audit events kept.
+- **Checks:**
+  - pytest 691 passed, 22 skipped.
+  - tsc clean; design check: 2 violations left (both in `restore-jobs.tsx`); build OK.
+  - E2E: 7 passed, 1 skipped.
+  - The Power Platform pages render 9 / 9 / 12 rows with no banned names and no page errors (screenshots `shots/pp-*.png`).
+  - The archive mode change can't be exercised locally (M365 Archive off), so it's checked by typecheck/build only.
+- **Merge and deploy** (user: "fix this and merge and deploy"). Results are recorded below.
 
 ### 2026-10-09 — "Has it been merged and deployed?"
 
