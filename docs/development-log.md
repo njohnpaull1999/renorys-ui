@@ -5135,6 +5135,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **Prepared** `purge_workspaces.py` in the session scratchpad. It targets Deleted workspaces plus those not on `cloudaventa.sharepoint.com`, keeps the real one and audit events, writes a JSON backup, then deletes dependants and the workspaces in one transaction. Modes: `plan` / `apply`.
 - **Blocked:** the dry run (`plan`) was refused by the session's permission classifier ("Production Reads"). Nothing was deleted and no backup was written. Handed to the user to run or to allow.
 - **Merge and deploy** (user: "merge and deploy once completed"): `feature/migration-fields-simplified` (`446c39c`) fast-forwarded to `origin/master` and `origin/dev/rjp`. Results are recorded below.
+- **Results:** master `b3596cf`. Vercel: success. E2E: success. The API and migration-manager workflows weren't triggered (no API or engine changes). The Web workflow shows the 4 known design-check violations.
 
 ### 2026-10-09 — Migration form simplified (typed folders, mirrored destination)
 
