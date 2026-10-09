@@ -661,10 +661,10 @@ export function CreateMigrationForm({
     <SideCard
       side="destination"
       tone="governed"
-      mark={<LayoutGrid className="size-6 text-teal" />} // design-ok: destination mark
+      mark={<SharePointLogo className="size-7" />} /* design-ok: product mark */
       title="Destination"
-      description="Select the governed workspace site, library or folder to copy into."
-      pill="Governed workspace"
+      description="Select the SharePoint site, library or folder to migrate into."
+      pill="SharePoint Online"
     >
       <FormField
         label="SharePoint site URL"
@@ -680,7 +680,7 @@ export function CreateMigrationForm({
           ) : workspacesLoading ? (
             'Loading governed workspaces…'
           ) : (
-            'Only governed workspaces whose site has been provisioned can receive content.'
+            'e.g. https://contoso.sharepoint.com/sites/ProjectAtlas'
           )
         }
       >

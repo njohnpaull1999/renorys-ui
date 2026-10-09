@@ -525,7 +525,7 @@ export function CreateMigrationForm({
       )}
     </DirectionSection>
   ) : (
-    <DirectionSection side="destination" icon={I.workspaces} kind="Governed workspace">
+    <DirectionSection side="destination" icon={SharePointLogo} kind="SharePoint Online">
       <Field
         label="SharePoint site URL"
         hint={
@@ -538,7 +538,7 @@ export function CreateMigrationForm({
           ) : workspacesLoading ? (
             'Loading governed workspaces…'
           ) : (
-            'A governed workspace’s site. Start typing to pick one.'
+            'e.g. https://contoso.sharepoint.com/sites/ProjectAtlas'
           )
         }
       >

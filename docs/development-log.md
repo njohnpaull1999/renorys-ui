@@ -280,6 +280,15 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · Migration form: destination header worded like the source
+
+- **What:** the Destination panel header now matches the Source (Modern and Classic):
+  - SharePoint logo, pill "SharePoint Online";
+  - "Select the SharePoint site, library or folder to migrate into.";
+  - the site-URL default hint is an example address, as on the source side.
+- **Kept:** only a governed workspace's site is accepted. The field still says "Governed workspace: …" on a match, and refuses any other site with the error.
+- **Why:** the user asked for the destination text to mirror the source rather than lead with "governed workspace".
+
 ### 2026-10-09 · Migration form: library dropdowns only, typed folders, and a destination laid out like the source
 
 **Asked:** list only the document libraries (no folder tree), with an input field for the folder. The Destination panel should look like the Source panel.
@@ -5125,6 +5134,15 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — Destination header wording
+
+- Branch `feature/migration-destination-wording` from `7d21e60`.
+- **Edited:** the Modern and Classic `new-migration-page.tsx`.
+- **Checks:**
+  - tsc clean; design check: the 4 known violations; build OK.
+  - Browser check in both themes: governed match and the request unchanged, no page errors. Screenshot `shots/wording-modern.png`.
+- Committed on the branch only. Not merged or deployed.
 
 ### 2026-10-09 — "Remove the deleted workspaces in the tenant" (blocked), and merge and deploy of the migration form
 
