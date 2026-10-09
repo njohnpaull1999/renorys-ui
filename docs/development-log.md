@@ -5008,6 +5008,12 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **Merge:** `origin/master` (`01c7d00`) and `origin/dev/rjp` were ancestors of the branch, so both were fast-forwarded. No merge commit; no one else's work affected.
 - **Pre-checks:** no database migrations in the range. No new Graph permissions or tenant changes. The demo nested groups seed only the in-memory provider, which isn't used when Graph credentials are set.
 - **Deploys** are triggered by the master push: the API container workflow (`alembic upgrade head`, then deploy) and Vercel for the web app. Results are recorded below.
+- **Pushed** `9a5b298` to `origin/master` and `origin/dev/rjp`.
+- **Results:**
+  - API workflow `37898183096`: Test and "Build image and deploy" succeeded. The live API's OpenAPI lists `/groups/{ref}/effective-members`.
+  - Vercel: success.
+  - E2E workflow: success.
+- **Web workflow failed** at the design-system check, on the 4 known violations in `file-archive.tsx` and `restore-jobs.tsx`. These came from master's file-archive work; the same check failed on the previous deploy. It's a CI check, not the Vercel deploy. Fixing those 4 is an open follow-up.
 
 ### 2026-10-09 — Group explorer: Entra link for groups over 2,000 effective members
 
