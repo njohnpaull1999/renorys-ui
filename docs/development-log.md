@@ -4999,6 +4999,16 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 — Sync check: local branch vs master (user question)
+
+- The user said they don't want their changes merged to master, then asked to confirm that master has all their changes and that local and master are in sync.
+- **Verified (read-only):**
+  - `origin/master` = local `master` = `9a5b298`, which contains all five feature commits (`b464f5e`, `ca0eb25`, `aba09ca`, `c080dbf`, `678235f`).
+  - Current branch `feature/nested-group-explorer` = `origin/dev/rjp` = `bdb0186`.
+  - Code is identical to master. The only difference is development-log commits (`bdb0186` and this entry).
+  - Untracked `Inputfile/` is left alone.
+- No merge, push to master, revert or deployment. This entry is committed on the feature branch only.
+
 ### 2026-10-09 — Merge and deploy (user request: "merge and deploy")
 
 - **Scope:** `feature/nested-group-explorer` sits on `feature/rot-intelligence-dashboard`, which sits on `feature/renorisx-nav-sections`. So this merge brings in all three, the branches listed as awaiting approval:
