@@ -5241,6 +5241,18 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 — Backfilled GA-GADDDemosite-CONF's workspace record (user: "set acceptable deal code and finish")
+
+- **Read (live DB):** request `req-fe21d0cdc6bd` (Completed, approved by fiona.macleod).
+  - Steps: group `e8d3de71-c557-46a2-9b67-0a75a3c775f2`, site `https://cloudaventa.sharepoint.com/sites/gagadddemositeconf`; ethical wall and retention Skipped.
+  - Deal code `GADD-2026-0001` was not in use.
+- **Wrote** with the app's own `_materialise` (`gadd_backfill.py`, scratchpad; dry run first):
+  - workspace `ws-ef3ec9333379`: deal code `GADD-2026-0001`, created_at = provisioning completion (9 Oct 19:58), status Policy Violation with the retention gap (the ethical wall is no longer a gap with `INFORMATION_BARRIERS_ENABLED` off);
+  - linked the request to it;
+  - recorded an audit event ("Polaris (backfill)", "created workspace", explaining the deal-code correction).
+  - The request payload keeps the submitted "0001" as evidence.
+- **Verified:** live `GET /workspaces` lists GA-GADDDemosite-CONF (Policy Violation, GADD-2026-0001) and IT-DMSDemoSite001-INT.
+
 ### 2026-10-09 — Archive file picking, approval history removed, deal-code bug, Power Platform governance; merge and deploy
 
 - **Code** (branch `feature/archive-approvals-pp-governance`):
