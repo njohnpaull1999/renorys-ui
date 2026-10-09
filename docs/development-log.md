@@ -5209,6 +5209,21 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 — Removed the test identity's provisioning requests from the live database (user-approved)
+
+- **Approval:** the user explicitly allowed production database changes for this session, asked for a dry run first, and chose **all 36** when shown the breakdown.
+- **Method:** `purge_test_requests.py` (session scratchpad). It uses the API's `DATABASE_URL`, taken from the Function App settings into an environment variable and never printed. One transaction; rows referencing the requests are removed first (generic FK walk); `audit_events` kept.
+- **Dry run (rolled back):** 36 requests by `eleanor.vance@contoso.com`:
+  - 21 Awaiting Approval (GA-ProjectNorthwind-CONF, 20 Sep – 3 Oct);
+  - 3 Failed (IT-hello09/90, IT-ljklj);
+  - 12 Completed (10 Sep; three linked to now-deleted workspaces: GA-ProjectNorthwind-CONF, GA-ghjkiu-INT, HR-rfgtrf-CONF).
+  - Would remove: request_steps 376, policy_evaluations 36, provisioning_requests 36. Other requesters' 71 requests untouched.
+- **Applied:** the same counts were deleted and committed. A full JSON backup of every deleted row was written first: `test-requests-backup-20261009-215704.json` in the scratchpad.
+- **Verified:**
+  - A second dry run finds 0 test requests and 71 others.
+  - Live `GET /governance/approvals`: `pending` is empty; `recent` holds 10 decided requests by real CloudAventa accounts.
+- Workspaces were not touched.
+
 ### 2026-10-09 — Hide ethical-wall warning; colours; stale certification sites; dummy approvals (blocked); CloudAventa examples
 
 - **Branch:** `feature/ethical-wall-setting` (from `99318dc` + `1c683b7`).
