@@ -280,6 +280,19 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · Retention binds itself once the label is available (tenant sync + Retry)
+
+- **Asked:** why isn't the retention label set automatically at creation?
+  - It is: `bind_policies` runs in every provisioning. It skipped for GA-GADDDemosite-CONF only because the 10-year label isn't published in Purview (and wasn't mapped then).
+  - What was missing was catching up afterwards.
+- **What changed (`app/services/template_repair.py`):**
+  - `heal_retention` runs from the tenant sync (every 10 minutes) for any non-deleted workspace with a `bind_policies` gap. It calls the provisioner's `bind_policies`, with the same label mapping and duration check as provisioning.
+  - When it binds, the gap is resolved and audited as "Polaris (tenant sync)". While the label isn't available it stays quiet and retries next sync.
+  - `retry()` lets owners press **Retry** on the retention gap too (`retryable_gap` covers both content types and retention); a refusal shows SharePoint's current reason.
+  - `SyncReport.retention_bound` is counted and logged.
+- **Not possible from Polaris:** creating or publishing the label. That needs a Purview Compliance Administrator (`New-Polaris10YearLabel.ps1`).
+- **Tests:** retention repair (available / not yet / other gaps untouched / Retry and owner check).
+
 ### 2026-10-09 · Archive files: "Choose files" no longer looks disabled
 
 - **Problem:** the user couldn't pick files or folders to archive. The two modes were hand-rolled `role="radio"` buttons, and the unselected one ("Choose files") had muted text, so it read as disabled. Inactive mode has no checkboxes.
@@ -5240,6 +5253,14 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — Retention self-heal; merge and deploy
+
+- **Branch** `feature/retention-self-heal`. Edited `app/services/template_repair.py`, `app/services/tenant_sync.py`, `app/api/schemas.py`, `app/api/routes/workspaces.py`; tests in `tests/test_template_repair.py`.
+- **Fix during the work:** `heal_retention` assumed `container.provisioner`, and a tenant-sync test container has none. It now uses `getattr`.
+- **Checks:** pytest 695 passed, 22 skipped.
+- **User** (on the GADD warning): "need to fix this". Deployed so the sync or Retry can bind the label as soon as Purview has it. The label itself still needs the user's Compliance Administrator to run the script.
+- Results are recorded below.
 
 ### 2026-10-09 — Backfilled GA-GADDDemosite-CONF's workspace record (user: "set acceptable deal code and finish")
 
