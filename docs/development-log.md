@@ -5209,6 +5209,11 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 — "Has it been merged and deployed?"
+
+- **Checked (read-only):** `origin/master` = `0f81778`. API workflow: success. Vercel: success. E2E: failure (Docker Hub rate limit, no tests ran). Web: the 4 known design-check violations.
+- Answered yes. No changes made.
+
 ### 2026-10-09 — Merge and deploy (user request: "merge and deploy")
 
 - **Releasing** `805f43e`: the ethical-wall setting (default off), sensitivity colours, deleted sites dropped from Certifications / Recertify & Renew via `POST /governance/site-presence`, and the CloudAventa example text. Also development-log commits.
