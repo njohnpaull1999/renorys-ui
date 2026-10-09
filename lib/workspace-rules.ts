@@ -32,6 +32,11 @@ export function guestAccessChoices(spec: WorkspaceTypeSpec | null): ('Yes' | 'No
   return choices
 }
 
+/** The guest-access answer when the question isn't asked: "No" unless the type only allows guests. */
+export function guestAnswerForType(spec: WorkspaceTypeSpec | null): Partial<WorkspaceRequestBody> {
+  return guestAccessPatch(spec, !guestAccessChoices(spec).includes('No'))
+}
+
 /** The labels the sensitivity question may offer, given the guest-access answer. */
 export function sensitivityChoices(spec: WorkspaceTypeSpec | null, body: WorkspaceRequestBody): string[] {
   if (!spec) return []

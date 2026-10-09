@@ -58,7 +58,7 @@ import type {
 import { getDivisions } from '@/lib/api/client'
 import { displayText } from '@/lib/branding'
 import { useConversationClearance } from '@/hooks/use-conversation-clearance'
-import { guestAccessChoices, guestAccessPatch, sensitivityChoices } from '@/lib/workspace-rules'
+import { guestAccessChoices, guestAccessPatch, guestAnswerForType, sensitivityChoices } from '@/lib/workspace-rules'
 import { useLiveSummary } from '@/hooks/use-live-summary'
 import { featureFlags } from '@/lib/config'
 
@@ -158,10 +158,10 @@ function typePatch(chosen: WorkspaceTypeSpec | undefined, type: string): Partial
     templateId: chosen?.templateId ?? null,
     // A locked type carries its own division; anything else is asked.
     divisionCode: chosen?.lockedDivisionCode ?? null,
-    sensitivity: null,
-    externalSharing: null,
-    externalGuestAccess: null,
-    guestDomains: [],
+    // Guest access is asked later, or (question hidden) answered from the type.
+    ...(featureFlags.externalGuestsQuestionEnabled
+      ? { sensitivity: null, externalSharing: null, externalGuestAccess: null, guestDomains: [] }
+      : guestAnswerForType(chosen ?? null)),
   }
 }
 
@@ -214,8 +214,9 @@ function buildSteps(
     })
   }
 
-  if (spec) {
+  if (spec && featureFlags.externalGuestsQuestionEnabled) {
     // Asked for every type, before the label: guest access decides it.
+    // Hidden by default (featureFlags.externalGuestsQuestionEnabled): the type answers it.
     steps.push({
       key: 'externalGuests',
       prompt: 'Will external guests need access to this workspace?',

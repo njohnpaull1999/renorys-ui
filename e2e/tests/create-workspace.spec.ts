@@ -107,9 +107,9 @@ test.describe('create a GADD deal site', () => {
 
     await answerText(page, 'e.g. Project Northwind', 'Project Northwind')
 
-    // Asked for every type; "No" leaves the standard labels to choose from.
-    await expect(page.getByText('Will external guests need access to this workspace?')).toBeVisible()
-    await choose(page, 'No')
+    // The guest question is hidden (NEXT_PUBLIC_EXTERNAL_GUESTS_QUESTION_ENABLED off):
+    // a deal site allows "No", so that is the answer and the standard labels follow.
+    await expect(page.getByText('Will external guests need access to this workspace?')).toHaveCount(0)
 
     // A GADD deal site permits only Confidential and Strictly Confidential.
     // If the UI were using a hardcoded list, Internal would be offered here.
@@ -193,8 +193,7 @@ test.describe('create a GADD deal site', () => {
     await choose(page, 'GADD Deal Site')
     // Too short for a governed name: the text box accepts it, policy doesn't.
     await answerText(page, 'e.g. Project Northwind', 'AB')
-    await choose(page, 'No')
-    await choose(page, 'Strictly Confidential')
+    await choose(page, 'Strictly Confidential') // no guest question while hidden
     await choose(page, 'No') // PII/GDPR (AI-ready isn't asked while hidden)
     await page.getByRole('option', { name: /^No/ }).click() // file archiving
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0999')
@@ -224,14 +223,16 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByPlaceholder('e.g. Project Northwind')).toBeVisible()
   })
 
-  test('external guests force External Limited; the hidden AI-ready question is skipped', async ({ page }) => {
+  test('a guests-only type still gets guests and External Limited; hidden questions are skipped', async ({ page }) => {
     await page.goto('/?view=workspaces-overview')
     await page.getByTestId('command-create-workspace').click()
 
-    await choose(page, 'SharePoint Site')
+    // External Collaboration only allows guests: with the guest question hidden,
+    // the type answers "Yes" and the partner domains are still asked.
+    await choose(page, 'External Collaboration')
     await answerText(page, 'e.g. Project Northwind', 'Partner Portal')
     await choose(page, 'Information Technology (IT)')
-    await choose(page, 'Yes')
+    await expect(page.getByText('Will external guests need access to this workspace?')).toHaveCount(0)
     await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.com')
 
     // Only the guest label is offered, with the reason; no internal label.

@@ -669,7 +669,7 @@ export function CreateMigrationForm({
       <FormField
         label="SharePoint site URL"
         required
-        info="The site of a governed PolarisX workspace. Start typing to pick one."
+        info="The full address of a governed PolarisX workspace's site."
         hint={
           destSiteUrl.trim() && !spDestination ? (
             <span className="text-destructive" data-testid="destination-not-governed">
@@ -687,19 +687,10 @@ export function CreateMigrationForm({
         <IconInput
           icon={Link2}
           name="destinationSiteUrl"
-          list="governed-sites"
           value={destSiteUrl}
           onChange={(e) => setDestSiteUrl(e.target.value)}
           placeholder="https://contoso.sharepoint.com/sites/projectatlas"
-          autoComplete="off"
         />
-        <datalist id="governed-sites">
-          {destinations.map((w) => (
-            <option key={w.id} value={w.siteUrl!}>
-              {w.displayName}
-            </option>
-          ))}
-        </datalist>
       </FormField>
       <FormField label="Document library" required info="Every document library on the workspace's site is listed.">
         <LibrarySelect

@@ -280,6 +280,35 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · Tenant sync: a site on another SharePoint host isn't in this tenant (demo estate cleared by the sync)
+
+- **Problem:** Manage Workspaces still showed the 7 demo-estate workspaces (`contoso.sharepoint.com`). The user saw them as "deleted in the tenant".
+  - `GraphPresence.check` deliberately never judged sites on another host, so they stayed UNKNOWN for ever. For the seed rows with made-up group ids, Graph answers non-404.
+  - The direct database clean-up was blocked (see the audit log).
+- **What changed (`app/providers/presence.py`):** after the normal lookup, an UNKNOWN reading for a site on a different host than `SHAREPOINT_HOST` becomes DELETED ("Its site is on contoso.sharepoint.com, not this tenant (…)"). The tenant sync (every 10 minutes) then marks the workspace Deleted. It's audited once and hidden from the working lists, with its history kept.
+- **Safeguards:**
+  1. A group that Microsoft 365 confirms (200) is PRESENT whatever the host.
+  2. The rule is off while `SHAREPOINT_HOST` is the `contoso.sharepoint.com` placeholder, so an unconfigured host can never make real workspaces look foreign.
+  3. Outages and refusals in the tenant are still no verdict.
+  4. The 30-minute grace period for new workspaces still applies.
+- **Tests:** replaced "a site in another tenant is never judged" with four tests: foreign host → deleted (with and without a bogus group); confirmed group kept; placeholder host never judges; in-tenant outage is no verdict.
+- **Rejected:** deleting the rows directly (blocked, and it loses the audit trail); hiding by host in the list query (the status would still be wrong everywhere else).
+
+### 2026-10-09 · Create workspace: the external-guests question is hidden behind a flag; the type answers it
+
+- **What:** new flag `featureFlags.externalGuestsQuestionEnabled` (`NEXT_PUBLIC_EXTERNAL_GUESTS_QUESTION_ENABLED`, default **off**). While off:
+  - "Will external guests need access to this workspace?" isn't asked (Modern and Classic).
+  - The answer is set when the type is chosen by `guestAnswerForType` (`lib/workspace-rules.ts`): "No" wherever the type allows it. "Yes" only for a guests-only type (External Collaboration), which still asks for partner domains and gets External Limited.
+  - The Live Summary shows "External guests" only when the flag is on or the answer is Yes.
+- **Why type-driven rather than always "No":** External Collaboration allows only Approved Domains, so "No" would fail policy for that type.
+- **Backend:** unchanged; it receives an explicit answer as before.
+- **E2E:** the create tests assert the question isn't asked. The guests test now uses External Collaboration. `live-external-collaboration` answers the question only if it appears.
+
+### 2026-10-09 · Migration form: destination site URL is a plain input
+
+- Removed the suggestions list (`datalist`) from the destination site URL in Modern and Classic, at the user's request: it should be an input like the source, not a pre-populated dropdown.
+- A typed address must still match a governed workspace's site, or the form shows the error and Start stays disabled.
+
 ### 2026-10-09 · Migration form: destination header worded like the source
 
 - **What:** the Destination panel header now matches the Source (Modern and Classic):
@@ -5134,6 +5163,22 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — Demo workspaces cleared via tenant sync; guest question hidden; plain destination URL; merge and deploy
+
+- **Branches:** `feature/migration-destination-wording` (`6baefe2`, header wording), then `feature/hide-guest-question` carrying the uncommitted datalist removal and the presence change.
+- **Edited:**
+  - `services/api/app/providers/presence.py`, `services/api/tests/test_tenant_sync.py`;
+  - `lib/config.ts`, `lib/workspace-rules.ts`;
+  - the Modern and Classic `live-create-flow.tsx`, `live-summary-panel.tsx` and `new-migration-page.tsx`;
+  - `e2e/tests/{create-workspace,live-external-collaboration}.spec.ts`.
+- **Checks:**
+  - pytest 681 passed, 22 skipped (tenant sync 17).
+  - tsc clean; design check: the 4 known violations; build OK.
+  - E2E: 7 passed, 1 skipped.
+  - Browser check of the migration form in both themes: the governed match and the refusal both work.
+- **No production database access** in this step; the demo rows will be marked Deleted by the deployed tenant sync.
+- **Merge and deploy** (user: "merge and deploy once finished"). Results are recorded below.
 
 ### 2026-10-09 — Destination header wording
 

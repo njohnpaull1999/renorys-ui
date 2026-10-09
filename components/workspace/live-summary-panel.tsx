@@ -55,7 +55,9 @@ function buildSlots(
     { label: 'PII/GDPR data', value: body.personalData },
     { label: 'Primary owner', value: body.primaryOwner },
     { label: 'Secondary owner', value: body.secondaryOwner },
-    { label: 'External guests', value: yesNo(body.externalGuestAccess) },
+    ...(featureFlags.externalGuestsQuestionEnabled || body.externalGuestAccess
+      ? [{ label: 'External guests', value: yesNo(body.externalGuestAccess) }]
+      : []),
     ...(featureFlags.aiReadyQuestionEnabled ? [{ label: 'AI-ready', value: yesNo(body.aiReady) }] : []),
     { label: 'File archiving', value: yesNo(body.fileArchiving) },
   ]

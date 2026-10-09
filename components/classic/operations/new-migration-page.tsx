@@ -544,19 +544,10 @@ export function CreateMigrationForm({
       >
         <Input
           name="destinationSiteUrl"
-          list="governed-sites"
           value={destSiteUrl}
           onChange={(e) => setDestSiteUrl(e.target.value)}
           placeholder="https://contoso.sharepoint.com/sites/projectatlas"
-          autoComplete="off"
         />
-        <datalist id="governed-sites">
-          {destinations.map((w) => (
-            <option key={w.id} value={w.siteUrl!}>
-              {w.displayName}
-            </option>
-          ))}
-        </datalist>
       </Field>
       <Field label="Document library">
         <LibrarySelect

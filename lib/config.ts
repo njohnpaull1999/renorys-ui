@@ -26,4 +26,11 @@ export const featureFlags = {
    * says "No", which the policy engine records as "Not AI-ready".
    */
   aiReadyQuestionEnabled: flag(process.env.NEXT_PUBLIC_AI_READY_QUESTION_ENABLED, false),
+  /**
+   * The "Will external guests need access to this workspace?" question (default
+   * off). While off, the answer follows the type (`guestAnswerForType`): "No"
+   * wherever the type allows it, "Yes" only for a guests-only type, which then
+   * still asks for the partner domains.
+   */
+  externalGuestsQuestionEnabled: flag(process.env.NEXT_PUBLIC_EXTERNAL_GUESTS_QUESTION_ENABLED, false),
 } as const

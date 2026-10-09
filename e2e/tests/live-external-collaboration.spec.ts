@@ -70,10 +70,16 @@ test('provisions an External Collaboration workspace end to end', async ({ page 
   await answerText(page, 'e.g. Project Northwind', name)
   await choose(page, DIVISION)
 
-  // External Collaboration always has guests: only "Yes" is offered.
-  await expect(page.getByText('Will external guests need access to this workspace?')).toBeVisible()
-  await expect(page.getByRole('option', { name: 'No', exact: true })).toHaveCount(0)
-  await page.getByRole('option', { name: /^Yes/ }).click()
+  // External Collaboration always has guests. The guest question is asked only when
+  // NEXT_PUBLIC_EXTERNAL_GUESTS_QUESTION_ENABLED is on (then only "Yes" is offered);
+  // otherwise the type answers it and the domains come next.
+  const guests = page.getByText('Will external guests need access to this workspace?')
+  const domains = page.getByPlaceholder('e.g. partner.com, advisers.co.uk')
+  await expect(guests.or(domains)).toBeVisible()
+  if (await guests.isVisible()) {
+    await expect(page.getByRole('option', { name: 'No', exact: true })).toHaveCount(0)
+    await page.getByRole('option', { name: /^Yes/ }).click()
+  }
   await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.example.com')
 
   // Guests mean the guest label (External Limited), selected for the user.
