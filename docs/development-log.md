@@ -5038,6 +5038,13 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **Merge:** `origin/master` (`9a5b298`) and `origin/dev/rjp` were ancestors, so both were fast-forwarded. No merge commit, no one else's work.
 - **Pre-checks:** no database migrations. No new Graph or SharePoint permissions: the REST fallback uses the existing SharePoint REST certificate, and Graph uses existing scopes.
 - **Deploys** are triggered by the master push: the API container workflow and Vercel. Results are recorded below.
+- **Pushed** `fcb499b` to `origin/master` and `origin/dev/rjp`.
+- **Results:**
+  - API workflow `37951055066`: Test and "Build image and deploy" succeeded. The live API's OpenAPI lists `/control-gaps/{step_key}/retry`.
+  - Vercel: success.
+  - E2E: success.
+  - Web workflow: failed only at the design-system check, on the 4 known violations (unchanged).
+- **Next:** on IT-DMSDemoSite001-INT, the owner presses Retry in Manage Workspaces → Policy violation.
 
 ### 2026-10-09 — DMS "Could not find file Project Proposal Template.docx": fix and Retry button
 
