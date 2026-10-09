@@ -4999,6 +4999,16 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 — Merge and deploy (user request: "merge and deploy")
+
+- **Scope:** `feature/nested-group-explorer` sits on `feature/rot-intelligence-dashboard`, which sits on `feature/renorisx-nav-sections`. So this merge brings in all three, the branches listed as awaiting approval:
+  - `b464f5e`, `ca0eb25`: sectioned nav, Home tiles, Workspaces Overview, Copilot and AI Foundry Governance (test data);
+  - `aba09ca`: AI ROT Intelligence;
+  - `c080dbf`, `678235f`: nested group explorer and the Entra link.
+- **Merge:** `origin/master` (`01c7d00`) and `origin/dev/rjp` were ancestors of the branch, so both were fast-forwarded. No merge commit; no one else's work affected.
+- **Pre-checks:** no database migrations in the range. No new Graph permissions or tenant changes. The demo nested groups seed only the in-memory provider, which isn't used when Graph credentials are set.
+- **Deploys** are triggered by the master push: the API container workflow (`alembic upgrade head`, then deploy) and Vercel for the web app. Results are recorded below.
+
 ### 2026-10-09 — Group explorer: Entra link for groups over 2,000 effective members
 
 - Edited `components/workspace/group-members-dialog.tsx` and the Classic copy: added a truncation notice and an Entra admin center link.
