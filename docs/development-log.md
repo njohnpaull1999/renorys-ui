@@ -280,6 +280,65 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · Nested Entra ID group explorer in the Security Group Members popup
+
+**What changed** (branch `feature/nested-group-explorer`, from `feature/rot-intelligence-dashboard`)
+
+- **Popup (Modern and Classic `GroupMembersDialog`):**
+  - A nested group opens inside the same popup.
+  - Header: breadcrumb path, back arrow, group name, type and direct member count.
+  - Group rows show their type and direct member count. Each row has Open (row click or chevron) and a separate Remove button, which asks for confirmation and doesn't navigate.
+  - Loading, empty and retry states. An error never closes the popup.
+  - Each level keeps its scroll position. Loaded groups are cached for the session (2 minutes); a change refreshes the current group and drops the cached parents.
+  - "View all effective members": a read-only list of everyone in the group, through nested groups.
+- **Service (`group_service`):**
+  - `detail`, `add` and `remove` take `via`, the chain of group IDs from the group that grants access down to the parent.
+  - Every call re-verifies the chain. The first group must grant access, as before. Each next group must be a direct group member of the one before.
+  - Refused: chains over 10 deep, and repeats (membership loops).
+  - Adding a group that is already on the path is refused (it would nest a group inside itself).
+  - New `effective_users`.
+  - Audit details now carry the member's object ID, the group ID and the nested path.
+- **Routes:**
+  - `?via=` on `GET`, `POST` and `DELETE /workspaces/{id}/groups/{ref}[/members…]`.
+  - New `GET /workspaces/{id}/groups/{ref}/effective-members`.
+  - `GroupMemberOut` gains `groupRef`, `groupType` and `memberCount`.
+- **Graph provider:**
+  - `group_members` also selects `groupTypes`, and asks `/groups/{id}/members/$count` (`ConsistencyLevel: eventual`) for up to 25 nested groups. A failed count shows no count and is not an error.
+  - New `effective_users` (`/transitiveMembers/microsoft.graph.user`, paged).
+  - `_send` accepts extra headers.
+  - Non-user, non-group directory objects (devices, service principals) are still skipped.
+- **Local only:**
+  - The in-memory provider can seed memberships and owners.
+  - `deps.build_access` seeds IT-UniquePermission-DemoGroup > IT-FranceUsers > IT-Paris-Team. Eleanor owns the top two, so Paris-Team shows the read-only case.
+
+**Why**
+
+- Nested groups were listed but couldn't be opened. `detail` refused any Entra group that doesn't grant access directly, so a guessed ID can't be used to edit an arbitrary tenant group.
+- A verified path keeps that guarantee: a nested group is reachable only through real memberships from a granting group.
+
+**Safety rules kept**
+
+- Editing rules are unchanged and apply to nested groups too:
+  - only workspace owners can edit;
+  - the caller must own the group in Entra, or it must be the workspace's Polaris group;
+  - dynamic, synced and mail-enabled groups are read-only.
+  - So a nested group is read-only unless its editability is verified.
+- Remove acts on direct members of the group being viewed only. A user who is in a parent only through a nested group can't be removed from the parent ("They aren't a direct member of …").
+- No group is ever deleted. SharePoint unique-permission detection, inheritance, assignments and workspace workflows are untouched.
+- No new Graph permissions: `GroupMember`/`Group.ReadWrite.All` and `User.Read.All` already cover `members`, `$count` and `transitiveMembers`.
+- No database changes. Tokens are never logged.
+
+**Alternatives rejected**
+
+- *Allowing any group ID the caller can see:* this would let a workspace owner read any tenant group through this workspace.
+- *Server-side session state for the path:* the API is stateless; re-verifying the path costs one `members` call per level.
+- *Showing transitive members in the normal list:* direct-only keeps "Remove" honest.
+
+**Follow-ups**
+
+- Counts beyond the first 25 nested groups are omitted (to bound Graph calls).
+- The effective-members view is capped at 2,000 users (shown as "N+").
+
 ### 2026-10-09 · AI ROT Intelligence: redesigned ROT page on the existing API (front end only)
 
 **What:** `components/shared/operations/rot-detection.tsx` rewritten as a tabbed dashboard, at the same route and nav entry.
@@ -4932,6 +4991,34 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — Nested Entra ID group explorer (branch feature/nested-group-explorer)
+
+- Created branch `feature/nested-group-explorer` from `feature/rot-intelligence-dashboard`; the uncommitted development-log entries were carried over.
+- **Backend:**
+  - Edited `app/services/group_service.py`, `app/api/routes/permissions.py`, `app/api/schemas.py`, `app/domain/group_members.py`, `app/providers/workspace_access.py` and `app/api/deps.py` (local demo seed only).
+  - Added `tests/test_nested_groups.py` (14 tests).
+- **Frontend:** edited `lib/api/client.ts`, `lib/api/types.ts`, `components/workspace/group-members-dialog.tsx` and `components/classic/workspace/group-members-dialog.tsx`.
+- **Checks:**
+  - pytest 661 passed, 22 skipped.
+  - tsc clean.
+  - `pnpm check:design`: only the 4 known violations (after a breadcrumb icon size fix).
+  - `pnpm build` OK.
+  - E2E create/manage/migration: 7 passed, 1 skipped.
+- **Browser walk-through on the local API, both themes, no errors:**
+  - root → IT-FranceUsers → IT-Paris-Team (read-only), then back via breadcrumb and arrow;
+  - effective members (5);
+  - removed Priya Nair from IT-FranceUsers with confirmation, and the parent count refreshed;
+  - then re-added her through the API.
+  - Screenshots are in the session scratchpad.
+- **Local data:** granted IT-UniquePermission-DemoGroup Read on ws-atlas (in-memory, lost on API restart).
+- No Azure, Microsoft 365, permission or tenant changes. No push, merge or deployment.
+
+### 2026-10-09 — "Nothing shown" on local AI ROT Intelligence
+
+- **Cause:** the local API uses the in-memory store, and restarting it for the E2E run cleared the earlier assessment, so there was no completed assessment. Not a page defect.
+- **Fix:** created two local assessments through the API (demo inventory: workspace GA-ProjectNorthwind-CONF and file share //fs01/finance), 154 files and 44 ROT candidates each. Local only; they're lost on the next API restart.
+- No code changes.
 
 ### 2026-10-09 — AI ROT Intelligence redesign (branch feature/rot-intelligence-dashboard)
 

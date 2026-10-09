@@ -31,6 +31,7 @@ import type {
   SiteRestore,
   AuditEvent,
   DirectoryPrincipal,
+  EffectiveMembers,
   GroupDetail,
   Division,
   Health,
@@ -462,9 +463,31 @@ export const revokeWorkspaceAccess = (workspaceId: string, principalId: string, 
 
 const ws = (id: string) => `/workspaces/${encodeURIComponent(id)}`
 
-/** A group that grants access to the workspace: `sitegroup:<id>` or an Entra object ID. */
-export const getGroup = (workspaceId: string, ref: string, signal?: AbortSignal) =>
-  request<GroupDetail>(v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}`), { signal })
+/**
+ * A nested group's path: the group IDs from the one granting access down to
+ * its parent. The service re-checks it on every call.
+ */
+const viaQuery = (via?: readonly string[]) =>
+  via && via.length ? `?via=${encodeURIComponent(via.join(','))}` : ''
+
+/**
+ * A group that grants access to the workspace (`sitegroup:<id>` or an Entra
+ * object ID), or a group nested inside one, opened through `via`.
+ */
+export const getGroup = (workspaceId: string, ref: string, signal?: AbortSignal, via?: readonly string[]) =>
+  request<GroupDetail>(v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}${viaQuery(via)}`), { signal })
+
+/** Read-only: every user in an Entra group, through its nested groups too. */
+export const getEffectiveMembers = (
+  workspaceId: string,
+  ref: string,
+  via?: readonly string[],
+  signal?: AbortSignal,
+) =>
+  request<EffectiveMembers>(
+    v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}/effective-members${viaQuery(via)}`),
+    { signal },
+  )
 
 export const addGroupMember = (
   workspaceId: string,
@@ -472,16 +495,25 @@ export const addGroupMember = (
   principalId: string,
   kind: PrincipalKind,
   signal?: AbortSignal,
+  via?: readonly string[],
 ) =>
-  request<GroupDetail>(v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}/members`), {
+  request<GroupDetail>(v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}/members${viaQuery(via)}`), {
     method: 'POST',
     body: { principalId, kind },
     signal,
   })
 
-export const removeGroupMember = (workspaceId: string, ref: string, memberId: string, signal?: AbortSignal) =>
+export const removeGroupMember = (
+  workspaceId: string,
+  ref: string,
+  memberId: string,
+  signal?: AbortSignal,
+  via?: readonly string[],
+) =>
   request<GroupDetail>(
-    v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}/members/${encodeURIComponent(memberId)}`),
+    v1(
+      `${ws(workspaceId)}/groups/${encodeURIComponent(ref)}/members/${encodeURIComponent(memberId)}${viaQuery(via)}`,
+    ),
     { method: 'DELETE', signal },
   )
 

@@ -538,6 +538,21 @@ export interface GroupMember {
   guest: boolean
   /** Why it can't be removed here, if it can't. */
   locked: string | null
+  /** Nested Entra groups: the object ID to open it by (null when it can't be opened). */
+  groupRef?: string | null
+  /** Nested Entra groups: "Security group" or "Microsoft 365 group". */
+  groupType?: string | null
+  /** Nested Entra groups: direct member count, when the directory reports it. */
+  memberCount?: number | null
+}
+
+/** Read-only: every user in a group, through its nested groups. */
+export interface EffectiveMembers {
+  ref: string
+  displayName: string
+  members: GroupMember[]
+  /** More users than were returned. */
+  truncated: boolean
 }
 
 export interface GroupDetail {
