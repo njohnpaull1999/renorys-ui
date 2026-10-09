@@ -5126,6 +5126,16 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 — "Remove the deleted workspaces in the tenant" (blocked), and merge and deploy of the migration form
+
+- **Inspected the live database (read-only)** with the API's `DATABASE_URL`, taken from the Function App settings into an environment variable and never printed:
+  - The `workspaces` table holds the real **IT-DMSDemoSite001-INT**, the 7 demo-estate rows (`contoso.sharepoint.com`), and about 18 workspaces already marked **Deleted** by tenant sync. Deleted ones are hidden from the app's lists but still stored.
+  - Rows referring to the demo workspaces: `migration_jobs.destination_workspace_id` 23, `permission_scans` 7, `workspace_owners` 13, `audit_events.correlation_id` 2.
+  - Foreign keys to `workspaces`: cascade from workspace_owners, workspace_access_grants, certifications, policy_violations and workspace_favourites. No action from provisioning_requests, policy_evaluations, entra_groups, migration_jobs, file_archive_jobs and site_restores.
+- **Prepared** `purge_workspaces.py` in the session scratchpad. It targets Deleted workspaces plus those not on `cloudaventa.sharepoint.com`, keeps the real one and audit events, writes a JSON backup, then deletes dependants and the workspaces in one transaction. Modes: `plan` / `apply`.
+- **Blocked:** the dry run (`plan`) was refused by the session's permission classifier ("Production Reads"). Nothing was deleted and no backup was written. Handed to the user to run or to allow.
+- **Merge and deploy** (user: "merge and deploy once completed"): `feature/migration-fields-simplified` (`446c39c`) fast-forwarded to `origin/master` and `origin/dev/rjp`. Results are recorded below.
+
 ### 2026-10-09 — Migration form simplified (typed folders, mirrored destination)
 
 - Branch `feature/migration-fields-simplified` from `feature/hide-ai-ready-question` (`487b69a`).
