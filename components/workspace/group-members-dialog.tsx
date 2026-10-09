@@ -26,6 +26,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer,
 import {
   ArrowLeft,
   ChevronRight,
+  ExternalLink,
   Loader2,
   Lock,
   RefreshCw,
@@ -55,6 +56,12 @@ import { displayText } from '@/lib/branding'
 const MAX_DEPTH = 10
 /** How long a loaded group is reused within the session before it's fetched again. */
 const CACHE_MS = 2 * 60_000
+
+/** Shows this many effective members at most; beyond that, the Entra admin center lists them. */
+const EFFECTIVE_CAP = 2000
+/** The group's member list in the Microsoft Entra admin center (the viewer's own Entra role decides what they can do there). */
+const entraMembersUrl = (groupId: string) =>
+  `https://entra.microsoft.com/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Members/groupId/${encodeURIComponent(groupId)}`
 
 /** One level of the path: a group, and the groups it was reached through. */
 type Level = { ref: string; name: string; via: string[] }
@@ -428,6 +435,30 @@ export function GroupMembersDialog({
               </h4>
               {!effective?.data && !effective?.error && <Skeleton className="h-24 w-full" />}
               {effective?.error && <p className="text-sm text-destructive">{effective.error}</p>}
+              {effective?.data?.truncated && (
+                <p
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground"
+                  data-testid="group-effective-truncated"
+                >
+                  <span>
+                    More than {EFFECTIVE_CAP.toLocaleString()} people have access through this group, so only the first{' '}
+                    {EFFECTIVE_CAP.toLocaleString()} are shown here.
+                  </span>
+                  <a
+                    href={entraMembersUrl(group.ref)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline"
+                    data-testid="group-entra-link"
+                  >
+                    View the full list in Microsoft Entra
+                    <ExternalLink className="size-3.5" aria-hidden />
+                  </a>
+                  <span className="text-xs">
+                    Opens the Entra admin center in a new tab; what you can see or change there depends on your Entra role.
+                  </span>
+                </p>
+              )}
               {effective?.data && effective.data.members.length === 0 && (
                 <p className="py-4 text-center text-sm text-muted-foreground">Nobody, even through nested groups.</p>
               )}

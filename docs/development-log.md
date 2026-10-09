@@ -280,6 +280,13 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · Group explorer: link to Microsoft Entra when effective members exceed 2,000
+
+- **What:** when the effective-members view is truncated (more than 2,000 users), the popup says so and links to the group's Members page in the Microsoft Entra admin center (`entra.microsoft.com/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Members/groupId/<id>`). The link opens in a new tab with `noopener noreferrer`. Modern and Classic.
+- **Why:** paging thousands of users in a popup isn't useful. Entra already lists, searches and exports large groups.
+- **Read-only caveat:** Polaris can't make the Entra portal read-only. What the viewer can do there is decided by their own Entra role (any member can usually view; only group owners or admins can edit). The link text says this.
+- **Rejected:** raising the cap or paging in the popup (slow, many Graph calls); a CSV export (possible later if wanted).
+
 ### 2026-10-09 · Nested Entra ID group explorer in the Security Group Members popup
 
 **What changed** (branch `feature/nested-group-explorer`, from `feature/rot-intelligence-dashboard`)
@@ -4991,6 +4998,17 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — Group explorer: Entra link for groups over 2,000 effective members
+
+- Edited `components/workspace/group-members-dialog.tsx` and the Classic copy: added a truncation notice and an Entra admin center link.
+- **Checks:**
+  - tsc clean.
+  - Design check: the 4 known violations only.
+  - Build OK.
+  - Browser check with a simulated truncated response (Playwright route; the local data has 5 users): the link, target and rel are correct. Screenshot `shots/nested-modern-6-entra-link.png` in the scratchpad.
+- **Local data:** re-granted IT-UniquePermission-DemoGroup Read on ws-atlas (in-memory).
+- Committed on `feature/nested-group-explorer`. No push, merge, deployment or tenant change.
 
 ### 2026-10-09 — Nested Entra ID group explorer (branch feature/nested-group-explorer)
 
