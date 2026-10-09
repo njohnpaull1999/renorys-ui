@@ -5179,6 +5179,9 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - Browser check of the migration form in both themes: the governed match and the refusal both work.
 - **No production database access** in this step; the demo rows will be marked Deleted by the deployed tenant sync.
 - **Merge and deploy** (user: "merge and deploy once finished"). Results are recorded below.
+- **Results:**
+  - master `d0a682b`. API workflow `37976582039`: success (Test, Build image and deploy). E2E: success. Vercel: success. The Web workflow shows the 4 known design-check violations.
+  - Polled the live `GET /api/v1/workspaces` once a minute. The 7 contoso workspaces were listed until about 20:01, when the tenant sync marked them Deleted. The list now holds only IT-DMSDemoSite001-INT.
 
 ### 2026-10-09 — Destination header wording
 
