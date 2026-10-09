@@ -5032,6 +5032,13 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 — Merge and deploy the DMS content-type fix (user request: "merge and deploy fully")
+
+- **Scope:** `94bf273` (DMS content types: wait, REST fallback, Retry button), plus three development-log commits (`bdb0186`, `7baf5e7`, `5f3d461`).
+- **Merge:** `origin/master` (`9a5b298`) and `origin/dev/rjp` were ancestors, so both were fast-forwarded. No merge commit, no one else's work.
+- **Pre-checks:** no database migrations. No new Graph or SharePoint permissions: the REST fallback uses the existing SharePoint REST certificate, and Graph uses existing scopes.
+- **Deploys** are triggered by the master push: the API container workflow and Vercel. Results are recorded below.
+
 ### 2026-10-09 — DMS "Could not find file Project Proposal Template.docx": fix and Retry button
 
 - **Diagnosis:**
