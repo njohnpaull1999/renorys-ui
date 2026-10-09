@@ -4999,6 +4999,17 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 — "ok deploy this": already deployed, nothing pushed
+
+- **Checked:**
+  - `origin/master` `9a5b298` is deployed: Vercel success; API workflow `37898183096` success (earlier).
+  - The current branch differs from master only in development-log commits, so there is no code to deploy.
+  - Deploys run only from master pushes, and the user said not to merge to master. So nothing was pushed.
+- **Noted:**
+  - The scheduled "Production check" workflow fails daily (since at least 2026-10-05) with curl SSL error 35 to `polaris-confmq.fly.dev`. That's an old host, not this deploy.
+  - The Web workflow fails on the 4 known design-check issues.
+- No code changes, merges, pushes or deployments. This entry is committed on the feature branch only.
+
 ### 2026-10-09 — Sync check: local branch vs master (user question)
 
 - The user said they don't want their changes merged to master, then asked to confirm that master has all their changes and that local and master are in sync.
