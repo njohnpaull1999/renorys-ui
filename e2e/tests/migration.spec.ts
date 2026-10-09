@@ -51,13 +51,12 @@ test.describe('migrations', () => {
     const form = page.getByRole('form', { name: 'New migration' })
     await form.locator('input[name="displayName"]').fill(displayName)
     await form.locator('input[name="sourceSiteUrl"]').fill(SOURCE_URL!)
-    // The destination list only offers workspaces with a provisioned site;
-    // waiting for the option proves the new site is one of them.
-    const destination = form.locator('select[name="destinationWorkspaceId"]')
-    await expect(destination.locator(`option[value="${WORKSPACE_ID}"]`)).toHaveCount(1)
-    await destination.selectOption(WORKSPACE_ID!)
-    // The destination is picked in a library tree; the new subfolder field names a folder under it.
-    await form.locator('input[name="destinationNewFolder"]').fill(DEST_FOLDER)
+    // The destination is typed like the source, and must be a governed
+    // workspace's site: the form names the workspace it matched.
+    const workspace = await (await page.request.get(`${API_URL}/api/v1/workspaces/${WORKSPACE_ID}`)).json()
+    await form.locator('input[name="destinationSiteUrl"]').fill(workspace.siteUrl)
+    await expect(form.getByTestId('destination-workspace')).toContainText(workspace.displayName)
+    await form.locator('input[name="destinationFolder"]').fill(DEST_FOLDER)
     await page.screenshot({ path: 'test-results/migration-form.png', fullPage: true })
     await form.getByRole('button', { name: 'Start migration' }).click()
 

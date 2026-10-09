@@ -47,7 +47,7 @@ import {
   SideCard,
   controlClass,
 } from '@/components/operations/migration-form-parts'
-import { LibrarySelect, LibraryTree, isSiteUrl } from '@/components/operations/sharepoint-picker'
+import { LibrarySelect } from '@/components/operations/sharepoint-picker'
 
 /**
  * New migration: pick what kind of content to move, then say where from and
@@ -87,7 +87,7 @@ const migrationTypes: MigrationTypeOption[] = [
   {
     id: 'sharepoint',
     label: 'SharePoint',
-    description: 'Pick files and folders in a SharePoint Online library and migrate them into a governed workspace.',
+    description: 'Migrate a SharePoint Online library, or a folder in it, into a governed workspace.',
     icon: SharePointLogo,
     tile: 'bg-teal-muted',
   },
@@ -356,6 +356,12 @@ function WorkspaceSelect({
   )
 }
 
+/** Two SharePoint site addresses name the same site (case and trailing slash aside). */
+function sameSite(a: string | null | undefined, b: string): boolean {
+  const norm = (u: string) => u.trim().replace(/\/+$/, '').toLowerCase()
+  return Boolean(a) && norm(a!) === norm(b)
+}
+
 /**
  * The SharePoint and file-share migration form. Archive & Restore reuses the
  * file-share form for Restore, with the destination fixed to a governed
@@ -397,15 +403,14 @@ export function CreateMigrationForm({
   const [displayName, setDisplayName] = useState('')
   const [sourceSiteUrl, setSourceSiteUrl] = useState('')
   const [sourceLibrary, setSourceLibrary] = useState('Documents')
-  /** SharePoint source: the files and folders ticked in the tree (none: the whole library). */
-  const [sourceItems, setSourceItems] = useState<string[]>([])
+  const [sourceFolder, setSourceFolder] = useState('')
   const [destinationWorkspaceId, setDestinationWorkspaceId] = useState('')
   /** File-share destination folder (a new folder in the workspace's Documents library). */
   const [destinationFolder, setDestinationFolder] = useState('')
-  /** SharePoint destination: library, the folder chosen in its tree, and an optional new subfolder. */
+  /** SharePoint destination, laid out like the source: site URL, library, folder. */
+  const [destSiteUrl, setDestSiteUrl] = useState('')
   const [destinationLibrary, setDestinationLibrary] = useState('Documents')
   const [spDestFolder, setSpDestFolder] = useState('')
-  const [spNewFolder, setSpNewFolder] = useState('')
   const [conflictBehavior, setConflictBehavior] = useState<ConflictBehavior>('skip')
   const [dryRun, setDryRun] = useState(false)
   const [scheduledAt, setScheduledAt] = useState('')
@@ -416,7 +421,9 @@ export function CreateMigrationForm({
   const destination = destinations.find((w) => w.id === destinationWorkspaceId)
 
   const fileShare = kind === 'azureFiles'
-  const spTarget = [spDestFolder, spNewFolder.trim().replace(/^\/+|\/+$/g, '')].filter(Boolean).join('/')
+  // The SharePoint destination is typed like the source, but must be a governed
+  // workspace's site: the URL is matched to one, and nothing else is accepted.
+  const spDestination = destinations.find((w) => sameSite(w.siteUrl, destSiteUrl))
   const canSubmit =
     isApiConfigured &&
     displayName.trim().length > 0 &&
@@ -427,7 +434,7 @@ export function CreateMigrationForm({
           : destinationWorkspaceId.length > 0 && destinationFolder.trim().length > 0)
       : sourceSiteUrl.trim().length > 0 &&
         sourceLibrary.length > 0 &&
-        destinationWorkspaceId.length > 0 &&
+        Boolean(spDestination) &&
         destinationLibrary.length > 0) &&
     !submitting
 
@@ -458,10 +465,10 @@ export function CreateMigrationForm({
             displayName: displayName.trim(),
             sourceSiteUrl: sourceSiteUrl.trim(),
             sourceLibrary: sourceLibrary.trim() || 'Documents',
-            sourceItems,
-            destinationWorkspaceId,
+            sourceFolder: sourceFolder.trim(),
+            destinationWorkspaceId: spDestination?.id ?? '',
             destinationLibrary,
-            destinationFolder: spTarget,
+            destinationFolder: spDestFolder.trim(),
             conflictBehavior,
             dryRun,
             scheduledAt: startAt,
@@ -484,11 +491,12 @@ export function CreateMigrationForm({
       displayName,
       sourceSiteUrl,
       sourceLibrary,
-      sourceItems,
+      sourceFolder,
       destinationWorkspaceId,
       destinationFolder,
       destinationLibrary,
-      spTarget,
+      spDestination,
+      spDestFolder,
       conflictBehavior,
       dryRun,
       scheduledAt,
@@ -506,7 +514,7 @@ export function CreateMigrationForm({
     ? fsDestKind === 'azureFiles'
       ? Boolean(fsDestination.account && fsDestination.share && fsDestination.path.trim())
       : destinationWorkspaceId.length > 0 && destinationFolder.trim().length > 0
-    : destinationWorkspaceId.length > 0
+    : Boolean(spDestination)
   const step = !sourceDone ? 0 : !destinationDone ? 1 : 3
 
   const source = fileShare ? (
@@ -553,29 +561,19 @@ export function CreateMigrationForm({
           name="sourceLibrary"
           siteUrl={sourceSiteUrl}
           value={sourceLibrary}
-          onChange={(library) => {
-            setSourceLibrary(library)
-            setSourceItems([])
-          }}
+          onChange={setSourceLibrary}
           selectClassName={controlClass}
         />
       </FormField>
-      {isSiteUrl(sourceSiteUrl) && sourceLibrary && (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-foreground">Choose what to migrate</span>
-          <span className="text-xs text-muted-foreground">
-            Open folders to drill down. Tick any files and folders; a ticked folder brings everything in it.
-          </span>
-          <LibraryTree
-            testId="source-tree"
-            siteUrl={sourceSiteUrl}
-            library={sourceLibrary}
-            mode="items"
-            selected={sourceItems}
-            onSelectedChange={setSourceItems}
-          />
-        </div>
-      )}
+      <FormField label="Folder (optional)" hint="Leave empty to copy the whole library.">
+        <IconInput
+          icon={Folder}
+          name="sourceFolder"
+          value={sourceFolder}
+          onChange={(e) => setSourceFolder(e.target.value)}
+          placeholder="Finance/2024"
+        />
+      </FormField>
     </SideCard>
   )
 
@@ -665,67 +663,62 @@ export function CreateMigrationForm({
       tone="governed"
       mark={<LayoutGrid className="size-6 text-teal" />} // design-ok: destination mark
       title="Destination"
-      description="Select the governed PolarisX workspace, library and folder."
+      description="Select the governed workspace site, library or folder to copy into."
       pill="Governed workspace"
     >
-      <WorkspaceSelect
-        name="destinationWorkspaceId"
-        value={destinationWorkspaceId}
-        onChange={(id) => {
-          setDestinationWorkspaceId(id)
-          setSpDestFolder('')
-        }}
-        destinations={destinations}
-        loading={workspacesLoading}
-        hint={destination?.siteUrl ?? undefined}
-      />
-      {destination?.siteUrl && (
-        <>
-          <FormField label="Document library" required info="Every document library on the workspace's site is listed.">
-            <LibrarySelect
-              name="destinationLibrary"
-              siteUrl={destination.siteUrl}
-              value={destinationLibrary}
-              onChange={(library) => {
-                setDestinationLibrary(library)
-                setSpDestFolder('')
-              }}
-              selectClassName={controlClass}
-            />
-          </FormField>
-          {destinationLibrary && (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-medium text-foreground">Choose the destination folder</span>
-              <span className="text-xs text-muted-foreground">
-                Open folders to drill down, then select the folder to copy into.
-              </span>
-              <LibraryTree
-                testId="destination-tree"
-                siteUrl={destination.siteUrl}
-                library={destinationLibrary}
-                mode="folder"
-                folder={spDestFolder}
-                onFolderChange={setSpDestFolder}
-              />
-            </div>
-          )}
-          <FormField label="New subfolder (optional)" hint="Created inside the selected folder if it doesn't exist.">
-            <IconInput
-              icon={Folder}
-              name="destinationNewFolder"
-              value={spNewFolder}
-              onChange={(e) => setSpNewFolder(e.target.value)}
-              placeholder="Imported"
-            />
-          </FormField>
-          <p className="text-xs text-muted-foreground" data-testid="destination-summary">
-            Copied into{' '}
-            <span className="font-medium text-foreground">
-              {[destinationLibrary, ...spTarget.split('/')].filter(Boolean).join(' / ')}
+      <FormField
+        label="SharePoint site URL"
+        required
+        info="The site of a governed PolarisX workspace. Start typing to pick one."
+        hint={
+          destSiteUrl.trim() && !spDestination ? (
+            <span className="text-destructive" data-testid="destination-not-governed">
+              Not a governed workspace&apos;s site. Content can only be migrated into a governed PolarisX workspace.
             </span>
-          </p>
-        </>
-      )}
+          ) : spDestination ? (
+            <span data-testid="destination-workspace">Governed workspace: {spDestination.displayName}</span>
+          ) : workspacesLoading ? (
+            'Loading governed workspaces…'
+          ) : (
+            'Only governed workspaces whose site has been provisioned can receive content.'
+          )
+        }
+      >
+        <IconInput
+          icon={Link2}
+          name="destinationSiteUrl"
+          list="governed-sites"
+          value={destSiteUrl}
+          onChange={(e) => setDestSiteUrl(e.target.value)}
+          placeholder="https://contoso.sharepoint.com/sites/projectatlas"
+          autoComplete="off"
+        />
+        <datalist id="governed-sites">
+          {destinations.map((w) => (
+            <option key={w.id} value={w.siteUrl!}>
+              {w.displayName}
+            </option>
+          ))}
+        </datalist>
+      </FormField>
+      <FormField label="Document library" required info="Every document library on the workspace's site is listed.">
+        <LibrarySelect
+          name="destinationLibrary"
+          siteUrl={spDestination?.siteUrl ?? ''}
+          value={destinationLibrary}
+          onChange={setDestinationLibrary}
+          selectClassName={controlClass}
+        />
+      </FormField>
+      <FormField label="Folder (optional)" hint="Created if it doesn't exist. Empty copies into the library root.">
+        <IconInput
+          icon={Folder}
+          name="destinationFolder"
+          value={spDestFolder}
+          onChange={(e) => setSpDestFolder(e.target.value)}
+          placeholder="Imported"
+        />
+      </FormField>
     </SideCard>
   )
 
@@ -745,7 +738,7 @@ export function CreateMigrationForm({
 
   const formTitle = title ?? (fileShare ? 'File share migration' : 'SharePoint migration')
   const formDescription = !fileShare
-    ? 'Pick files and folders in a SharePoint Online library and migrate them into a governed PolarisX workspace.'
+    ? 'Migrate a SharePoint Online library, or a folder in it, into a governed PolarisX workspace.'
     : fixedDestination === 'sharepoint'
       ? "Restore files, with their permissions, from an Azure file share into a governed workspace's site."
       : 'Migrate files and folders from an Azure file share into another share or a governed PolarisX workspace.'

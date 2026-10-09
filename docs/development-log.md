@@ -280,6 +280,29 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · Migration form: library dropdowns only, typed folders, and a destination laid out like the source
+
+**Asked:** list only the document libraries (no folder tree), with an input field for the folder. The Destination panel should look like the Source panel.
+
+**What changed** (branch `feature/migration-fields-simplified`)
+
+- **Source:** site URL, then the **Document library** dropdown (every library on the site), then **Folder (optional)** as text. The tree is gone.
+- **Destination:**
+  - Same three fields: **SharePoint site URL**, **Document library** dropdown, **Folder (optional)** (created if missing; empty means the library root).
+  - The site URL must be a governed workspace's site. The field suggests governed workspaces' sites (native `datalist`) and matches the typed URL to one, ignoring case and a trailing slash. A match names the workspace ("Governed workspace: …"); any other site shows an error and Start stays disabled.
+  - The request still sends `destinationWorkspaceId`, so the API's checks (workspace exists, active, has a site) are unchanged.
+- **Kept:**
+  - `LibrarySelect` (now the only export of `sharepoint-picker.tsx`, with `isSiteUrl`); `LibraryTree` was removed.
+  - API `sourceItems`, the engine's multi-item copy and the `/migrations/sharepoint/items` endpoint. They're unused by the form now, still tested, and available if multi-select returns.
+- Modern and Classic both.
+- The live E2E migration test now types the workspace's site URL and checks the matched name.
+
+**Why the destination URL is matched, not free:** a migration can only land in a governed workspace (the API resolves the site from the workspace and never accepts a typed one). Matching keeps that guarantee while giving the panel the same shape as the source.
+
+**Rejected:**
+- *Keeping the workspace dropdown as well:* two ways to say the same thing.
+- *Sending a typed destination URL to the API:* breaks the governed-only rule.
+
 ### 2026-10-09 · Create workspace: the AI-ready question is hidden behind a flag; the request answers "No"
 
 - **What:**
@@ -5102,6 +5125,20 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — Migration form simplified (typed folders, mirrored destination)
+
+- Branch `feature/migration-fields-simplified` from `feature/hide-ai-ready-question` (`487b69a`).
+- **Edited:** the Modern and Classic `new-migration-page.tsx`, `components/operations/sharepoint-picker.tsx` (tree removed) and `e2e/tests/migration.spec.ts`.
+- **Checks:**
+  - tsc clean; design check: the 4 known violations only; build OK.
+  - E2E: one run failed on the known in-memory leftover ("A workspace already exists at /sites/ga-projectnorthwind-conf"). After an API restart: 7 passed, 1 skipped.
+- **Browser check, both themes, demo data, POST captured:**
+  - a non-governed site URL showed the error and kept Start disabled;
+  - `…/ga-projectatlas-conf/` matched GA-ProjectAtlas-CONF;
+  - the form sent sourceLibrary "Project Documents", sourceFolder "Deal Room", destinationWorkspaceId "ws-atlas", destinationLibrary "Archive" and destinationFolder "Imported/Deals".
+  - Screenshot `shots/fields-modern.png` is in the scratchpad.
+- Committed on the feature branch only. Not merged or deployed.
 
 ### 2026-10-09 — Hide the AI-ready question; deleted-sites question; merge and deploy
 
