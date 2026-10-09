@@ -5261,6 +5261,10 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **Checks:** pytest 695 passed, 22 skipped.
 - **User** (on the GADD warning): "need to fix this". Deployed so the sync or Retry can bind the label as soon as Purview has it. The label itself still needs the user's Compliance Administrator to run the script.
 - Results are recorded below.
+- **Results:**
+  - master `219673f`. API workflow `37997306693`: success (Test, Build image and deploy).
+  - Live `GET /workspaces`: GA-GADDDemosite-CONF's `bind_policies` gap is now `retryable: true`, so the Retry button shows.
+  - The sync will bind the label once the 10-year label reaches SharePoint.
 
 ### 2026-10-09 — Backfilled GA-GADDDemosite-CONF's workspace record (user: "set acceptable deal code and finish")
 
