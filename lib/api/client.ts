@@ -41,6 +41,8 @@ import type {
   LossReport,
   MigrationJob,
   MigrationJobBody,
+  SharePointLibrary,
+  SharePointListing,
   NamePreview,
   PermissionScan,
   PermissionScanSummary,
@@ -559,6 +561,22 @@ export const getAudit = (limit = 20, signal?: AbortSignal) =>
 
 /** Start a migration. The service hands it to the migration engine
  *  immediately (or for `scheduledAt`); progress arrives on later reads. */
+/** The document libraries on a SharePoint site (migration picker). */
+export const listSharePointLibraries = (siteUrl: string, signal?: AbortSignal) =>
+  request<SharePointLibrary[]>(v1(`/migrations/sharepoint/libraries?siteUrl=${encodeURIComponent(siteUrl)}`), {
+    signal,
+  })
+
+/** One level of a library: the folders and files in `path` (the root when empty). */
+export const listSharePointItems = (siteUrl: string, library: string, path = '', signal?: AbortSignal) =>
+  request<SharePointListing>(
+    v1(
+      `/migrations/sharepoint/items?siteUrl=${encodeURIComponent(siteUrl)}&library=${encodeURIComponent(library)}` +
+        `&path=${encodeURIComponent(path)}`,
+    ),
+    { signal },
+  )
+
 export const createMigration = (body: MigrationJobBody, signal?: AbortSignal) =>
   request<MigrationJob>(v1('/migrations'), {
     method: 'POST',

@@ -154,6 +154,15 @@ export function MigrationDetailsSheet({
                 kind={fromFileShare ? 'Azure file share' : 'SharePoint Online'}
               >
                 <p className="text-sm break-words text-foreground">{describeSource(job)}</p>
+                {(job.sourceItems?.length ?? 0) > 0 && (
+                  <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground" data-testid="migration-picked-items">
+                    {job.sourceItems!.map((p) => (
+                      <li key={p} className="break-words">
+                        {p}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </DirectionSection>
             }
             destination={

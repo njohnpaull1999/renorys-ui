@@ -280,6 +280,60 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · Migration picker: libraries, drill-down tree, and several files and folders per migration
+
+**Asked:**
+- The destination should work like the source: site, document-library dropdown (all libraries listed), then the library's structure shown ShareGate-style.
+- Drill down and pick at folder or file level, on both sides.
+- Mid-task: "they should be able to choose multiple items to migrate".
+
+**What changed** (branch `feature/migration-sharepoint-browser`)
+
+- **API browse endpoints** (read-only):
+  - `GET /migrations/sharepoint/libraries?siteUrl=` lists document libraries.
+  - `GET /migrations/sharepoint/items?siteUrl=&library=&path=` lists one folder level (folders first; up to 2,000 entries, then `truncated`).
+  - New `app/providers/sharepoint_browse.py`: Graph through the access provider's app identity, or demo content locally.
+- **Migration request:**
+  - `sourceItems` (paths from the library root, up to 500) and `destinationLibrary` (default "Documents").
+  - Validation refuses:
+    - `..` in a path;
+    - an item inside another picked folder;
+    - two picks with the same name (they would land in the same place);
+    - items combined with `sourceFolder`;
+    - a destination inside a picked folder (same site and library).
+- **No database change:**
+  - Items and the destination library are kept in the existing `source_location` / `destination_location` JSON columns, which the UI reads only for file-share jobs.
+  - `MigrationJobOut` exposes them as `sourceItems` / `destinationLibrary`, and nulls the location fields for SharePoint jobs.
+- **Engine (`migration-manager`):**
+  - `SharePointLocation.items`, validated the same way.
+  - `SharePointClient.walk_items` yields each picked file or folder under its own name, then the folder's contents (parents first).
+  - `enumerate_source` uses it when items are set. Shared `_item()` mapping.
+  - The destination library was already supported.
+- **UI** (Modern and Classic `new-migration-page`, shared `components/operations/sharepoint-picker.tsx`):
+  - **Source:** site URL → library dropdown → tree with checkboxes. A ticked folder covers its contents (shown ticked and disabled). Picked items appear as removable chips; nothing ticked means the whole library.
+  - **Destination:** workspace → library dropdown → tree to select a folder (or the library root) → optional new subfolder → "Copied into …" summary.
+  - Folders load one level at a time, with loading, empty, error/retry and truncated states.
+  - History and details list the picked items and the library.
+- The live E2E migration test now fills `destinationNewFolder`.
+
+**Why these choices**
+
+- **Lazy, one level per call:** large libraries stay fast, and nothing is walked until someone opens it.
+- **Picked items land under their own names** in the destination folder, as ShareGate does. Duplicate names are refused rather than silently merged.
+- **One job, not one job per pick:** single files can't be a job today, and one job gives one report.
+
+**Security note**
+
+- Browsing uses the API's app identity: any signed-in Polaris user can list any site they can name. This is the same reach migrations already have (a migration can copy any library it is pointed at).
+- Restricting both browsing and migration sources to sites the user can access is a possible follow-up.
+
+**Release safety:** the engine rejects unknown fields (`extra="forbid"`). An engine older than this change refuses an items request (the job fails) instead of copying the whole library. Both deploy from the same master push.
+
+**Rejected:**
+- A full recursive tree load: slow on big libraries.
+- Free-text folder paths only: what was asked to replace.
+- New DB columns: the JSON columns already exist and are persisted.
+
 ### 2026-10-09 · DMS content types: wait for SharePoint, REST fallback, and a Retry button instead of a script
 
 **Problem:** IT-DMSDemoSite001-INT showed "content types weren't added: Graph 400 invalidRequest: Could not find file Project Proposal Template.docx". The remedy told the owner to run `scripts.apply_content_types`.
@@ -5031,6 +5085,32 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — Migration picker: library dropdowns, ShareGate-style tree, multiple items
+
+- Created branch `feature/migration-sharepoint-browser` from `feature/dms-content-type-retry` (`e18825d`).
+- **API:**
+  - added `app/providers/sharepoint_browse.py`;
+  - edited `app/api/{deps,schemas}.py`, `app/api/routes/migrations.py`, `app/domain/models.py` and `app/services/migration_service.py`;
+  - tests: new `tests/test_migration_picker.py` (8).
+- **Fix during the work:** my new `LibraryOut` schema shadowed File Archive's `LibraryOut`, so `test_file_archive_routes` failed. Renamed it to `SharePointLibraryOut`.
+- **Engine:** edited `migration-manager/{models.py,engine.py,clients/sharepoint_client.py}`; 3 tests added to `tests/test_sharepoint_migration.py`.
+- **Frontend:**
+  - added `components/operations/sharepoint-picker.tsx`;
+  - edited `lib/api/{client,types}.ts`, the Modern and Classic `new-migration-page.tsx`, `migration-shared.tsx` and `migration-details-sheet.tsx`;
+  - exported `controlClass` from `migration-form-parts.tsx`.
+- **E2E:** `e2e/tests/migration.spec.ts` uses the new subfolder field.
+- **Checks:**
+  - API pytest 678 passed, 22 skipped.
+  - Engine: 193 passed, ruff clean. Run in a scratch venv with the engine's requirements; the API venv lacks `hypothesis`/`azure`, a pre-existing gap.
+  - tsc clean; design check: the 4 known violations only; build OK.
+  - E2E: 7 passed, 1 skipped.
+- **Browser walk-through, both themes, demo content, no page errors:**
+  - ticked Finance/2024, Readme.txt and HR; children of a ticked folder showed as included;
+  - destination GA-ProjectAtlas-CONF → Project Documents → Deal Room + "From legacy";
+  - the request sent `sourceItems`, `destinationLibrary` and `destinationFolder` as expected. The POST was captured by the test, since no engine runs locally.
+  - Screenshots `shots/picker-{modern,classic}.png` are in the scratchpad.
+- Committed on the feature branch only. Not pushed, merged or deployed. No tenant, Azure or database changes.
 
 ### 2026-10-09 — Merge and deploy the DMS content-type fix (user request: "merge and deploy fully")
 

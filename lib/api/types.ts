@@ -438,12 +438,40 @@ export interface MigrationJobBody {
   sourceSiteUrl: string
   sourceLibrary?: string
   sourceFolder?: string
+  /** Files and folders picked in the source library (paths from its root). */
+  sourceItems?: string[]
   destinationWorkspaceId: string
+  /** The library in the workspace's site to copy into. */
+  destinationLibrary?: string
   destinationFolder?: string
   conflictBehavior?: ConflictBehavior
   dryRun?: boolean
   /** Omit to start now. */
   scheduledAt?: string | null
+}
+
+/** A document library on a SharePoint site (migration picker). */
+export interface SharePointLibrary {
+  id: string
+  name: string
+  webUrl: string
+}
+
+/** One file or folder in a library listing (migration picker). */
+export interface SharePointEntry {
+  name: string
+  /** Relative to the library root. */
+  path: string
+  kind: 'folder' | 'file'
+  size: number
+  childCount: number | null
+  modified: string | null
+}
+
+export interface SharePointListing {
+  path: string
+  items: SharePointEntry[]
+  truncated: boolean
 }
 
 export interface MigrationFailure {
@@ -464,6 +492,9 @@ export interface MigrationJob {
   destinationKind: MigrationLocationKind
   sourceLocation: FileShareLocation | null
   destinationLocation: FileShareLocation | null
+  /** SharePoint source: the files and folders picked (empty: the whole folder or library). */
+  sourceItems?: string[]
+  destinationLibrary?: string
   planHash: string | null
   verdict: LossReport['verdict']
   lossSummary: LossSummary | null

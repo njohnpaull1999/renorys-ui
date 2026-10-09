@@ -41,9 +41,13 @@ export function describeLocation(location: FileShareLocation | null): string {
 /** Where a job copies from, as one line. */
 export function describeSource(job: MigrationJob): string {
   if (job.sourceKind === 'azureFiles') return describeLocation(job.sourceLocation)
-  return [job.sourceSiteUrl.replace(/^https:\/\//, ''), job.sourceLibrary, job.sourceFolder]
+  const where = [job.sourceSiteUrl.replace(/^https:\/\//, ''), job.sourceLibrary, job.sourceFolder]
     .filter(Boolean)
     .join(' / ')
+  // Picked items: name one, count the rest.
+  const items = job.sourceItems ?? []
+  if (items.length === 0) return where
+  return `${where} · ${items[0]}${items.length > 1 ? ` + ${items.length - 1} more` : ''}`
 }
 
 /** Where a job copies to, as one line; workspace ids resolve to names. */
@@ -53,7 +57,8 @@ export function describeDestination(job: MigrationJob, workspaceNames: Map<strin
     (job.destinationWorkspaceId && workspaceNames.get(job.destinationWorkspaceId)) ??
     job.destinationWorkspaceId ??
     '—'
-  return job.destinationFolder ? `${workspace} / ${job.destinationFolder}` : workspace
+  const library = job.destinationLibrary && job.destinationLibrary !== 'Documents' ? job.destinationLibrary : null
+  return [workspace, library, job.destinationFolder].filter(Boolean).join(' / ')
 }
 
 export function migrationTypeLabel(job: MigrationJob): string {

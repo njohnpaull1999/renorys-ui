@@ -207,7 +207,7 @@ export function FormField({
   )
 }
 
-const controlClass = 'h-10 rounded-lg bg-card text-sm'
+export const controlClass = 'h-10 rounded-lg bg-card text-sm'
 
 /** A text input with an optional leading icon. */
 export function IconInput({

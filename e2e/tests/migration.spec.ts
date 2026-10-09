@@ -56,7 +56,8 @@ test.describe('migrations', () => {
     const destination = form.locator('select[name="destinationWorkspaceId"]')
     await expect(destination.locator(`option[value="${WORKSPACE_ID}"]`)).toHaveCount(1)
     await destination.selectOption(WORKSPACE_ID!)
-    await form.locator('input[name="destinationFolder"]').fill(DEST_FOLDER)
+    // The destination is picked in a library tree; the new subfolder field names a folder under it.
+    await form.locator('input[name="destinationNewFolder"]').fill(DEST_FOLDER)
     await page.screenshot({ path: 'test-results/migration-form.png', fullPage: true })
     await form.getByRole('button', { name: 'Start migration' }).click()
 

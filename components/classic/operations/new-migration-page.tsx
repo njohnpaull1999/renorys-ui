@@ -29,6 +29,7 @@ import {
   identity,
   selectClass,
 } from '@/components/classic/operations/migration-shared'
+import { LibrarySelect, LibraryTree, isSiteUrl } from '@/components/operations/sharepoint-picker'
 
 /**
  * New migration: pick what kind of content to move, then say where from and
@@ -319,9 +320,15 @@ export function CreateMigrationForm({
   const [displayName, setDisplayName] = useState('')
   const [sourceSiteUrl, setSourceSiteUrl] = useState('')
   const [sourceLibrary, setSourceLibrary] = useState('Documents')
-  const [sourceFolder, setSourceFolder] = useState('')
+  /** SharePoint source: the files and folders ticked in the tree (none: the whole library). */
+  const [sourceItems, setSourceItems] = useState<string[]>([])
   const [destinationWorkspaceId, setDestinationWorkspaceId] = useState('')
+  /** File-share destination folder (a new folder in the workspace's Documents library). */
   const [destinationFolder, setDestinationFolder] = useState('')
+  /** SharePoint destination: library, the folder chosen in its tree, and an optional new subfolder. */
+  const [destinationLibrary, setDestinationLibrary] = useState('Documents')
+  const [spDestFolder, setSpDestFolder] = useState('')
+  const [spNewFolder, setSpNewFolder] = useState('')
   const [conflictBehavior, setConflictBehavior] = useState<ConflictBehavior>('skip')
   const [dryRun, setDryRun] = useState(false)
   const [scheduledAt, setScheduledAt] = useState('')
@@ -332,6 +339,7 @@ export function CreateMigrationForm({
   const destination = destinations.find((w) => w.id === destinationWorkspaceId)
 
   const fileShare = kind === 'azureFiles'
+  const spTarget = [spDestFolder, spNewFolder.trim().replace(/^\/+|\/+$/g, '')].filter(Boolean).join('/')
   const canSubmit =
     isApiConfigured &&
     displayName.trim().length > 0 &&
@@ -340,7 +348,10 @@ export function CreateMigrationForm({
         (fsDestKind === 'azureFiles'
           ? Boolean(fsDestination.account && fsDestination.share && fsDestination.path.trim())
           : destinationWorkspaceId.length > 0 && destinationFolder.trim().length > 0)
-      : sourceSiteUrl.trim().length > 0 && destinationWorkspaceId.length > 0) &&
+      : sourceSiteUrl.trim().length > 0 &&
+        sourceLibrary.length > 0 &&
+        destinationWorkspaceId.length > 0 &&
+        destinationLibrary.length > 0) &&
     !submitting
 
   const submit = useCallback(
@@ -370,9 +381,10 @@ export function CreateMigrationForm({
             displayName: displayName.trim(),
             sourceSiteUrl: sourceSiteUrl.trim(),
             sourceLibrary: sourceLibrary.trim() || 'Documents',
-            sourceFolder: sourceFolder.trim(),
+            sourceItems,
             destinationWorkspaceId,
-            destinationFolder: destinationFolder.trim(),
+            destinationLibrary,
+            destinationFolder: spTarget,
             conflictBehavior,
             dryRun,
             scheduledAt: startAt,
@@ -395,9 +407,11 @@ export function CreateMigrationForm({
       displayName,
       sourceSiteUrl,
       sourceLibrary,
-      sourceFolder,
+      sourceItems,
       destinationWorkspaceId,
       destinationFolder,
+      destinationLibrary,
+      spTarget,
       conflictBehavior,
       dryRun,
       scheduledAt,
@@ -425,17 +439,33 @@ export function CreateMigrationForm({
           placeholder="https://contoso.sharepoint.com/sites/legacy"
         />
       </Field>
-      <Field label="Library">
-        <Input name="sourceLibrary" value={sourceLibrary} onChange={(e) => setSourceLibrary(e.target.value)} />
-      </Field>
-      <Field label="Folder (optional)" hint="Leave empty to copy the whole library.">
-        <Input
-          name="sourceFolder"
-          value={sourceFolder}
-          onChange={(e) => setSourceFolder(e.target.value)}
-          placeholder="Finance/2024"
+      <Field label="Document library">
+        <LibrarySelect
+          name="sourceLibrary"
+          siteUrl={sourceSiteUrl}
+          value={sourceLibrary}
+          onChange={(library) => {
+            setSourceLibrary(library)
+            setSourceItems([])
+          }}
+          selectClassName={selectClass}
         />
       </Field>
+      {isSiteUrl(sourceSiteUrl) && sourceLibrary && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">
+            Choose what to migrate: open folders to drill down, tick files and folders
+          </span>
+          <LibraryTree
+            testId="source-tree"
+            siteUrl={sourceSiteUrl}
+            library={sourceLibrary}
+            mode="items"
+            selected={sourceItems}
+            onSelectedChange={setSourceItems}
+          />
+        </div>
+      )}
     </DirectionSection>
   )
 
@@ -501,19 +531,59 @@ export function CreateMigrationForm({
       <WorkspaceSelect
         name="destinationWorkspaceId"
         value={destinationWorkspaceId}
-        onChange={setDestinationWorkspaceId}
+        onChange={(id) => {
+          setDestinationWorkspaceId(id)
+          setSpDestFolder('')
+        }}
         destinations={destinations}
         loading={workspacesLoading}
         hint={destination?.siteUrl ?? undefined}
       />
-      <Field label="Folder (optional)" hint="Created if it doesn't exist. Empty copies into the library root.">
-        <Input
-          name="destinationFolder"
-          value={destinationFolder}
-          onChange={(e) => setDestinationFolder(e.target.value)}
-          placeholder="Imported"
-        />
-      </Field>
+      {destination?.siteUrl && (
+        <>
+          <Field label="Document library">
+            <LibrarySelect
+              name="destinationLibrary"
+              siteUrl={destination.siteUrl}
+              value={destinationLibrary}
+              onChange={(library) => {
+                setDestinationLibrary(library)
+                setSpDestFolder('')
+              }}
+              selectClassName={selectClass}
+            />
+          </Field>
+          {destinationLibrary && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                Destination folder: open folders to drill down, then select one
+              </span>
+              <LibraryTree
+                testId="destination-tree"
+                siteUrl={destination.siteUrl}
+                library={destinationLibrary}
+                mode="folder"
+                folder={spDestFolder}
+                onFolderChange={setSpDestFolder}
+              />
+            </div>
+          )}
+          <Field label="New subfolder (optional)" hint="Created inside the selected folder if it doesn't exist.">
+            <Input
+              name="destinationNewFolder"
+              value={spNewFolder}
+              onChange={(e) => setSpNewFolder(e.target.value)}
+              placeholder="Imported"
+            />
+          </Field>
+          <p className="text-xs text-muted-foreground" data-testid="destination-summary">
+            Copied into{' '}
+            <span className="font-medium text-foreground">
+              {[destinationLibrary, ...spTarget.split('/')].filter(Boolean).join(' / ')}
+            </span>
+          </p>
+        </>
+      )}
     </DirectionSection>
   )
 
