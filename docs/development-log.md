@@ -5114,6 +5114,14 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - The rerun failed once with "A workspace already exists at /sites/ga-projectnorthwind-conf", left in the in-memory API by an earlier run. After an API restart: 7 passed, 1 skipped.
 - **Deleted sites:** read the live `GET /api/v1/workspaces` (read-only) and `app/db/bootstrap.py`; findings are in Decisions. No data changed.
 - The user asked to merge and deploy once complete. This releases the AI-ready change and the stacked migration-picker branch (`35e9e58`: API, web and migration engine). Results are recorded below.
+- **Pushed** `c76d8ed` to `origin/master` and `origin/dev/rjp` (fast-forward from `fcb499b`; no other commits).
+- **Results:**
+  - API workflow `37960890386`: success (Test, Build image and deploy).
+  - Migration manager `37960890355`: success (Lint and test, Deploy to Flex Consumption).
+  - E2E `37960890382`: success.
+  - Vercel: success.
+  - Web workflow: the 4 known design-check violations, as before.
+- **Live check:** `GET /migrations/sharepoint/libraries` for the real site itdmsdemosite001int returned its libraries (Documents, Project Documents, …).
 
 ### 2026-10-09 — Migration picker: library dropdowns, ShareGate-style tree, multiple items
 
