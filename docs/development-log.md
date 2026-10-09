@@ -280,6 +280,16 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 · Retention labels mapped for every workspace type; deal sites need a 10-year label
+
+- **Warning seen** on a new GADD Deal Site: "No retention label is mapped for a GADD Deal Site".
+  - `RETENTION_LABELS` only covered SharePoint Site and DMS Workspace.
+  - GADD and Five Arrows deal sites require **10 years** (`specs.py`). `bind_policies` refuses a label whose duration isn't within a day per year of that, so the existing `7-year` label can't be used for them.
+- **Changed (Azure):** `RETENTION_LABELS` = `SharePoint Site=7-year, Microsoft Team=7-year, External Collaboration=7-year, DMS Workspace=7-year, GADD Deal Site=10-year, Five Arrows Deal Site=10-year`.
+- **Still needed (tenant, by the user):** create and publish a `10-year` label (3,650 days, keep). Script: `New-Polaris10YearLabel.ps1` in the session scratchpad, using `New-ComplianceTag` / `New-RetentionCompliancePolicy` / `New-RetentionComplianceRule` (Compliance Administrator). Until it reaches SharePoint (up to 7 days), new deal sites get the clearer "isn't a retention label SharePoint recognises yet" gap.
+- **Why mapped now, before the label exists:** the gap then names the exact missing piece; the 7-year types are fixed at once.
+- **Ethical wall:** not changed. Purview information barriers are tenant configuration (licensing, segments, policies, enabling IB on SharePoint), outside Polaris's permissions; explained to the user.
+
 ### 2026-10-09 · Tenant sync: a site on another SharePoint host isn't in this tenant (demo estate cleared by the sync)
 
 - **Problem:** Manage Workspaces still showed the 7 demo-estate workspaces (`contoso.sharepoint.com`). The user saw them as "deleted in the tenant".
@@ -5163,6 +5173,13 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-09 — GADD warnings: retention mapping set; 10-year label script; ethical wall explained
+
+- Read `graph.py` (`apply_ethical_wall`, `bind_policies`), `retention.py` and `specs.py` (retention years by type).
+- **Azure:** on Function App `func-polapi-perrm346wmhua` (`rg-polaris-api`), set `RETENTION_LABELS` to the full mapping (see Decisions) and read it back. The app restarts on a settings change.
+- **Prepared** `New-Polaris10YearLabel.ps1` (scratchpad) for the user to run in Purview. Not run: creating labels needs a Purview role the app doesn't have.
+- No code changes. The existing workspace's gap stays open until the label is published; then it can be set on the library and marked applied.
 
 ### 2026-10-09 — Demo workspaces cleared via tenant sync; guest question hidden; plain destination URL; merge and deploy
 
