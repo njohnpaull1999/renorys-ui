@@ -5209,6 +5209,12 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-09 — Merge and deploy (user request: "merge and deploy")
+
+- **Releasing** `805f43e`: the ethical-wall setting (default off), sensitivity colours, deleted sites dropped from Certifications / Recertify & Renew via `POST /governance/site-presence`, and the CloudAventa example text. Also development-log commits.
+- **Merge:** fast-forward of `origin/master` (`d0a682b`) and `origin/dev/rjp` (`99318dc`). No migrations; no new settings required (`INFORMATION_BARRIERS_ENABLED` defaults off).
+- Results are recorded below.
+
 ### 2026-10-09 — Removed the test identity's provisioning requests from the live database (user-approved)
 
 - **Approval:** the user explicitly allowed production database changes for this session, asked for a dry run first, and chose **all 36** when shown the breakdown.
