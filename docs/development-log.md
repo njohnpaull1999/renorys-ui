@@ -5265,6 +5265,15 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-10 — "Production Home differs from localhost; will it be overwritten?"
+
+- **Checked:** `git diff origin/master HEAD` on `feature/sidebar-indented-submenus` touches only `components/app-shell/app-sidebar.tsx` (and this log). Home-page code is identical to production.
+- **Explained the localhost differences:**
+  - the theme is stored per origin in `localStorage`, and the default is Classic (`components/ui-theme.tsx`);
+  - local runs use the in-memory demo data;
+  - the local sidebar is the unapproved indent preview.
+- No changes made; nothing merged or deployed.
+
 ### 2026-10-10 — Sidebar indented submenus (branch only, awaiting approval)
 
 - **Branch** `feature/sidebar-indented-submenus` from `master`. Edited `components/app-shell/app-sidebar.tsx` only.
