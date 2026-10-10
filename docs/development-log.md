@@ -280,6 +280,14 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-10 · Visible product name: PolarisX → RenOrisX (frontend text only)
+
+- **What:**
+  - Every user-visible "PolarisX" in the frontend (Modern and Classic) now reads "RenOrisX": page titles and descriptions, the Create Workspace page and flow subtitle, tooltips, empty states, error messages (`lib/api/*`, `hooks/use-api.ts`), the browser tab title (`app/layout.tsx`), diagnostics, the version footer, the Classic sidebar brand, and the mock "access group" source label.
+  - `displayText` (`lib/branding.ts`) now renders the product name in API text ("Polaris" or "PolarisX") as "RenOrisX". Stored values are unchanged and the protected tenant object names are untouched.
+- **Not changed:** code comments; component identifiers (`PolarisXMark`, `PolarisXWordmark`, which already render "RenOrisX"); env vars (`NEXT_PUBLIC_POLARIS_API_URL`); the theme name "Polaris Classic" (not "PolarisX"); and everything in the backend, API, database and configuration.
+- **Combined** with the sidebar indentation (`5c3f0cd`) in one release, as asked.
+
 ### 2026-10-10 · Sidebar: submenus indented under their section with a guide line (preview)
 
 - **Asked:** match the "Proposed layout" reference: section headers unchanged; submenus ~20–24px in with a thin vertical hierarchy line; the active highlight starts at the indent; sub-headings aligned; frontend only.
@@ -5264,6 +5272,17 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-10 — RenOrisX branding + sidebar indentation: one release
+
+- **Branch** `feature/sidebar-indented-submenus`; the sidebar commit `5c3f0cd` was preserved, not rewritten.
+- **Rebrand** by script (`rebrand.py`, scratchpad): skips comment lines and the two component identifiers; preserves line endings. The first run stopped at a console-encoding error printing "→" (files before it were complete, and the one it stopped on untouched); a rerun with UTF-8 output finished the rest.
+- **Diff review:** every changed line is the name swap, plus the `PRODUCT_NAME` pattern in `lib/branding.ts`. No backend, API, database or config files.
+- **Checks:**
+  - tsc clean; design check: 2 known violations; build OK.
+  - E2E: 7 passed, 1 skipped, after an API restart for the known in-memory leftover.
+  - Clicked every nav link: Modern 33 (each section opened; all highlight as active), Classic 27; no "PolarisX" text and no page errors. Create / Manage Workspaces, New Migration, Settings and Audit checked as well.
+- **Deployment check:** `master` is not protected (GitHub plan, `protected: false`) and had no new commits. The range adds only these frontend changes and development-log commits. Fast-forward `master`; Vercel deploys the web app. Results are recorded below.
 
 ### 2026-10-10 — "Production Home differs from localhost; will it be overwritten?"
 

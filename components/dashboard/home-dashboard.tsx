@@ -204,7 +204,7 @@ function DescribeTaskDialog({
         <DialogHeader>
           <DialogTitle>Describe a task</DialogTitle>
           <DialogDescription>
-            Say what you need in plain language. PolarisX opens the matching guided flow, and every
+            Say what you need in plain language. RenOrisX opens the matching guided flow, and every
             step is checked against your governance policies.
           </DialogDescription>
         </DialogHeader>

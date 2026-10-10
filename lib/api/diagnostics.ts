@@ -289,7 +289,7 @@ export async function runDiagnostics(
 /** A plain-text summary, for pasting into an issue or a message. */
 export function formatReport(report: DiagnosticsReport): string {
   const lines = [
-    'PolarisX connectivity report',
+    'RenOrisX connectivity report',
     `Generated: ${report.startedAt}`,
     `API: ${report.apiBaseUrl || '(not configured)'}`,
     `Acting user: ${report.actingUser}`,

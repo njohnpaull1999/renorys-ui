@@ -3,7 +3,7 @@
  *
  * The API, the migration engine and stored records still say "Polaris" in
  * some human-readable messages (errors, step labels, audit details). The
- * product is shown as PolarisX, so text is passed through `displayText` at
+ * product is shown as RenOrisX, so text is passed through `displayText` at
  * the point it is rendered. The source value is never changed: this returns
  * a new string and nothing is written back.
  *
@@ -12,9 +12,10 @@
  *   names and paths;
  * - URLs, e-mail addresses, paths and dotted identifiers
  *   (`Polaris.Migration.Requested`, `x-polaris-user`, `sg-…`);
- * - names of Microsoft 365 / Entra objects PolarisX creates, which keep the
+ * - names of Microsoft 365 / Entra objects RenOrisX creates, which keep the
  *   names they were created with (see `PROTECTED_NAMES`);
- * - "PolarisX" itself, so it never becomes "PolarisXX".
+ * - "PolarisX" (an older name in stored text), so it never becomes "RenOrisXX";
+ *   it is shown as RenOrisX too.
  */
 
 /** Real object names in the tenant that must be shown as they are. */
@@ -37,8 +38,8 @@ const PROTECTED_SPANS: RegExp[] = [
   ...PROTECTED_NAMES,
 ]
 
-/** "Polaris" as a standalone word: not part of an identifier, path, URL or "PolarisX". */
-const PRODUCT_NAME = /(?<![\w.\-/@\\])Polaris(?![\w\-/@\\]|\.\w)/g
+/** "Polaris" or "PolarisX" as a standalone word: not part of an identifier, path or URL. */
+const PRODUCT_NAME = /(?<![\w.\-/@\\])PolarisX?(?![\w\-/@\\]|\.\w)/g
 
 export function displayText(text: string): string
 export function displayText(text: string | null | undefined): string | null | undefined
@@ -54,6 +55,6 @@ export function displayText(text: string | null | undefined): string | null | un
   const isProtected = (at: number) => protectedRanges.some(([s, e]) => at >= s && at < e)
 
   return text.replace(PRODUCT_NAME, (match, offset: number) =>
-    isProtected(offset) ? match : 'PolarisX',
+    isProtected(offset) ? match : 'RenOrisX',
   )
 }

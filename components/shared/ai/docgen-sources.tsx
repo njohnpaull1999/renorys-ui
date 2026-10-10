@@ -415,7 +415,7 @@ export function SourceList({
                   <Tooltip>
                     <TooltipTrigger render={<Badge variant="secondary" />}>demo sample</TooltipTrigger>
                     <TooltipContent className="max-w-xs">
-                      A sample bundled with PolarisX was used, not content read from your tenant.
+                      A sample bundled with RenOrisX was used, not content read from your tenant.
                     </TooltipContent>
                   </Tooltip>
                 )}

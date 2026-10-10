@@ -25,7 +25,7 @@ import {
 export type UiTheme = 'classic' | 'modern'
 
 export const UI_THEMES: { id: UiTheme; label: string; hint: string }[] = [
-  { id: 'classic', label: 'Polaris Classic', hint: 'The original PolarisX interface' },
+  { id: 'classic', label: 'Polaris Classic', hint: 'The original RenOrisX interface' },
   { id: 'modern', label: 'Polaris Modern', hint: 'The redesigned interface' },
 ]
 

@@ -57,7 +57,7 @@ function StartRequest({ onStart }: { onStart: () => void }) {
           <div className="flex max-w-2xl flex-col gap-1.5">
             <h2 className="text-2xl font-bold tracking-tight text-foreground">New workspace request</h2>
             <p className="text-[15px] leading-relaxed text-muted-foreground">
-              Answer a few questions about type, sensitivity and ownership. PolarisX composes the governed name,
+              Answer a few questions about type, sensitivity and ownership. RenOrisX composes the governed name,
               checks policy and provisions the workspace after any required approval.
             </p>
           </div>

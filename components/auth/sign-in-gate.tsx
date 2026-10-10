@@ -33,7 +33,7 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
         <ShieldCheck className="size-10 text-primary" />
         <div className="space-y-1.5">
           <h1 className="text-lg font-semibold text-foreground">
-            Sign in to PolarisX
+            Sign in to RenOrisX
           </h1>
           <p className="text-sm font-medium text-foreground/80">Create. Govern. Protect.</p>
           <p className="text-sm text-muted-foreground">

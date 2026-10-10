@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'PolarisX by REN-IT',
+  title: 'RenOrisX by REN-IT',
   description:
-    'Create. Govern. Protect. PolarisX by REN-IT is Microsoft 365 workspace governance for large regulated organisations: create, manage, review and migrate governed workspaces.',
+    'Create. Govern. Protect. RenOrisX by REN-IT is Microsoft 365 workspace governance for large regulated organisations: create, manage, review and migrate governed workspaces.',
   generator: 'v0.app',
 }
 

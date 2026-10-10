@@ -71,6 +71,6 @@ export function DeletedWorkspacesList({ workspaces, loading }: { workspaces: Api
 }
 
 export const DELETED_EXPLAINER =
-  'PolarisX checks every workspace against Microsoft 365 every 10 minutes. A workspace whose Microsoft 365 group ' +
+  'RenOrisX checks every workspace against Microsoft 365 every 10 minutes. A workspace whose Microsoft 365 group ' +
   'or site was deleted is kept here with its history. A deleted group can be restored, with its site and Team, ' +
-  'from the Microsoft 365 admin centre (Groups → Deleted groups) for 30 days; PolarisX picks it up on the next check.'
+  'from the Microsoft 365 admin centre (Groups → Deleted groups) for 30 days; RenOrisX picks it up on the next check.'

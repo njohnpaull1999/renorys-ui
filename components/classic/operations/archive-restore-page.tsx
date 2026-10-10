@@ -121,7 +121,7 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
           <ArchivedWorkspacesList workspaces={workspaces} loading={workspacesLoading} onChanged={refreshWorkspaces} />
           <h2 className="mt-4 text-base font-semibold text-foreground">Files</h2>
           <p className="text-sm text-muted-foreground">
-            Files archived in a workspace, by PolarisX or in SharePoint. Owners and members can reactivate them.
+            Files archived in a workspace, by RenOrisX or in SharePoint. Owners and members can reactivate them.
           </p>
           <ArchivedFilesList workspaces={workspaces} loading={workspacesLoading} />
         </section>
@@ -137,7 +137,7 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
         <section aria-label="Restore jobs" className="flex flex-col gap-3">
           <FormTitle title="Restore jobs" onBack={back} backLabel="Archive & Restore" />
           <p className="text-sm text-muted-foreground">
-            Sites brought back from Microsoft 365 Archive, by owners in PolarisX or in SharePoint. The people who
+            Sites brought back from Microsoft 365 Archive, by owners in RenOrisX or in SharePoint. The people who
             started a restore and the workspace&apos;s owners are notified when it&apos;s back.
           </p>
           <RestoreJobsList onShowArchived={() => setView('archived')} />
@@ -221,7 +221,7 @@ function Overview({ onSelect, m365Available }: { onSelect: (view: View) => void;
 
           <ApproachCard
             testId="blob-archive-card"
-            title="PolarisX Blob Archive"
+            title="RenOrisX Blob Archive"
             description="Move selected SharePoint content to Azure archive storage for long-term storage and future storage optimisation."
             location="Content is archived to Azure storage"
             available={blobArchiveAvailable}
@@ -497,7 +497,7 @@ function M365FilesForm({
 
       <PreviewNotice>
         Microsoft 365 Archive is coming soon. This preview shows its settings: nothing is archived or
-        sent, and PolarisX doesn&apos;t connect to Microsoft 365 from this page.
+        sent, and RenOrisX doesn&apos;t connect to Microsoft 365 from this page.
       </PreviewNotice>
 
       <div className="max-w-md">
@@ -545,7 +545,7 @@ function M365FilesForm({
           </div>
         </div>
         <FormFooterNote>
-          PolarisX will track each archived file, report on it and record who archived it. Until then,
+          RenOrisX will track each archived file, report on it and record who archived it. Until then,
           nothing in SharePoint is changed from this page.
         </FormFooterNote>
       </div>
@@ -617,7 +617,7 @@ function M365SiteForm({
 
       <PreviewNotice>
         Microsoft 365 Archive is coming soon. This preview shows its settings: no site is archived or
-        sent, and PolarisX doesn&apos;t connect to Microsoft 365 from this page.
+        sent, and RenOrisX doesn&apos;t connect to Microsoft 365 from this page.
       </PreviewNotice>
 
       <div className="max-w-md">
@@ -688,14 +688,14 @@ function ArchiveForm({ onBack }: { onBack: () => void }) {
 
   return (
     <form
-      aria-label="PolarisX Blob Archive: files"
+      aria-label="RenOrisX Blob Archive: files"
       onSubmit={(e) => e.preventDefault()}
       className="flex w-full flex-col gap-5"
     >
-      <FormTitle title="PolarisX Blob Archive: files" onBack={onBack} backLabel="Archive & Restore" />
+      <FormTitle title="RenOrisX Blob Archive: files" onBack={onBack} backLabel="Archive & Restore" />
 
       <PreviewNotice>
-        PolarisX Blob Archive is coming soon. This preview shows its settings: nothing is archived or
+        RenOrisX Blob Archive is coming soon. This preview shows its settings: nothing is archived or
         sent. Replacing or deleting the originals after archiving is a future capability.
       </PreviewNotice>
 
@@ -724,7 +724,7 @@ function ArchiveForm({ onBack }: { onBack: () => void }) {
               needed to find them and restore them to SharePoint.
             </p>
             <p className="text-xs text-muted-foreground">
-              Where archives are stored and how long they are kept are set by your PolarisX
+              Where archives are stored and how long they are kept are set by your RenOrisX
               administrator.
             </p>
           </DirectionSection>

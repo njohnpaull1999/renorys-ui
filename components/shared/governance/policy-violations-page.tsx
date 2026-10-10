@@ -175,7 +175,7 @@ export function PolicyViolationsPage(_: { navigate: Navigate }) {
                             {busy === v.id ? 'Saving…' : 'Mark applied'}
                           </TooltipTrigger>
                           <TooltipContent>
-                            You applied this control outside PolarisX (for example in Purview). Recorded in the audit log under your name.
+                            You applied this control outside RenOrisX (for example in Purview). Recorded in the audit log under your name.
                           </TooltipContent>
                         </Tooltip>
                       )}

@@ -35,7 +35,7 @@ export function CreateWorkspacePage({ onStart }: { onStart: () => void }) {
           <EmptyTitle>New workspace request</EmptyTitle>
           <EmptyDescription>
             Answer a few questions about type, sensitivity and ownership.
-            PolarisX composes the governed name, runs the policy checklist live,
+            RenOrisX composes the governed name, runs the policy checklist live,
             and provisions through Microsoft Graph once any required approval
             clears.
           </EmptyDescription>

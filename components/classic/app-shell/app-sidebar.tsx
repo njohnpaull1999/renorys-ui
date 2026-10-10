@@ -56,7 +56,7 @@ export function AppSidebar({
           <PolarisMark className="bg-sidebar-primary text-sidebar-primary-foreground" />
           <div className="grid flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
             <span className="text-sm font-semibold text-sidebar-accent-foreground">
-              PolarisX
+              RenOrisX
             </span>
             <span className="text-xs text-sidebar-foreground/60">
               Workspace Governance

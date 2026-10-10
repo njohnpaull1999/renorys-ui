@@ -26,7 +26,7 @@ export function VersionFooter() {
 
   return (
     <div className="mx-auto flex w-full max-w-7xl items-center justify-center gap-2 px-4 pb-6 text-xs text-muted-foreground md:px-6 lg:px-8">
-      <span>PolarisX UI v{UI_VERSION}</span>
+      <span>RenOrisX UI v{UI_VERSION}</span>
       {isApiConfigured && (
         <>
           <span aria-hidden>·</span>

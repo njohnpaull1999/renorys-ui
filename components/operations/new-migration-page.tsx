@@ -106,7 +106,7 @@ const migrationTypes: MigrationTypeOption[] = [
     tile: 'bg-brand-muted',
     unavailable: {
       status: 'Coming soon',
-      requirement: 'SharePoint On-Premises migration requires the PolarisX On-Premises Connector.',
+      requirement: 'SharePoint On-Premises migration requires the RenOrisX On-Premises Connector.',
     },
   },
 ]
@@ -142,7 +142,7 @@ export function NewMigrationPage({
         <ListPageHeader
           icon={ArrowLeftRight}
           title="New Migration"
-          description="Move content into a governed PolarisX workspace."
+          description="Move content into a governed RenOrisX workspace."
         />
       )}
 
@@ -333,7 +333,7 @@ function WorkspaceSelect({
 }) {
   return (
     <FormField
-      label="Governed PolarisX workspace"
+      label="Governed RenOrisX workspace"
       required
       info="Content always lands in a governed workspace, so it is under its policies from the start."
       hint={hint ?? 'Only workspaces whose site has been provisioned are listed.'}
@@ -589,7 +589,7 @@ export function CreateMigrationForm({
         )
       }
       title="Destination"
-      description={fsDestKind === 'azureFiles' ? 'Select the target file share.' : 'Select the governed PolarisX workspace.'}
+      description={fsDestKind === 'azureFiles' ? 'Select the target file share.' : 'Select the governed RenOrisX workspace.'}
       pill={fsDestKind === 'azureFiles' ? 'Azure file share' : 'Governed workspace'}
     >
       {!fixedDestination && (
@@ -669,11 +669,11 @@ export function CreateMigrationForm({
       <FormField
         label="SharePoint site URL"
         required
-        info="The full address of a governed PolarisX workspace's site."
+        info="The full address of a governed RenOrisX workspace's site."
         hint={
           destSiteUrl.trim() && !spDestination ? (
             <span className="text-destructive" data-testid="destination-not-governed">
-              Not a governed workspace&apos;s site. Content can only be migrated into a governed PolarisX workspace.
+              Not a governed workspace&apos;s site. Content can only be migrated into a governed RenOrisX workspace.
             </span>
           ) : spDestination ? (
             <span data-testid="destination-workspace">Governed workspace: {spDestination.displayName}</span>
@@ -717,7 +717,7 @@ export function CreateMigrationForm({
     fileShare && fsDestKind === 'sharepoint'
       ? 'SharePoint has no Deny, so permissions are rewritten: people get at most what they have ' +
         'at the source, and where a Deny carves someone out of a group, the rest of the group ' +
-        'gets access through a new security group PolarisX creates. Anything that would widen ' +
+        'gets access through a new security group RenOrisX creates. Anything that would widen ' +
         'access stops the whole job before a file moves.'
       : fileShare
         ? 'Every file and folder keeps its permissions exactly, Deny entries included, and access ' +
@@ -729,10 +729,10 @@ export function CreateMigrationForm({
 
   const formTitle = title ?? (fileShare ? 'File share migration' : 'SharePoint migration')
   const formDescription = !fileShare
-    ? 'Migrate a SharePoint Online library, or a folder in it, into a governed PolarisX workspace.'
+    ? 'Migrate a SharePoint Online library, or a folder in it, into a governed RenOrisX workspace.'
     : fixedDestination === 'sharepoint'
       ? "Restore files, with their permissions, from an Azure file share into a governed workspace's site."
-      : 'Migrate files and folders from an Azure file share into another share or a governed PolarisX workspace.'
+      : 'Migrate files and folders from an Azure file share into another share or a governed RenOrisX workspace.'
 
   return (
     <form onSubmit={submit} aria-label={title ?? 'New migration'} className="flex w-full flex-col gap-5">
