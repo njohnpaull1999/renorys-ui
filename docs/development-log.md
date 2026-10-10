@@ -280,6 +280,17 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-10 · Sidebar: submenus indented under their section with a guide line (preview)
+
+- **Asked:** match the "Proposed layout" reference: section headers unchanged; submenus ~20–24px in with a thin vertical hierarchy line; the active highlight starts at the indent; sub-headings aligned; frontend only.
+- **What changed** (`components/app-shell/app-sidebar.tsx`, Modern/RenOrisX shell only):
+  - A collapsible section's items are split into runs at their sub-headings (`runs()`). Each run is its own list, 22px in, with `border-l border-sidebar-foreground/15` (muted blue-grey on the navy sidebar) and 8px inner padding. The line ends with the run.
+  - Sub-headings ("Operations", "Power Platform Governance", …) line up with the indented icons and stay non-clickable text.
+  - Nested sub-menus (Migrations) use the same line colour.
+  - Collapsed to icons, the indent, padding and line are removed, so icons sit where they did.
+- **Kept:** labels, icons, order, routes, expand/collapse, badges, hover and active styles, mobile sheet.
+- **Fix during the work:** the base list's `w-full` plus the indent made highlights overflow the sidebar edge; the indented lists use `w-auto`.
+
 ### 2026-10-09 · Retention binds itself once the label is available (tenant sync + Retry)
 
 - **Asked:** why isn't the retention label set automatically at creation?
@@ -5253,6 +5264,15 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-10 — Sidebar indented submenus (branch only, awaiting approval)
+
+- **Branch** `feature/sidebar-indented-submenus` from `master`. Edited `components/app-shell/app-sidebar.tsx` only.
+- **Checks:**
+  - tsc clean; design check: 2 known violations (`restore-jobs.tsx`); build OK.
+  - E2E: the first run hit the in-memory "workspace already exists" leftover; after an API restart, 7 passed, 1 skipped.
+- **Screenshots** (scratchpad): `sidebar-environments.png` (My Flows active), `sidebar-workspaces.png` (nested Migrations, Migration History active), `sidebar-collapsed.png` (icons flush), `sidebar-mobile.png` (no horizontal overflow). No page errors.
+- Not merged or deployed, per the user's instruction.
 
 ### 2026-10-09 — Retention self-heal; merge and deploy
 

@@ -110,27 +110,38 @@ export function AppSidebar({
               )}
               {open && (
                 <SidebarGroupContent>
-                  <SidebarMenu className="gap-px">
-                    {group.items.map((item) => (
-                      <Fragment key={item.id}>
-                        {item.heading && (
-                          <li
-                            className="mt-2 px-3 pt-1 pb-0.5 text-xs font-semibold text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden"
-                            role="presentation"
-                          >
-                            {item.heading}
-                          </li>
-                        )}
-                        <NavEntry
-                          item={item}
-                          activeItem={activeItem}
-                          collapsed={state === 'collapsed'}
-                          count={item.metricId ? counts.get(item.metricId) : undefined}
-                          onNavigate={onNavigate}
-                        />
-                      </Fragment>
-                    ))}
-                  </SidebarMenu>
+                  {/* Under a section header, each run of items (split at its
+                      sub-headings) is indented with a guide line that ends
+                      with the run. Collapsed to icons, everything sits flush. */}
+                  {runs(group.items).map((run) => (
+                    <Fragment key={run.items[0].id}>
+                      {run.heading && (
+                        <p
+                          className={cn(
+                            'mt-2 px-3 pt-1 pb-0.5 text-xs font-semibold text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden',
+                            group.collapsible && INDENT_HEADING,
+                          )}
+                        >
+                          {run.heading}
+                        </p>
+                      )}
+                      <SidebarMenu
+                        className={cn('gap-px', group.collapsible && INDENT)}
+                        data-testid={group.collapsible ? 'nav-submenu' : undefined}
+                      >
+                        {run.items.map((item) => (
+                          <NavEntry
+                            key={item.id}
+                            item={item}
+                            activeItem={activeItem}
+                            collapsed={state === 'collapsed'}
+                            count={item.metricId ? counts.get(item.metricId) : undefined}
+                            onNavigate={onNavigate}
+                          />
+                        ))}
+                      </SidebarMenu>
+                    </Fragment>
+                  ))}
                 </SidebarGroupContent>
               )}
             </SidebarGroup>
@@ -155,6 +166,22 @@ const GROUP_ART: Record<Exclude<NavGroupMark, 'administration'>, BrandArt> = {
   workspaces: 'sharepoint-365',
   environments: 'power-platform',
   agents: 'ai-agent',
+}
+
+/** A section's items, indented under its header with a muted guide line (22px in). */
+const INDENT =
+  'mt-0.5 ml-[22px] w-auto border-l border-sidebar-foreground/15 pl-2 group-data-[collapsible=icon]:ml-0 group-data-[collapsible=icon]:border-l-0 group-data-[collapsible=icon]:pl-0'
+/** A sub-heading inside a section, lined up with the indented items. */
+const INDENT_HEADING = 'ml-[22px] pl-5'
+
+/** Split a section's items into runs, each starting at a sub-heading (or the top). */
+function runs(items: NavItem[]): { heading?: string; items: NavItem[] }[] {
+  const out: { heading?: string; items: NavItem[] }[] = []
+  for (const item of items) {
+    if (item.heading || out.length === 0) out.push({ heading: item.heading, items: [] })
+    out[out.length - 1].items.push(item)
+  }
+  return out
 }
 
 function GroupMark({ mark }: { mark: NavGroupMark }) {
@@ -231,7 +258,7 @@ function NavEntry({
         )}
       </SidebarMenuButton>
       {expanded && (
-        <SidebarMenuSub className="mr-0 border-sidebar-border py-0.5">
+        <SidebarMenuSub className="mr-0 border-sidebar-foreground/15 py-0.5">
           {children.map((child) => (
             <SidebarMenuSubItem key={child.id}>
               <SidebarMenuSubButton
