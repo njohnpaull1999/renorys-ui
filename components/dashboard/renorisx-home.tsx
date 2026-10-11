@@ -17,7 +17,7 @@ import { WorkspaceTypeChip, WorkspaceTypeMark } from '@/components/shared/produc
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RenorysLettering } from '@/components/shared/polaris-mark'
-import { GovernanceHeroArt } from '@/components/shared/governance-hero-art'
+import { CloudFlowBackground, GovernanceCluster } from '@/components/shared/welcome-hero'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,18 +27,16 @@ import {
 
 /* ------------------------------------------------------------------ banner */
 
-/** "Welcome to RENORYS": light blue, with the governance-network artwork on the right. */
+/** "Welcome to RENORYS": the cloud flow across the banner, the governance shield and its products on the right. */
 export function WelcomeBanner() {
   return (
     <section
       aria-label="Welcome"
       className="relative min-h-40 overflow-hidden rounded-xl border border-brand/15 bg-gradient-to-r from-card via-brand-muted/50 to-brand-muted px-6 py-7 shadow-xs md:px-8"
     >
-      {/* Room beside the text from 1240px (expanded sidebar); clear of the text's 36rem. */}
-      <GovernanceHeroArt
-        hiddenBelow="(max-width: 1239.98px)"
-        className="hidden w-[min(29rem,calc(100%-36rem))] min-[1240px]:block"
-      />
+      <CloudFlowBackground />
+      {/* Beside the text (36rem) from 1220px; it shrinks with the room. */}
+      <GovernanceCluster className="hidden w-[min(27.5rem,calc(100%-36rem))] min-[1220px]:block" />
       <div className="relative z-10 max-w-2xl">
         <h1 className="text-[32px] leading-10 font-bold tracking-tight text-foreground md:text-[36px]">
           {/* The agreed logo's lettering, at the heading's capital height, on its baseline. */}

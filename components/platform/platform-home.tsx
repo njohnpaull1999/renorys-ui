@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { isApiConfigured, listMigrations, listWorkspaces } from '@/lib/api/client'
 import { PlatformChrome } from '@/components/platform/platform-chrome'
 import { RenorysLettering } from '@/components/shared/polaris-mark'
-import { GovernanceHeroArt } from '@/components/shared/governance-hero-art'
+import { CloudFlowBackground, GovernanceCluster } from '@/components/shared/welcome-hero'
 
 /**
  * RenOrisX Platform Home (Level 1): the service launcher above the existing
@@ -175,12 +175,9 @@ export function PlatformHome() {
     <PlatformChrome section="home">
       <div className="flex w-full max-w-7xl flex-col gap-5 px-4 py-6 md:px-8">
         <section className="relative min-h-44 overflow-hidden rounded-2xl border border-border/70 bg-card px-6 py-8 shadow-xs md:px-10">
-          {/* Room beside the text from 1280px; clear of the text's 40rem. */}
-          <GovernanceHeroArt
-            hiddenBelow="(max-width: 1279.98px)"
-            sizes="32rem"
-            className="hidden w-[min(32rem,calc(100%-40rem))] min-[1280px]:block"
-          />
+          <CloudFlowBackground />
+          {/* Beside the text (40rem) from 1250px; it shrinks with the room. */}
+          <GovernanceCluster className="hidden w-[min(27.5rem,calc(100%-40rem))] min-[1250px]:block" />
           <div className="relative z-10 max-w-2xl">
             <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
               Welcome to <RenorysLettering tone="light" capHeight="0.7em" baseline />

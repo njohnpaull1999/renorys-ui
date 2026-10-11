@@ -280,6 +280,18 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 · Welcome banners: cloud-flow background across the banner, shield and products in front (local)
+
+- **Why:** the user's brief: the cloud flow must run across the entire banner with no abrupt boundary. The governance shield and the Microsoft 365 icons go in front on the right, using the approved assets. Banner height and the tiles below stay exactly where they are.
+- **What** (`components/shared/welcome-hero.tsx`, used by Home's `WelcomeBanner` and `/platform`'s welcome banner):
+  - `CloudFlowBackground`: the supplied cloud-flow WebP (960/1440/1920 w, `srcset` + `sizes`), `object-cover` centred over the whole banner, with a white-to-transparent wash on the left for text contrast. It shows at every width, phones included (14 KB there).
+  - `GovernanceCluster`: one static inline SVG (440×160 drawing space, scales as a unit). It holds the RENORYS logo shield (`mark-light.webp`) on a glowing platform, the existing product icons (SharePoint, Teams, OneDrive, Copilot, Power Platform, Documents, Storage; `-128.webp`) on platforms, and curved links with nodes. No animation.
+  - The cluster shows beside the text from 1220px (Home) and 1250px (`/platform`), and shrinks with the room.
+- **Replaced:** the governance-network illustration (`GovernanceHeroArt`, `public/brand/renorys/hero-v2/`), whose baked-in background gave a visible edge. Its source PNG stays in `design/` for reference. The immutable caching rule now covers `public/brand/renorys/cloud-flow-v1/`.
+- **Rejected:**
+  - A CSS `background-image` with `image-set`: it selects by pixel density, not banner width. An `<img>` with `srcset` and `object-cover` gives the same cover/centre result and picks the right file per width.
+  - Cutting the shield and icons out of the composite: per the asset README they aren't transparent.
+
 ### 2026-10-11 · Governance-network illustration on RENORYS Home too, and on narrower screens (local)
 
 - **Why:** the user found the illustration "completely lost" on Home and the platform. It showed only on the Modern Home, and only at 1330px and wider; RENORYS Home (`/platform`) still had the old clouds and icons.
@@ -5349,6 +5361,16 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-11 — Cloud-flow welcome banners (local, not deployed)
+
+- Assets from `Downloads/RENORYS_cloud_flow_assets`. Added `public/brand/renorys/cloud-flow-v1/cloud-flow-{960,1440,1920}.webp` (14 / 25 / 36 KB, as supplied), `design/brand/renorys-homepage/cloud-flow-source.png` and `cloud-flow-README.txt`.
+- Removed `public/brand/renorys/hero-v2/` and `components/shared/governance-hero-art.tsx`; added `components/shared/welcome-hero.tsx`.
+- Edited `components/dashboard/renorisx-home.tsx`, `components/platform/platform-home.tsx` and `next.config.mjs` (caching rule path).
+- `tsc` clean; design checker unchanged (2 known). Playwright screenshots at 1920/1366/1280/390:
+  - Home banner 160px (246 on phones), `/platform` 176px, as before;
+  - background across the full width; cluster on the right from 1220/1250px.
+- Committed locally; not pushed or deployed. No backend, API, navigation or database changes.
 
 ### 2026-10-11 — Illustration "completely lost": RENORYS Home and narrower screens (local, not deployed)
 
