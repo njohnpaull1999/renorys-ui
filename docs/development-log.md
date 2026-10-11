@@ -5330,6 +5330,15 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **Release:** push `ui/renorys-branding`; fast-forward `origin/master`. Only the web app (Vercel) deploys; the API and migration-manager workflows have path filters and aren't triggered.
 - `dev/rjp` was not moved: it holds later log-only commits that aren't on this branch.
 - Results are recorded below.
+- **Pushed:** `ui/renorys-branding`; `origin/master` `8ba3e01` → `7eef67d`.
+- **Workflows:** only Web and E2E were triggered. Vercel Production deployment for `7eef67d`: success.
+- **Live polaris.renit.co.uk:**
+  - title "RENORYS | Workspace Governance";
+  - head links `/favicon.ico` (48), `/icon.png` (256), `/apple-icon.png` (180), all 200; the live `favicon.ico` is byte-identical to the built logo-shield favicon; the old `/icon.svg` is 404;
+  - `mark-dark`, `mark-light` and `wordmark-dark` assets 200;
+  - the sign-in screen shows the RENORYS logo (shield, lettering, chevron) and "Sign in to RENORYS", with no page errors (`shots/live-signin.png`).
+  - Pages behind sign-in need the user's session to view.
+- No backend, API, database, migration or configuration changes.
 
 ### 2026-10-11 — RENORYS logo applied to all pages (local, not pushed)
 
