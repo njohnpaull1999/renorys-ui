@@ -280,6 +280,14 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 · Create Workspace: plain icons for Governed / Policy checked / Approval controlled (local)
+
+- **Why:** the user asked to remove the yellow diffused background behind the three assurance illustrations and keep it simple.
+- **What:** `components/workspace/create-workspace-page.tsx` shows lucide `ShieldCheck`, `FileCheck2` and `UserCheck` inline (20px, brand blue) beside each label, in place of the 64px illustrations. The three PNGs in `public/brand/workspace-request/` are removed (nothing else used them).
+- **Rejected:**
+  - Stripping the glow from the PNGs: it is painted into the artwork and opaque next to the icons. An alpha cut and a warm-colour cut both left peach smudges, a faded shield and clipped check badges.
+  - Icons in tinted tiles: the design system forbids them (Icons, rule 2; the checker flagged it).
+
 ### 2026-10-11 · One Home: the RENORYS Home launcher (/platform) hidden for now (local)
 
 - **Why:** the user asked why Home and the platform page differ, then: "hide platform for now … when the users click on the home it should land the current home". `/platform` was the 2026-10-04 launcher POC; the main Home has since covered nearly everything it offered.
@@ -5370,6 +5378,13 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-11 — Create Workspace assurance icons simplified (local, not deployed)
+
+- Tried two glow-removal passes on the PNGs in the scratchpad (alpha threshold, then warm-hue removal); neither was clean.
+- Edited `components/workspace/create-workspace-page.tsx`; removed `public/brand/workspace-request/{governed,policy-checked,approval-controlled}.png`.
+- `tsc` clean; design checker back to the 2 known violations (a first tinted-tile version added one, then fixed). Playwright screenshot of the Modern Create Workspace page checked.
+- Committed locally; not pushed or deployed.
 
 ### 2026-10-11 — Merge and deploy: cloud-flow banner and one Home (user request)
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, FileCheck2, ShieldCheck, UserCheck } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -24,11 +24,11 @@ export function CreateWorkspacePage({
   return <StartRequest onStart={() => onStart()} />
 }
 
-/** What every request goes through, each with its illustration (public/brand/workspace-request). */
+/** What every request goes through, each with a plain icon. */
 const ASSURANCES = [
-  { label: 'Governed', icon: '/brand/workspace-request/governed.png' },
-  { label: 'Policy checked', icon: '/brand/workspace-request/policy-checked.png' },
-  { label: 'Approval controlled', icon: '/brand/workspace-request/approval-controlled.png' },
+  { label: 'Governed', icon: ShieldCheck },
+  { label: 'Policy checked', icon: FileCheck2 },
+  { label: 'Approval controlled', icon: UserCheck },
 ]
 
 /**
@@ -66,13 +66,12 @@ function StartRequest({ onStart }: { onStart: () => void }) {
             <ArrowRight data-icon="inline-end" aria-hidden />
           </Button>
           <ul className="mt-1 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-base text-foreground">
-            {ASSURANCES.map(({ label, icon }, i) => (
+            {ASSURANCES.map(({ label, icon: Icon }, i) => (
               <li
                 key={label}
-                className={cn('flex items-center gap-3', i > 0 && 'sm:border-l sm:border-border/70 sm:pl-8')}
+                className={cn('flex items-center gap-2', i > 0 && 'sm:border-l sm:border-border/70 sm:pl-8')}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- static brand illustration */}
-                <img src={icon} alt="" width={64} height={64} className="size-16 shrink-0 object-contain" />
+                <Icon className="size-5 shrink-0 text-brand" aria-hidden />
                 {label}
               </li>
             ))}
