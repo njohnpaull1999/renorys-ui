@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { isApiConfigured, listMigrations, listWorkspaces } from '@/lib/api/client'
 import { PlatformChrome } from '@/components/platform/platform-chrome'
 import { RenorysLettering } from '@/components/shared/polaris-mark'
+import { GovernanceHeroArt } from '@/components/shared/governance-hero-art'
 
 /**
  * RenOrisX Platform Home (Level 1): the service launcher above the existing
@@ -174,15 +175,11 @@ export function PlatformHome() {
     <PlatformChrome section="home">
       <div className="flex w-full max-w-7xl flex-col gap-5 px-4 py-6 md:px-8">
         <section className="relative min-h-44 overflow-hidden rounded-2xl border border-border/70 bg-card px-6 py-8 shadow-xs md:px-10">
-          {/* The supplied cloud artwork, top right, behind the product logos. */}
-          {/* eslint-disable-next-line @next/next/no-img-element -- static brand artwork */}
-          <img
-            src="/brand/renorisx/v2/hero-clouds-1200.webp"
-            width={1200}
-            height={298}
-            alt=""
-            aria-hidden
-            className="pointer-events-none absolute -top-2 right-0 hidden h-[115%] w-auto max-w-[52%] object-contain object-right opacity-90 lg:block"
+          {/* Room beside the text from 1280px; clear of the text's 40rem. */}
+          <GovernanceHeroArt
+            hiddenBelow="(max-width: 1279.98px)"
+            sizes="32rem"
+            className="hidden w-[min(32rem,calc(100%-40rem))] min-[1280px]:block"
           />
           <div className="relative z-10 max-w-2xl">
             <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
@@ -192,19 +189,6 @@ export function PlatformHome() {
             <p className="mt-3 text-[15px] text-muted-foreground">
               Govern workspaces, enforce policy, move data and protect Microsoft 365 from one place.
             </p>
-          </div>
-          <div className="pointer-events-none absolute top-1/2 right-10 hidden -translate-y-1/2 items-center gap-3 lg:flex" aria-hidden>
-            {['sharepoint', 'exchange', 'teams', 'onedrive'].map((k, i) => (
-              // eslint-disable-next-line @next/next/no-img-element -- static brand asset
-              <img
-                key={k}
-                src={`/brand/renorisx/v2/${k}-128.webp`}
-                alt=""
-                width={64}
-                height={64}
-                className={cn('size-16 object-contain drop-shadow-sm', i % 2 === 1 && 'translate-y-3')}
-              />
-            ))}
           </div>
         </section>
 

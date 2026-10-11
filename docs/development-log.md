@@ -280,6 +280,19 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 · Governance-network illustration on RENORYS Home too, and on narrower screens (local)
+
+- **Why:** the user found the illustration "completely lost" on Home and the platform. It showed only on the Modern Home, and only at 1330px and wider; RENORYS Home (`/platform`) still had the old clouds and icons.
+- **What:**
+  - A shared `GovernanceHeroArt` (`components/shared/governance-hero-art.tsx`) is used by both welcome banners. It replaces the clouds and the four icons on `/platform`.
+  - It shows from 1240px (Home) and 1280px (`/platform`). Where there isn't room for the whole artwork, object-cover crops it from the left, keeping the shield and the icons right of it.
+  - A CSS mask fades the cropped edge over up to 6rem, growing with how much is cropped, so the uncropped artwork keeps its own soft edge.
+  - Banner heights are unchanged: 160px (Home) and 176px (`/platform`) at 1920/1536/1366/1280.
+- **Not changed:** the Classic theme's Home has no welcome banner, so there is nowhere to put it without adding one.
+- **Rejected:**
+  - A fixed 3rem fade: it dimmed SharePoint when the artwork isn't cropped.
+  - Showing it below about 1240px: the shield would sit under the text.
+
 ### 2026-10-11 · Home welcome banner: the governance-network illustration (local, not deployed)
 
 - **What:** the Modern Home `WelcomeBanner` (`components/dashboard/renorisx-home.tsx`) shows the supplied "Microsoft 365 Governance Network" illustration on the right, in place of the faint clouds and the row of five product icons. The banner's size, padding, radius, background and text are unchanged; the image is absolutely positioned at the banner's height, so the banner's height and the cards below cannot move.
@@ -5336,6 +5349,13 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-11 — Illustration "completely lost": RENORYS Home and narrower screens (local, not deployed)
+
+- Screenshotted localhost: Modern Home showed the artwork at 160px; `/platform` showed the old artwork; Classic Home has no banner.
+- Added `components/shared/governance-hero-art.tsx`. Edited `components/dashboard/renorisx-home.tsx` (`WelcomeBanner` uses it, from 1240px) and `components/platform/platform-home.tsx` (welcome banner uses it, from 1280px; the clouds image and the four product icons removed).
+- `tsc` clean. Playwright screenshots of both banners at 1920/1536/1366/1280: heights unchanged (160 / 176px); the shield and icons are visible at every width.
+- Committed locally; not pushed or deployed. No backend, API or database changes.
 
 ### 2026-10-11 — Merge and deploy the Home banner illustration (user request)
 
