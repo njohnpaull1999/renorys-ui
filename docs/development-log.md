@@ -5324,6 +5324,13 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 — Merge and deploy the RENORYS UI change alone (user request)
+
+- **Scope check:** `origin/master` was `8ba3e01`, an ancestor of `ui/renorys-branding`. The range adds only `aedda75`, `c0a580e`, `6c75c98` (UI) and this note. No files outside `app/`, `components/`, `lib/`, `hooks/`, `public/`, `e2e/tests/`, `docs/`; no `services/`, `migration-manager/`, alembic or workflow files.
+- **Release:** push `ui/renorys-branding`; fast-forward `origin/master`. Only the web app (Vercel) deploys; the API and migration-manager workflows have path filters and aren't triggered.
+- `dev/rjp` was not moved: it holds later log-only commits that aren't on this branch.
+- Results are recorded below.
+
 ### 2026-10-11 — RENORYS logo applied to all pages (local, not pushed)
 
 - **Branch** `ui/renorys-branding`.
