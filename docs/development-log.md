@@ -5337,6 +5337,18 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 — Merge and deploy the Home banner illustration (user request)
+
+- **Scope check:** `origin/master` `7eef67d` was an ancestor of `ui/renorys-branding`. The range adds `9093ac4` and `b71ac62` (log only) and `f68df46`. That is: the banner component, `next.config.mjs` caching rule, `public/brand/renorys/hero-v2/` images, the source PNG under `design/`, and the log. No `services/`, `migration-manager/`, alembic or workflow files.
+- **Pushed:** `ui/renorys-branding`; `origin/master` `7eef67d` → `f68df46` (fast-forward). Only the web app deploys.
+- **Vercel:** Production deployment for `f68df46` succeeded (after the branch Preview).
+- **Live check (polaris.renit.co.uk):**
+  - `hero-v2/governance-network-480.avif` and `-960.webp` return 200 with the right types and `public, max-age=31536000, immutable`. They exist only in this deployment, so the domain is on `f68df46`.
+  - Title "RENORYS | Workspace Governance".
+  - The Home page itself is behind sign-in, so it needs the user's session to view.
+- **CI:** the Web workflow failed at the design-system check on the 2 known `restore-jobs.tsx` violations, the same as on `7eef67d`, `8ba3e01` and `74e17d4`, and not caused by this change. E2E was still running; it has been failing on the Docker Hub `postgres:16` rate limit.
+- No backend, API, database or configuration changes.
+
 ### 2026-10-11 — Home banner illustration and image performance (local, not deployed)
 
 - Two pasted briefs: use the asset package's banner (performance and validation requirements), then a newer "Microsoft 365 Governance Network" image with the critical rule "do not increase the existing welcome banner height by even 1px". The second brief's image and rules were applied.
