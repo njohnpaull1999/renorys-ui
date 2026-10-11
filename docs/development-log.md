@@ -5371,6 +5371,18 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 — Merge and deploy: cloud-flow banner and one Home (user request)
+
+- **Scope check:** `origin/master` `f68df46` was an ancestor of `ui/renorys-branding`. The range adds `74ecf36` (log), `08a8555`, `8511a2f` and `8808e13`: 19 files, frontend, config, assets and docs only; no `services/`, `migration-manager/`, alembic or workflow files.
+- **Local production build:** passed. Reverted its incidental `tsconfig.tsbuildinfo` / `next-env.d.ts` changes.
+- **Pushed:** `ui/renorys-branding`; `origin/master` `f68df46` → `8808e13` (fast-forward). Vercel Production deployment for `8808e13`: success.
+- **Live check (polaris.renit.co.uk):**
+  - `/platform`, `/platform/ai` and `/platform/policies` return 307 to `/`;
+  - `cloud-flow-v1/cloud-flow-{960,1440,1920}.webp` return 200 with `public, max-age=31536000, immutable`; the removed `hero-v2` artwork is 404; `mark-light.webp` is 200.
+  - Home itself is behind sign-in, so it needs the user's session to view.
+- **CI:** the Web workflow failed at the design-system check on the same 2 known `restore-jobs.tsx` violations as the previous releases. E2E was still running (it has been failing on the Docker Hub rate limit).
+- No backend, API, database or auth changes.
+
 ### 2026-10-11 — Platform launcher hidden; Home is the one landing page (local, not deployed)
 
 - Checked what links to `/platform`: only the Modern top bar's "RENORYS Home" link and the launcher's own pages; no E2E test uses it. Read the Next 16 redirects guide (`node_modules/next/dist/docs/01-app/02-guides/redirecting.md`).
