@@ -5379,6 +5379,14 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 — Merge and deploy: Create Workspace plain icons (user request)
+
+- **Scope check:** `origin/master` `8808e13` was an ancestor; the range adds `94b1649` (log) and `8f8e918`: `create-workspace-page.tsx`, the three removed PNGs and the log. No backend, workflow or migration files.
+- **Pushed:** `ui/renorys-branding`; `origin/master` `8808e13` → `8f8e918` (fast-forward). Vercel Production deployment for `8f8e918`: success.
+- **Live check:** Home 200; the removed `workspace-request/governed.png` is 404; `/platform` still redirects (307). The Create Workspace page is behind sign-in, so it needs the user's session to view.
+- **CI:** the Web workflow failed at the design-system check on the 2 known `restore-jobs.tsx` violations, as on previous releases. E2E was still running.
+- No backend, API, database or auth changes.
+
 ### 2026-10-11 — Create Workspace assurance icons simplified (local, not deployed)
 
 - Tried two glow-removal passes on the PNGs in the scratchpad (alpha threshold, then warm-hue removal); neither was clean.
