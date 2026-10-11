@@ -5324,6 +5324,12 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 — Welcome-copy update removed for now (user request)
+
+- The user asked to remove the new welcome copy for now.
+- **Switched the working tree** back to `ui/renorys-branding` (`9093ac4`), whose frontend matches the live site (`origin/master`). The dev server now shows the previous banners ("Microsoft 365 Governance & Data Platform"); checked in the browser on Home and RENORYS Home, with the new copy absent.
+- The new copy stays on the unpushed branch `ui/renorys-welcome-message` (`6358c25`) for later. Nothing was deleted, pushed or deployed.
+
 ### 2026-10-11 — Merge and deploy the RENORYS UI change alone (user request)
 
 - **Scope check:** `origin/master` was `8ba3e01`, an ancestor of `ui/renorys-branding`. The range adds only `aedda75`, `c0a580e`, `6c75c98` (UI) and this note. No files outside `app/`, `components/`, `lib/`, `hooks/`, `public/`, `e2e/tests/`, `docs/`; no `services/`, `migration-manager/`, alembic or workflow files.
