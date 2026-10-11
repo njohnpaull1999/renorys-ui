@@ -280,6 +280,19 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 · Home welcome banner: the governance-network illustration (local, not deployed)
+
+- **What:** the Modern Home `WelcomeBanner` (`components/dashboard/renorisx-home.tsx`) shows the supplied "Microsoft 365 Governance Network" illustration on the right, in place of the faint clouds and the row of five product icons. The banner's size, padding, radius, background and text are unchanged; the image is absolutely positioned at the banner's height, so the banner's height and the cards below cannot move.
+- **Image:** the supplied PNG has the welcome text baked in, so only its artwork is used: crop x 800–2172, y 170–640 (1372×470). A feathered transparency mask hides the embedded heading, chevron and body text, and a smooth fade from x 830 to x 945 makes the left edge blend into the banner's light blue without touching any icon. The shield and the product graphics are not moved or resized relative to each other.
+- **Delivery:** `<picture>` with AVIF then WebP at 480/720/960/1372 w and `sizes="29rem"` (it renders about 464 CSS px wide at every desktop size). `fetchPriority="high"`, not lazy, because it is the desktop LCP element. Under 1330px wide there's no room beside the text, so those screens get a 1px GIF source and download nothing; the banner looks as before there. Files are in the versioned `public/brand/renorys/hero-v2/`, served `public, max-age=31536000, immutable` (`next.config.mjs`). The source PNG is kept, unserved, in `design/brand/renorys-homepage/`.
+- **Rejected:**
+  - The first package's `00_Full_Banner_Original.png`, used briefly, was superseded by the user's newer image and brief before any review.
+  - Full-width or taller artwork: it would need a taller banner, which the brief forbids.
+  - Showing it at 1024–1329px: it would sit under the text or lose the shield.
+  - `<link rel=preload>`: the home renders client-side behind sign-in, so a head preload would also fire on the sign-in screen. `fetchPriority` on the image is enough.
+  - Individual icon crops: per the package README they are not transparent icons.
+- **Follow-ups (not done):** the sidebar's `wordmark-dark.webp` is 62 KB, the largest image on the page, and could be made much smaller without a visible change. Mobile LCP is held back by JavaScript (TBT), not images.
+
 ### 2026-10-11 · The agreed RENORYS logo on every page
 
 - After approving the Home page: "now apply this to all pages".
@@ -5323,6 +5336,22 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-11 — Home banner illustration and image performance (local, not deployed)
+
+- Two pasted briefs: use the asset package's banner (performance and validation requirements), then a newer "Microsoft 365 Governance Network" image with the critical rule "do not increase the existing welcome banner height by even 1px". The second brief's image and rules were applied.
+- **Baseline:** a production build of `b71ac62` on port 3100, Lighthouse 12.8 (scratchpad install, Playwright's Chromium, Modern theme, cold cache each run, 3 runs):
+  - desktop: LCP 1.46–1.73 s, CLS 0.061, 182 KB of images;
+  - mobile: LCP 7.5–8.1 s, TBT 2.5–2.9 s.
+  - Playwright before-screenshots at 1920, 1366, 1280, 1024 and 390: banner 160px tall (246px on phones), cards at 240px (326px).
+  - A separate-worktree build failed (Turbopack refuses a linked `node_modules`); the worktree was removed.
+- **Images:** made with Pillow (+ pillow-avif) in the scratchpad venv. Added `public/brand/renorys/hero-v2/governance-network-{480,720,960,1372}.{avif,webp}` (448 KB in all; one file is served per visit, 18 KB at 1×) and `design/brand/renorys-homepage/governance-network-source.png`. An intermediate `hero-v1` set from the first package was created and then removed, uncommitted.
+- **Edited:** `components/dashboard/renorisx-home.tsx` (`WelcomeBanner` only) and `next.config.mjs` (immutable caching for `hero-v2`).
+- **Checks:** `tsc` clean; design checker unchanged (the 2 known `restore-jobs.tsx` violations).
+  - After-screenshots: banner height and card positions identical at all five widths.
+  - Lighthouse on the final production build: desktop LCP 1.45–1.54 s (the illustration, 18 KB AVIF), CLS 0.051 (the hero no longer shifts anything; the rest is the Recent activity list), 158 KB of images. Mobile: LCP 6.8–7.0 s with 139 KB of images; the illustration isn't downloaded on mobile.
+- Reverted the build's incidental changes to `next-env.d.ts` and `tsconfig.tsbuildinfo`; stopped the port 3100 server.
+- No backend, API, database, auth or deployment changes. Nothing pushed or deployed.
 
 ### 2026-10-11 — Welcome-copy update removed for now (user request)
 

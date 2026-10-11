@@ -12,7 +12,7 @@ import { getAccessReviews, getApprovals, getViolations } from '@/lib/api/governa
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { ToneBadge, type Tone } from '@/components/shared/status'
-import { BRAND_ASSETS, BrandImage } from '@/components/shared/brand-image'
+import { BrandImage } from '@/components/shared/brand-image'
 import { WorkspaceTypeChip, WorkspaceTypeMark } from '@/components/shared/product-marks'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -26,23 +26,46 @@ import {
 
 /* ------------------------------------------------------------------ banner */
 
-/** "Welcome to RenOrisX": light blue, the supplied wave artwork, and the Microsoft 365 products it governs. */
+/**
+ * The governance-network illustration (design/brand/renorys-homepage), cropped
+ * to its artwork: the embedded welcome text is masked out and the left edge
+ * fades to transparent, so it blends into the banner. Versioned folder, cached
+ * for a year (next.config.mjs).
+ */
+const HERO = '/brand/renorys/hero-v2/governance-network'
+const heroSet = (ext: string) => [480, 720, 960, 1372].map((w) => `${HERO}-${w}.${ext} ${w}w`).join(', ')
+/** Below 1330px the text leaves no room for the artwork, so those screens get a 1px GIF instead of downloading it. */
+const BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+/**
+ * Absolutely positioned at the banner's height (2.92:1, about 460px wide), so
+ * the banner's size and text stay exactly as they were. It stops 36rem from
+ * the left, clear of the text; where that leaves less room, object-cover trims
+ * the transparent left edge rather than squash the artwork.
+ */
+const HERO_BOX = 'w-[min(29rem,calc(100%-36rem))]'
+
+/** "Welcome to RENORYS": light blue, with the governance-network artwork on the right. */
 export function WelcomeBanner() {
   return (
     <section
       aria-label="Welcome"
       className="relative min-h-40 overflow-hidden rounded-xl border border-brand/15 bg-gradient-to-r from-card via-brand-muted/50 to-brand-muted px-6 py-7 shadow-xs md:px-8"
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- static brand artwork */}
-      <img
-        src={`${BRAND_ASSETS}/hero-clouds-1200.webp`}
-        alt=""
-        aria-hidden
-        width={1200}
-        height={298}
-        fetchPriority="high"
-        className="pointer-events-none absolute right-0 bottom-0 hidden h-full w-auto max-w-[62%] object-contain object-right-bottom opacity-45 lg:block"
-      />
+      <picture>
+        <source media="(max-width: 1329.98px)" srcSet={BLANK_GIF} />
+        <source type="image/avif" srcSet={heroSet('avif')} sizes="29rem" />
+        <source type="image/webp" srcSet={heroSet('webp')} sizes="29rem" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- static brand artwork, pre-sized variants */}
+        <img
+          src={`${HERO}-960.webp`}
+          alt=""
+          aria-hidden
+          width={1372}
+          height={470}
+          fetchPriority="high"
+          className={cn('pointer-events-none absolute inset-y-0 right-0 hidden h-full object-cover object-right min-[1330px]:block', HERO_BOX)}
+        />
+      </picture>
       <div className="relative z-10 max-w-2xl">
         <h1 className="text-[32px] leading-10 font-bold tracking-tight text-foreground md:text-[36px]">
           {/* The agreed logo's lettering, at the heading's capital height, on its baseline. */}
@@ -52,13 +75,6 @@ export function WelcomeBanner() {
         <p className="mt-2 text-sm text-muted-foreground">
           Govern workspaces, automate operations and protect your Microsoft 365 environment.
         </p>
-      </div>
-      <div aria-hidden className="pointer-events-none absolute top-1/2 right-8 hidden -translate-y-1/2 items-center gap-5 lg:flex xl:right-12 xl:gap-7">
-        <BrandImage name="sharepoint-365" size={64} priority className="size-16 translate-y-3 drop-shadow-md" />
-        <BrandImage name="teams-365" size={64} priority className="size-16 -translate-y-3 drop-shadow-md" />
-        <BrandImage name="copilot" size={64} priority className="size-16 translate-y-2 drop-shadow-md" />
-        <BrandImage name="power-platform" size={64} priority className="size-16 -translate-y-4 drop-shadow-md" />
-        <BrandImage name="onedrive" size={64} priority className="size-16 translate-y-3 drop-shadow-md" />
       </div>
     </section>
   )

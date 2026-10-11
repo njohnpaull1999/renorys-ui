@@ -20,6 +20,10 @@ const nextConfig = {
         source: '/brand/renorisx/v2/:file*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
       },
+      {
+        source: '/brand/renorys/hero-v2/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
     ]
   },
   env: {
