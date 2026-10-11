@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ChevronDown, ChevronRight, CircleHelp, House, LayoutGrid, LogOut, Search, Stethoscope } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleHelp, House, LogOut, Search, Stethoscope } from 'lucide-react'
 import { useMsal } from '@azure/msal-react'
 
 import { cn } from '@/lib/utils'
@@ -80,15 +80,7 @@ export function TopBar({ title, section }: { title: string; section?: string }) 
       </div>
 
       <div className="ml-auto flex items-center gap-1">
-        {/* Back to the RenOrisX platform launcher (Level 1). */}
-        <Link
-          href="/platform"
-          className="hidden shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground xl:flex"
-        >
-          <LayoutGrid className="size-4" aria-hidden />
-          RENORYS Home
-        </Link>
-
+        {/* The "RENORYS Home" launcher link is gone while /platform is hidden (next.config.mjs redirects). */}
         <ConnectionIndicator />
 
         <NotificationBell />

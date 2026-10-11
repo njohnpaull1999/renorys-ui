@@ -280,6 +280,15 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 · One Home: the RENORYS Home launcher (/platform) hidden for now (local)
+
+- **Why:** the user asked why Home and the platform page differ, then: "hide platform for now … when the users click on the home it should land the current home". `/platform` was the 2026-10-04 launcher POC; the main Home has since covered nearly everything it offered.
+- **What:**
+  - `next.config.mjs` `redirects()` sends `/platform` and `/platform/:path*` (the Policies & Compliance sample page and the RENORYS AI preview) to `/` with a temporary 307, so browsers don't remember it.
+  - The Modern top bar's "RENORYS Home" link is removed (`components/app-shell/top-bar.tsx`).
+- **Kept:** the launcher's code (`app/platform`, `components/platform`), so deleting the two redirect rules and restoring the link brings it back. The main Home's tiles, including AI Document Generator, open views inside the app and are unaffected.
+- **Rejected:** deleting the launcher pages ("for now" means reversible); a `redirect()` in each page (the config rule runs before rendering and covers every sub-path in one place).
+
 ### 2026-10-11 · Welcome banners: cloud-flow background across the banner, shield and products in front (local)
 
 - **Why:** the user's brief: the cloud flow must run across the entire banner with no abrupt boundary. The governance shield and the Microsoft 365 icons go in front on the right, using the approved assets. Banner height and the tiles below stay exactly where they are.
@@ -5361,6 +5370,16 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-11 — Platform launcher hidden; Home is the one landing page (local, not deployed)
+
+- Checked what links to `/platform`: only the Modern top bar's "RENORYS Home" link and the launcher's own pages; no E2E test uses it. Read the Next 16 redirects guide (`node_modules/next/dist/docs/01-app/02-guides/redirecting.md`).
+- Edited `next.config.mjs` (temporary redirects) and `components/app-shell/top-bar.tsx` (link and unused `LayoutGrid` import removed).
+- Checks:
+  - `tsc` clean;
+  - `curl`: `/platform`, `/platform/ai` and `/platform/policies` return 307 to `/`;
+  - Playwright: `/platform` and `/platform/ai` land on Home ("Welcome to RENORYS") with no "RENORYS Home" link.
+- Committed locally; not pushed or deployed. No backend, API or database changes.
 
 ### 2026-10-11 — Cloud-flow welcome banners (local, not deployed)
 

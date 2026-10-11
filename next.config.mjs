@@ -26,6 +26,15 @@ const nextConfig = {
       },
     ]
   },
+  // The RENORYS Home launcher (/platform and its Policies and AI previews) is
+  // hidden for now: one Home, the app at /. Temporary (307), so browsers don't
+  // remember it; the launcher's code stays, and removing this brings it back.
+  async redirects() {
+    return [
+      { source: '/platform', destination: '/', permanent: false },
+      { source: '/platform/:path*', destination: '/', permanent: false },
+    ]
+  },
   env: {
     // UI and API ship under one version tag (see `services/api/app/version.py`).
     // Baked in at build time so the homepage can show it — and, by comparing
