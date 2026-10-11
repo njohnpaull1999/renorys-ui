@@ -83,7 +83,7 @@ const migrationTypes: MigrationTypeOption[] = [
     icon: I.onPremises,
     unavailable: {
       status: 'Coming soon',
-      requirement: 'SharePoint On-Premises migration requires the RenOrisX On-Premises Connector.',
+      requirement: 'SharePoint On-Premises migration requires the RENORYS On-Premises Connector.',
     },
   },
 ]
@@ -108,7 +108,7 @@ export function NewMigrationPage({ onStarted }: { onStarted: (job: MigrationJob)
 
   return (
     <div className="flex flex-col gap-6 px-6 py-6">
-      <PageHeader title="Migrations" description="Move content into a governed RenOrisX workspace." />
+      <PageHeader title="Migrations" description="Move content into a governed RENORYS workspace." />
 
       {!isApiConfigured && (
         <Alert>
@@ -258,7 +258,7 @@ function WorkspaceSelect({
 }) {
   return (
     <Field
-      label="Governed RenOrisX workspace"
+      label="Governed RENORYS workspace"
       hint={hint ?? 'Only workspaces whose site has been provisioned are listed.'}
     >
       <select
@@ -531,7 +531,7 @@ export function CreateMigrationForm({
         hint={
           destSiteUrl.trim() && !spDestination ? (
             <span className="text-destructive" data-testid="destination-not-governed">
-              Not a governed workspace&apos;s site. Content can only be migrated into a governed RenOrisX workspace.
+              Not a governed workspace&apos;s site. Content can only be migrated into a governed RENORYS workspace.
             </span>
           ) : spDestination ? (
             <span data-testid="destination-workspace">Governed workspace: {spDestination.displayName}</span>
@@ -655,7 +655,7 @@ export function CreateMigrationForm({
             {fileShare && fsDestKind === 'sharepoint'
               ? 'SharePoint has no Deny, so permissions are rewritten: people get at most what they have ' +
                 'at the source, and where a Deny carves someone out of a group, the rest of the group ' +
-                'gets access through a new security group RenOrisX creates. Anything that would widen ' +
+                'gets access through a new security group RENORYS creates. Anything that would widen ' +
                 'access stops the whole job before a file moves.'
               : fileShare
               ? 'Every file and folder keeps its permissions exactly, Deny entries included, and access ' +

@@ -134,7 +134,7 @@ export function CertificationsPage() {
         />
         <Stat label="Overdue" value={counts.Overdue} tone={counts.Overdue ? 'danger' : undefined} />
         <Stat label="Never certified" value={counts['Not certified']} />
-        <Stat label="Not enrolled" value={counts['Not enrolled']} hint="Not governed by RenOrisX" />
+        <Stat label="Not enrolled" value={counts['Not enrolled']} hint="Not governed by RENORYS" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -264,7 +264,7 @@ function TimeRemaining({
   cadenceDays,
 }: Pick<CertificationView, 'state' | 'daysLeft' | 'remaining' | 'cadenceDays'>) {
   if (state === 'Not enrolled') {
-    return <span className="text-xs text-muted-foreground">Not governed by RenOrisX</span>
+    return <span className="text-xs text-muted-foreground">Not governed by RENORYS</span>
   }
   if (daysLeft === null || remaining === null) {
     return (

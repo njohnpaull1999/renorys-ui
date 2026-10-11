@@ -78,9 +78,9 @@ export const SAMPLE_SCOPE_GROUPS: ScopeGroup[] = [
   {
     id: 'sg-managed',
     name: 'Managed sites',
-    include: [{ kind: 'managedAttribute', name: 'Governed by', value: 'RenOrisX' }],
+    include: [{ kind: 'managedAttribute', name: 'Governed by', value: 'RENORYS' }],
     excludeLocked: ['NoAccess'],
-    description: 'Every site provisioned by RenOrisX.',
+    description: 'Every site provisioned by RENORYS.',
   },
   {
     id: 'sg-external',

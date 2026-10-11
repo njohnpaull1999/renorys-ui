@@ -153,7 +153,7 @@ export function AccessReview({
                 className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  {g.source === 'RenOrisX access group' ? (
+                  {g.source === 'RENORYS access group' ? (
                     <ShieldCheck className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   ) : (
                     <Building2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -232,7 +232,7 @@ export function AccessReview({
                       className="inline-flex h-6 max-w-56 items-center truncate rounded-md border border-border px-1.5 text-xs text-muted-foreground"
                       title={`${g.source}: ${g.group} (${g.role.toLowerCase()})`}
                     >
-                      {g.source === 'RenOrisX access group' ? g.group : `M365 ${g.role.toLowerCase()}`}
+                      {g.source === 'RENORYS access group' ? g.group : `M365 ${g.role.toLowerCase()}`}
                     </span>
                   ))}
                 </div>
@@ -304,7 +304,7 @@ export function StagedChanges({
           <li key={p.upn} className="flex items-center justify-between gap-2 text-xs">
             <span className="text-foreground">
               Remove <strong className="font-medium">{p.name}</strong> from{' '}
-              {p.grants.map((g) => (g.source === 'RenOrisX access group' ? g.group : `${g.group} (${g.role.toLowerCase()}s)`)).join(', ')}
+              {p.grants.map((g) => (g.source === 'RENORYS access group' ? g.group : `${g.group} (${g.role.toLowerCase()}s)`)).join(', ')}
             </span>
             <button onClick={() => onUnstage(p.upn)} className="shrink-0 text-primary hover:underline">
               Undo

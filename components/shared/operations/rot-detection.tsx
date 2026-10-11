@@ -557,7 +557,7 @@ export function RotDetectionPage({ navigate }: { navigate: Navigate }) {
                 }}
               />
               <p className="text-xs text-muted-foreground">
-                Sources available now: a RenOrisX workspace, a SharePoint site, a file share, or an existing assessment
+                Sources available now: a RENORYS workspace, a SharePoint site, a file share, or an existing assessment
                 (choose it above). <span className="font-medium">Entire SharePoint tenant</span>: <Soon>Coming later</Soon>
               </p>
             </Section>
@@ -729,7 +729,7 @@ export function RotDetectionPage({ navigate }: { navigate: Navigate }) {
           <Section title="Approval workflow" description="Not enabled: the approval API and its persistence don't exist yet, so nothing can be approved from here.">
             <ol className="grid gap-2 text-sm md:grid-cols-2 xl:grid-cols-4">
               {[
-                ['RenOrisX identifies ROT candidates', true],
+                ['RENORYS identifies ROT candidates', true],
                 ['The site owner reviews and decides (Keep / Remediate later)', true],
                 ['Archive or Delete requests submitted for approval', false],
                 ['Governance reviews high-risk or sensitive items', false],
@@ -786,7 +786,7 @@ export function RotDetectionPage({ navigate }: { navigate: Navigate }) {
                 />
               )}
               <p className="text-xs text-muted-foreground">
-                Keep and Remediate later are recorded today. Archive will use the RenOrisX archive engine once it's
+                Keep and Remediate later are recorded today. Archive will use the RENORYS archive engine once it's
                 production-ready; Delete will only run with approvals, authorisation, retention and legal-hold checks and
                 revalidation of the file.
               </p>

@@ -255,7 +255,7 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
             <ArchivedWorkspacesList workspaces={workspaces} loading={workspacesLoading} onChanged={refreshWorkspaces} />
             <h2 className="mt-4 text-base font-semibold text-foreground">Files</h2>
             <p className="text-sm text-muted-foreground">
-              Files archived in a workspace, by RenOrisX or in SharePoint. Owners and members can reactivate them.
+              Files archived in a workspace, by RENORYS or in SharePoint. Owners and members can reactivate them.
             </p>
             <ArchivedFilesList workspaces={workspaces} loading={workspacesLoading} />
           </section>
@@ -271,7 +271,7 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
           <section aria-label="Restore jobs" className="flex flex-col gap-3">
             <FormTitle title="Restore jobs" onBack={back} backLabel="Archive & Restore" />
             <p className="text-sm text-muted-foreground">
-              Sites brought back from Microsoft 365 Archive, by owners in RenOrisX or in SharePoint. The people who
+              Sites brought back from Microsoft 365 Archive, by owners in RENORYS or in SharePoint. The people who
               started a restore and the workspace&apos;s owners are notified when it&apos;s back.
             </p>
             <RestoreJobsList onShowArchived={() => setView('archived')} />
@@ -337,7 +337,7 @@ function Overview({ onSelect, m365Available }: { onSelect: (view: View) => void;
             testId="blob-archive-card"
             icon={Cloud}
             tint="teal"
-            title="RenOrisX Blob Archive"
+            title="RENORYS Blob Archive"
             description="Move selected SharePoint content to Azure archive storage for long-term storage and future storage optimisation."
             location="Content is archived to Azure storage"
             available={blobArchiveAvailable}
@@ -771,7 +771,7 @@ function M365FilesForm({
 
       <PreviewNotice>
         Microsoft 365 Archive is coming soon. This preview shows its settings: nothing is archived or sent, and
-        RenOrisX doesn&apos;t connect to Microsoft 365 from this page.
+        RENORYS doesn&apos;t connect to Microsoft 365 from this page.
       </PreviewNotice>
 
       <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
@@ -806,7 +806,7 @@ function M365FilesForm({
         <div className="flex flex-col gap-3 rounded-lg border border-primary/15 bg-brand-muted/50 p-3 lg:flex-row lg:items-center">
           <p className="flex flex-1 items-start gap-2.5 text-[13px] text-foreground/80">
             <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-            RenOrisX will track each archived file, report on it and record who archived it. Until then, nothing in
+            RENORYS will track each archived file, report on it and record who archived it. Until then, nothing in
             SharePoint is changed from this page.
           </p>
           <FormActions onBack={onBack} label="Archive files" available={false} />
@@ -878,7 +878,7 @@ function M365SiteForm({
 
       <PreviewNotice>
         Microsoft 365 Archive is coming soon. This preview shows its settings: no site is archived or sent, and
-        RenOrisX doesn&apos;t connect to Microsoft 365 from this page.
+        RENORYS doesn&apos;t connect to Microsoft 365 from this page.
       </PreviewNotice>
 
       <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
@@ -991,20 +991,20 @@ function ArchiveForm({ onBack }: { onBack: () => void }) {
 
   return (
     <form
-      aria-label="RenOrisX Blob Archive: files"
+      aria-label="RENORYS Blob Archive: files"
       onSubmit={(e) => e.preventDefault()}
       className="flex w-full flex-col gap-4"
     >
       <div className="flex flex-col gap-1">
-        <FormTitle title="RenOrisX Blob Archive: files" onBack={onBack} backLabel="Archive & Restore" />
+        <FormTitle title="RENORYS Blob Archive: files" onBack={onBack} backLabel="Archive & Restore" />
         <p className="text-sm text-muted-foreground">
           Archive SharePoint content to Azure Blob storage, with the details needed to find it and restore it later.
         </p>
       </div>
 
       <PreviewNotice>
-        RenOrisX Blob Archive is coming soon. This preview shows its settings: nothing is archived or sent, and
-        RenOrisX doesn&apos;t connect to Azure from this page. Replacing or deleting the originals after archiving
+        RENORYS Blob Archive is coming soon. This preview shows its settings: nothing is archived or sent, and
+        RENORYS doesn&apos;t connect to Azure from this page. Replacing or deleting the originals after archiving
         is a future capability.
       </PreviewNotice>
 
@@ -1107,7 +1107,7 @@ function ArchiveForm({ onBack }: { onBack: () => void }) {
         <div className="flex flex-col gap-3 rounded-lg border border-primary/15 bg-brand-muted/50 p-3 lg:flex-row lg:items-center">
           <p className="flex flex-1 items-start gap-2.5 text-[13px] text-foreground/80">
             <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-            RenOrisX will track each file&apos;s SharePoint location, dates, authors and governance details so it
+            RENORYS will track each file&apos;s SharePoint location, dates, authors and governance details so it
             can be found and restored later. Until then, nothing in SharePoint is changed from this page.
           </p>
           <FormActions onBack={onBack} label="Archive files" available={blobArchiveAvailable} />

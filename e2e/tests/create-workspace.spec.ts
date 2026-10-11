@@ -54,7 +54,7 @@ test.describe('dashboard', () => {
     const calls = recordApiCalls(page)
     await page.goto('/')
 
-    await expect(page.getByRole('heading', { level: 1, name: /Welcome to RenOrisX/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /Welcome to RENORYS/ })).toBeVisible()
 
     // The banner only renders when the app has no API configured or cannot
     // reach it. Its absence is the assertion that this is live data.

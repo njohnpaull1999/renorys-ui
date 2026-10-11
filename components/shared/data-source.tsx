@@ -21,7 +21,7 @@ export function DataSourceBanner({ error }: { error?: string | null }) {
         tone="warning"
         icon={<Plug className="size-4" />}
         title="No governance service configured"
-        detail="Set NEXT_PUBLIC_POLARIS_API_URL to the RenOrisX API and redeploy — Next.js inlines it at build time, so adding it without rebuilding changes nothing. Until then there is nothing to show."
+        detail="Set NEXT_PUBLIC_POLARIS_API_URL to the RENORYS API and redeploy — Next.js inlines it at build time, so adding it without rebuilding changes nothing. Until then there is nothing to show."
       />
     )
   }

@@ -104,7 +104,7 @@ export function NoDeletionNote({ className }: { className?: string }) {
       <ShieldCheck />
       <AlertTitle>Nothing is deleted automatically — review and act in the source</AlertTitle>
       <AlertDescription>
-        Assessment and ROT results are recommendations only. Polaris never removes, moves or archives content because of
+        Assessment and ROT results are recommendations only. RENORYS never removes, moves or archives content because of
         them; record your decision here and make any change in SharePoint, OneDrive or the file share.
       </AlertDescription>
     </Alert>
@@ -157,7 +157,7 @@ export function SourcePicker({
       <Tabs value={value.kind} onValueChange={(kind) => onChange({ ...value, kind: kind as AssessmentSourceKind })}>
         <TabsList aria-label="Source type">
           <TabsTrigger value="workspace" disabled={disabled}>
-            <LayoutGrid /> Polaris workspace
+            <LayoutGrid /> RENORYS workspace
           </TabsTrigger>
           <TabsTrigger value="sharepoint" disabled={disabled}>
             <Globe /> SharePoint site

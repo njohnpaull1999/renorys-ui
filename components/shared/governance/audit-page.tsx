@@ -121,7 +121,7 @@ export function AuditPage(_: { navigate: Navigate }) {
   return (
     <GovernancePage
       title="Audit log"
-      description="Every governed action recorded by RenOrisX — who did what, to which workspace, and when. Newest first."
+      description="Every governed action recorded by RENORYS — who did what, to which workspace, and when. Newest first."
       actions={
         <>
           <RefreshButton onClick={reload} loading={loading} />

@@ -672,7 +672,7 @@ export function LiveCreateFlow({
     <div className="fixed inset-0 z-50 flex flex-col bg-background animate-in fade-in duration-200">
       <FlowHeader
         title="Create a workspace"
-        subtitle="Guided by RenOrisX · checked by the governance service"
+        subtitle="Guided by RENORYS · checked by the governance service"
         onClose={onClose}
       >
         {liveSummary.available && (

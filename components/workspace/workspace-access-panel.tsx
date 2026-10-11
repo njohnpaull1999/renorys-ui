@@ -259,7 +259,7 @@ export function WorkspaceAccessPanel({
         )
       })}
       {access.entries.length === 0 && (
-        <p className="text-sm text-muted-foreground">Nobody has access through anything RenOrisX manages.</p>
+        <p className="text-sm text-muted-foreground">Nobody has access through anything RENORYS manages.</p>
       )}
       <p className="flex items-start gap-2.5 rounded-lg border border-primary/15 bg-brand-muted/50 px-3.5 py-2.5 text-[13px] text-foreground/80">
         <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />

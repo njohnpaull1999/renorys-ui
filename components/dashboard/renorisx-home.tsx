@@ -44,8 +44,7 @@ export function WelcomeBanner() {
       />
       <div className="relative z-10 max-w-2xl">
         <h1 className="text-[32px] leading-10 font-bold tracking-tight text-foreground md:text-[36px]">
-          Welcome to <span className="text-foreground">RenOris</span>
-          <span className="text-primary">X</span>
+          Welcome to REN<span className="text-primary">O</span>RYS
         </h1>
         <p className="mt-1 text-lg font-medium text-foreground/80">Microsoft 365 Governance &amp; Data Platform</p>
         <p className="mt-2 text-sm text-muted-foreground">

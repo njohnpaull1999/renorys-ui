@@ -69,7 +69,7 @@ const SERVICES: Service[] = [
   {
     id: 'ai',
     icon: '/brand/renorisx/v2/ai-128.webp',
-    title: 'RenOrisX AI',
+    title: 'RENORYS AI',
     description: 'AI-powered enterprise knowledge, document intelligence, search and assistant capabilities.',
     pills: [{ label: 'UI preview', tone: 'next' }],
     href: '/platform/ai',
@@ -184,7 +184,9 @@ export function PlatformHome() {
             className="pointer-events-none absolute -top-2 right-0 hidden h-[115%] w-auto max-w-[52%] object-contain object-right opacity-90 lg:block"
           />
           <div className="relative z-10 max-w-2xl">
-            <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">Welcome to RenOrisX</h1>
+            <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+              Welcome to REN<span className="text-primary">O</span>RYS
+            </h1>
             <p className="mt-1 text-lg font-semibold text-foreground/80">Microsoft 365 Governance &amp; Data Platform</p>
             <p className="mt-3 text-[15px] text-muted-foreground">
               Govern workspaces, enforce policy, move data and protect Microsoft 365 from one place.

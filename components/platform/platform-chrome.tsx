@@ -50,7 +50,7 @@ const MAIN: NavLink[] = [
   { id: 'migration', label: 'Migration', icon: ArrowLeftRight, href: '/?view=migrations', external: true },
   { id: 'archive', label: 'Archive & Restore', icon: Archive, href: '/?view=archive-restore', external: true },
   { id: 'insights', label: 'Insights & Risk', icon: BarChart3, badge: 'Planned' },
-  { id: 'ai', label: 'RenOrisX AI', icon: WandSparkles, href: '/platform/ai', badge: 'Preview' },
+  { id: 'ai', label: 'RENORYS AI', icon: WandSparkles, href: '/platform/ai', badge: 'Preview' },
 ]
 
 const ADMIN: NavLink[] = [
@@ -105,14 +105,14 @@ export function PlatformChrome({
   return (
     <div className="flex min-h-svh bg-canvas">
       <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col bg-sidebar px-3 py-4 md:flex">
-        <Link href="/platform" className="mb-5 flex items-center gap-2.5 px-1.5" aria-label="RenOrisX Home">
+        <Link href="/platform" className="mb-5 flex items-center gap-2.5 px-1.5" aria-label="RENORYS Home">
           <PolarisXMark className="size-9" />
           <span className="grid leading-tight">
             <PolarisXWordmark className="text-xl text-sidebar-accent-foreground" />
             <span className="text-[11px] text-sidebar-foreground/60">Cloud Governance</span>
           </span>
         </Link>
-        <nav aria-label="RenOrisX" className="flex flex-1 flex-col gap-1">
+        <nav aria-label="RENORYS" className="flex flex-1 flex-col gap-1">
           {MAIN.map((item) => (
             <NavItem key={item.id} item={item} active={item.id === section} />
           ))}
@@ -130,7 +130,7 @@ export function PlatformChrome({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-end gap-2 border-b border-border/70 bg-card/90 px-4 backdrop-blur md:px-6">
-          <Link href="/platform" className="mr-auto flex items-center gap-2 md:hidden" aria-label="RenOrisX Home">
+          <Link href="/platform" className="mr-auto flex items-center gap-2 md:hidden" aria-label="RENORYS Home">
             <PolarisXMark className="size-7" />
             <PolarisXWordmark className="text-base text-foreground" />
           </Link>

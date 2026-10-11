@@ -233,7 +233,7 @@ export function WorkspaceAccessPanel({
         )
       })}
       {access.entries.length === 0 && (
-        <p className="text-sm text-muted-foreground">Nobody has access through anything RenOrisX manages.</p>
+        <p className="text-sm text-muted-foreground">Nobody has access through anything RENORYS manages.</p>
       )}
       <p className="text-xs text-muted-foreground">
         {access.minimumOwners > 1

@@ -168,7 +168,7 @@ export function AccessGovernancePage(_: { navigate: Navigate }) {
                   <span className="inline-flex items-center gap-1">
                     Owners / members
                     <InfoTip label="About owners and members">
-                      As recorded in RenOrisX. Manage Workspace → Access reads the live list from Microsoft 365.
+                      As recorded in RENORYS. Manage Workspace → Access reads the live list from Microsoft 365.
                     </InfoTip>
                   </span>
                 </TableHead>

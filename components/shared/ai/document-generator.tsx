@@ -83,7 +83,7 @@ export function AiDocumentGeneratorPage(_: { navigate: Navigate }) {
         <Alert>
           <AlertTitle>No API configured</AlertTitle>
           <AlertDescription>
-            Set NEXT_PUBLIC_POLARIS_API_URL to the RenOrisX API to use the AI Document Generator.
+            Set NEXT_PUBLIC_POLARIS_API_URL to the RENORYS API to use the AI Document Generator.
           </AlertDescription>
         </Alert>
       )}

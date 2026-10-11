@@ -280,6 +280,27 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 · RENORYS branding (frontend display only) and the shield favicon
+
+- **Name:**
+  - Every user-visible "RenOrisX" is now "RENORYS", in Modern and Classic: page text, titles, nav ("RENORYS Home", "RENORYS AI"), tooltips, empty states, error messages, the diagnostics page, the version footer, sign-in, and the mock "access group" label (used consistently).
+  - Leftover visible "Polaris" product mentions also changed: agent pages, taxonomy, assessment, restore jobs, the create flow, and the theme names "RENORYS Classic" / "RENORYS Modern".
+  - `displayText` now shows the product name in API text as RENORYS.
+  - The wordmark and both welcome headings render "REN**O**RYS" with the O in the brand blue (formerly the blue X).
+- **Tab title:** "RENORYS | Workspace Governance". The description also says RENORYS. REN-IT attribution and "Create. Govern. Protect." are unchanged.
+- **Favicon** (from the existing blue shield `public/brand/renorisx/policies.png`, the Policies & Compliance art):
+  - Its transparent centre is filled white (flood fill from the middle; the outside stays transparent), so it stays blue-and-white on dark tab bars.
+  - Files: `app/favicon.ico` (16/32/48), `app/icon.png` (256), `app/apple-icon.png` (180, on white).
+  - The star `app/icon.svg` was removed, along with four unused template icons in `public/` (`icon.svg`, `icon-dark/light-32x32.png`, `apple-icon.png`), so no star or placeholder can be picked up as a tab icon.
+  - There is no web manifest in the app, so there is no PWA name to change.
+  - PNG/ICO rather than SVG: the source is a raster image (256px) with no vector original, and wrapping it in SVG would add nothing.
+- **Unchanged:**
+  - comments and identifiers (`PolarisXMark`, `PolarisXWordmark`, file names like `renorisx-home.tsx`);
+  - the `X-Polaris-User` header, environment variables, storage keys (`polaris-ui-theme`), routes and API calls;
+  - real tenant names ("Polaris Workspace Governance", "Polaris Migration POC …") and the protected names in `lib/branding.ts`;
+  - all backend, database, infrastructure and deployment files.
+  - The main logo symbol is unchanged (the star in Modern, the tile in Classic), as asked.
+
 ### 2026-10-10 · Visible product name: PolarisX → RenOrisX (frontend text only)
 
 - **What:**
@@ -5272,6 +5293,18 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-11 — RENORYS branding: implemented and tested locally (not pushed)
+
+- **Branch** `ui/renorys-branding` from `origin/master` (`8ba3e01`); the working tree was clean.
+- **Edits:** a scripted rename of visible text only (`renorys_text.py`, scratchpad); then hand edits for the split wordmark and headings, the tab title, `displayText` and leftover "Polaris" text. 62 frontend files plus the e2e heading check; icons regenerated with Pillow.
+- **Diff review:** only name swaps and the heading restructure; no files outside `app/`, `components/`, `lib/`, `hooks/`, `public/`, `e2e/`.
+- **Checks:**
+  - tsc clean; design check: the 2 known violations; build OK (twice; the second after removing the public icons).
+  - E2E: 7 passed, 1 skipped.
+  - Browser: title "RENORYS | Workspace Governance"; head links only `/favicon.ico` (48x48 listed), `/icon.png` (256), `/apple-icon.png` (180); served 200 with the right types; `/icon.svg` now 404; no old names on screen in either theme; no page errors.
+  - Screenshots: `renorys-brand-modern.png`, `renorys-brand-classic.png`, `favicon-preview.png`, `renorys-tab-preview.png` (a composite from the served icon and title; headless browsers can't capture the real tab strip).
+- Committed locally only. Not pushed, merged or deployed.
 
 ### 2026-10-10 — RenOrisX branding + sidebar indentation: one release
 

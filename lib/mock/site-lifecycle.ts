@@ -69,7 +69,7 @@ export interface Person {
 
 export interface AccessGrant {
   group: string
-  source: 'Microsoft 365 group' | 'RenOrisX access group'
+  source: 'Microsoft 365 group' | 'RENORYS access group'
   role: AccessRole
   members: string[]
 }
@@ -99,8 +99,8 @@ function m365(name: string, owners: string[], members: string[]): AccessGrant[] 
 
 function polarisGroups(name: string, owners: string[], members: string[]): AccessGrant[] {
   return [
-    { group: `sg-${name}-Owners`, source: 'RenOrisX access group', role: 'Owner', members: owners },
-    { group: `sg-${name}-Members`, source: 'RenOrisX access group', role: 'Member', members },
+    { group: `sg-${name}-Owners`, source: 'RENORYS access group', role: 'Owner', members: owners },
+    { group: `sg-${name}-Members`, source: 'RENORYS access group', role: 'Member', members },
   ]
 }
 
@@ -463,7 +463,7 @@ export const campaigns: Campaign[] = [
   {
     id: 'camp-2026-legacy',
     name: 'Legacy site onboarding',
-    scope: 'Sites created outside RenOrisX',
+    scope: 'Sites created outside RENORYS',
     reviewers: 'IT governance team',
     starts: '2026-10-01',
     ends: '2026-12-31',

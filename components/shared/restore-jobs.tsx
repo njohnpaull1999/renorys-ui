@@ -156,7 +156,7 @@ export function RestoreJobsList({ onShowArchived }: { onShowArchived?: () => voi
                       {r.workspaceName}
                     </button>
                     <span className="block truncate text-xs text-muted-foreground">
-                      {r.startedBy ? `by ${r.startedBy}` : 'Outside Polaris'} · from {r.fromState.toLowerCase()}
+                      {r.startedBy ? `by ${r.startedBy}` : 'Outside RENORYS'} · from {r.fromState.toLowerCase()}
                     </span>
                   </td>
                   <td className="px-3 py-2.5">

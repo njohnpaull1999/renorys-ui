@@ -157,7 +157,7 @@ export function CreateAgentPage({ navigate }: { navigate: Navigate }) {
 
   if (created) {
     return (
-      <Page title="Create agent" description="Your agent has been recorded in Polaris.">
+      <Page title="Create agent" description="Your agent has been recorded in RENORYS.">
         <div className="flex max-w-2xl flex-col gap-4 rounded-xl border border-border/70 bg-card p-5" data-testid="agent-created">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-foreground">{created.name}</h2>

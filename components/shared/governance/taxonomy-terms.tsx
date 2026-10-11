@@ -80,7 +80,7 @@ function TermSetEditor({ termSet, onChanged }: { termSet: TermSet; onChanged: (t
         <span>{termSet.description}</span>
         <ToneBadge tone="neutral">{termSet.multiValue ? 'Several terms per workspace' : 'One term per workspace'}</ToneBadge>
         <ToneBadge tone={readOnly ? 'governance' : 'info'}>
-          {readOnly ? 'SharePoint Term Store' : 'Polaris term store'}
+          {readOnly ? 'SharePoint Term Store' : 'RENORYS term store'}
         </ToneBadge>
         <span>
           {active} active · {termSet.terms.length - active} deprecated

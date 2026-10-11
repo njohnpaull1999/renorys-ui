@@ -135,7 +135,7 @@ function fallbackMessage(status: number): string {
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (!isApiConfigured) {
     throw new ApiError(
-      'No API is configured. Set NEXT_PUBLIC_POLARIS_API_URL to the RenOrisX API origin.',
+      'No API is configured. Set NEXT_PUBLIC_POLARIS_API_URL to the RENORYS API origin.',
       0,
     )
   }
@@ -160,7 +160,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     // browser blocked the response because the origin is not in the service's
     // CORS allow-list. Say both rather than reporting a bare "failed to fetch".
     throw new ApiError(
-      `Could not reach the RenOrisX API at ${API_BASE_URL}. It may be unreachable, ` +
+      `Could not reach the RENORYS API at ${API_BASE_URL}. It may be unreachable, ` +
         'or this origin may not be in its CORS_ORIGINS allow-list.',
       0,
       cause instanceof Error ? cause.message : undefined,

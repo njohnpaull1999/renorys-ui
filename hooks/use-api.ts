@@ -53,7 +53,7 @@ export function useApi<T>(
         setError(
           cause instanceof ApiError
             ? cause.message
-            : 'Unexpected error talking to the RenOrisX API.',
+            : 'Unexpected error talking to the RENORYS API.',
         )
       })
       .finally(() => {
@@ -145,7 +145,7 @@ export function usePolling<T>(
         errorRef.current?.(
           cause instanceof ApiError
             ? cause.message
-            : 'Lost contact with the RenOrisX API while provisioning.',
+            : 'Lost contact with the RENORYS API while provisioning.',
         )
       }
     }

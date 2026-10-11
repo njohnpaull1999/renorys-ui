@@ -51,7 +51,7 @@ export function AiModule() {
           {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
           <img src="/brand/renorisx/ai.png" alt="" width={48} height={48} className="size-12 object-contain" />
           <div>
-            <h1 className="text-[26px] leading-8 font-semibold tracking-tight text-foreground">RenOrisX AI</h1>
+            <h1 className="text-[26px] leading-8 font-semibold tracking-tight text-foreground">RENORYS AI</h1>
             <p className="text-sm text-muted-foreground">
               Turn enterprise knowledge into trusted answers, structured insight and controlled business documents.
             </p>
@@ -67,7 +67,7 @@ export function AiModule() {
           </p>
         </div>
 
-        <nav aria-label="RenOrisX AI" className="flex gap-1 overflow-x-auto border-b border-border/70 [scrollbar-width:none]">
+        <nav aria-label="RENORYS AI" className="flex gap-1 overflow-x-auto border-b border-border/70 [scrollbar-width:none]">
           {NAV.map((n) => {
             const Icon = n.icon
             const active = view === n.id
@@ -107,7 +107,7 @@ export function AiModule() {
 
 function AiHome({ onGo }: { onGo: (v: AiView) => void }) {
   const cards: { view: AiView; icon: LucideIcon; title: string; body: string; action: string }[] = [
-    { view: 'ask', icon: MessagesSquare, title: 'Ask RenOrisX AI', body: 'Ask questions across your authorised Microsoft 365 knowledge.', action: 'Ask a question' },
+    { view: 'ask', icon: MessagesSquare, title: 'Ask RENORYS AI', body: 'Ask questions across your authorised Microsoft 365 knowledge.', action: 'Ask a question' },
     { view: 'extract', icon: FileSearch, title: 'Extract & Analyse', body: 'Extract structured information from documents, images, recordings and meeting content.', action: 'Start analysis' },
     { view: 'generate', icon: FileOutput, title: 'Generate Document', body: 'Create controlled business documents using approved templates and verified source information.', action: 'Create document' },
   ]
@@ -144,7 +144,7 @@ function AiHome({ onGo }: { onGo: (v: AiView) => void }) {
         <LibraryBig className="size-6 shrink-0 text-primary" aria-hidden /> {/* design-ok: section icon */}
         <span className="flex flex-1 flex-col">
           <span className="text-base font-semibold text-foreground">Template Library</span>
-          <span className="text-sm text-muted-foreground">Browse and manage approved RenOrisX AI document templates.</span>
+          <span className="text-sm text-muted-foreground">Browse and manage approved RENORYS AI document templates.</span>
         </span>
         <ArrowRight className="size-5 text-muted-foreground" aria-hidden />
       </button>

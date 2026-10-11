@@ -86,7 +86,7 @@ export function TopBar({ title, section }: { title: string; section?: string }) 
           className="hidden shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground xl:flex"
         >
           <LayoutGrid className="size-4" aria-hidden />
-          RenOrisX Home
+          RENORYS Home
         </Link>
 
         <ConnectionIndicator />

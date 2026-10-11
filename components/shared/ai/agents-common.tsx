@@ -447,7 +447,7 @@ export function KnowledgeSourceForm({
           </Field>
         )}
         {kind === 'workspace' && (
-          <Field label="Workspace" hint="Workspaces governed by Polaris.">
+          <Field label="Workspace" hint="Workspaces governed by RENORYS.">
             <select className={selectClass} value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)}>
               <option value="">Choose a workspace…</option>
               {workspaces.map((w) => (
@@ -494,8 +494,8 @@ export function CopilotStudioNotice({ className }: { className?: string }) {
       <Info aria-hidden />
       <AlertTitle>Copilot Studio connection: not configured</AlertTitle>
       <AlertDescription>
-        The agent is a Polaris-managed record. Provisioning steps are simulated until Copilot Studio is connected;
-        governance, ownership, audience and audit are real and stored by Polaris.
+        The agent is a RENORYS-managed record. Provisioning steps are simulated until Copilot Studio is connected;
+        governance, ownership, audience and audit are real and stored by RENORYS.
       </AlertDescription>
     </Alert>
   )

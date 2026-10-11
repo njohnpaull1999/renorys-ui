@@ -442,7 +442,7 @@ export function AskView() {
           </ol>
         </div>
         <div className="flex items-center gap-2 rounded-xl border border-input bg-background px-3 py-2">
-          <input disabled placeholder="Ask about your authorised Microsoft 365 knowledge…" className="flex-1 bg-transparent text-sm outline-none" aria-label="Ask RenOrisX AI" />
+          <input disabled placeholder="Ask about your authorised Microsoft 365 knowledge…" className="flex-1 bg-transparent text-sm outline-none" aria-label="Ask RENORYS AI" />
           <Button size="icon-sm" disabled aria-label="Send"><ArrowUp /></Button>
         </div>
         <SampleNote>Example conversation: answers will only ever use content you are authorised to see, with citations.</SampleNote>

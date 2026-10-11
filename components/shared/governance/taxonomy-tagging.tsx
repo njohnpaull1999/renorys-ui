@@ -160,7 +160,7 @@ export function TagWorkspacePanel({ termSets, onSaved }: { termSets: TermSet[]; 
               <TooltipTrigger render={<Button onClick={save} disabled={!canTag || saving} />}>
                 <Save /> {saving ? 'Saving…' : 'Save tags'}
               </TooltipTrigger>
-              <TooltipContent>Saves the workspace&apos;s tags in Polaris. The change is audited.</TooltipContent>
+              <TooltipContent>Saves the workspace&apos;s tags in RENORYS. The change is audited.</TooltipContent>
             </Tooltip>
             {savedNote && <span className="text-sm text-muted-foreground">{savedNote}</span>}
           </div>

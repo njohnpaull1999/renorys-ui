@@ -128,8 +128,8 @@ export function AiOverviewPage({ navigate }: { navigate: Navigate }) {
             <CardTitle>What are agents?</CardTitle>
             <CardDescription>
               An agent is a Copilot assistant grounded in chosen knowledge — SharePoint sites, libraries, files,
-              Dataverse, websites or Polaris workspaces — that answers, summarises or drafts for a defined audience.
-              Polaris records who owns it, what it can reach and who can use it, and keeps that under review.
+              Dataverse, websites or RENORYS workspaces — that answers, summarises or drafts for a defined audience.
+              RENORYS records who owns it, what it can reach and who can use it, and keeps that under review.
             </CardDescription>
           </CardHeader>
           <CardContent>

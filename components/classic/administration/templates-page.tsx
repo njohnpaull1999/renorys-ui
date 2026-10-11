@@ -117,7 +117,7 @@ export function TemplatesPage() {
     <div className="flex flex-1 flex-col gap-6 p-6">
       <SectionHeader
         title="Templates"
-        description="The site templates Polaris applies to every new site of their workspace type. In SharePoint they’re hidden from everyone but administrators, so only Polaris applies them."
+        description="The site templates RENORYS applies to every new site of their workspace type. In SharePoint they’re hidden from everyone but administrators, so only RENORYS applies them."
         action={
           <Button variant="outline" onClick={templates.refresh} disabled={templates.loading}>
             <RefreshCw data-icon="inline-start" />

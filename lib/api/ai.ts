@@ -180,7 +180,7 @@ export async function downloadDraft(id: string, format: ExportFormat): Promise<s
       cache: 'no-store',
     })
   } catch (cause) {
-    throw new ApiError('Could not reach the RenOrisX API to download the file.', 0, String(cause))
+    throw new ApiError('Could not reach the RENORYS API to download the file.', 0, String(cause))
   }
   if (!response.ok) {
     let detail: string | undefined

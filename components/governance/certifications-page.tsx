@@ -235,7 +235,7 @@ export function CertificationsPage() {
         <SummaryCard icon={Clock3} tone="warning" label={`Due in ${DUE_SOON_DAYS} days`} value={counts['Due soon']} hint="Needs attention" active={filter === 'Due soon'} onClick={() => pick('Due soon')} />
         <SummaryCard icon={CircleAlert} tone="danger" label="Overdue" value={counts.Overdue} hint="Certification expired" active={filter === 'Overdue'} onClick={() => pick('Overdue')} />
         <SummaryCard icon={Ban} tone="neutral" label="Never certified" value={counts['Not certified']} hint="Not yet reviewed" active={filter === 'Not certified'} onClick={() => pick('Not certified')} />
-        <SummaryCard icon={UsersRound} tone="governance" label="Not enrolled" value={counts['Not enrolled']} hint="Not governed by RenOrisX" active={filter === 'Not enrolled'} onClick={() => pick('Not enrolled')} />
+        <SummaryCard icon={UsersRound} tone="governance" label="Not enrolled" value={counts['Not enrolled']} hint="Not governed by RENORYS" active={filter === 'Not enrolled'} onClick={() => pick('Not enrolled')} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -307,7 +307,7 @@ function TimeRemaining({
   cadenceDays,
 }: Pick<CertificationView, 'state' | 'daysLeft' | 'remaining' | 'cadenceDays'>) {
   if (state === 'Not enrolled') {
-    return <span className="text-xs text-muted-foreground">Not governed by RenOrisX</span>
+    return <span className="text-xs text-muted-foreground">Not governed by RENORYS</span>
   }
   if (daysLeft === null || remaining === null) {
     return (

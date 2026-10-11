@@ -111,7 +111,7 @@ export function SettingsPage(_: { navigate: Navigate }) {
           <Row label="Governance API" tip="NEXT_PUBLIC_POLARIS_API_URL, set at build time.">
             {isApiConfigured ? <span className="max-w-64 truncate font-mono text-xs">{API_BASE_URL}</span> : <ToneBadge tone="warning">Not configured</ToneBadge>}
           </Row>
-          <Row label="Data source" tip="Live: read from the governance service. RenOrisX never shows sample data in place of real data.">
+          <Row label="Data source" tip="Live: read from the governance service. RENORYS never shows sample data in place of real data.">
             {!isApiConfigured ? (
               <ToneBadge tone="warning">None</ToneBadge>
             ) : loading && !loaded ? (
@@ -144,7 +144,7 @@ export function SettingsPage(_: { navigate: Navigate }) {
           </Row>
         </Section>
 
-        <Section title="Microsoft 365" description="What RenOrisX can read and change in your tenant.">
+        <Section title="Microsoft 365" description="What RENORYS can read and change in your tenant.">
           <Row label="App registration" tip="AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET. Needed to read users, groups and sites.">
             <Flag on={s?.graphCredentialsPresent} onText="Configured" offText="Not configured" offTone="warning" />
           </Row>

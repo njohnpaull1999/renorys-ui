@@ -158,7 +158,7 @@ export function TemplatesPage() {
       <ListPageHeader
         icon={Layers}
         title="Templates"
-        description="Pre-configured templates that RenOrisX applies to new sites in your workspaces."
+        description="Pre-configured templates that RENORYS applies to new sites in your workspaces."
         actions={
           <Button size="lg" className="px-4" onClick={templates.refresh} disabled={templates.loading}>
             <RefreshCw className={cn(templates.loading && 'animate-spin')} aria-hidden />
@@ -171,8 +171,8 @@ export function TemplatesPage() {
       <div className="flex items-center gap-3 rounded-xl border border-primary/15 bg-brand-muted/50 px-4 py-2.5 text-[13px] text-foreground/80">
         <Info className="size-4 shrink-0 text-primary" aria-hidden />
         <p>
-          RenOrisX applies these templates automatically to new sites. In SharePoint they&apos;re hidden from
-          everyone except administrators, so only RenOrisX applies them.
+          RENORYS applies these templates automatically to new sites. In SharePoint they&apos;re hidden from
+          everyone except administrators, so only RENORYS applies them.
         </p>
       </div>
 

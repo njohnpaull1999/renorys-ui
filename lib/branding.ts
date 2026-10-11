@@ -3,7 +3,7 @@
  *
  * The API, the migration engine and stored records still say "Polaris" in
  * some human-readable messages (errors, step labels, audit details). The
- * product is shown as RenOrisX, so text is passed through `displayText` at
+ * product is shown as RENORYS, so text is passed through `displayText` at
  * the point it is rendered. The source value is never changed: this returns
  * a new string and nothing is written back.
  *
@@ -55,6 +55,6 @@ export function displayText(text: string | null | undefined): string | null | un
   const isProtected = (at: number) => protectedRanges.some(([s, e]) => at >= s && at < e)
 
   return text.replace(PRODUCT_NAME, (match, offset: number) =>
-    isProtected(offset) ? match : 'RenOrisX',
+    isProtected(offset) ? match : 'RENORYS',
   )
 }

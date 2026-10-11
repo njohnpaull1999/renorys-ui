@@ -167,7 +167,7 @@ export async function downloadAssessmentCsv(id: string): Promise<void> {
       cache: 'no-store',
     })
   } catch {
-    throw new ApiError('Could not reach the RenOrisX API to export the assessment.', 0)
+    throw new ApiError('Could not reach the RENORYS API to export the assessment.', 0)
   }
   if (!response.ok) throw new ApiError("The export couldn't be created just now.", response.status)
   const blob = await response.blob()

@@ -629,7 +629,7 @@ function AgentDetails({
             <DialogHeader>
               <DialogTitle>Delete {agent.name}?</DialogTitle>
               <DialogDescription>
-                The agent record is removed from Polaris and its audience loses access. The audit trail is kept. This
+                The agent record is removed from RENORYS and its audience loses access. The audit trail is kept. This
                 can&apos;t be undone.
               </DialogDescription>
             </DialogHeader>

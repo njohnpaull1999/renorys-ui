@@ -256,7 +256,7 @@ export function EnvironmentSheet({
               {env.source === 'request' && (
                 <p className="text-xs text-muted-foreground">
                   Simulated: no Power Platform admin connection is configured, so this environment exists only as a
-                  governed request in RenOrisX.
+                  governed request in RENORYS.
                 </p>
               )}
               {env.canDecide && (

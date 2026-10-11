@@ -25,8 +25,8 @@ import {
 export type UiTheme = 'classic' | 'modern'
 
 export const UI_THEMES: { id: UiTheme; label: string; hint: string }[] = [
-  { id: 'classic', label: 'Polaris Classic', hint: 'The original RenOrisX interface' },
-  { id: 'modern', label: 'Polaris Modern', hint: 'The redesigned interface' },
+  { id: 'classic', label: 'RENORYS Classic', hint: 'The original RENORYS interface' },
+  { id: 'modern', label: 'RENORYS Modern', hint: 'The redesigned interface' },
 ]
 
 const KEY = 'polaris-ui-theme'

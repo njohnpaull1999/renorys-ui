@@ -115,7 +115,7 @@ export const KNOWLEDGE_KINDS: { id: KnowledgeKind; label: string; hint: string }
   { id: 'file', label: 'Upload files', hint: 'Individual files. Only the file name is recorded for now.' },
   { id: 'dataverse', label: 'Dataverse', hint: 'A Dataverse table or environment.' },
   { id: 'website', label: 'Website', hint: 'A public or intranet website (URL).' },
-  { id: 'workspace', label: 'Existing workspace', hint: 'A Polaris-governed workspace.' },
+  { id: 'workspace', label: 'Existing workspace', hint: 'A RENORYS-governed workspace.' },
 ]
 
 export const AUDIENCES: { id: AudienceKind; label: string; hint: string }[] = [
