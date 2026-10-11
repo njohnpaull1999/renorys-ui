@@ -17,7 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { PolarisXMark, PolarisXWordmark } from '@/components/shared/polaris-mark'
+import { RenorysLettering, RenorysMark } from '@/components/shared/polaris-mark'
 import {
   Sidebar,
   SidebarContent,
@@ -69,11 +69,18 @@ export function AppSidebar({
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
       <SidebarHeader className="px-2.5 pt-2 pb-3 group-data-[collapsible=icon]:px-2">
-        <div className="flex items-center gap-2.5 group-data-[collapsible=icon]:justify-center">
-          <PolarisXMark className="size-9" />
+        {/* The agreed RENORYS logo, in its own proportions: the shield 2.3x the
+            capitals' height and about a third of a capital from the R, level with
+            the capitals; collapsed, the shield alone, centred. */}
+        <div className="flex items-center gap-0.5 group-data-[collapsible=icon]:justify-center">
+          <RenorysMark className="size-[33px] -translate-y-[10px] group-data-[collapsible=icon]:size-9 group-data-[collapsible=icon]:translate-y-0" />
           <div className="grid min-w-0 flex-1 gap-0.5 leading-tight group-data-[collapsible=icon]:hidden">
-            <PolarisXWordmark className="text-xl text-sidebar-accent-foreground" />
-            <span className="truncate text-sm text-sidebar-foreground/60">Cloud Governance</span>
+            <span className="flex h-[27px] items-center">
+              <RenorysLettering tone="dark" capHeight="14px" />
+            </span>
+            <span className="truncate pl-0.5 text-[11px] leading-5 tracking-[0.06em] text-sidebar-foreground/60">
+              CLOUD GOVERNANCE
+            </span>
           </div>
         </div>
       </SidebarHeader>

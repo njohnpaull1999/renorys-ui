@@ -101,3 +101,65 @@ export function PolarisMark({ className }: { className?: string }) {
     </span>
   )
 }
+
+/**
+ * The agreed RENORYS logo (public/brand/renorys/, cut from the supplied
+ * artwork): the shield, and "RENORYS" (blue O) followed by the chevron.
+ *
+ * - `RenorysMark`: the shield, from the dark-background artwork.
+ * - `RenorysLettering`: `tone="dark"` (white letters, for the navy sidebar,
+ *   from the dark-background artwork) or `tone="light"` (navy letters, for light
+ *   surfaces). The chevron and blue O extend beyond the capitals, so it is sized
+ *   by its capitals (`capHeight`); `baseline` sits them on the text baseline.
+ */
+export function RenorysMark({ className }: { className?: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- static, pre-sized brand asset (images are unoptimized in next.config)
+    <img
+      src="/brand/renorys/mark-dark.webp"
+      alt=""
+      aria-hidden
+      width={144}
+      height={144}
+      decoding="async"
+      className={cn('shrink-0 object-contain', className)}
+    />
+  )
+}
+
+/** Capitals' height and baseline as fractions of each lettering image's height. */
+const RENORYS_GEOMETRY = {
+  light: { caps: 0.625, baseline: 0.834, width: 624 },
+  dark: { caps: 0.597, baseline: 0.793, width: 611 },
+} as const
+
+export function RenorysLettering({
+  tone,
+  capHeight,
+  baseline = false,
+  className,
+}: {
+  tone: 'light' | 'dark'
+  /** CSS length of the capitals, e.g. "14px" or "0.7em". */
+  capHeight: string
+  /** Sit the capitals on the text baseline (inline in a heading). */
+  baseline?: boolean
+  className?: string
+}) {
+  const g = RENORYS_GEOMETRY[tone]
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- static, pre-sized brand asset (images are unoptimized in next.config)
+    <img
+      src={`/brand/renorys/wordmark-${tone}.webp`}
+      alt="RENORYS"
+      width={g.width}
+      height={120}
+      decoding="async"
+      style={{
+        height: `calc(${capHeight} / ${g.caps})`,
+        ...(baseline ? { verticalAlign: `calc(-${capHeight} / ${g.caps} * ${1 - g.baseline})` } : {}),
+      }}
+      className={cn('inline-block w-auto shrink-0', className)}
+    />
+  )
+}

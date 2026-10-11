@@ -280,6 +280,23 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 · The agreed RENORYS logo restored (shield + lettering + chevron); favicon from the logo's shield
+
+- **Correction:** the user had agreed the dark-background logo (shield, "RENORYS" in its own lettering with the blue O, chevron, "CLOUD GOVERNANCE") as final. Two earlier steps were wrong:
+  - the "keep the previous star instead of G" step replaced the shield with the star;
+  - the favicon used the plain Policies shield.
+  - The user asked for the logo with the shield close to the text, the logo's font, and the logo's shield as favicon, shown on one page first.
+- **Sidebar (Modern):**
+  - `RenorysMark` (`mark-dark.webp`) and `RenorysLettering tone="dark"` (`wordmark-dark.webp`), the agreed assets from `feature/renorys-dark-logo`, brought onto `ui/renorys-branding`.
+  - Spacing follows the artwork. There, the gap from the shield to the R is a third of the capital height (60 / 179 px) and the shield is 2.3× the capitals (416 / 179 px). So: capitals 14px, shield 33px box, `gap-0.5`, and the shield raised 10px so it's level with the capitals.
+  - Measured: shield 32.4px, gap to R 4.8px, centres within 1.1px (the artwork itself sets the shield about 1.4px lower).
+  - Tagline "CLOUD GOVERNANCE" under the lettering. Collapsed: the shield alone, centred, 36px.
+- **Home banner:** "Welcome to" + `RenorysLettering tone="light"` (navy, blue O, chevron) at the heading's capital height, on its baseline.
+- **Favicon:** the logo's shield, cut from the white-background artwork at full resolution.
+  - Pale highlights stay solid (opacity ramps up quickly from the background), so it reads the same on light and dark tabs; the gaps between its segments stay transparent.
+  - Files: `app/favicon.ico` (16/32/48), `app/icon.png` (256), `app/apple-icon.png` (180, on white). It replaces the plain-shield set.
+- **Shown on one page first:** only the sidebar and the Home banner use the logo. The RENORYS Home launcher (`/platform`), sign-in and the Classic sidebar still use the text wordmark, until the user approves.
+
 ### 2026-10-11 · RENORYS branding (frontend display only) and the shield favicon
 
 - **Name:**
@@ -5293,6 +5310,16 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-11 — Agreed RENORYS logo on Home and in the sidebar; logo-shield favicon (local, not pushed)
+
+- **Branch** `ui/renorys-branding`.
+- Brought `mark-dark.webp`, `wordmark-dark.webp` and `wordmark-light.webp` from `feature/renorys-dark-logo`.
+- **Edited:** `components/shared/polaris-mark.tsx` (`RenorysMark`, `RenorysLettering`), `components/app-shell/app-sidebar.tsx`, `components/dashboard/renorisx-home.tsx`; regenerated the three `app/` icons (Pillow, scratchpad).
+- **Checks:**
+  - tsc clean; design check: the 2 known violations.
+  - `agreed-logo.js` measurements (above); title "RENORYS | Workspace Governance"; screenshots `agreed-logo-sidebar.png`, `agreed-logo-home.png`, `favicon-preview.png`; no page errors.
+- Not pushed, merged or deployed.
 
 ### 2026-10-11 — RENORYS branding: implemented and tested locally (not pushed)
 

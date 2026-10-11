@@ -16,6 +16,7 @@ import { BRAND_ASSETS, BrandImage } from '@/components/shared/brand-image'
 import { WorkspaceTypeChip, WorkspaceTypeMark } from '@/components/shared/product-marks'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { RenorysLettering } from '@/components/shared/polaris-mark'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,7 +45,8 @@ export function WelcomeBanner() {
       />
       <div className="relative z-10 max-w-2xl">
         <h1 className="text-[32px] leading-10 font-bold tracking-tight text-foreground md:text-[36px]">
-          Welcome to REN<span className="text-primary">O</span>RYS
+          {/* The agreed logo's lettering, at the heading's capital height, on its baseline. */}
+          Welcome to <RenorysLettering tone="light" capHeight="0.7em" baseline />
         </h1>
         <p className="mt-1 text-lg font-medium text-foreground/80">Microsoft 365 Governance &amp; Data Platform</p>
         <p className="mt-2 text-sm text-muted-foreground">
