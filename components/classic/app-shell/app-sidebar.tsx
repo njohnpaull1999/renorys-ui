@@ -2,7 +2,7 @@
 // Polaris Classic: the origin/master version of components/app-shell/app-sidebar.tsx, kept for the Classic theme.
 
 import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, UserCog } from 'lucide-react'
-import { PolarisMark } from '@/components/classic/shared/polaris-mark'
+import { RenorysLettering, RenorysMark } from '@/components/shared/polaris-mark'
 
 import { cn } from '@/lib/utils'
 import { ThemeMenuGroup } from '@/components/ui-theme'
@@ -52,11 +52,11 @@ export function AppSidebar({
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
       <SidebarHeader className="p-3">
-        <div className="flex items-center gap-2.5 px-1 py-1">
-          <PolarisMark className="bg-sidebar-primary text-sidebar-primary-foreground" />
+        <div className="flex items-center gap-0.5 px-1 py-1 group-data-[collapsible=icon]:justify-center">
+          <RenorysMark className="size-6 -translate-y-[7px] group-data-[collapsible=icon]:size-7 group-data-[collapsible=icon]:translate-y-0" /> {/* design-ok: brand mark */}
           <div className="grid flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="text-sm font-semibold text-sidebar-accent-foreground">
-              RENORYS
+            <span className="flex h-5 items-center">
+              <RenorysLettering tone="dark" capHeight="10px" />
             </span>
             <span className="text-xs text-sidebar-foreground/60">
               Workspace Governance

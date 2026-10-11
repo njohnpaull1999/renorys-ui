@@ -106,17 +106,19 @@ export function PolarisMark({ className }: { className?: string }) {
  * The agreed RENORYS logo (public/brand/renorys/, cut from the supplied
  * artwork): the shield, and "RENORYS" (blue O) followed by the chevron.
  *
- * - `RenorysMark`: the shield, from the dark-background artwork.
+ * - `RenorysMark`: the shield. `tone="dark"` (default) is from the dark-background
+ *   artwork, for the navy sidebars; `tone="light"` is the favicon's shield (from
+ *   the white-background artwork, highlights kept solid), for light surfaces.
  * - `RenorysLettering`: `tone="dark"` (white letters, for the navy sidebar,
  *   from the dark-background artwork) or `tone="light"` (navy letters, for light
  *   surfaces). The chevron and blue O extend beyond the capitals, so it is sized
  *   by its capitals (`capHeight`); `baseline` sits them on the text baseline.
  */
-export function RenorysMark({ className }: { className?: string }) {
+export function RenorysMark({ tone = 'dark', className }: { tone?: 'light' | 'dark'; className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- static, pre-sized brand asset (images are unoptimized in next.config)
     <img
-      src="/brand/renorys/mark-dark.webp"
+      src={`/brand/renorys/mark-${tone}.webp`}
       alt=""
       aria-hidden
       width={144}

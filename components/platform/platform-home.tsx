@@ -7,6 +7,7 @@ import { ArrowRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { isApiConfigured, listMigrations, listWorkspaces } from '@/lib/api/client'
 import { PlatformChrome } from '@/components/platform/platform-chrome'
+import { RenorysLettering } from '@/components/shared/polaris-mark'
 
 /**
  * RenOrisX Platform Home (Level 1): the service launcher above the existing
@@ -185,7 +186,7 @@ export function PlatformHome() {
           />
           <div className="relative z-10 max-w-2xl">
             <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-              Welcome to REN<span className="text-primary">O</span>RYS
+              Welcome to <RenorysLettering tone="light" capHeight="0.7em" baseline />
             </h1>
             <p className="mt-1 text-lg font-semibold text-foreground/80">Microsoft 365 Governance &amp; Data Platform</p>
             <p className="mt-3 text-[15px] text-muted-foreground">

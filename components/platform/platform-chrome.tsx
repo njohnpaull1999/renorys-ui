@@ -19,7 +19,7 @@ import {
 
 import { cn } from '@/lib/utils'
 import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
-import { PolarisXMark, PolarisXWordmark } from '@/components/shared/polaris-mark'
+import { RenorysLettering, RenorysMark } from '@/components/shared/polaris-mark'
 
 /**
  * The RenOrisX platform frame (Level 1): a navy sidebar with the platform's
@@ -105,11 +105,14 @@ export function PlatformChrome({
   return (
     <div className="flex min-h-svh bg-canvas">
       <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col bg-sidebar px-3 py-4 md:flex">
-        <Link href="/platform" className="mb-5 flex items-center gap-2.5 px-1.5" aria-label="RENORYS Home">
-          <PolarisXMark className="size-9" />
-          <span className="grid leading-tight">
-            <PolarisXWordmark className="text-xl text-sidebar-accent-foreground" />
-            <span className="text-[11px] text-sidebar-foreground/60">Cloud Governance</span>
+        <Link href="/platform" className="mb-5 flex items-center gap-0.5 px-1.5" aria-label="RENORYS Home">
+          {/* The RENORYS logo, as in the main sidebar (components/app-shell/app-sidebar.tsx). */}
+          <RenorysMark className="size-[33px] -translate-y-[10px]" />
+          <span className="grid gap-0.5 leading-tight">
+            <span className="flex h-[27px] items-center">
+              <RenorysLettering tone="dark" capHeight="14px" />
+            </span>
+            <span className="pl-0.5 text-[11px] leading-5 tracking-[0.06em] text-sidebar-foreground/60">CLOUD GOVERNANCE</span>
           </span>
         </Link>
         <nav aria-label="RENORYS" className="flex flex-1 flex-col gap-1">
@@ -130,9 +133,9 @@ export function PlatformChrome({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-end gap-2 border-b border-border/70 bg-card/90 px-4 backdrop-blur md:px-6">
-          <Link href="/platform" className="mr-auto flex items-center gap-2 md:hidden" aria-label="RENORYS Home">
-            <PolarisXMark className="size-7" />
-            <PolarisXWordmark className="text-base text-foreground" />
+          <Link href="/platform" className="mr-auto flex items-center gap-0.5 md:hidden" aria-label="RENORYS Home">
+            <RenorysMark tone="light" className="size-[23px]" /> {/* design-ok: brand mark */}
+            <RenorysLettering tone="light" capHeight="10px" />
           </Link>
           <button type="button" className="rounded-md p-2 text-muted-foreground hover:bg-muted" aria-label="Notifications" disabled>
             <Bell className="size-4" aria-hidden />

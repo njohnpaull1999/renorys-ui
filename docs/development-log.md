@@ -280,6 +280,19 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-11 · The agreed RENORYS logo on every page
+
+- After approving the Home page: "now apply this to all pages".
+- **RENORYS Home launcher** (`platform-chrome.tsx`, `platform-home.tsx`):
+  - the sidebar uses the main sidebar's logo (shield 33px, capitals 14px, `gap-0.5`, shield level with the capitals, "CLOUD GOVERNANCE");
+  - the phone header has a light shield (23px) + navy lettering (capitals 10px);
+  - the welcome heading has the navy lettering on its baseline.
+- **Sign-in:** a light shield + navy lettering (capitals 20px) replace the generic `ShieldCheck` icon; the "Sign in to RENORYS" heading is kept.
+- **Create Workspace:** the brand mark is the light shield in place of the star.
+- **Classic sidebar:** the logo at Classic's scale (capitals 10px, shield 24px, the same 2.3× ratio, level with the capitals). The "Workspace Governance" subtitle is kept; collapsed shows the shield alone.
+- **New asset:** `public/brand/renorys/mark-light.webp`, the favicon's shield (from the white-background artwork, highlights solid) at `mark-dark`'s framing, for light surfaces. `RenorysMark` takes `tone` (default dark).
+- **Not changed:** the chat assistant's avatar (`PolarisMark` tiles in the conversations), which is the assistant's icon rather than the product logo.
+
 ### 2026-10-11 · The agreed RENORYS logo restored (shield + lettering + chevron); favicon from the logo's shield
 
 - **Correction:** the user had agreed the dark-background logo (shield, "RENORYS" in its own lettering with the blue O, chevron, "CLOUD GOVERNANCE") as final. Two earlier steps were wrong:
@@ -5310,6 +5323,24 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-11 — RENORYS logo applied to all pages (local, not pushed)
+
+- **Branch** `ui/renorys-branding`.
+- **Edited:**
+  - `components/shared/polaris-mark.tsx`;
+  - `components/platform/platform-chrome.tsx`, `components/platform/platform-home.tsx`;
+  - `components/auth/sign-in-gate.tsx`;
+  - `components/workspace/create-workspace-page.tsx`;
+  - `components/classic/app-shell/app-sidebar.tsx`.
+  - Added `public/brand/renorys/mark-light.webp` (Pillow, scratchpad).
+- **Checks:**
+  - tsc clean; design check: the 2 known violations; build OK; E2E 7 passed, 1 skipped.
+  - Measured: RENORYS Home sidebar capitals 14 / shield 33 / centre offset 1.1px; Classic capitals 10 / shield 24 / 1.1px.
+  - Screenshots `all-platform.png`, `all-platform-mobile.png`, `all-create-workspace.png`, `all-classic-sidebar.png`; no page errors.
+  - The Create Workspace screenshot first timed out waiting for network idle (the page polls); it uses the load event plus the logo instead.
+  - The sign-in screen can't render locally (MSAL isn't configured on localhost).
+- Not pushed, merged or deployed.
 
 ### 2026-10-11 — Agreed RENORYS logo on Home and in the sidebar; logo-shield favicon (local, not pushed)
 

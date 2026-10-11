@@ -2,10 +2,10 @@
 
 import { useMsal, useIsAuthenticated } from '@azure/msal-react'
 import { InteractionStatus } from '@azure/msal-browser'
-import { ShieldCheck } from 'lucide-react'
 
 import { isAuthConfigured, loginRequest } from '@/lib/auth/msal-config'
 import { Button } from '@/components/ui/button'
+import { RenorysLettering, RenorysMark } from '@/components/shared/polaris-mark'
 
 /**
  * Gates the app behind an Entra ID sign-in.
@@ -30,7 +30,10 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="flex w-full max-w-sm flex-col items-center gap-6 rounded-xl border border-border bg-card p-8 text-center shadow-sm">
-        <ShieldCheck className="size-10 text-primary" />
+        <div className="flex items-center gap-1" aria-hidden>
+          <RenorysMark tone="light" className="size-[46px] -translate-y-[1px]" />
+          <RenorysLettering tone="light" capHeight="20px" />
+        </div>
         <div className="space-y-1.5">
           <h1 className="text-lg font-semibold text-foreground">
             Sign in to RENORYS

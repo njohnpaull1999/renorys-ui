@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { DataSourceBanner } from '@/components/shared/data-source'
 import { PageHeader } from '@/components/shared/page-header'
-import { PolarisXMark } from '@/components/shared/polaris-mark'
+import { RenorysMark } from '@/components/shared/polaris-mark'
 
 /**
  * Create a workspace: the entry to a new request. The button opens the
@@ -52,7 +52,7 @@ function StartRequest({ onStart }: { onStart: () => void }) {
             className="flex size-16 items-center justify-center rounded-2xl bg-brand-muted shadow-xs" // design-ok: brand mark tile, as in the design
             aria-hidden
           >
-            <PolarisXMark className="size-10" /> {/* design-ok: brand mark */}
+            <RenorysMark tone="light" className="size-10" /> {/* design-ok: brand mark */}
           </span>
           <div className="flex max-w-2xl flex-col gap-1.5">
             <h2 className="text-2xl font-bold tracking-tight text-foreground">New workspace request</h2>
