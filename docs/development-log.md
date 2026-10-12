@@ -280,6 +280,20 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-12 · Workspace requests notify the approver (bell + email) and the requester
+
+- **Why:** the user's External Collaboration request showed "Awaiting approval from daniel.okoro…", but nobody was told. Notifications existed only for DMS document approvals and site restores.
+- **What** (`workspace_service.submit/approve/reject`, `domain/notifications.py`):
+  - When a request enters Awaiting Approval, the nominated secondary owner and every `GOVERNANCE_ADMINS` entry get "Workspace request awaiting your approval", in the bell and by email (now that email is configured). The requester is never notified as approver (segregation of duties).
+  - On approve or reject, the requester gets "Workspace request approved" (provisioning has started) or "Workspace request rejected" (with the reason).
+  - New kinds: `request_awaiting_approval`, `request_approved`, `request_rejected`. There's no database constraint on kind, so no migration.
+  - The bell opens Approvals for an awaiting-approval notification (no workspace exists yet).
+  - A notification failure is logged and never fails the request.
+- **Rejected:**
+  - Notifying only governance admins: the conversation names the secondary owner as the approver.
+  - A new "pending approver" field: the existing secondary owner and admin list already say who.
+- **Note:** requests submitted before this change aren't notified retroactively.
+
 ### 2026-10-12 · Home: feature tiles back under the welcome banner
 
 - **What:** the six feature tiles (Workspace Governance … AI Document Generator) sit between the welcome banner and the quick actions (Create workspace …), as before the Overview merge. The rest of the merged Home keeps its order.
@@ -5428,6 +5442,14 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-12 — Why workspace approvals sent no email or notification; fixed (local, not deployed)
+
+- **Cause:** `workspace_service` never created notifications; only `dms_service` and restores did.
+- **Edited:** `services/api/app/domain/notifications.py`, `services/api/app/services/workspace_service.py`, `components/shared/notification-bell.tsx`.
+- **Added:** `services/api/tests/test_request_notifications.py` (3 tests).
+- **Checks:** backend `pytest` 709 passed, 22 skipped; `tsc` clean; ruff: no new findings beyond 4 pre-existing long lines.
+- Committed locally on `feature/home-dms-external-collab`; not pushed or deployed.
 
 ### 2026-10-12 — Checked the user's tenant steps (read-only)
 
