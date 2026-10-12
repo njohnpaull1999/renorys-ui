@@ -26,7 +26,6 @@ import { usePolling } from '@/hooks/use-api'
 import {
   ACTING_USER,
   ApiError,
-  approveRequest,
   getRequest,
   getUsers,
   getWorkspace,
@@ -488,10 +487,29 @@ export function LiveCreateFlow({
   usePolling(
     (signal) => getRequest(request!.id, signal),
     {
-      enabled: request !== null && phase === 'provisioning',
-      done: (value) => value.status !== 'Provisioning',
+      // Also while awaiting approval: the approver decides elsewhere (Approvals,
+      // the email or the bell), and the conversation follows.
+      enabled: request !== null && (phase === 'provisioning' || phase === 'awaiting-approval'),
+      intervalMs: phase === 'awaiting-approval' ? 5000 : undefined,
+      done: (value) => value.status !== 'Provisioning' && value.status !== 'Awaiting Approval',
       onUpdate: (value) => {
         setRequest(value)
+        if (value.status === 'Awaiting Approval') return
+        if (value.status === 'Provisioning') {
+          if (phase === 'awaiting-approval') {
+            setPhase('provisioning')
+            say('assistant', `Approved by ${value.approver ?? 'the approver'}. Provisioning has started.`)
+          }
+          return
+        }
+        if (value.status === 'Rejected') {
+          setPhase('failed')
+          say(
+            'assistant',
+            `Rejected by ${value.approver ?? 'the approver'}: ${value.error ?? 'no reason given'}. Nothing was created.`,
+          )
+          return
+        }
         if (value.status === 'Completed') {
           setPhase('done')
           if (value.workspaceId) {
@@ -633,29 +651,6 @@ export function LiveCreateFlow({
         cause instanceof ApiError ? cause.message : 'Could not submit the request.',
       )
       setPhase('ready')
-    }
-  }
-
-  /**
-   * Approve as the nominated secondary owner.
-   *
-   * Standing in for that person is a demo affordance and is labelled as one.
-   * The service still enforces segregation of duties, so approving as the
-   * requester is refused with a 409 — the rule is not being bypassed here.
-   */
-  async function handleApprove() {
-    const approver = body.secondaryOwner
-    if (!request || !approver) return
-    setActionError(null)
-    try {
-      const updated = await approveRequest(request.id, approver)
-      setRequest(updated)
-      setPhase('provisioning')
-      say('user', `Approved by ${approver}.`)
-    } catch (cause: unknown) {
-      setActionError(
-        cause instanceof ApiError ? cause.message : 'Could not approve the request.',
-      )
     }
   }
 
@@ -815,18 +810,11 @@ export function LiveCreateFlow({
               )}
 
               {phase === 'awaiting-approval' && (
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm text-muted-foreground">
-                    {body.secondaryOwner
-                      ? `Awaiting approval from ${body.secondaryOwner}.`
-                      : 'Awaiting approval from a governance approver. No secondary owner was nominated, so this cannot be approved from here.'}
-                  </p>
-                  {body.secondaryOwner && (
-                    <Button variant="outline" onClick={handleApprove}>
-                      Approve as {body.secondaryOwner} (demo)
-                    </Button>
-                  )}
-                </div>
+                <p className="text-sm text-muted-foreground" data-testid="awaiting-approval">
+                  {body.secondaryOwner
+                    ? `Awaiting approval from ${body.secondaryOwner}. They've been notified in RENORYS and by email, and approve it in Approvals. This updates on its own.`
+                    : 'Awaiting approval from a governance approver, who has been notified and approves it in Approvals. This updates on its own.'}
+                </p>
               )}
 
               {phase === 'provisioning' && (
@@ -874,7 +862,7 @@ export function LiveCreateFlow({
                           <X className="size-3.5" />
                         )}
                       </span>
-                      {phase === 'done' ? 'Workspace provisioned' : 'Provisioning failed'}
+                      {phase === 'done' ? 'Workspace provisioned' : request?.status === 'Rejected' ? 'Request rejected' : 'Provisioning failed'}
                     </p>
                     {phase === 'done' && siteUrl && (
                       <a

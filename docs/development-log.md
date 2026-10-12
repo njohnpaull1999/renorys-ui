@@ -280,6 +280,18 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-12 · No "Approve as … (demo)": approvals happen the real way
+
+- **Why:** the user wants to demo the real process: the approver is notified (bell and email) and approves in the UI.
+- **What** (both create flows):
+  - The "Approve as <secondary owner> (demo)" button and its handler are removed.
+  - The footer says who was asked, that they've been notified in RENORYS and by email, and that they approve in Approvals.
+  - The conversation now polls the request while it awaits approval (every 5 s). When it moves to Provisioning it says "Approved by …" and follows provisioning as before.
+  - When it's rejected it says so with the reason, and the footer reads "Request rejected" (not "Provisioning failed").
+- The approval email links straight to Approvals (`APP_URL/?view=approvals`).
+- **E2E:** the GADD test approves through the API as the secondary owner, as the Approvals page would, and checks there is no stand-in button. The live External Collaboration test does the same.
+- **Rejected:** keeping the demo button behind a flag; the user asked for it removed.
+
 ### 2026-10-12 · Workspace requests notify the approver (bell + email) and the requester
 
 - **Why:** the user's External Collaboration request showed "Awaiting approval from daniel.okoro…", but nobody was told. Notifications existed only for DMS document approvals and site restores.
@@ -5442,6 +5454,16 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-12 — Demo approve button removed; request notifications released (user request)
+
+- **Edited:** both `live-create-flow.tsx`, `services/api/app/services/notification_service.py`, `services/api/tests/test_request_notifications.py`, `e2e/tests/create-workspace.spec.ts`, `e2e/tests/live-external-collaboration.spec.ts`.
+- **E2E fixes along the way:**
+  - the approve call needs `decidedBy` (a 422 without it);
+  - the "page called approve" assertion was removed;
+  - two reruns hit the known "workspace already exists at ga-projectnorthwind-conf" leftover, so the local API was restarted.
+- **Checks:** backend `pytest` 709 passed, 22 skipped; `tsc` clean; design checker at the 2 known; E2E 7 passed, 1 skipped on a fresh local API.
+- Committed with the request-notification change (`f582344`) and fast-forwarded `origin/master`. The deployment result is in the reply.
 
 ### 2026-10-12 — Why workspace approvals sent no email or notification; fixed (local, not deployed)
 

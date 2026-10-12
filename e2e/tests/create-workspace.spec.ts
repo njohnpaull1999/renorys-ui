@@ -153,13 +153,25 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByText('Passed', { exact: true })).toBeVisible()
     await page.screenshot({ path: 'screenshots/02-collected.png', fullPage: true })
 
+    const submitted = page.waitForResponse(
+      (r) => r.url() === `${API_URL}/api/v1/workspaces` && r.request().method() === 'POST',
+    )
     await page.getByRole('button', { name: 'Provision workspace' }).click()
+    const { id: requestId } = await (await submitted).json()
 
-    // Deal sites are gated: a second person must approve.
+    // Deal sites are gated: a second person must approve. There is no stand-in
+    // button; the approver is notified and decides in Approvals.
     await expect(page.getByText(/Awaiting approval from/)).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Approve as/ })).toHaveCount(0)
     await page.screenshot({ path: 'screenshots/03-awaiting-approval.png', fullPage: true })
 
-    await page.getByRole('button', { name: /^Approve as/ }).click()
+    // The approver (the secondary owner) approves, as Approvals would; the
+    // conversation picks it up on its own.
+    const approved = await page.request.post(`${API_URL}/api/v1/requests/${requestId}/approve`, {
+      headers: { 'X-Polaris-User': 'amara.okafor@contoso.com' },
+      data: { decidedBy: 'amara.okafor@contoso.com' },
+    })
+    expect(approved.ok(), `${approved.status()} ${await approved.text()}`).toBeTruthy()
 
     await expect(page.getByText('Workspace provisioned')).toBeVisible({
       timeout: 60_000,
@@ -175,7 +187,7 @@ test.describe('create a GADD deal site', () => {
     expect(calls.some((c) => c.startsWith('POST /api/v1/workspaces/preview'))).toBeTruthy()
     expect(calls.some((c) => c.startsWith('POST /api/v1/workspaces/policy-check'))).toBeTruthy()
     expect(calls.some((c) => c === 'POST /api/v1/workspaces')).toBeTruthy()
-    expect(calls.some((c) => /POST \/api\/v1\/requests\/.+\/approve/.test(c))).toBeTruthy()
+    // The approval itself is the approver's (made above, outside the page).
     expect(calls.some((c) => /GET \/api\/v1\/requests\/[^/]+$/.test(c))).toBeTruthy()
 
     // Back on the dashboard, the workspace the conversation just created is there.

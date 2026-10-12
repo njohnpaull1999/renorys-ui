@@ -113,7 +113,12 @@ test('provisions an External Collaboration workspace end to end', async ({ page 
   // External Collaboration is approval-gated.
   await expect(page.getByText(/Awaiting approval from/)).toBeVisible()
   await page.screenshot({ path: 'screenshots/live-ext-02-awaiting-approval.png', fullPage: true })
-  await page.getByRole('button', { name: /^Approve as/ }).click()
+  // The secondary owner approves (as Approvals would); the conversation follows on its own.
+  const approved = await page.request.post(`${API}/api/v1/requests/${requestId}/approve`, {
+    headers: { 'X-Polaris-User': SECONDARY },
+    data: { decidedBy: SECONDARY },
+  })
+  expect(approved.ok()).toBeTruthy()
 
   await expect(page.getByText(/^(Workspace provisioned|Provisioning failed)$/)).toBeVisible({
     timeout: 28 * 60_000,
