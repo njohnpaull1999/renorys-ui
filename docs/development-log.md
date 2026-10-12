@@ -280,6 +280,11 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-12 · Home: feature tiles back under the welcome banner
+
+- **What:** the six feature tiles (Workspace Governance … AI Document Generator) sit between the welcome banner and the quick actions (Create workspace …), as before the Overview merge. The rest of the merged Home keeps its order.
+- **Why:** the user asked for the tiles at the top "as it was before".
+
 ### 2026-10-12 · Home merges Overview; DMS viewer, Office links and Convert to record; External Collaboration rules; GADD demo-content script
 
 **Home + Overview.**
@@ -5423,6 +5428,12 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-12 — Feature tiles moved up on Home; merged and deployed (user request)
+
+- Edited `components/dashboard/home-dashboard.tsx` (order only). `tsc` clean.
+- Restarted the local API; a Playwright screenshot of Home at 1440px shows banner → tiles → quick actions → Platform overview.
+- Committed and fast-forwarded `origin/master`, including the pending log-only commit `6bb885b`. The result is recorded in the reply and the next entry.
 
 ### 2026-10-12 — "Do the steps for me": GADD seeding and approval emails (blocked; nothing changed)
 

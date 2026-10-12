@@ -39,9 +39,9 @@ interface FlowState {
 }
 
 /**
- * Home: the RENORYS command centre. The welcome banner and quick actions, then
- * status, the user's workspaces, migrations and what needs attention, the
- * feature tiles, KPIs and recent activity. It also holds what the Workspaces
+ * Home: the RENORYS command centre. The welcome banner and feature tiles, the
+ * quick actions, then status, the user's workspaces, migrations and what needs
+ * attention, KPIs and recent activity. It also holds what the Workspaces
  * "Overview" page showed (merged into Home; `?view=workspaces-overview` opens
  * Home). Every number and row comes from the governance service.
  */
@@ -98,6 +98,7 @@ function HomeBody({ onStart }: { onStart: (intent: string, seed?: string) => voi
     <>
       <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-4 pt-4 pb-6 md:px-6 lg:px-8">
         <WelcomeBanner />
+        <FeatureCards />
         <CommandBar
           primary={{
             id: 'create',
@@ -141,7 +142,6 @@ function HomeBody({ onStart }: { onStart: (intent: string, seed?: string) => voi
           </div>
         </div>
 
-        <FeatureCards />
         <HomeKpis />
         <DataSourceBanner error={activityError} />
         <Panel title="Recent activity" flush>
