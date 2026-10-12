@@ -6,6 +6,8 @@ import { ArrowUp, Check, ExternalLink, PanelRight, TriangleAlert, X } from 'luci
 
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { useCloseOnNavigate, useFlowFrameStyle } from '@/components/workspace/flow-frame'
+import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   InputGroup,
@@ -359,6 +361,11 @@ export function LiveCreateFlow({
   seedPrompt?: string
   onClose: () => void
 }) {
+  // Beside the navigation, not over it; navigating anywhere closes the conversation
+  // (a submitted request carries on in the background).
+  const frame = useFlowFrameStyle()
+  const navigate = useShellNavigation()
+  useCloseOnNavigate(onClose)
   const [specs, setSpecs] = useState<WorkspaceTypeSpec[]>([])
   const [divisions, setDivisions] = useState<Division[]>([])
   const [people, setPeople] = useState<Principal[]>([])
@@ -661,7 +668,7 @@ export function LiveCreateFlow({
 
   if (catalogError) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col bg-background">
+      <div style={frame} className="fixed inset-y-0 right-0 z-50 flex flex-col bg-background">
         <FlowHeader
           title="Create a workspace"
           subtitle="Governance service unavailable"
@@ -685,7 +692,7 @@ export function LiveCreateFlow({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-background animate-in fade-in duration-200">
+    <div style={frame} className="fixed inset-y-0 right-0 z-50 flex flex-col bg-background animate-in fade-in duration-200">
       <FlowHeader
         title="Create a workspace"
         subtitle="Guided by RENORYS · checked by the governance service"
@@ -821,6 +828,20 @@ export function LiveCreateFlow({
                 <p className="text-center text-sm text-muted-foreground">
                   Provisioning — following progress on the right…
                 </p>
+              )}
+
+              {(phase === 'awaiting-approval' || phase === 'provisioning' || phase === 'done') && (
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm" data-testid="flow-leave">
+                  <span className="text-muted-foreground">
+                    {phase === 'done' ? 'Done here.' : 'No need to wait here: this carries on in the background.'}
+                  </span>
+                  <Button variant="outline" size="sm" onClick={() => navigate('my-workspaces')}>
+                    My Workspaces
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => navigate('manage-workspace')}>
+                    Manage Workspaces
+                  </Button>
+                </div>
               )}
 
               {phase === 'blocked' && (

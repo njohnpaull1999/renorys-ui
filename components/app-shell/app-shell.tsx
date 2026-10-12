@@ -4,6 +4,7 @@ import { createContext, useContext, useState } from 'react'
 import { Compass } from 'lucide-react'
 
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
+import { announceNavigation } from '@/components/workspace/flow-frame'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { AppSidebar } from '@/components/app-shell/app-sidebar'
 import { TopBar } from '@/components/app-shell/top-bar'
@@ -68,12 +69,14 @@ export function AppShell({
   const [manageTarget, setManageTarget] = useState<ManageTarget>({ workspaceId: null, key: 0 })
 
   function navigate(id: string) {
+    announceNavigation()
     setStartedMigrationId(null)
     if (id === 'manage-workspace') setManageTarget((t) => ({ workspaceId: null, key: t.key + 1 }))
     setActiveItem(id)
   }
 
   function openWorkspace(workspaceId?: string | null) {
+    announceNavigation()
     setStartedMigrationId(null)
     setManageTarget((t) => ({ workspaceId: workspaceId ?? null, key: t.key + 1 }))
     setActiveItem('manage-workspace')

@@ -280,6 +280,36 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-12 · External Collaboration sharing applied for real; content types self-heal; leave the create conversation any time
+
+**Guest sharing (External Collaboration).**
+- The "Configuring approved guest domains" step always recorded a policy violation ("…through the SharePoint admin API, not Microsoft Graph…").
+- It now sets the site's sharing through the SharePoint tenant admin API (new `providers/site_sharing.py`; `PATCH SPO.Tenant/sites('<id>')`, the call `site_labels` already uses, app-only under SharePoint `Sites.FullControl.All`). Every write is confirmed by reading `GetSitePropertiesByUrl` back.
+- No partner domains (the default): `SharingCapability` 3, "existing guests only".
+  - Internal users and existing Entra guest users with assigned permissions.
+  - No new guest invitations; Anyone links off; no domain restriction.
+- Named domains (admin switch on): new and existing guests from those domains only (allow-list).
+- The step is renamed "Configuring guest sharing (existing guests only)", and the type description says the same.
+- A failure is still a gap, now retryable: Retry in Manage Workspaces calls the same code (`template_repair.retry_guest_sharing`).
+- The summary panel shows "Guest access policy: Existing guests only" (or the named domains).
+- Not proven against the tenant from here: the read-back is what proves it on a real site.
+
+**Content types "SharePoint 403: Access denied".**
+- A new site briefly refuses app-only SharePoint REST calls. `apply_template` now retries the content types after 30, 60 and 120 s before recording anything.
+- If it still can't, the gap says so, and the tenant sync adds them later and closes the gap by itself (`template_repair.heal_content_types`, like `heal_retention`).
+- Existing gaps, e.g. IT-DMSDemoSite-INT, close on the next sync after deployment.
+
+**Create conversation.**
+- It fills the page beside the sidebar instead of covering it (`components/workspace/flow-frame.ts`, sized from the sidebar's state).
+- Both shells announce every navigation and the conversation closes on it; a submitted request carries on in the background.
+- After submitting (awaiting approval, provisioning or done), "My Workspaces" and "Manage Workspaces" buttons appear.
+
+**Summary panel.** Long values (email addresses, URLs) wrap instead of running into the label (`min-w-0`, `overflow-wrap: anywhere`).
+
+**Rejected:**
+- A domain allow-list for the default case: the user wants no domain restriction, existing guests only.
+- Showing the sidebar by moving the conversation into each page: the overlay offset keeps one component for every entry point.
+
 ### 2026-10-12 · No "Approve as … (demo)": approvals happen the real way
 
 - **Why:** the user wants to demo the real process: the approver is notified (bell and email) and approves in the UI.
@@ -5454,6 +5484,24 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-12 — Guest sharing, summary overlap, content-types 403, leaving the create page (local)
+
+- **Requests:**
+  - External Collaboration should be "existing guests only" automatically, with no policy violation;
+  - the summary panel overlaps long owner emails;
+  - users must be able to leave the create page after submitting;
+  - fix the "content types weren't added: SharePoint 403" gap.
+- **Edited:**
+  - backend: `app/providers/graph.py`, `app/providers/mock.py`, `app/api/deps.py`, `app/domain/specs.py`, `app/services/template_repair.py`, `app/services/tenant_sync.py`;
+  - frontend: both `live-summary-panel.tsx`, both `live-create-flow.tsx`, both `create-flow.tsx`, both `app-shell.tsx`, `components/ui/sidebar.tsx` (`useSidebarOptional`).
+- **Added:** `app/providers/site_sharing.py`, `components/workspace/flow-frame.ts`, `tests/test_site_sharing.py` (6), tests in `test_template_repair.py` (4).
+- **Checks:**
+  - backend `pytest` 716 passed before the last 3 tests; `test_template_repair.py` 13 passed;
+  - `tsc` clean; design checker at the 2 known;
+  - E2E 7 passed, 1 skipped (fresh local API);
+  - browser: the conversation sits beside the sidebar, and clicking My Workspaces closes it and opens the page; the summary shows "Guest access policy: Existing guests only".
+- Committed locally (`7c8c387` and the next commit); not pushed or deployed.
 
 ### 2026-10-12 — Demo approve button removed; request notifications released (user request)
 
