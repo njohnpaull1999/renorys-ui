@@ -5511,6 +5511,20 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-13 — Released: guest sharing, create page navigation, content types, CloudAventa rename; production records not changed
+
+- **Request:** "yes please" (deploy, and update the old Contoso production records).
+- **Pushed:** `origin/master` `2823197` → `7e43132` (fast-forward): `7c8c387`, `0f7963f`, `0cd06e8`, `7e43132`.
+- **Workflows:** API (Azure Functions container) Test + Build image and deploy: success. Vercel production: success.
+- **Live:**
+  - after the container restart, the catalogue shows the new External Collaboration description ("existing external guests…");
+  - `/copilot/overview` has no contoso.com.
+- **Production records not changed:**
+  - `audit_events` is append-only by design (grants), so its 5 Contoso entries can't be updated and were left.
+  - A dry-run script for the 25 migration jobs (`requested_by`), reading `DATABASE_URL` from the Function App settings, was refused by the auto-mode safety check ("Production Reads"). Nothing was read or changed.
+  - Agents stored in the database (`/agents`, 26 Contoso addresses) are data too, also unchanged.
+  - Options for the user: allow it in their permission settings, or run the update themselves.
+
 ### 2026-10-12 — Replace contoso.com with CloudAventa (local)
 
 - **Replaced** across 52 + 3 files (no docs).
