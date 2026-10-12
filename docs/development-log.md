@@ -5424,6 +5424,19 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-12 — Instructions for the GADD seeding and approval emails; log pushed to master (user request)
+
+- **Read only:**
+  - app registrations starting "Polaris": `polaris`, `Polaris Workspace API`, `Polaris Workspace SPA`;
+  - the deployed API's `AZURE_CLIENT_ID` (an identifier, not a secret), which is **Polaris Workspace API** (`5247dfcc-4a4d-4a4d-ba13-c8e98e919487`). Mail.Send goes on this app.
+- **Gave the user step-by-step instructions:**
+  - running `scripts/seed_gadd_demo_content.py --apply`;
+  - a shared sender mailbox; Graph Mail.Send (application) with admin consent; an Exchange application access policy limiting it to that mailbox;
+  - setting `NOTIFICATION_SENDER` / `APP_URL` (optionally `GOVERNANCE_ADMINS`) on `func-polapi-perrm346wmhua`;
+  - checks: `/health` `emailConfigured`, Settings, a test approval.
+  - No tenant, Azure or permission change was made by Claude.
+- **Pushed** the log-only commits to `origin/master`, so `master` matches the branch.
+
 ### 2026-10-12 — Released: Home/Overview merge, DMS viewer and records, External Collaboration rules
 
 - **Scope check:** `origin/master` `8f8e918` was an ancestor. The range is `01c4d11` (log) and `a7beedd`: frontend, API code and tests, one script, and the log. No workflow, alembic or migration-manager files.
