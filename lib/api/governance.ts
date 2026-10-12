@@ -166,3 +166,17 @@ export const getAuditLog = (limit = 1000, signal?: AbortSignal) =>
 
 export const getGovernanceSettings = (signal?: AbortSignal) =>
   request<GovernanceSettings>(v1('/governance/settings'), { signal })
+
+/** Settings an administrator switches at run time (Settings page). */
+export interface FeatureSettings {
+  /** Ask "Which partner domains should be allowed?" when a workspace has guests. */
+  askPartnerDomains: boolean
+  /** Whether the signed-in user may change them. */
+  canChange: boolean
+}
+
+export const getFeatureSettings = (signal?: AbortSignal) =>
+  request<FeatureSettings>(v1('/governance/features'), { signal })
+
+export const updateFeatureSettings = (changes: Partial<Pick<FeatureSettings, 'askPartnerDomains'>>) =>
+  request<FeatureSettings>(v1('/governance/features'), { method: 'PUT', body: changes })

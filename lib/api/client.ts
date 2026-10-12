@@ -58,6 +58,7 @@ import type {
   PersonalData,
   DmsCreateBody,
   DmsItem,
+  DmsPreview,
   DmsStructure,
 } from '@/lib/api/types'
 
@@ -664,7 +665,7 @@ export const updateDmsItem = (workspaceId: string, itemId: string, fields: Recor
 export const deleteDmsItem = (workspaceId: string, itemId: string) =>
   request<void>(dms(workspaceId, `/items/${itemId}`), { method: 'DELETE' })
 
-export type DmsAction = 'open' | 'checkout' | 'checkin' | 'submit' | 'approve' | 'reject' | 'record'
+export type DmsAction = 'open' | 'checkout' | 'checkin' | 'submit' | 'approve' | 'reject' | 'record' | 'convert'
 
 export const dmsAction = (workspaceId: string, itemId: string, action: DmsAction, comment?: string) =>
   request<DmsItem>(dms(workspaceId, `/items/${itemId}/${action}`), {
@@ -674,4 +675,40 @@ export const dmsAction = (workspaceId: string, itemId: string, action: DmsAction
 
 export const removeDmsRecord = (workspaceId: string, itemId: string) =>
   request<DmsItem>(dms(workspaceId, `/items/${itemId}/record`), { method: 'DELETE' })
+
+/** The document's text, properties and history, for the in-app viewer. */
+export const getDmsPreview = (workspaceId: string, itemId: string, signal?: AbortSignal) =>
+  request<DmsPreview>(dms(workspaceId, `/items/${itemId}/preview`), { signal })
+
+/** Download the file (a record's PDF, or the template it came from); returns its name. */
+export async function downloadDmsFile(workspaceId: string, itemId: string): Promise<string> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${dms(workspaceId, `/items/${itemId}/file`)}`, {
+      headers: { 'X-Polaris-User': ACTING_USER },
+      cache: 'no-store',
+    })
+  } catch (cause) {
+    throw new ApiError('Could not reach the RENORYS API to download the file.', 0, String(cause))
+  }
+  if (!response.ok) {
+    let detail: string | undefined
+    try {
+      detail = (await response.json())?.detail
+    } catch {
+      // not JSON
+    }
+    throw new ApiError(typeof detail === 'string' ? detail : 'The file could not be downloaded.', response.status)
+  }
+  const filename = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'document'
+  const url = URL.createObjectURL(await response.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return filename
+}
 

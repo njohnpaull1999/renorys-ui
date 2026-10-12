@@ -280,6 +280,51 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-12 · Home merges Overview; DMS viewer, Office links and Convert to record; External Collaboration rules; GADD demo-content script
+
+**Home + Overview.**
+- What: the Workspaces "Overview" page was the same `HomeDashboard` in a second layout. Home now shows everything in one page: banner, quick actions (Create workspace, Manage, Review access, Migrate, Describe a task), Platform overview, Recent workspaces, Active migrations, Needs attention, feature tiles, KPIs and Recent activity.
+- The "Overview" entry, its `workspaces-overview` route and the `variant` prop are removed.
+- Old `?view=workspaces-overview` links open Home (`themed-app.tsx`).
+
+**DMS documents (`documents-panel.tsx`, new `document-viewer.tsx`; `dms_service`, `routes/dms.py`).**
+- Context: Polaris's DMS items have no SharePoint file behind them; their content is the template they were created from (Project Proposal, Deal Document Set default content).
+- View document: an in-app viewer shows the file's own text (new `domain/office_text.py`, standard-library reader for docx/pptx/xlsx), then properties and history (`GET …/items/{id}/preview`).
+- Open in Word / Excel / PowerPoint: Online opens Microsoft's Office viewer on the public template URL (`/dms-templates/…`). The desktop link uses the app's URI scheme (`ms-word:ofv|u|…`). The online viewer needs a public URL, so it works on the deployed site only.
+- Download: `GET …/items/{id}/file` returns the template, or a record's PDF.
+- Convert to record (`POST …/items/{id}/convert`, editors, template-based documents in Project Documents):
+  - renders a PDF (`office_export.pdf`) with the document's text, properties and history;
+  - publishes it to Published Documents as `<name>.pdf`, declared a record (locked) and linked to the original (`publishedFrom`);
+  - adds a "converted" history entry and refuses a second conversion.
+  - It doesn't depend on the records-division setting.
+- Approval email and bell: `submit` already notified the approver in the bell and by email when `NOTIFICATION_SENDER` is set. A test now covers it. Email is off in production until the sender and Mail.Send are configured (see the audit entry).
+
+**External Collaboration (`specs.py`, `naming.py`, `provisioning.py`, `policy.py`; both create flows).**
+- New spec fields, exposed on `/catalog/workspace-types`: `autoSensitivity`, `personalDataAllowed`, `selectionNotice`, `name_prefix_code`.
+- For External Collaboration:
+  - Label: External Limited, applied without asking.
+  - PII: the question isn't asked and is recorded as "No"; the policy refuses Yes or "Do not know".
+  - Notice: shown as soon as the template is chosen — content can be shared with existing guest users; personal data (PII) cannot be stored.
+  - Name: `DIV-EXT-Name` (e.g. `GA-EXT-PartnerPortal`; URL `/sites/ga-ext-partnerportal`). This replaces `DIV-Name-EXT`; existing sites keep their names.
+- Partner domains: asked only when the new run-time setting "Ask for partner domains" is on (Settings → Workspace requests; `GET/PUT /governance/features`, `app_settings_service`, stored in `app_records`, audited; default off).
+  - With no domains the policy passes: content is shared with existing guest users only.
+  - Domains that are given are still validated.
+- Who may switch it: `GOVERNANCE_ADMINS` when set, otherwise any signed-in user (audited).
+
+**GADD demo content (`services/api/scripts/seed_gadd_demo_content.py`).**
+- What it does, for the user to run as themselves (`az login`):
+  - creates 3 Entra security groups;
+  - uploads 17 fictitious "Project Harbour" documents into GA-GADDDemosite-CONF's deal folders and a new "HR and People DD" folder;
+  - gives 2 folders and 3 files unique permissions, granted to the security groups (and one user) through SharePoint REST.
+- Plan-only by default; `--apply` makes the changes. Re-runnable; nothing is deleted or overwritten.
+
+**Rejected:**
+- Real SharePoint files behind DMS items: a larger change (upload on create, drive item ids, Graph conversion with `?format=pdf`), left as a follow-up.
+- An iframe of the Office viewer inside the app: it fails on localhost and for non-public files; the in-app text preview works everywhere.
+- Hard-coding the External Collaboration type name in the UI: spec flags keep the rules in the service.
+- A build-time flag for partner domains: the user asked for an admin switch.
+- Running the tenant seeding from this session: the safety check blocks extracting Azure CLI tokens into a script, so the user runs it.
+
 ### 2026-10-11 · Create Workspace: plain icons for Governed / Policy checked / Approval controlled (local)
 
 - **Why:** the user asked to remove the yellow diffused background behind the three assurance illustrations and keep it simple.
@@ -5378,6 +5423,32 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-12 — Home/Overview merge, DMS viewer and records, External Collaboration rules, GADD demo content; merge and deploy (user request)
+
+- **Branch** `feature/home-dms-external-collab` from `ui/renorys-branding` (`01c4d11`, which contains `master`).
+- **Investigated** with four parallel read-only searches: Overview vs Home, DMS, External Collaboration, and tenant seeding/permissions.
+- **Frontend:**
+  - edited: `home-dashboard.tsx`, `nav-config.ts`, `views.tsx`, `section-pages.tsx`, `themed-app.tsx`, `documents-panel.tsx`, both `live-create-flow.tsx`, `settings-page.tsx`, `lib/api/{client,governance,types}.ts`, `lib/workspace-rules.ts`, `e2e/tests/create-workspace.spec.ts`, `e2e/tests/live-external-collaboration.spec.ts`;
+  - added: `components/workspace/dms/document-viewer.tsx`.
+- **Backend:**
+  - edited: `routes/dms.py`, `routes/governance.py`, `schemas.py`, `domain/{dms,naming,policy,provisioning,specs}.py`, `services/dms_service.py`, `tests/test_dms.py`, `tests/test_policy.py`;
+  - added: `domain/office_text.py`, `services/app_settings_service.py`, `tests/test_app_settings.py`, `scripts/seed_gadd_demo_content.py`.
+  - No database migration: the setting uses the existing `app_records` table.
+- **Checks:**
+  - backend `pytest`: 706 passed, 22 skipped. One old test (domains required) was replaced by the new rule's tests.
+  - `tsc` clean; design checker at the 2 known violations; local `next build` passed.
+  - E2E (`create-workspace`, `manage-workspace`, `migration`): 7 passed, 1 skipped, after restarting the local API.
+  - Browser checks: merged Home; no Overview in the menu; Settings switch (off); on a local DMS workspace, View document, Open in Word links and Convert to record (record published).
+- **Tenant (read-only):**
+  - with the user's `az` session, read GA-GADDDemosite-CONF's group, library folders (5, empty), owners and members, the existing `sg-GA*` groups and the directory's users;
+  - listed the deployed API's app setting *names* matching NOTIFICATION / APP_URL / GOVERNANCE_ADMINS / RECORDS_DIVISIONS: none are set.
+- **Not done (blocked):** a read-only SharePoint REST probe that pulled an Azure CLI token into a script was refused by the auto-mode safety check (credential exploration). Seeding the GADD site is therefore left to the user: `services/api/scripts/seed_gadd_demo_content.py`. Its plan was run offline; no tenant calls.
+- **For the user, outside deployment:**
+  1. Run the seeding script with `--apply`.
+  2. To turn on approval emails: choose a sender mailbox; grant the API app registration Microsoft Graph **Mail.Send** (application) with admin consent, scoped to that mailbox; set `NOTIFICATION_SENDER` and `APP_URL` on `func-polapi-perrm346wmhua`.
+  3. Optionally set `GOVERNANCE_ADMINS`, so only named admins can change the switch.
+- Release steps and results are recorded below.
 
 ### 2026-10-11 — Merge and deploy: Create Workspace plain icons (user request)
 

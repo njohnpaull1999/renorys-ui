@@ -226,6 +226,12 @@ export interface WorkspaceTypeSpec {
   retentionYears: number
   certificationIntervalDays: number
   steps: string[]
+  /** The label is applied without asking (External Collaboration: External Limited). */
+  autoSensitivity?: boolean
+  /** False: personal data may not be stored; the PII question isn't asked ("No"). */
+  personalDataAllowed?: boolean
+  /** Said as soon as the type is chosen. */
+  selectionNotice?: string | null
 }
 
 export interface Division {
@@ -844,6 +850,19 @@ export interface DmsItem {
   lastViewedByMe: string | null
   canSubmit: boolean
   canDecide: boolean
+  /** Convert to record: created from a template and not yet converted. */
+  canConvert: boolean
+}
+
+/** What the in-app document viewer shows (GET …/items/{id}/preview). */
+export interface DmsPreview {
+  name: string
+  fileType: string | null
+  /** `template`: the file's own text; `properties`: only its properties are known. */
+  source: 'template' | 'properties'
+  sections: { heading: string; text: string }[]
+  properties: string
+  history: string
 }
 
 export interface DmsCreateBody {

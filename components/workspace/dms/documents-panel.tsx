@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ChevronRight,
   Download,
+  Eye,
+  FileCheck2,
   FileSpreadsheet,
   FileText,
   Folder,
@@ -53,6 +55,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { ToneBadge, type Tone } from '@/components/shared/status'
+import { DocumentViewer, officeLinks } from '@/components/workspace/dms/document-viewer'
 
 /**
  * A DMS workspace's document libraries (services/api/app/services/dms_service.py):
@@ -113,6 +116,8 @@ export function DocumentsPanel({ workspace }: { workspace: ApiWorkspace }) {
   const [creating, setCreating] = useState<string | null>(null)
   const [deciding, setDeciding] = useState<{ item: DmsItem; action: 'submit' | 'approve' | 'reject' } | null>(null)
   const [recordFor, setRecordFor] = useState<DmsItem | null>(null)
+  const [viewing, setViewing] = useState<DmsItem | null>(null)
+  const [convertFor, setConvertFor] = useState<DmsItem | null>(null)
   const [editing, setEditing] = useState<DmsItem | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const { user: me } = useCurrentUser()
@@ -385,6 +390,8 @@ export function DocumentsPanel({ workspace }: { workspace: ApiWorkspace }) {
                     onAction={(action) => act(item, action)}
                     onDecide={(action) => setDeciding({ item, action })}
                     onRecord={() => setRecordFor(item)}
+                    onView={() => setViewing(item)}
+                    onConvert={() => setConvertFor(item)}
                     onRemoveRecord={() =>
                       run(() => removeDmsRecord(workspace.id, item.id), `Record status removed from ${item.name}.`)
                     }
@@ -408,6 +415,8 @@ export function DocumentsPanel({ workspace }: { workspace: ApiWorkspace }) {
           onAction={(action) => act(selected, action)}
           onDecide={(action) => setDeciding({ item: selected, action })}
           onRecord={() => setRecordFor(selected)}
+          onView={() => setViewing(selected)}
+          onConvert={() => setConvertFor(selected)}
           onRemoveRecord={() =>
             run(async () => setSelected(await removeDmsRecord(workspace.id, selected.id)), 'Record status removed.')
           }
@@ -480,6 +489,44 @@ export function DocumentsPanel({ workspace }: { workspace: ApiWorkspace }) {
         />
       )}
 
+      {viewing && <DocumentViewer workspaceId={workspace.id} item={viewing} onClose={() => setViewing(null)} />}
+
+      {convertFor && (
+        <Dialog open onOpenChange={(o) => !o && setConvertFor(null)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Convert to record</DialogTitle>
+              <DialogDescription>
+                Converts the document to PDF, publishes it to Published Documents and declares the PDF a record.
+              </DialogDescription>
+            </DialogHeader>
+            <p className="text-sm text-foreground">
+              <b>{convertFor.name.replace(/\.[^.]+$/, '')}.pdf</b> will be locked: it can&apos;t be edited or deleted.
+              The original stays in Project Documents.
+            </p>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConvertFor(null)}>
+                Cancel
+              </Button>
+              <Button
+                data-testid="dms-confirm-convert"
+                onClick={() =>
+                  run(async () => {
+                    await dmsAction(workspace.id, convertFor.id, 'convert')
+                    if (selected?.id === convertFor.id) setSelected(null)
+                  }, `${convertFor.name} converted to PDF and published to Published Documents as a record.`).then(
+                    () => setConvertFor(null),
+                  )
+                }
+              >
+                <FileCheck2 data-icon="inline-start" />
+                Convert to record
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
       {recordFor && (
         <Dialog open onOpenChange={(o) => !o && setRecordFor(null)}>
           <DialogContent className="sm:max-w-md">
@@ -522,6 +569,8 @@ function ItemActions({
   onAction,
   onDecide,
   onRecord,
+  onView,
+  onConvert,
   onRemoveRecord,
   onDelete,
 }: {
@@ -532,11 +581,14 @@ function ItemActions({
   onAction: (action: DmsAction) => void
   onDecide: (action: 'submit' | 'approve' | 'reject') => void
   onRecord: () => void
+  onView: () => void
+  onConvert: () => void
   onRemoveRecord: () => void
   onDelete: () => void
 }) {
   const editable = structure.canEdit && item.library === 'Project Documents' && !item.record.isRecord
   const file = item.kind === 'file'
+  const links = file ? officeLinks(item) : null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -546,6 +598,21 @@ function ItemActions({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={onDetails}>{file ? 'Open' : 'Open folder'}</DropdownMenuItem>
+        {file && (
+          <DropdownMenuItem onClick={onView} data-testid="dms-view">
+            View document
+          </DropdownMenuItem>
+        )}
+        {links && (
+          <>
+            <DropdownMenuItem onClick={() => window.open(links.online, '_blank', 'noopener,noreferrer')}>
+              Open in {links.app} Online
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => window.location.assign(links.desktop)}>
+              Open in {links.app} desktop app
+            </DropdownMenuItem>
+          </>
+        )}
         {canEditProperties(item, structure) && <DropdownMenuItem onClick={onEdit}>Edit properties</DropdownMenuItem>}
         {editable && file && !item.checkedOutBy && (
           <DropdownMenuItem onClick={() => onAction('checkout')}>Check out</DropdownMenuItem>
@@ -562,6 +629,11 @@ function ItemActions({
         )}
         {structure.recordsEnabled && file && !item.record.isRecord && structure.canEdit && (
           <DropdownMenuItem onClick={onRecord}>Make document a record</DropdownMenuItem>
+        )}
+        {structure.canEdit && item.canConvert && (
+          <DropdownMenuItem onClick={onConvert} data-testid="dms-convert">
+            Convert to record (PDF)
+          </DropdownMenuItem>
         )}
         {item.record.isRecord && structure.canReleaseRecords && (
           <DropdownMenuItem onClick={onRemoveRecord}>Remove record status</DropdownMenuItem>
@@ -589,6 +661,8 @@ function ItemDetails({
   onAction,
   onDecide,
   onRecord,
+  onView,
+  onConvert,
   onRemoveRecord,
 }: {
   item: DmsItem
@@ -600,6 +674,8 @@ function ItemDetails({
   onAction: (action: DmsAction) => void
   onDecide: (action: 'submit' | 'approve' | 'reject') => void
   onRecord: () => void
+  onView: () => void
+  onConvert: () => void
   onRemoveRecord: () => void
 }) {
   const rows: [string, string][] = [
@@ -668,6 +744,12 @@ function ItemDetails({
           </dl>
 
           <div className="flex flex-wrap gap-2">
+            {item.kind === 'file' && (
+              <Button size="sm" onClick={onView} data-testid="dms-details-view">
+                <Eye data-icon="inline-start" />
+                View document
+              </Button>
+            )}
             {canEditProperties(item, structure) && (
               <Button size="sm" variant="outline" onClick={onEdit} data-testid="dms-edit">
                 <PenLine data-icon="inline-start" />
@@ -699,6 +781,12 @@ function ItemDetails({
               <Button size="sm" variant="outline" onClick={onRecord}>
                 <Lock data-icon="inline-start" />
                 Make document a record
+              </Button>
+            )}
+            {structure.canEdit && item.canConvert && (
+              <Button size="sm" variant="outline" onClick={onConvert}>
+                <FileCheck2 data-icon="inline-start" />
+                Convert to record
               </Button>
             )}
             {item.record.isRecord && structure.canReleaseRecords && (

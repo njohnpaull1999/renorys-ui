@@ -2,18 +2,27 @@
 
 /**
  * Settings: what this PolarisX deployment is connected to and which features
- * are switched on, read from the service and the build. Read-only — each item
- * names the setting that changes it. No secret value is ever shown; the
- * service reports booleans, counts and names only.
+ * are switched on, read from the service and the build. Mostly read-only —
+ * each item names the setting that changes it. "Workspace requests" holds the
+ * switches an administrator changes here, at run time (GET/PUT
+ * /governance/features). No secret value is ever shown; the service reports
+ * booleans, counts and names only.
  */
 
 import { useCallback, useEffect, useState } from 'react'
 
 import { API_BASE_URL, getHealth, getMe, isApiConfigured } from '@/lib/api/client'
-import { getGovernanceSettings, type GovernanceSettings } from '@/lib/api/governance'
+import {
+  getFeatureSettings,
+  getGovernanceSettings,
+  updateFeatureSettings,
+  type FeatureSettings,
+  type GovernanceSettings,
+} from '@/lib/api/governance'
 import type { Health, Principal } from '@/lib/api/types'
 import { isAuthConfigured } from '@/lib/auth/msal-config'
 import { featureFlags } from '@/lib/config'
+import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { UI_THEMES, setUiTheme, useUiTheme, type UiTheme } from '@/components/ui-theme'
 import { ToneBadge, type Tone } from '@/components/shared/status'
@@ -195,6 +204,8 @@ export function SettingsPage(_: { navigate: Navigate }) {
           </Row>
         </Section>
 
+        <WorkspaceRequestSwitches />
+
         <Section title="This app" description="Build-time feature flags and your appearance preference.">
           <Row label="Live summary panel" tip="NEXT_PUBLIC_LIVE_SUMMARY_ENABLED: the panel beside the create-workspace conversation.">
             <Flag on={featureFlags.liveSummaryEnabled} />
@@ -218,5 +229,57 @@ export function SettingsPage(_: { navigate: Navigate }) {
         </Section>
       </div>
     </GovernancePage>
+  )
+}
+
+/** Switches an administrator changes here; they apply to new requests at once. */
+function WorkspaceRequestSwitches() {
+  const [features, setFeatures] = useState<FeatureSettings | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!isApiConfigured) return
+    const controller = new AbortController()
+    getFeatureSettings(controller.signal)
+      .then(setFeatures)
+      .catch((e) => !controller.signal.aborted && setError(errorText(e, "Couldn't load the setting.")))
+    return () => controller.abort()
+  }, [])
+
+  const setAskPartnerDomains = (on: boolean) => {
+    setSaving(true)
+    setError(null)
+    updateFeatureSettings({ askPartnerDomains: on })
+      .then(setFeatures)
+      .catch((e) => setError(errorText(e, "Couldn't save the setting.")))
+      .finally(() => setSaving(false))
+  }
+
+  return (
+    <Section
+      title="Workspace requests"
+      description="Questions the create-workspace conversation asks. Changes apply to new requests straight away."
+    >
+      <Row
+        label="Ask for partner domains"
+        tip='External Collaboration: ask "Which partner domains should be allowed?". Off: no new domains are named and content is shared with existing guest users only.'
+      >
+        {error && <span className="text-xs text-destructive">{error}</span>}
+        {!features && !error && <span>—</span>}
+        {features && (
+          <>
+            <span className="text-xs">{features.askPartnerDomains ? 'Asked' : 'Hidden'}</span>
+            <Switch
+              checked={features.askPartnerDomains}
+              disabled={saving || !features.canChange}
+              onCheckedChange={(on: boolean) => setAskPartnerDomains(on)}
+              aria-label="Ask for partner domains"
+              data-testid="setting-ask-partner-domains"
+            />
+          </>
+        )}
+      </Row>
+    </Section>
   )
 }

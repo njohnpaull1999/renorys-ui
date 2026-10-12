@@ -32,7 +32,6 @@ import {
 import {
   AgentGovernancePage,
   PpPolicyViolationsPage,
-  WorkspacesOverviewPage,
 } from '@/components/shared/section-pages'
 
 import {
@@ -101,8 +100,6 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
     case 'settings':
       return <SettingsPage navigate={navigate} />
     // Sectioned navigation
-    case 'workspaces-overview':
-      return <WorkspacesOverviewPage navigate={navigate} />
     case 'pp-policy-violations':
       return <PpPolicyViolationsPage navigate={navigate} />
     case 'agent-governance':

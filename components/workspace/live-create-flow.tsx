@@ -58,7 +58,16 @@ import type {
 import { getDivisions } from '@/lib/api/client'
 import { displayText } from '@/lib/branding'
 import { useConversationClearance } from '@/hooks/use-conversation-clearance'
-import { guestAccessChoices, guestAccessPatch, guestAnswerForType, sensitivityChoices } from '@/lib/workspace-rules'
+import {
+  asksPersonalData,
+  asksSensitivity,
+  guestAccessChoices,
+  guestAccessPatch,
+  guestAnswerForType,
+  sensitivityChoices,
+  typeRulesPatch,
+} from '@/lib/workspace-rules'
+import { getFeatureSettings } from '@/lib/api/governance'
 import { useLiveSummary } from '@/hooks/use-live-summary'
 import { featureFlags } from '@/lib/config'
 
@@ -162,6 +171,8 @@ function typePatch(chosen: WorkspaceTypeSpec | undefined, type: string): Partial
     ...(featureFlags.externalGuestsQuestionEnabled
       ? { sensitivity: null, externalSharing: null, externalGuestAccess: null, guestDomains: [] }
       : guestAnswerForType(chosen ?? null)),
+    // What the type answers itself: an automatic label, "No" for PII where it can't be stored.
+    ...typeRulesPatch(chosen),
   }
 }
 
@@ -171,6 +182,7 @@ function buildSteps(
   spec: WorkspaceTypeSpec | null,
   divisions: Division[],
   people: Principal[],
+  askPartnerDomains: boolean,
 ): StepDef[] {
   const steps: StepDef[] = [
     {
@@ -185,6 +197,7 @@ function buildSteps(
       })),
       apply: (answer) => typePatch(specs.find((s) => s.type === answer), answer),
       echo: (answer) => `A ${answer.toLowerCase()}.`,
+      note: (answer) => specs.find((s) => s.type === answer)?.selectionNotice ?? undefined,
     },
     {
       key: 'name',
@@ -233,7 +246,9 @@ function buildSteps(
     })
   }
 
-  if (body.externalGuestAccess) {
+  // Optional, an admin setting (Settings → "Ask for partner domains"); off,
+  // content is shared with existing guest users only.
+  if (body.externalGuestAccess && askPartnerDomains) {
     steps.push({
       key: 'guestDomains',
       prompt:
@@ -251,7 +266,8 @@ function buildSteps(
 
   if (spec) {
     const guests = Boolean(body.externalGuestAccess)
-    steps.push({
+    // A type with an automatic label (External Collaboration) isn't asked.
+    if (asksSensitivity(spec)) steps.push({
       key: 'sensitivity',
       prompt: guests
         ? `Sensitivity label: ${spec.guestSensitivity} — automatically selected because external guest access is enabled.`
@@ -269,9 +285,10 @@ function buildSteps(
       }),
     })
 
-    // Asked for every type; the policy engine requires an answer, and
-    // "Do not know" is recorded for a privacy review to follow up.
-    steps.push({
+    // Asked for every type that may hold personal data; the policy engine
+    // requires an answer, and "Do not know" is recorded for a privacy review.
+    // Where PII may not be stored (External Collaboration) the answer is "No".
+    if (asksPersonalData(spec)) steps.push({
       key: 'personalData',
       prompt: 'Will the workspace contain PII/GDPR information?',
       kind: 'choice',
@@ -370,6 +387,7 @@ export function LiveCreateFlow({
   const [specs, setSpecs] = useState<WorkspaceTypeSpec[]>([])
   const [divisions, setDivisions] = useState<Division[]>([])
   const [people, setPeople] = useState<Principal[]>([])
+  const [askPartnerDomains, setAskPartnerDomains] = useState(false)
   const [catalogError, setCatalogError] = useState<string | null>(null)
 
   const [body, setBody] = useState<WorkspaceRequestBody>(startBody)
@@ -421,7 +439,7 @@ export function LiveCreateFlow({
   )
 
   const steps = useMemo(
-    () => buildSteps(body, specs, spec, divisions, people),
+    () => buildSteps(body, specs, spec, divisions, people, askPartnerDomains),
     [body, specs, spec, divisions, people],
   )
   const currentStep = steps[stepIndex]
@@ -433,12 +451,15 @@ export function LiveCreateFlow({
       getWorkspaceTypes(controller.signal),
       getDivisions(controller.signal),
       getUsers(undefined, controller.signal),
+      // A settings outage shouldn't stop a request: the question stays hidden.
+      getFeatureSettings(controller.signal).catch(() => null),
     ])
-      .then(([typeSpecs, divs, users]) => {
+      .then(([typeSpecs, divs, users, features]) => {
         if (controller.signal.aborted) return
         setSpecs(typeSpecs)
         setDivisions(divs)
         setPeople(users)
+        setAskPartnerDomains(Boolean(features?.askPartnerDomains))
         setPhase('collecting')
         say(
           'assistant',
@@ -449,6 +470,7 @@ export function LiveCreateFlow({
         const chosen = initialType ? typeSpecs.find((s) => s.type === initialType) : undefined
         if (chosen) {
           say('user', `A ${chosen.type.toLowerCase()}.`)
+          if (chosen.selectionNotice) say('assistant', chosen.selectionNotice)
           setBody((b) => ({ ...b, ...typePatch(chosen, chosen.type) }))
           setAnswered(true)
           setStepIndex(1)

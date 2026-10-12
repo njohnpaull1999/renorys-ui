@@ -78,8 +78,7 @@ test.describe('dashboard', () => {
     await expect(page.getByTestId('feature-tiles').locator('[data-testid^="feature-"]')).toHaveCount(6)
     await expect(page.getByTestId('feature-document-generator')).toBeVisible()
 
-    // Workspaces > Overview: the governance dashboard from live data.
-    await page.goto('/?view=workspaces-overview')
+    // The governance dashboard (formerly Workspaces > Overview) is on Home too.
     await expect(page.getByTestId('home-needs-attention')).toBeVisible()
     expect(calls.some((c) => c.includes('/api/v1/workspaces'))).toBeTruthy()
     expect(calls.some((c) => c.includes('/api/v1/migrations'))).toBeTruthy()
@@ -95,7 +94,7 @@ test.describe('dashboard', () => {
 test.describe('create a GADD deal site', () => {
   test('completes the governed create path through the UI', async ({ page }) => {
     const calls = recordApiCalls(page)
-    await page.goto('/?view=workspaces-overview')
+    await page.goto('/')
 
     await page.getByTestId('command-create-workspace').click()
 
@@ -187,7 +186,7 @@ test.describe('create a GADD deal site', () => {
   })
 
   test('blocks a policy violation before anything is submitted', async ({ page }) => {
-    await page.goto('/?view=workspaces-overview')
+    await page.goto('/')
     await page.getByTestId('command-create-workspace').click()
 
     await choose(page, 'GADD Deal Site')
@@ -223,30 +222,27 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByPlaceholder('e.g. Project CloudAventa')).toBeVisible()
   })
 
-  test('a guests-only type still gets guests and External Limited; hidden questions are skipped', async ({ page }) => {
-    await page.goto('/?view=workspaces-overview')
+  test('External Collaboration: labelled automatically, no domains or PII questions, EXT prefix', async ({ page }) => {
+    await page.goto('/')
     await page.getByTestId('command-create-workspace').click()
 
-    // External Collaboration only allows guests: with the guest question hidden,
-    // the type answers "Yes" and the partner domains are still asked.
+    // Choosing the template says at once what it means for sharing and PII.
     await choose(page, 'External Collaboration')
+    await expect(page.getByText(/can be shared with existing guest users/).first()).toBeVisible()
+    await expect(page.getByText(/Personal data \(PII\) cannot be stored in this site/).first()).toBeVisible()
     await answerText(page, 'e.g. Project CloudAventa', 'Partner Portal')
     await choose(page, 'Information Technology (IT)')
+
+    // No guest, partner-domain (admin setting, off by default), label or PII question:
+    // the template answers them (External Limited, existing guests, PII "No").
     await expect(page.getByText('Will external guests need access to this workspace?')).toHaveCount(0)
-    await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.com')
+    await expect(page.getByText(/Which partner domains should be allowed/)).toHaveCount(0)
+    await expect(page.getByText(/Sensitivity label:/)).toHaveCount(0)
+    await expect(page.getByText('Will the workspace contain PII/GDPR information?')).toHaveCount(0)
+    // The governed name: division, then EXT.
+    await expect(page.getByText(/IT-EXT-PartnerPortal/).first()).toBeVisible()
 
-    // Only the guest label is offered, with the reason; no internal label.
-    await expect(
-      page.getByText(/External Limited — automatically selected because external guest access is enabled/),
-    ).toBeVisible()
-    await expect(page.getByRole('option', { name: /^External Limited/ })).toBeVisible()
-    for (const internal of ['Internal', 'Confidential', 'Strictly Confidential']) {
-      await expect(page.getByRole('option', { name: internal, exact: true })).toHaveCount(0)
-    }
-    await page.getByRole('option', { name: /^External Limited/ }).click()
-
-    await choose(page, 'No')
-    // PII/GDPR goes straight to file archiving: AI-ready is hidden and recorded as "No",
+    // Straight to file archiving: AI-ready is hidden and recorded as "No",
     // so no ROT cleanup requirement appears either.
     await expect(page.getByText('Do you want to enable file archiving for this workspace?')).toBeVisible()
     await expect(page.getByText('Do you want to make this workspace AI-ready?')).toHaveCount(0)

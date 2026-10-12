@@ -14,7 +14,6 @@ import { cn } from '@/lib/utils'
 import { useApi } from '@/hooks/use-api'
 import { listPpApps, listPpFlows } from '@/lib/api/power-platform'
 import { focusAgent, listAgents, reviewAgent, type Agent } from '@/lib/api/agents'
-import { HomeDashboard } from '@/components/dashboard/home-dashboard'
 import { ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { Button } from '@/components/ui/button'
@@ -43,13 +42,6 @@ function Stat({ value, label, hint, loading }: { value: number | null; label: st
 
 function fmt(iso: string | null | undefined) {
   return iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
-}
-
-/* -------------------------------------------------------- workspaces overview */
-
-/** The governance dashboard for workspaces: Home's sections without its banner and feature cards. */
-export function WorkspacesOverviewPage(_: { navigate: Navigate }) {
-  return <HomeDashboard variant="workspaces" />
 }
 
 /* --------------------------------------------- Power Platform policy violations */

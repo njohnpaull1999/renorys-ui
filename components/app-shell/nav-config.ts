@@ -7,7 +7,6 @@ import {
   FolderPlus,
   LayoutDashboard,
   PackagePlus,
-  PanelsTopLeft,
   ShieldAlert,
   UserCheck,
 } from 'lucide-react'
@@ -77,7 +76,6 @@ export const navGroups: NavGroup[] = [
     collapsible: true,
     mark: 'workspaces',
     items: [
-      { id: 'workspaces-overview', label: 'Overview', icon: PanelsTopLeft },
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: FolderPlus },
       { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage },

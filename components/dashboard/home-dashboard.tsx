@@ -39,14 +39,13 @@ interface FlowState {
 }
 
 /**
- * Home: the PolarisX command centre — status, what needs attention, and the
- * user's workspaces, in that order. Every number and row comes from the
- * governance service.
+ * Home: the RENORYS command centre. The welcome banner and quick actions, then
+ * status, the user's workspaces, migrations and what needs attention, the
+ * feature tiles, KPIs and recent activity. It also holds what the Workspaces
+ * "Overview" page showed (merged into Home; `?view=workspaces-overview` opens
+ * Home). Every number and row comes from the governance service.
  */
-export function HomeDashboard({ variant = 'home' }: {
-  /** `workspaces`: the dashboard sections without Home's banner and feature cards. */
-  variant?: 'home' | 'workspaces'
-} = {}) {
+export function HomeDashboard() {
   const [flow, setFlow] = useState<FlowState | null>(null)
   // Bumped when a flow closes so every section remounts and refetches — a
   // workspace provisioned through the conversation appears without a reload.
@@ -72,7 +71,7 @@ export function HomeDashboard({ variant = 'home' }: {
   return (
     <>
       <div className="flex-1 overflow-auto">
-        <HomeBody key={refreshKey} onStart={start} variant={variant} />
+        <HomeBody key={refreshKey} onStart={start} />
         <VersionFooter />
       </div>
 
@@ -88,13 +87,7 @@ export function HomeDashboard({ variant = 'home' }: {
   )
 }
 
-function HomeBody({
-  onStart,
-  variant,
-}: {
-  onStart: (intent: string, seed?: string) => void
-  variant: 'home' | 'workspaces'
-}) {
+function HomeBody({ onStart }: { onStart: (intent: string, seed?: string) => void }) {
   const [describing, setDescribing] = useState(false)
 
   // Sections load independently and say so in place when their source fails;
@@ -104,63 +97,56 @@ function HomeBody({
   return (
     <>
       <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-4 pt-4 pb-6 md:px-6 lg:px-8">
-        {variant === 'home' ? (
-          <>
-            <WelcomeBanner />
-            <FeatureCards />
-            <DataSourceBanner error={activityError} />
-            <Panel title="Recent activity" flush>
-              <RecentActivity onError={setActivityError} limit={5} />
-            </Panel>
-          </>
-        ) : (
-          <>
-            <PlatformOverview />
+        <WelcomeBanner />
+        <CommandBar
+          primary={{
+            id: 'create',
+            label: 'Create workspace',
+            icon: I.create,
+            testId: 'command-create-workspace',
+            onSelect: () => onStart('create', 'Create a workspace'),
+          }}
+          primaryMenu={[
+            { id: 'gadd', label: 'Create a GADD deal site', icon: I.template, onSelect: () => onStart('create', 'Create a GADD deal site') },
+            {
+              id: 'five-arrows',
+              label: 'Create a Five Arrows deal site',
+              icon: I.template,
+              onSelect: () => onStart('create', 'Create a Five Arrows deal site'),
+            },
+          ]}
+          secondary={[
+            { id: 'manage', label: 'Manage workspace', icon: I.manage, onSelect: () => onStart('manage', 'Manage a workspace') },
+            { id: 'review', label: 'Review access', icon: I.accessReview, onSelect: () => onStart('review', 'Review access') },
+            { id: 'migrate', label: 'Migrate content', icon: I.migration, onSelect: () => onStart('migrate', 'Migrate content') },
+          ]}
+          overflow={[
+            {
+              id: 'describe',
+              label: 'Describe a task…',
+              icon: MessageSquareText,
+              testId: 'command-describe-task',
+              onSelect: () => setDescribing(true),
+            },
+          ]}
+        />
 
-            <div className="grid items-stretch gap-4 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
-              <RecentWorkspaces />
-              <ActiveMigrations />
-              <div className="lg:col-span-2 2xl:col-span-1">
-                <NeedsAttentionPanel />
-              </div>
-            </div>
+        <PlatformOverview />
 
-            <CommandBar
-              primary={{
-                id: 'create',
-                label: 'Create workspace',
-                icon: I.create,
-                testId: 'command-create-workspace',
-                onSelect: () => onStart('create', 'Create a workspace'),
-              }}
-              primaryMenu={[
-                { id: 'gadd', label: 'Create a GADD deal site', icon: I.template, onSelect: () => onStart('create', 'Create a GADD deal site') },
-                {
-                  id: 'five-arrows',
-                  label: 'Create a Five Arrows deal site',
-                  icon: I.template,
-                  onSelect: () => onStart('create', 'Create a Five Arrows deal site'),
-                },
-              ]}
-              secondary={[
-                { id: 'manage', label: 'Manage workspace', icon: I.manage, onSelect: () => onStart('manage', 'Manage a workspace') },
-                { id: 'review', label: 'Review access', icon: I.accessReview, onSelect: () => onStart('review', 'Review access') },
-                { id: 'migrate', label: 'Migrate content', icon: I.migration, onSelect: () => onStart('migrate', 'Migrate content') },
-              ]}
-              overflow={[
-                {
-                  id: 'describe',
-                  label: 'Describe a task…',
-                  icon: MessageSquareText,
-                  testId: 'command-describe-task',
-                  onSelect: () => setDescribing(true),
-                },
-              ]}
-            />
+        <div className="grid items-stretch gap-4 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
+          <RecentWorkspaces />
+          <ActiveMigrations />
+          <div className="lg:col-span-2 2xl:col-span-1">
+            <NeedsAttentionPanel />
+          </div>
+        </div>
 
-            <HomeKpis />
-          </>
-        )}
+        <FeatureCards />
+        <HomeKpis />
+        <DataSourceBanner error={activityError} />
+        <Panel title="Recent activity" flush>
+          <RecentActivity onError={setActivityError} limit={5} />
+        </Panel>
       </div>
 
       <DescribeTaskDialog
