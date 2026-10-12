@@ -5429,6 +5429,21 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-12 — Checked the user's tenant steps (read-only)
+
+- **Email: done.**
+  - Live `/health` reports `emailConfigured: true`.
+  - `NOTIFICATION_SENDER`, `APP_URL` and `GOVERNANCE_ADMINS` are set on `func-polapi-perrm346wmhua` (names checked, not values).
+  - The Polaris Workspace API service principal has the Graph Mail.Send app role (granted 2026-10-12 13:15 UTC).
+  - The Exchange application access policy can't be checked from here.
+- **GADD demo content: documents and groups done.**
+  - All 17 documents are in place (01 Pitch 3; 02 Due Diligence 4 files plus the HR and People DD folder with 2; 03 3; 04 3; 05 2).
+  - `sg-GA-GADDDemosite-CONF-InvestmentCommittee`, `-HRDueDiligence` and `-DealLeads` exist.
+- **Unique permissions: not applied.**
+  - The five target items still show only the site's standard Owners / Members (write) / Visitors (read) groups.
+  - Most likely the script's SharePoint REST step failed for the Azure CLI's delegated token.
+  - Gave the user the steps to set them in the SharePoint UI ("Manage access" → stop inheriting → grant the groups).
+
 ### 2026-10-12 — Feature tiles moved up on Home; merged and deployed (user request)
 
 - Edited `components/dashboard/home-dashboard.tsx` (order only). `tsc` clean.
