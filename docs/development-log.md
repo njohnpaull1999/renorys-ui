@@ -280,6 +280,21 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-12 · Content types on a new DMS site: wait longer instead of reporting a 403
+
+- **Why:** the user is demoing to a client and must not see the "content types weren't added: SharePoint 403" violation at all, not even one that heals later.
+- **Likely cause** (the logs don't record which call failed):
+  - Graph sets the Project Proposal template once SharePoint makes the copied file visible. On a brand-new site that took longer than the 41 s Polaris waited.
+  - The REST fallback then writes the file into the content type's `_cts` folder. Group sites have custom scripts off, so that write is refused ("403 Access denied").
+- **What:**
+  - Graph's visibility waits are now 3, 6, 12, 20, 30 and 45 s (about 2 minutes).
+  - A refused fallback is reported as "hadn't made the template file visible yet, and writing it directly was refused (…)", naming the content type. A future failure says which step failed.
+  - `apply_template` tries the whole content-type pass again after 30, 60, 120 and 180 s before recording a gap.
+  - Tenant-sync self-heal stays as the last resort.
+- **Trade-off:** on a slow site the "Applying workspace template" step can take several minutes.
+- **Not proven on the tenant.** A rehearsal DMS request after deployment is the check.
+- **Rejected:** turning custom scripts on for the site so the fallback works; it weakens the site's security for a timing problem.
+
 ### 2026-10-12 · External Collaboration sharing applied for real; content types self-heal; leave the create conversation any time
 
 **Guest sharing (External Collaboration).**
@@ -5484,6 +5499,16 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-12 — Content-types 403: diagnosis attempt and longer waits (local)
+
+- **Tried to read production logs (read-only):**
+  - `az monitor app-insights query` and `az monitor log-analytics query` both failed locally (a broken Azure CLI extension: permission denied on its metadata file).
+  - The Log Analytics REST path returned 404.
+  - ARM `…/workspaces/log-polapi-perrm346wmhua/api/query` returned no rows for "Access denied" / "content types" over 3 days.
+- **Edited:** `services/api/app/providers/content_types.py` (waits, named fallback error), `services/api/app/providers/graph.py` (retries 30/60/120/180 s).
+- **Checks:** backend `pytest` all passed (see the reply).
+- Committed locally; not pushed or deployed.
 
 ### 2026-10-12 — Guest sharing, summary overlap, content-types 403, leaving the create page (local)
 
