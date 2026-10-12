@@ -280,6 +280,17 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-12 · contoso.com replaced with the CloudAventa domain
+
+- **What:**
+  - Every `@contoso.com` address, in demo and seed data (seed users, Copilot / AI Foundry / permissions / content inventory / agents demo providers, `deps.py` demo groups, `mail.py` example), tests, CI (`e2e.yml` `NEXT_PUBLIC_POLARIS_DEV_USER`) and `.env.local.example`, is now `@cloudaventa.onmicrosoft.com`. Mixed-case test variants (`@Contoso.com`) are now `@CloudAventa.onmicrosoft.com`.
+  - `support.contoso.com` → `support.cloudaventa.com`; the CORS test origin → `polaris.cloudaventa.com`.
+  - 268 + 3 replacements, all string-only.
+- **Kept:**
+  - `contoso.sharepoint.com` / `contoso-admin.sharepoint.com`: the unconfigured-host placeholder that `deps.py` and the tenant sync's placeholder-host guard check for. It is never shown in production, where `SHAREPOINT_HOST` is CloudAventa's.
+  - The development log and design docs, which are historical.
+- **Not changed (needs the user's decision):** existing production records still name Contoso users: 5 audit events (agents created by the old seed users) and 25 of 77 migration jobs (requested by `eleanor.vance@contoso.com` during early testing). Audit events are meant to be immutable.
+
 ### 2026-10-12 · Content types on a new DMS site: wait longer instead of reporting a 403
 
 - **Why:** the user is demoing to a client and must not see the "content types weren't added: SharePoint 403" violation at all, not even one that heals later.
@@ -5499,6 +5510,16 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-12 — Replace contoso.com with CloudAventa (local)
+
+- **Replaced** across 52 + 3 files (no docs).
+- **Checks:**
+  - API `pytest` 719 passed, 22 skipped.
+  - migration-manager: `test_sharepoint_rest`, `test_lower_spo`, `test_multiplex_spo` 26 passed. `test_multiplex_orchestrator` needs `hypothesis` (not installed locally; runs in CI).
+  - E2E: 5 passed, 1 skipped, 2 failed only because the user's running `next dev` was started with `NEXT_PUBLIC_POLARIS_DEV_USER=eleanor.vance@contoso.com`. The browser was seen sending that header, and the API confirmed the new user owns the 7 seeded workspaces (incl. GA-ProjectAtlas-CONF). That dev server was not restarted.
+- **Production (read-only):** counted contoso.com in live `/audit` (5), `/migrations` (25 of 77 jobs), `/workspaces` (0), `/governance/approvals` (0).
+- Committed locally; not pushed or deployed.
 
 ### 2026-10-12 — Content-types 403: diagnosis attempt and longer waits (local)
 

@@ -122,7 +122,7 @@ jobs:
           NEXT_PUBLIC_POLARIS_API_URL: http://localhost:8000
           # No MSAL in CI, so name the acting user explicitly: the seed user
           # the create-flow spec expects as primary owner. Inlined at build.
-          NEXT_PUBLIC_POLARIS_DEV_USER: eleanor.vance@contoso.com
+          NEXT_PUBLIC_POLARIS_DEV_USER: eleanor.vance@cloudaventa.onmicrosoft.com
         run: pnpm build
 
       - name: Start the frontend

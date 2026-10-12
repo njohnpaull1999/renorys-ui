@@ -168,8 +168,8 @@ test.describe('create a GADD deal site', () => {
     // The approver (the secondary owner) approves, as Approvals would; the
     // conversation picks it up on its own.
     const approved = await page.request.post(`${API_URL}/api/v1/requests/${requestId}/approve`, {
-      headers: { 'X-Polaris-User': 'amara.okafor@contoso.com' },
-      data: { decidedBy: 'amara.okafor@contoso.com' },
+      headers: { 'X-Polaris-User': 'amara.okafor@cloudaventa.onmicrosoft.com' },
+      data: { decidedBy: 'amara.okafor@cloudaventa.onmicrosoft.com' },
     })
     expect(approved.ok(), `${approved.status()} ${await approved.text()}`).toBeTruthy()
 
