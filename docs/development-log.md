@@ -5424,6 +5424,26 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-12 — Released: Home/Overview merge, DMS viewer and records, External Collaboration rules
+
+- **Scope check:** `origin/master` `8f8e918` was an ancestor. The range is `01c4d11` (log) and `a7beedd`: frontend, API code and tests, one script, and the log. No workflow, alembic or migration-manager files.
+- **Pushed:** `feature/home-dms-external-collab`; `origin/master` `8f8e918` → `a7beedd` (fast-forward).
+- **Workflows:**
+  - API (Azure Functions container): success.
+  - Vercel production for `a7beedd`: success. The deployment environment is named "production" (lowercase) this time.
+  - Web: failed at the design-system check on the 2 known `restore-jobs.tsx` violations, as before.
+  - E2E: running at the time of writing; it has been failing on the Docker Hub rate limit.
+- **Live checks:**
+  - API `/health`: ok, version 0.3.0, `emailConfigured: false`.
+  - `GET /governance/features`: `askPartnerDomains: false`.
+  - The workspace-types catalogue gives External Collaboration `autoSensitivity: true`, `personalDataAllowed: false` and the notice.
+  - `POST /workspaces/preview` for External Collaboration / GA / "Partner Portal" gives `GA-EXT-PartnerPortal` (`/sites/ga-ext-partnerportal`).
+  - polaris.renit.co.uk Home 200; `/dms-templates/Project Proposal Template.docx` 200 (used by the Office links).
+- **Still for the user:**
+  - run `scripts/seed_gadd_demo_content.py --apply`;
+  - Mail.Send, `NOTIFICATION_SENDER` and `APP_URL` for approval emails;
+  - optionally `GOVERNANCE_ADMINS`.
+
 ### 2026-10-12 — Home/Overview merge, DMS viewer and records, External Collaboration rules, GADD demo content; merge and deploy (user request)
 
 - **Branch** `feature/home-dms-external-collab` from `ui/renorys-branding` (`01c4d11`, which contains `master`).
