@@ -5424,6 +5424,17 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-12 — "Do the steps for me": GADD seeding and approval emails (blocked; nothing changed)
+
+- **GADD seeding:** running `scripts.seed_gadd_demo_content --apply` was refused by Claude Code's auto-mode safety check. Nothing ran; no groups, files or permissions were created.
+- **Approval emails:**
+  - Checked: the ExchangeOnlineManagement module (3.10.1) is installed.
+  - Started an Exchange Online session in device-code mode, to create the shared mailbox, the "RENORYS Mail Senders" group and the application access policy. Reading the sign-in code was refused by the safety check, so the job was stopped before anyone signed in. Nothing was created in Exchange.
+  - Not done, on purpose:
+    - granting Mail.Send to Polaris Workspace API: without the access policy it would let the app send as any mailbox;
+    - setting `NOTIFICATION_SENDER` / `APP_URL`: the mailbox doesn't exist yet.
+- **Left with the user:** the step-by-step instructions given earlier the same day, or allowing these commands in their Claude Code permission settings.
+
 ### 2026-10-12 — Instructions for the GADD seeding and approval emails; log pushed to master (user request)
 
 - **Read only:**
