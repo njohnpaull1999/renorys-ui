@@ -5548,6 +5548,17 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-13 — Released: 7-year deal sites, site collection admin, visible wording
+
+- **Pushed:** `origin/master` `7e43132` → `9f00079` (fast-forward; includes `8b68478`, `f94d128` site collection admins, `9f00079`).
+- **Workflows:** API Test + Build image and deploy: success. Vercel production: success.
+- **Azure (user-approved):** on `func-polapi-perrm346wmhua`:
+  - `RETENTION_LABELS` now maps GADD Deal Site and Five Arrows Deal Site to `7-year` (was `10-year`); the other types are unchanged at `7-year`.
+  - `SITE_COLLECTION_ADMINS=CloudAventa@CloudAventa.onmicrosoft.com` added.
+  - The app restarted on the settings change.
+- **Live:** `/governance/settings` shows both deal types on `7-year`; the catalogue reports `retentionYears` 7 for both.
+- **Existing deal sites:** a GADD workspace with an open 10-year retention gap (GA-GADDDemosite-CONF) is bound to the 7-year label by the tenant sync's `heal_retention` on its next run, closing the gap.
+
 ### 2026-10-13 — 7-year retention for deal sites; visible wording; site admins enabled (user request)
 
 - **Edited:**
