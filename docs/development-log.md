@@ -280,6 +280,12 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-13 · "Certifications" removed from Power Platform Governance in the menu
+
+- **What:** the `pp-certifications` entry is gone from the Environments group's Power Platform Governance section (Modern `nav-config.ts`; Classic never had it), and with it the now-unused `ApprovalsArt` icon constant. The section now has Access Reviews, Recertify & Renew and Policy Violations.
+- **Kept:** the page and its route (`?view=pp-certifications`), so it's one line to bring back.
+- **Why:** the user asked to remove it from the menu.
+
 ### 2026-10-13 · "Recertify & Renew" removed from SharePoint & Teams Governance in the menu
 
 - **What:** the `recertify-renew` entry is gone from the SharePoint & Teams Governance group in both themes' `nav-config.ts`. The section now has Access Reviews, Certifications, Policy Violations, Approvals and Taxonomy.
@@ -5575,6 +5581,12 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-13 — Removed Power Platform Certifications from the menu (local)
+
+- **Edited:** `components/app-shell/nav-config.ts`.
+- **Checks:** `tsc` clean; browser: Environments → Power Platform Governance shows Access Reviews, Recertify & Renew, Policy Violations.
+- Committed locally; not deployed (together with `11fbaa9`).
 
 ### 2026-10-13 — Removed Recertify & Renew from the SharePoint governance menu (local)
 

@@ -22,7 +22,6 @@ import {
 } from '@/components/shared/m365-icons'
 
 const UsersArt = brandIcon('users')
-const ApprovalsArt = brandIcon('approvals')
 const GovernanceArt = brandIcon('governance')
 
 /** A line icon (lucide) or a colour product mark (`m365-icons`). */
@@ -111,7 +110,6 @@ export const navGroups: NavGroup[] = [
       { id: 'pp-apps', label: 'My Apps', icon: AppsArt },
       { id: 'pp-flows', label: 'My Flows', icon: FlowsArt },
       { id: 'pp-access-reviews', label: 'Access Reviews', icon: UsersArt, heading: 'Power Platform Governance' },
-      { id: 'pp-certifications', label: 'Certifications', icon: ApprovalsArt },
       { id: 'pp-recertify-renew', label: 'Recertify & Renew', icon: CalendarClock },
       { id: 'pp-policy-violations', label: 'Policy Violations', icon: ShieldAlert },
     ],
