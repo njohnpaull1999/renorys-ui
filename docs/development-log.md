@@ -5562,6 +5562,13 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-13 — Released: Sync now (user request)
+
+- **Pushed:** `origin/master` `9f00079` → `83d43f9` (fast-forward; includes `1a69f75`).
+- **Workflows:** API Test + Build image and deploy: success. Vercel production: success.
+- **Live:** `GET /governance/tenant-sync` returns 200 `{"last": null, "running": false, "scheduleMinutes": 10, "canRun": true}`. No run is recorded until the next scheduled run or Sync now.
+- Sync now wasn't pressed from here; the user can run it from Settings.
+
 ### 2026-10-13 — Sync now button (local)
 
 - **Edited:** `services/api/app/services/tenant_sync.py`, `services/api/function_app.py`, `services/api/app/main.py`, `services/api/app/api/routes/governance.py`, `lib/api/governance.ts`, `components/shared/governance/settings-page.tsx`.
