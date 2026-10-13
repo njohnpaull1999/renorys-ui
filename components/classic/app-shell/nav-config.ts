@@ -85,7 +85,6 @@ export const navGroups: NavGroup[] = [
     items: [
       { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview, badge: 5 },
       { id: 'certifications', label: 'Certifications', icon: I.certification, badge: 2 },
-      { id: 'recertify-renew', label: 'Recertify & Renew', icon: I.recertify },
       {
         id: 'policy-violations',
         label: 'Policy Violations',

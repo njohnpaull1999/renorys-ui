@@ -280,6 +280,14 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-13 · "Recertify & Renew" removed from SharePoint & Teams Governance in the menu
+
+- **What:** the `recertify-renew` entry is gone from the SharePoint & Teams Governance group in both themes' `nav-config.ts`. The section now has Access Reviews, Certifications, Policy Violations, Approvals and Taxonomy.
+- **Kept:**
+  - The page and its route, so `?view=recertify-renew` still opens it and it's one line to bring back.
+  - Power Platform's own "Recertify & Renew" (`pp-recertify-renew`).
+- **Why:** the user asked to remove it from the SharePoint governance menu.
+
 ### 2026-10-13 · External Collaboration names end in -EXT, like every other type
 
 - **Why:** the user wants `IT-ExternalClientCollaboration-EXT`, not `IT-EXT-ExternalClientCollaboration`, matching the other templates.
@@ -5567,6 +5575,12 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-13 — Removed Recertify & Renew from the SharePoint governance menu (local)
+
+- **Edited:** `components/app-shell/nav-config.ts`, `components/classic/app-shell/nav-config.ts`.
+- **Checks:** `tsc` clean; no E2E test uses it; browser: the SharePoint & Teams Governance section no longer lists it.
+- Committed locally; not deployed.
 
 ### 2026-10-13 — Released: External Collaboration -EXT suffix (user request)
 
