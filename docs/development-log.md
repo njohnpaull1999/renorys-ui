@@ -280,6 +280,20 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-13 · Tenant sync: Sync now, and every run recorded
+
+- **Why:** the user asked for a button to trigger the tenant sync, and when it runs.
+- **When it runs:** every 10 minutes, on the Functions timer `reconcile_archive` (`0 */10 * * * *`) in production, and a loop under uvicorn locally.
+- **What** (`tenant_sync.run_and_record`):
+  - Scheduled and manual runs share a per-instance lock (`SyncBusy`, 409 on overlap) and record their outcome in the record store (`app_records`, kind `tenant-sync`): trigger, actor, start and finish times, counts, any error.
+  - Manual runs are audited ("ran the tenant sync").
+  - The report also counts content-type gaps closed.
+- **API:** `GET /governance/tenant-sync` (last run, running, schedule, may I run it); `POST /governance/tenant-sync` (Sync now; `GOVERNANCE_ADMINS` when set, otherwise any signed-in user, like the feature settings).
+- **UI:** Settings → Tenant sync: last run (when, scheduled or manual and by whom), the result in words, and a Sync now button (spins while running).
+- **Rejected:**
+  - Fire-and-forget: the pass usually finishes within a minute, and waiting shows its result straight away.
+  - A cross-instance lock: overlapping runs are idempotent, so a per-instance guard is enough.
+
 ### 2026-10-13 · Deal sites keep 7 years; visible "Polaris" / "Northwind" wording removed
 
 **Retention.**
@@ -5547,6 +5561,16 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-13 — Sync now button (local)
+
+- **Edited:** `services/api/app/services/tenant_sync.py`, `services/api/function_app.py`, `services/api/app/main.py`, `services/api/app/api/routes/governance.py`, `lib/api/governance.ts`, `components/shared/governance/settings-page.tsx`.
+- **Added:** `services/api/tests/test_tenant_sync_now.py` (3 tests).
+- **Checks:**
+  - backend `pytest` all passed (see the reply); `function_app.py` compiles (the Functions package isn't installed locally);
+  - `tsc` clean; design checker at the 2 known;
+  - browser: Settings → Sync now ran and showed the result.
+- Committed locally; not deployed.
 
 ### 2026-10-13 — Released: 7-year deal sites, site collection admin, visible wording
 

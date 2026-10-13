@@ -15,10 +15,16 @@ import { API_BASE_URL, getHealth, getMe, isApiConfigured } from '@/lib/api/clien
 import {
   getFeatureSettings,
   getGovernanceSettings,
+  getTenantSync,
+  runTenantSync,
   updateFeatureSettings,
   type FeatureSettings,
   type GovernanceSettings,
+  type TenantSyncRun,
+  type TenantSyncStatus,
 } from '@/lib/api/governance'
+import { Button } from '@/components/ui/button'
+import { RefreshCw } from 'lucide-react'
 import type { Health, Principal } from '@/lib/api/types'
 import { isAuthConfigured } from '@/lib/auth/msal-config'
 import { featureFlags } from '@/lib/config'
@@ -205,6 +211,7 @@ export function SettingsPage(_: { navigate: Navigate }) {
         </Section>
 
         <WorkspaceRequestSwitches />
+        <TenantSyncSection />
 
         <Section title="This app" description="Build-time feature flags and your appearance preference.">
           <Row label="Live summary panel" tip="NEXT_PUBLIC_LIVE_SUMMARY_ENABLED: the panel beside the create-workspace conversation.">
@@ -283,3 +290,86 @@ function WorkspaceRequestSwitches() {
     </Section>
   )
 }
+
+function when(iso: string | undefined): string {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+/** What a run changed, in words; "No changes" when nothing did. */
+function outcome(run: TenantSyncRun): string {
+  if (run.error) return `Failed: ${run.error}`
+  const parts = [
+    run.deleted ? `${run.deleted} marked deleted` : '',
+    run.restored ? `${run.restored} restored` : '',
+    run.archiveChanged ? `${run.archiveChanged} archive change(s)` : '',
+    run.retentionBound ? `${run.retentionBound} retention label(s) bound` : '',
+    run.contentTypesAdded ? `${run.contentTypesAdded} content type gap(s) closed` : '',
+  ].filter(Boolean)
+  return `${run.checked ?? 0} workspaces checked · ${parts.length ? parts.join(' · ') : 'no changes'}`
+}
+
+/**
+ * The tenant sync: when it last ran and what it found, and Sync now. It keeps
+ * every workspace true to Microsoft 365 (deleted, restored, archived) and
+ * closes retention and content-type gaps that SharePoint couldn't take at
+ * creation.
+ */
+function TenantSyncSection() {
+  const [status, setStatus] = useState<TenantSyncStatus | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [syncing, setSyncing] = useState(false)
+
+  useEffect(() => {
+    if (!isApiConfigured) return
+    const controller = new AbortController()
+    getTenantSync(controller.signal)
+      .then(setStatus)
+      .catch((e) => !controller.signal.aborted && setError(errorText(e, "Couldn't load the tenant sync.")))
+    return () => controller.abort()
+  }, [])
+
+  const syncNow = () => {
+    setSyncing(true)
+    setError(null)
+    runTenantSync()
+      .then(setStatus)
+      .catch((e) => setError(errorText(e, "The tenant sync couldn't run.")))
+      .finally(() => setSyncing(false))
+  }
+
+  const last = status?.last ?? null
+  return (
+    <Section
+      title="Tenant sync"
+      description={`Keeps every workspace true to Microsoft 365 and closes gaps SharePoint couldn't take at creation. Runs every ${status?.scheduleMinutes ?? 10} minutes.`}
+    >
+      <Row label="Last run" tip="Scheduled runs and Sync now are both recorded; Sync now is also in the audit log.">
+        {last ? (
+          <span className="text-right">
+            {when(last.finishedAt ?? last.startedAt)} · {last.trigger === 'manual' ? `manual, ${last.actor}` : 'scheduled'}
+          </span>
+        ) : (
+          <span>{status ? 'Not run yet' : '—'}</span>
+        )}
+      </Row>
+      <Row label="Result" tip="What the last run changed.">
+        <span className="text-right" data-testid="tenant-sync-result">{last ? outcome(last) : '—'}</span>
+      </Row>
+      <Row label="Sync now" tip="Runs the same pass straight away. Usually under a minute.">
+        {error && <span className="text-xs text-destructive">{error}</span>}
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={syncNow}
+          disabled={syncing || !status?.canRun || status?.running}
+          data-testid="tenant-sync-now"
+        >
+          <RefreshCw data-icon="inline-start" className={syncing ? 'animate-spin' : undefined} />
+          {syncing ? 'Syncing…' : 'Sync now'}
+        </Button>
+      </Row>
+    </Section>
+  )
+}
+

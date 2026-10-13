@@ -175,6 +175,35 @@ export interface FeatureSettings {
   canChange: boolean
 }
 
+/** The tenant sync's last run (scheduled every few minutes, or Sync now). */
+export interface TenantSyncRun {
+  trigger: 'schedule' | 'manual'
+  actor: string | null
+  startedAt: string
+  finishedAt?: string
+  checked?: number
+  deleted?: number
+  restored?: number
+  archiveChanged?: number
+  retentionBound?: number
+  contentTypesAdded?: number
+  unknown?: number
+  error?: string
+}
+
+export interface TenantSyncStatus {
+  last: TenantSyncRun | null
+  running: boolean
+  scheduleMinutes: number
+  canRun: boolean
+}
+
+export const getTenantSync = (signal?: AbortSignal) =>
+  request<TenantSyncStatus>(v1('/governance/tenant-sync'), { signal })
+
+/** Sync now: the same pass the schedule runs. Returns when it has finished. */
+export const runTenantSync = () => request<TenantSyncStatus>(v1('/governance/tenant-sync'), { method: 'POST' })
+
 export const getFeatureSettings = (signal?: AbortSignal) =>
   request<FeatureSettings>(v1('/governance/features'), { signal })
 
