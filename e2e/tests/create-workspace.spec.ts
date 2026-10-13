@@ -234,7 +234,7 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByPlaceholder('e.g. Project CloudAventa')).toBeVisible()
   })
 
-  test('External Collaboration: labelled automatically, no domains or PII questions, EXT prefix', async ({ page }) => {
+  test('External Collaboration: labelled automatically, no domains or PII questions, EXT at the end', async ({ page }) => {
     await page.goto('/')
     await page.getByTestId('command-create-workspace').click()
 
@@ -251,8 +251,8 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByText(/Which partner domains should be allowed/)).toHaveCount(0)
     await expect(page.getByText(/Sensitivity label:/)).toHaveCount(0)
     await expect(page.getByText('Will the workspace contain PII/GDPR information?')).toHaveCount(0)
-    // The governed name: division, then EXT.
-    await expect(page.getByText(/IT-EXT-PartnerPortal/).first()).toBeVisible()
+    // The governed name: division, name, then EXT (like every other type).
+    await expect(page.getByText(/IT-PartnerPortal-EXT/).first()).toBeVisible()
 
     // Straight to file archiving: AI-ready is hidden and recorded as "No",
     // so no ROT cleanup requirement appears either.

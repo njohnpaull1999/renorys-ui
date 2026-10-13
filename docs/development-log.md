@@ -280,6 +280,12 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-13 · External Collaboration names end in -EXT, like every other type
+
+- **Why:** the user wants `IT-ExternalClientCollaboration-EXT`, not `IT-EXT-ExternalClientCollaboration`, matching the other templates.
+- **What:** the 2026-10-12 type prefix is removed (`WorkspaceTypeSpec.name_prefix_code`, the `prefix_code` parameters in `naming.py` and their use in `provisioning.py`). Every type is `DIV-Name-SENS` again, and External Collaboration's label (External Limited) gives `-EXT`. Site URL: `/sites/it-externalclientcollaboration-ext`.
+- Sites already created with the prefix keep their names.
+
 ### 2026-10-13 · Tenant sync: Sync now, and every run recorded
 
 - **Why:** the user asked for a button to trigger the tenant sync, and when it runs.
@@ -5561,6 +5567,15 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-13 — External Collaboration naming back to -EXT suffix (local)
+
+- **Edited:** `services/api/app/domain/{specs,naming,provisioning}.py`, `services/api/tests/{test_policy,test_site_admins,test_site_sharing}.py`, `e2e/tests/create-workspace.spec.ts`.
+- **Checks:**
+  - backend `pytest` 726 passed, 22 skipped;
+  - local `POST /workspaces/preview` gives `IT-ExternalClientCollaboration-EXT`;
+  - E2E External Collaboration test passed.
+- Committed locally; not deployed.
 
 ### 2026-10-13 — Released: Sync now (user request)
 
