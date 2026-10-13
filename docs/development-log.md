@@ -5582,6 +5582,11 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-13 — Released: menu clean-up (user request)
+
+- **Pushed:** `origin/master` `a4e3b6a` → `213e224` (fast-forward): `d64d0c5` (log), `11fbaa9` (SharePoint Recertify & Renew out of the menu), `213e224` (Power Platform Certifications out of the menu).
+- **Workflows:** frontend only; Web and E2E ran, no API deploy. Vercel production: success.
+
 ### 2026-10-13 — Removed Power Platform Certifications from the menu (local)
 
 - **Edited:** `components/app-shell/nav-config.ts`.
