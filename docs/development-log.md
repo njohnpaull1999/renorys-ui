@@ -280,6 +280,21 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-13 · Named site collection admins on every new site (SITE_COLLECTION_ADMINS)
+
+- **Why:** the user wants `CloudAventa@CloudAventa.onmicrosoft.com` as site collection admin on each new workspace.
+- **What:**
+  - New setting `SITE_COLLECTION_ADMINS` (comma-separated UPNs).
+  - In "Assigning owners and members", after the owners group, each account is made a site collection admin over SharePoint REST app-only (`providers/site_admins.py`: `web/ensureuser`, `GetUserById(<id>)` MERGE `IsSiteAdmin`, read back to confirm). It retries twice (10 s, 20 s) while a new site settles.
+  - A refusal is noted in the step's detail, never a control gap or a failed run: it's an admin convenience, not a governance control.
+- **No new permission:** SharePoint `Sites.FullControl.All` with the existing certificate.
+- **In addition to the owners group, not instead of it:** workspace owners get their access, and their certification and recertification duties, through that group. Removing it would cut the owners out of their own sites and break the access model.
+- **Declined: running actions with the CloudAventa account's own credentials (delegated, from stored username/password).**
+  - It would mean keeping a Global Administrator's password in the API's settings.
+  - The password flow (ROPC) fails under MFA / Conditional Access, and Microsoft discourages it.
+  - Every action would be attributed to that person rather than to the governance service.
+  - Not needed: content types, guest sharing, labels, retention and admins all work app-only. The violations seen were timing (content types) and a missing implementation (guest sharing), both fixed in code.
+
 ### 2026-10-12 · contoso.com replaced with the CloudAventa domain
 
 - **What:**
@@ -5510,6 +5525,13 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-13 — Site collection admin on new sites (local)
+
+- **Added:** `services/api/app/providers/site_admins.py`, `services/api/tests/test_site_admins.py` (4 tests).
+- **Edited:** `services/api/app/config.py`, `services/api/app/providers/graph.py`, `services/api/app/api/deps.py`.
+- **Checks:** backend `pytest` all passed (see the reply).
+- Committed locally. Not deployed; `SITE_COLLECTION_ADMINS` not set in Azure (needs the user's go-ahead).
 
 ### 2026-10-13 — Released: guest sharing, create page navigation, content types, CloudAventa rename; production records not changed
 
