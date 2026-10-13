@@ -5568,6 +5568,12 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-13 — Released: External Collaboration -EXT suffix (user request)
+
+- **Pushed:** `origin/master` `83d43f9` → `a4e3b6a` (fast-forward; includes `7ddf136`).
+- **Workflows:** API Test + Build image and deploy: success. Vercel production: success.
+- **Live:** `POST /workspaces/preview` (External Collaboration, IT, "External Client Collaboration") checked once the new version served (see the reply).
+
 ### 2026-10-13 — External Collaboration naming back to -EXT suffix (local)
 
 - **Edited:** `services/api/app/domain/{specs,naming,provisioning}.py`, `services/api/tests/{test_policy,test_site_admins,test_site_sharing}.py`, `e2e/tests/create-workspace.spec.ts`.
