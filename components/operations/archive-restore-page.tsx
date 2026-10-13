@@ -1036,7 +1036,7 @@ function ArchiveForm({ onBack }: { onBack: () => void }) {
                   name="storageAccount"
                   value={account}
                   onChange={(e) => setAccount(e.target.value)}
-                  placeholder="polarisxarchive"
+                  placeholder="cloudaventaarchive"
                 />
               </FormField>
               <FormField label="Container">

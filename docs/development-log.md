@@ -280,6 +280,28 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-13 · Deal sites keep 7 years; visible "Polaris" / "Northwind" wording removed
+
+**Retention.**
+- GADD and Five Arrows specs now carry `retention_years=7`, like every other type. The user wants no 10-year label dependency.
+- `bind_policies` checks the mapped label against this, so `RETENTION_LABELS` maps both deal types to the 7-year label.
+- The Policies page text says deal sites keep 7 years, with a 5-year minimum for everyone.
+
+**Visible wording.** User-facing API text says RENORYS instead of Polaris:
+- error messages, the "Granting RENORYS access to the site" step, gap details and remedies;
+- restore notifications, the email link ("Open in RENORYS");
+- the term-store label and the tenant-sync audit actor "RENORYS (tenant sync)";
+- demo audit text.
+
+Demo data "Northwind" is now "Meridian" (content inventory, browse sample, an agent's knowledge source). The archive form's storage-account placeholder is `cloudaventaarchive`.
+
+**Left on purpose (renaming would break things):**
+- Tenant object names: "Polaris Workspace Governance", "Polaris access group for…" descriptions, site-template titles "Polaris · …", "Polaris Migration POC" sites, the Polaris Word-template wording in `tpl-dms/manifest.json`.
+- The migration engine's event types (`Polaris.Migration.*`).
+- Identifiers: `X-Polaris-User`, `polaris-*` storage keys, `POLARIS_*` settings, package and resource names.
+- The `contoso.sharepoint.com` unconfigured-host placeholder.
+- Comments, docs and tests' own inputs.
+
 ### 2026-10-13 · Named site collection admins on every new site (SITE_COLLECTION_ADMINS)
 
 - **Why:** the user wants `CloudAventa@CloudAventa.onmicrosoft.com` as site collection admin on each new workspace.
@@ -5525,6 +5547,15 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-13 — 7-year retention for deal sites; visible wording; site admins enabled (user request)
+
+- **Edited:**
+  - `specs.py` (GADD, Five Arrows `retention_years` 7), both `policies-page.tsx`, `archive-restore-page.tsx`;
+  - 20 API files (visible strings only, 42 replacements);
+  - tests: `test_retention.py`, `test_site_restore_domain.py`, `test_site_restore_service.py`, `test_template_repair.py`.
+- **Checks:** backend `pytest` 723 passed, 22 skipped; `tsc` clean; no E2E test uses the changed wording.
+- **Release and Azure settings** (`RETENTION_LABELS` deal types → 7-year, `SITE_COLLECTION_ADMINS=CloudAventa@CloudAventa.onmicrosoft.com`): recorded in the next entry.
 
 ### 2026-10-13 — Site collection admin on new sites (local)
 

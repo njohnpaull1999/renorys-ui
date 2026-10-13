@@ -94,7 +94,7 @@ const initialPolicies: MockPolicy[] = [
     id: 'pol-retention-floor',
     code: 'POL-006',
     title: 'Minimum retention by division',
-    description: 'Five Arrows workspaces may not set retention below 10 years; all others below 5, regardless of what the template proposes.',
+    description: 'Deal sites (GADD and Five Arrows) and all other workspaces keep 7 years; none may set retention below 5, regardless of what the template proposes.',
     severity: 'Blocking',
     appliesTo: 'All workspace types',
     enabled: false,
