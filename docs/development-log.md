@@ -280,6 +280,17 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-15 · Certifications: sample sites, so every state has data
+
+- **Why:** the user's Certifications page showed 0 everywhere. Its snapshot of real tenant sites (`lib/mock/site-lifecycle.ts`) has since been deleted from the tenant, and `useLiveSites` drops deleted sites, so nothing was left.
+- **What:**
+  - 12 sample sites with CloudAventa people and divisions, dated against the page's fixed "as of 24 Sept 2026":
+    - certified: 3; due within 30 days: 3; overdue: 2; never certified: 2; not enrolled: 2.
+  - They carry `sample: true` and are never sent to the tenant presence check, so they always show.
+  - The Modern and Classic banners now say the page uses sample data.
+  - The renewal view (same data) gets them too.
+- **Rejected:** dropping the presence check; deleted tenant sites would come back.
+
 ### 2026-10-14 · Guests on a Strictly Confidential (or internal-only) site are a policy violation
 
 - **Why:** a guest (`renjpk_gmail.com#ext#…`, Contribute on a file) had access to FA-FAConfitest-SCONF, and no violation showed. Provisioning stops guests being set up, but nothing flagged one added later. The permission scan already found guests; only Access Reviews counted them.
@@ -5603,6 +5614,14 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-15 — Guest-violation release; Certifications sample data (user request)
+
+- **Guest violation (`a720843`):** the first push failed (`ssh: connect to host github.com port 22: Connection timed out`). After the connection came back, it was pushed: `origin/master` `c7e2e10` → `a720843`.
+- **Certifications:**
+  - edited `lib/mock/site-lifecycle.ts`, `components/governance/use-live-sites.ts`, both `certifications-page.tsx`;
+  - `tsc` clean; browser: every card has a count and the sample sites are listed.
+- Committed and pushed to `master` with this entry; results in the next entry.
 
 ### 2026-10-14 — Guest-access violation rule (local)
 
