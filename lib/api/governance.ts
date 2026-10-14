@@ -204,6 +204,19 @@ export const getTenantSync = (signal?: AbortSignal) =>
 /** Sync now: the same pass the schedule runs. Returns when it has finished. */
 export const runTenantSync = () => request<TenantSyncStatus>(v1('/governance/tenant-sync'), { method: 'POST' })
 
+/** Catalogue policies switched off by an administrator (Administration → Policies). */
+export interface PolicySwitches {
+  disabled: string[]
+  switchable: string[]
+  canChange: boolean
+}
+
+export const getPolicySwitches = (signal?: AbortSignal) =>
+  request<PolicySwitches>(v1('/governance/policies'), { signal })
+
+export const setPolicySwitch = (code: string, enabled: boolean) =>
+  request<PolicySwitches>(v1(`/governance/policies/${encodeURIComponent(code)}`), { method: 'PUT', body: { enabled } })
+
 export const getFeatureSettings = (signal?: AbortSignal) =>
   request<FeatureSettings>(v1('/governance/features'), { signal })
 

@@ -280,6 +280,24 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-15 · Policy switches are real for POL-001 to POL-004
+
+- **Why:** the user switched off the deal-code policy (POL-002), but the deal-code check still blocked, and the switch came back on. The Policies page switches only changed the page's own state; the policy engine never saw them.
+- **What:**
+  - `domain/policy.py`: `SWITCHABLE_POLICIES` maps catalogue codes to engine rules:
+    - POL-001 → `sconf-internal-only`;
+    - POL-002 → `deal-code`;
+    - POL-003 → `two-owners`;
+    - POL-004 → `guest-domains`.
+  - `evaluate(req, disabled_rules)` keeps a switched-off rule in the checklist, passed, with "Switched off by an administrator".
+  - `plan_request` and the policy-check route use them. With `deal-code` off, a deal code is optional and only a well-formed one is kept, because the workspace record's `deal_code_shape` check refuses any other.
+  - Stored with the run-time settings (`app_records` kind `app-settings`, `disabledPolicies`).
+  - `GET /governance/policies` and `PUT /governance/policies/{code}`: governance admins when `GOVERNANCE_ADMINS` is set, otherwise anyone signed in; audited ("changed policy").
+  - `/catalog/workspace-types` reports `requiresDealCode: false` while POL-002 is off, so both themes' conversations skip the deal-code question and the summary drops the row.
+  - The Policies pages (Modern and Classic) load and save the switches (`usePolicySwitches`). POL-005 and POL-006 aren't enforced by the engine, so their switches are read-only and say so. The page text no longer says "preview only".
+- **Default:** everything on, so nothing changes until someone switches a policy off.
+- **Rejected:** applying POL-005 / POL-006 switches; there's no engine rule behind them yet.
+
 ### 2026-10-15 · Guest violation fixed for the real store; POL-001 covers every type except External Collaboration
 
 - **Why it didn't show live:** `PgPermissionScanRepository.list()` returns summaries with `scopes` and `site_grants` stripped. The guest rule and Access Reviews' guest counts read those summaries, so in production they never saw a guest. The in-memory store used by tests keeps everything.
@@ -5625,6 +5643,19 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-15 — Real policy switches; Access Governance guest count checked (user request)
+
+- **Live (read-only):** after `5ab78c9`, `/governance/violations` lists POL-001 for FA-FAConfitest-SCONF naming renjpk and the file, and `/governance/access` reports `guests 1`. The user's "Guests 0" screenshot predates that release.
+- **Edited:**
+  - backend: `services/api/app/domain/{policy,provisioning}.py`, `services/api/app/services/{app_settings_service,workspace_service}.py`, `services/api/app/api/routes/{governance,workspaces,catalog}.py`;
+  - frontend: `lib/api/governance.ts`, both `policies-page.tsx`.
+- **Added:** `components/shared/governance/use-policy-switches.ts`; tests in `services/api/tests/test_app_settings.py` (+3).
+- **Checks:**
+  - backend `pytest` 735 passed, 22 skipped; `tsc` clean;
+  - browser: POL-002 switched off, stays off after reload; POL-005 read-only; with POL-002 off a GADD conversation doesn't ask for a deal code;
+  - E2E 5 passed, 1 skipped, 2 failed only on the known stale `NEXT_PUBLIC_POLARIS_DEV_USER` of the user's running dev server.
+- **Release:** pushed to `master` with this entry.
 
 ### 2026-10-15 — Why the guest violation didn't show; POL-001 wording (user request)
 

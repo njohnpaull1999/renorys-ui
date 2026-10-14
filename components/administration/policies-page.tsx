@@ -1,13 +1,12 @@
 'use client'
 
 /**
- * Policies — administrative mock.
+ * Policies: the governance catalogue.
  *
- * Deliberately static: renders a fixed, in-file list of governance policy
- * rules with a client-side enabled/disabled toggle only. Nothing here calls
- * the API — the real policy engine lives in `app/domain/policy.py` and is
- * evaluated server-side on every workspace request. This page previews what
- * an administration surface over that ruleset could look like, and says so.
+ * The switches of POL-001 to POL-004 are real: they switch the matching rules
+ * in the policy engine (`app/domain/policy.py`) on or off for every new request
+ * (GET/PUT /governance/policies, `usePolicySwitches`). The other policies keep
+ * their catalogue state and can't be switched here yet.
  */
 
 import { useMemo, useState } from 'react'
@@ -30,6 +29,7 @@ import {
 
 import { cn } from '@/lib/utils'
 import { ListPageHeader, SummaryCard } from '@/components/shared/list-page'
+import { usePolicySwitches } from '@/components/shared/governance/use-policy-switches'
 import { StatusIndicator } from '@/components/shared/status'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -140,16 +140,12 @@ const scopeView: Record<Scope, { label: string; tint: string }> = {
 }
 
 export function PoliciesPage() {
-  const [policies, setPolicies] = useState(initialPolicies)
+  const { policies, toggle, control, error: switchError } = usePolicySwitches(initialPolicies)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [severities, setSeverities] = useState<Set<Severity>>(new Set())
   const [scopes, setScopes] = useState<Set<Scope>>(new Set())
   const [orderDesc, setOrderDesc] = useState(false)
-
-  function toggle(id: string) {
-    setPolicies((prev) => prev.map((p) => (p.id === id ? { ...p, enabled: !p.enabled } : p)))
-  }
 
   function flip<T>(set: Set<T>, value: T, update: (next: Set<T>) => void) {
     const next = new Set(set)
@@ -181,8 +177,9 @@ export function PoliciesPage() {
       <ListPageHeader
         icon={FileCheck2}
         title="Policies"
-        description="The rules the policy engine checks on every workspace request against. Preview only — toggling here does not affect provisioning."
+        description="The rules the policy engine checks on every workspace request. POL-001 to POL-004 switch the engine's rules on or off for new requests; the others are shown for reference."
       />
+      {switchError && <p className="text-sm text-destructive">{switchError}</p>}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <SummaryCard
@@ -393,8 +390,10 @@ export function PoliciesPage() {
                       <Switch
                         checked={p.enabled}
                         onCheckedChange={() => toggle(p.id)}
+                        disabled={control(p).disabled}
                         aria-label={`${p.enabled ? 'Disable' : 'Enable'} ${p.title}`}
-                        title={`${p.enabled ? 'Enabled' : 'Disabled'} · preview only, not wired to the policy engine`}
+                        title={control(p).title}
+                        data-testid={`policy-switch-${p.code}`}
                       />
                     </td>
                     <td className="px-3 py-3">
