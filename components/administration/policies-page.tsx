@@ -46,7 +46,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 
 type Severity = 'Blocking' | 'Warning'
-type Scope = 'all' | 'deal' | 'sensitivity' | 'external'
+type Scope = 'all' | 'all-but-external' | 'deal' | 'sensitivity' | 'external'
 
 interface MockPolicy {
   id: string
@@ -66,12 +66,12 @@ const initialPolicies: MockPolicy[] = [
   {
     id: 'pol-sconf-no-guest',
     code: 'POL-001',
-    title: 'Strictly Confidential blocks guest access',
-    summary: 'Blocks provisioning if the workspace is marked Strictly Confidential and guest access is requested.',
-    description: 'A workspace classified Strictly Confidential may not enable Any Guest external sharing, regardless of workspace type.',
+    title: 'Strictly Confidential is internal-only',
+    summary: 'Blocks provisioning when a Strictly Confidential workspace requests external sharing or guest access; guests found later by a permission scan are a policy violation.',
+    description: 'A Strictly Confidential workspace may not share externally or give guests access, whatever its type. External Collaboration is the exception: it is labelled External Limited and shared with existing guests.',
     severity: 'Blocking',
-    scope: 'all',
-    appliesTo: 'All workspace types',
+    scope: 'all-but-external',
+    appliesTo: 'All workspace types except External Collaboration',
     enabled: true,
   },
   {
@@ -133,6 +133,7 @@ const initialPolicies: MockPolicy[] = [
 
 const scopeView: Record<Scope, { label: string; tint: string }> = {
   all: { label: 'All types', tint: 'bg-muted text-foreground/85' },
+  'all-but-external': { label: 'All except External', tint: 'bg-muted text-foreground/85' },
   deal: { label: 'Deal sites', tint: 'bg-governance-muted text-governance' },
   sensitivity: { label: 'Confidential', tint: 'bg-success-muted text-success' },
   external: { label: 'External', tint: 'bg-brand-muted text-primary' },

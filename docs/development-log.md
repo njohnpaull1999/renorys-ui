@@ -280,6 +280,17 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-15 · Guest violation fixed for the real store; POL-001 covers every type except External Collaboration
+
+- **Why it didn't show live:** `PgPermissionScanRepository.list()` returns summaries with `scopes` and `site_grants` stripped. The guest rule and Access Reviews' guest counts read those summaries, so in production they never saw a guest. The in-memory store used by tests keeps everything.
+- **Fix:** `_scans_by_workspace` reads every listed scan in full with `get()` (8 at a time, falling back to the summary). Violations, Access Reviews and the Access overview all get real guest counts.
+- **POL-001 (user's wording request):**
+  - "Strictly Confidential is internal-only", applying to every type except External Collaboration (which is labelled External Limited).
+  - Violations: one POL-001 per workspace, combining any external sharing (not only Any Guest) and any guests the latest scan found, with names and locations.
+  - The catalogue's POL-001 (Modern and Classic Policies pages) gets the new title, summary and description, and "applies to: all workspace types except External Collaboration". Modern's scope tag reads "All except External".
+- **Other ID changes:** guests on other internal-only workspaces are now rule `GUEST`, not POL-004. The `POL-002` / `POL-004` IDs from 2026-10-14 clashed with the catalogue's deal-code and approved-domains policies.
+- **Noted, not changed:** the catalogue's POL-004 ("Approved Domains must be named explicitly") no longer matches behaviour; partner domains are optional since 2026-10-12.
+
 ### 2026-10-15 · Certifications: sample sites, so every state has data
 
 - **Why:** the user's Certifications page showed 0 everywhere. Its snapshot of real tenant sites (`lib/mock/site-lifecycle.ts`) has since been deleted from the tenant, and `useLiveSites` drops deleted sites, so nothing was left.
@@ -5614,6 +5625,16 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-15 — Why the guest violation didn't show; POL-001 wording (user request)
+
+- **Live checks (read-only):**
+  - `/governance/violations` returned `[]`;
+  - the stored scan of FA-FAConfitest-SCONF (`ws-b7941415ca46`, complete 2026-10-14 23:11 UTC) has `user:renjpk_gmail.com#ext#…` on `Portfolio Reporting/Northbridge-DealRoom/06_Regulatory_Compliance/GDPR_Data_Handling.txt`;
+  - cause: summaries from `list()` (above).
+- **Edited:** `services/api/app/services/governance_service.py`, `services/api/tests/test_governance.py` (+2 tests: summary-only store; POL-001 sharing), both `policies-page.tsx`.
+- **Checks:** backend `pytest` 732 passed, 22 skipped; `tsc` clean; design checker at the 2 known.
+- **Release:** pushed to `master` with this entry; the result is in the next entry.
 
 ### 2026-10-15 — Guest-violation release; Certifications sample data (user request)
 

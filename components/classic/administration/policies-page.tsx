@@ -48,10 +48,10 @@ const initialPolicies: MockPolicy[] = [
   {
     id: 'pol-sconf-no-guest',
     code: 'POL-001',
-    title: 'Strictly Confidential blocks guest access',
-    description: 'A workspace classified Strictly Confidential may not enable Any Guest external sharing, regardless of workspace type.',
+    title: 'Strictly Confidential is internal-only',
+    description: 'A Strictly Confidential workspace may not share externally or give guests access, whatever its type. External Collaboration is the exception: it is labelled External Limited and shared with existing guests.',
     severity: 'Blocking',
-    appliesTo: 'All workspace types',
+    appliesTo: 'All workspace types except External Collaboration',
     enabled: true,
   },
   {
