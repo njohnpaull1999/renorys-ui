@@ -280,6 +280,18 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-14 · Guests on a Strictly Confidential (or internal-only) site are a policy violation
+
+- **Why:** a guest (`renjpk_gmail.com#ext#…`, Contribute on a file) had access to FA-FAConfitest-SCONF, and no violation showed. Provisioning stops guests being set up, but nothing flagged one added later. The permission scan already found guests; only Access Reviews counted them.
+- **What** (`governance_service.violations_for`, now given the workspace's latest permission scan):
+  - **POL-002**, "Guest access on a Strictly Confidential site" (High): any guest the latest completed scan found, site-level or on a library, folder or file. The detail names the guests and where they are; the remedy is to remove the access and scan again.
+  - **POL-004**, "Guest access on an internal-only site" (High): the same on a workspace created without external guests (`external_guest_access` false).
+  - Guests on External Collaboration (or any type that allowed them) aren't flagged.
+  - A running or failed scan proves nothing.
+- **When it appears:** after a permission scan sees the guest. Scans run when someone presses Scan (one workspace, or all); they aren't scheduled.
+- **Not changed:** the workspace's stored status stays as it is; the violation is listed on Policy Violations and in Home's Needs attention.
+- **Rejected:** reading guests live from Microsoft 365 on every violations request: slow, and the scan already holds this per item.
+
 ### 2026-10-14 · Training Materials in the menu, with the Create a Workspace video
 
 - **What:**
@@ -5591,6 +5603,12 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-14 — Guest-access violation rule (local)
+
+- **Edited:** `services/api/app/services/governance_service.py`, `services/api/tests/test_governance.py` (4 tests).
+- **Checks:** backend `pytest` all passed (see the reply).
+- Committed locally; not deployed.
 
 ### 2026-10-14 — Released: Training Materials (user request)
 
