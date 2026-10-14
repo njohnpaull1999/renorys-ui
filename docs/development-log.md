@@ -5592,6 +5592,12 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-14 — Released: Training Materials (user request)
+
+- **Pushed:** `origin/master` `213e224` → `c7e2e10` (fast-forward; includes `ed4926f`). Frontend only, so no API deploy.
+- **Vercel production:** success.
+- **Live:** `GET /training/v1/create-workspace.mp4` (range request) → 206 Partial Content, `video/mp4`, 11,354,266 bytes, `Cache-Control: public, max-age=31536000, immutable`.
+
 ### 2026-10-14 — Training Materials and the Create a Workspace video (local)
 
 - **Added:** `components/shared/training-page.tsx`, `public/training/v1/create-workspace.mp4` (copy of the user's file).
