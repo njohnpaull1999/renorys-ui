@@ -5644,6 +5644,19 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-15 — Released: POL-001, real policy switches; a video committed by mistake and removed
+
+- **Pushed:** `origin/master` `b9deba1` → `5ab78c9` (full scans for guest rules, POL-001) → `d4a8a84` (policy switches) → `4b996c6`.
+- **Mistake:** `d4a8a84` also committed the user's untracked `services/api/app/providers/Media/CreateWorkspace.mp4` (11 MB), because `git add services/api/app` swept it in.
+  - `4b996c6` untracks it (the user's local file is untouched) and adds the folder to `.gitignore`.
+  - The blob stays in history; `master` wasn't rewritten.
+  - The video is served from `public/training/v1/` as before.
+- **Workflows:** API deploy for `d4a8a84`: success (`4b996c6` started one more, no behaviour change). Vercel production for `4b996c6`: success.
+- **Live:**
+  - `GET /governance/policies` → `{"disabled": [], "switchable": ["POL-001", "POL-002", "POL-003", "POL-004"], "canChange": true}`;
+  - `/governance/violations` lists POL-001 for FA-FAConfitest-SCONF;
+  - `/governance/access` shows 1 guest there.
+
 ### 2026-10-15 — Real policy switches; Access Governance guest count checked (user request)
 
 - **Live (read-only):** after `5ab78c9`, `/governance/violations` lists POL-001 for FA-FAConfitest-SCONF naming renjpk and the file, and `/governance/access` reports `guests 1`. The user's "Guests 0" screenshot predates that release.
