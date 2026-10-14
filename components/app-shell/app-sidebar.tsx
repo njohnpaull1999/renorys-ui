@@ -173,6 +173,7 @@ const GROUP_ART: Record<Exclude<NavGroupMark, 'administration'>, BrandArt> = {
   workspaces: 'sharepoint-365',
   environments: 'power-platform',
   agents: 'ai-agent',
+  training: 'knowledge',
 }
 
 /** A section's items, indented under its header with a muted guide line (22px in). */

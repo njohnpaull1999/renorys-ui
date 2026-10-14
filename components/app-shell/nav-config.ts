@@ -3,6 +3,7 @@ import type { ComponentType } from 'react'
 import { ConceptIcon as I } from '@/lib/icons'
 import {
   BrainCircuit,
+  PlayCircle,
   CalendarClock,
   FolderPlus,
   LayoutDashboard,
@@ -52,7 +53,7 @@ export interface NavSubItem {
 }
 
 /** Which Microsoft 365 product mark a group shows beside its name. */
-export type NavGroupMark = 'workspaces' | 'environments' | 'agents' | 'administration'
+export type NavGroupMark = 'workspaces' | 'environments' | 'agents' | 'administration' | 'training'
 
 export interface NavGroup {
   id: string
@@ -165,6 +166,13 @@ export const navGroups: NavGroup[] = [
       { id: 'audit', label: 'Audit', icon: I.audit },
       { id: 'settings', label: 'Settings', icon: I.settings },
     ],
+  },
+  {
+    id: 'training',
+    label: 'Training Materials',
+    collapsible: true,
+    mark: 'training',
+    items: [{ id: 'training-create-workspace', label: 'Create a Workspace', icon: PlayCircle }],
   },
 ]
 

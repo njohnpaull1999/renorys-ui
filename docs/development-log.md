@@ -280,6 +280,16 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-14 · Training Materials in the menu, with the Create a Workspace video
+
+- **What:**
+  - A "Training Materials" section after Administration, in both themes (Modern: collapsible, with the "knowledge" artwork as its mark).
+  - Its first item, "Create a Workspace", opens `components/shared/training-page.tsx`: a title, a short description and the video (`<video controls preload="metadata" playsInline>`, sized to the 1440 × 620 recording, no autoplay).
+  - The user's `services/api/app/providers/Media/CreateWorkspace.mp4` (11 MB, 1:55) is copied to `public/training/v1/create-workspace.mp4`, a versioned folder cached for a year by `next.config.mjs`.
+- **Adding a video:** an entry in `TRAINING_VIDEOS`, a menu item and a `views.tsx` case.
+- **Rejected:** serving it from the API's folder; the API image isn't a file server, and the web app's static hosting caches and streams it.
+- **Note:** the original under `services/api/app/providers/Media/` is left untracked (not committed) for the user to delete.
+
 ### 2026-10-13 · "Certifications" removed from Power Platform Governance in the menu
 
 - **What:** the `pp-certifications` entry is gone from the Environments group's Power Platform Governance section (Modern `nav-config.ts`; Classic never had it), and with it the now-unused `ApprovalsArt` icon constant. The section now has Access Reviews, Recertify & Renew and Policy Violations.
@@ -5581,6 +5591,13 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-14 — Training Materials and the Create a Workspace video (local)
+
+- **Added:** `components/shared/training-page.tsx`, `public/training/v1/create-workspace.mp4` (copy of the user's file).
+- **Edited:** both `nav-config.ts`, `components/app-shell/app-sidebar.tsx`, `components/shared/views.tsx`, `next.config.mjs`.
+- **Checks:** `tsc` clean; design checker at the 2 known; browser: the menu shows Training Materials → Create a Workspace, and the video loads (1:55, 1440 × 620) without letterboxing.
+- Committed locally; not deployed.
 
 ### 2026-10-13 — Released: menu clean-up (user request)
 
