@@ -280,6 +280,23 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-15 · No clean sign-off while guests remain; violations shown on Manage Workspace
+
+- **Why:** the user could sign off access to FA-FAConfitest-SCONF as "No changes needed" although it had a guest, and the violation didn't show on the Manage Workspace screen.
+- **Sign-off** (`governance_service.sign_off_block`, `complete_review`):
+  - While the workspace has a POL-001 violation (Strictly Confidential with external sharing or guests) or a GUEST violation (guests on an internal-only site), "No changes needed" and "Access removed" are refused, with the reason.
+  - The reason: remove the access and scan again, or choose Changes requested / Escalated, which stay allowed.
+  - The check reads the workspace's full scan with `get()`.
+  - Access Reviews items carry `signOffBlock`; the dialog shows it and disables those two options.
+- **Manage Workspace** (Modern and Classic):
+  - `GET /governance/violations?workspaceId=` is new.
+  - `components/shared/governance/workspace-violations.tsx` shows the workspace's open violations (control gaps excepted, which have their own dialog): rule, detail and "what to do", with Open Policy Violations.
+  - The status pill reads "Policy Violation" when any of them is High.
+- **Demo data:**
+  - GA-ProjectOrion-SCONF's demo scan includes the guest file scope, so POL-001 shows without a tenant.
+  - Demo "Fabrikam" names are now "Harbourside" (the demo guest, content-inventory folders); the user asked for no Fabrikam/Contoso/Northwind.
+- **Rejected:** blocking every sign-off; a reviewer must still be able to record "Changes requested" or "Escalated" for exactly this situation.
+
 ### 2026-10-15 · Policy switches are real for POL-001 to POL-004
 
 - **Why:** the user switched off the deal-code policy (POL-002), but the deal-code check still blocked, and the switch came back on. The Policies page switches only changed the page's own state; the policy engine never saw them.
@@ -5643,6 +5660,18 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-15 — Sign-off guard and Manage Workspace violations (user request)
+
+- **Edited:**
+  - backend: `services/api/app/services/governance_service.py`, `services/api/app/api/routes/governance.py`, `services/api/app/providers/{demo_permissions,content_inventory}.py`, `services/api/tests/test_governance.py` (+2);
+  - frontend: `lib/api/governance.ts`, `components/shared/governance/access-reviews-page.tsx`, both `manage-workspace-page.tsx`.
+- **Added:** `components/shared/governance/workspace-violations.tsx`.
+- **Checks:**
+  - backend `pytest` 737 passed, 22 skipped; `tsc` clean; design checker at the 2 known.
+  - Local API: GA-ProjectOrion-SCONF scanned → POL-001 naming "Harbourside Counsel (guest)"; "No changes needed" refused with the reason; "Escalated" accepted.
+  - Browser: Manage Workspace shows the violation banner and the "Policy violation" status.
+- Committed and pushed to `master`.
 
 ### 2026-10-15 — Released: POL-001, real policy switches; a video committed by mistake and removed
 

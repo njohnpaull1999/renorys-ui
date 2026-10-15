@@ -103,6 +103,9 @@ export interface AccessReviewItem extends WorkspaceRef {
   state: 'Due' | 'Reviewed'
   lastReview: AccessReviewRecord | null
   canReview: boolean
+  /** Why "No changes needed" / "Access removed" can't be chosen yet (guests or
+   *  external sharing on an internal-only site), or null. */
+  signOffBlock?: string | null
 }
 
 export interface AccessRow extends WorkspaceRef {
@@ -139,8 +142,11 @@ export interface GovernanceSettings {
   reviewOutcomes: string[]
 }
 
-export const getViolations = (signal?: AbortSignal) =>
-  request<Violation[]>(v1('/governance/violations'), { signal })
+export const getViolations = (signal?: AbortSignal, workspaceId?: string) =>
+  request<Violation[]>(
+    v1(`/governance/violations${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''}`),
+    { signal },
+  )
 
 export const getApprovals = (signal?: AbortSignal) =>
   request<Approvals>(v1('/governance/approvals'), { signal })

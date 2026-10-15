@@ -21,6 +21,7 @@ import type { ApiWorkspace, PermissionScanSummary } from '@/lib/api/types'
 import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { SectionHeader } from '@/components/shared/section-header'
+import { WorkspaceViolationsBanner, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
 import { DataSourceBanner } from '@/components/shared/data-source'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -250,6 +251,8 @@ function WorkspaceDetail({
   const archiveConfigured = useArchiveConfigured()
   const archived = isArchived(workspace.archive)
   const owner = workspace.role === 'Owner' || workspace.role === 'Secondary Owner'
+  // Other open violations (e.g. guests on a Strictly Confidential site), from the governance service.
+  const violations = useWorkspaceViolations(workspace.id)
   const refresh = () => {
     getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
   }
@@ -277,10 +280,12 @@ function WorkspaceDetail({
               <StatusBadge status={workspace.status as WorkspaceStatus} />
             </button>
           ) : (
-            <StatusBadge status={workspace.status as WorkspaceStatus} />
+            <StatusBadge status={(violations.some((v) => v.severity === 'High') ? 'Policy Violation' : workspace.status) as WorkspaceStatus} />
           )}
         </div>
       </div>
+
+      <WorkspaceViolationsBanner violations={violations} />
 
       <PolicyViolationDialog
         workspace={workspace}
