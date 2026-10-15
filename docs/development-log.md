@@ -5725,7 +5725,10 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - No Azure role assignment was made: the app registration "Polaris Workspace API" needs Storage Blob Data Contributor on the target storage account.
   - No storage account was created.
   - No app settings were changed.
-- Committed and pushed to `master` (release outcome below).
+- **Released:** `b32b521` was pushed to `master`.
+  - The "API (Azure Functions container)" workflow succeeded, and so did the Vercel production deployment.
+  - Live `GET /blob-archive/config` returns `available: true, live: true` (real SharePoint and Azure Storage), with no account allow-list set.
+  - `/?view=blob-rehydrate` serves.
 
 ### 2026-10-15 — "Deploy this in master": already deployed
 
