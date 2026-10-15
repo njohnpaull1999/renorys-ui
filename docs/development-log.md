@@ -5661,6 +5661,10 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-15 — "Deploy this in master": already deployed
+
+- `origin/master` was already `2c85b57` (sign-off guard, Manage Workspace violations), released earlier this day: API deploy and Vercel production succeeded, and the live `/governance/access-reviews` carries `signOffBlock` for FA-FAConfitest-SCONF. Nothing was pending, so nothing was pushed.
+
 ### 2026-10-15 — Sign-off guard and Manage Workspace violations (user request)
 
 - **Edited:**
