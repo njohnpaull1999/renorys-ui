@@ -10,6 +10,7 @@ import type { ReactNode } from 'react'
 
 import { AiOverviewPage, CreateAgentPage, ManageAgentsPage, MyAgentsPage } from '@/components/shared/ai/agents'
 import { TrainingVideoPage } from '@/components/shared/training-page'
+import { BlobRehydratePage } from '@/components/shared/blob-archive'
 import { AiDocumentGeneratorPage } from '@/components/shared/ai/document-generator'
 import {
   AppsPage,
@@ -57,6 +58,9 @@ export type Navigate = (id: string) => void
 
 export function renderSharedView(id: string, navigate: Navigate): ReactNode | null {
   switch (id) {
+    // Where a RENORYS Blob Archive stub's link lands (/?view=blob-rehydrate&file=…).
+    case 'blob-rehydrate':
+      return <BlobRehydratePage />
     // AI & Agents
     case 'ai-overview':
       return <AiOverviewPage navigate={navigate} />

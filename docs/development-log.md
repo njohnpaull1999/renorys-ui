@@ -280,6 +280,44 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-15 · RENORYS Blob Archive: SharePoint files to Azure Blob storage, with rehydration stubs
+
+- **Why:** the user asked for the "Coming soon" Blob Archive card to work:
+  - connect to a site URL and list its document libraries;
+  - choose a file or folder path, plus a storage account and container;
+  - archive the content;
+  - leave a small stub in the original location, so users can rehydrate a file when they need it.
+- **Flow per file** (`services/api/app/services/blob_archive_service.py`), ordered so a failure never loses the file:
+  1. Stream the file from Graph into a block blob at `{host}/{site path}/{library}/{folder}/{name}`. Metadata records the source site, library, path, item id, last modified, and who archived it.
+  2. Check the blob's size against the file's size.
+  3. Upload a `<name>.url` stub next to the file. SharePoint opens `.url` files as links, and this one points to `APP_URL/?view=blob-rehydrate&file=<id>`.
+  4. Only then delete the original, into the site recycle bin ("replace" mode). "Keep" mode leaves the original next to its stub.
+- **Rehydrate:** streams the blob back into the original folder (Graph upload session above 4 MiB) and removes the stub; the blob is kept. It refuses if a new file with that name has appeared in the folder.
+- **Who may:**
+  - archive: governance administrators, or the owners of the workspace whose site it is;
+  - rehydrate: also the workspace's members, and whoever archived the file.
+- **Storage auth:** the API's existing app registration, with a token for `https://storage.azure.com/` (`_TokenCache` now takes a scope). It needs the **Storage Blob Data Contributor** role on each storage account; a 403 says exactly that. The container is created if it's missing.
+- **Settings:**
+  - `BLOB_ARCHIVE_ACCOUNTS` (optional allow-list; the first is the default);
+  - `BLOB_ARCHIVE_CONTAINER` (suggested container, default `sharepoint-archive`).
+- **Availability:**
+  - Live when Graph writes are on (`GRAPH_ENABLED`); in memory with no credentials (local demo); off in between.
+  - Jobs and files are JSON records (`blob-archive-job`, `blob-archive-file`). No schema change.
+- **UI** (`components/shared/blob-archive.tsx`, used by both themes' Archive & Restore):
+  - The form has Connect, a library dropdown, a path input with a folder picker, the account and container, an access tier (Cool by default; Hot or Cold), and the replace/keep choice.
+  - Job progress shows while it runs.
+  - "Restore files" lists the archived files with Rehydrate.
+  - `?view=blob-rehydrate` is the page a stub's link opens.
+- **Rejected:**
+  - Archive access tier: rehydrating would take hours. Hot, Cool and Cold are instant.
+  - A storage account key or SAS in settings: it's a secret to rotate; RBAC on the app registration is narrower.
+  - Deleting before the size check, or before the stub exists.
+  - One stub for a whole folder: a stub per file keeps the folder browsable and each file restorable on its own.
+- **Follow-ups:**
+  - Grant the role on the chosen storage account (user action).
+  - Bulk rehydrate of a folder.
+  - Blob archive totals in reporting.
+
 ### 2026-10-15 · No clean sign-off while guests remain; violations shown on Manage Workspace
 
 - **Why:** the user could sign off access to FA-FAConfitest-SCONF as "No changes needed" although it had a guest, and the violation didn't show on the Manage Workspace screen.
@@ -5660,6 +5698,34 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-15 — RENORYS Blob Archive built and released (user request: "implement the blob archive feature … deploy to master once completed")
+
+- **Added:**
+  - `services/api/app/providers/blob_archive.py` (Graph SharePoint files, Azure Blob REST, in-memory fakes);
+  - `services/api/app/services/blob_archive_service.py`;
+  - `services/api/app/api/routes/blob_archive.py`;
+  - `services/api/tests/test_blob_archive.py` (10 tests);
+  - `lib/api/blob-archive.ts`;
+  - `components/shared/blob-archive.tsx`.
+- **Edited:**
+  - `services/api/app/providers/graph.py` (token scope);
+  - `services/api/app/config.py` (`BLOB_ARCHIVE_ACCOUNTS`, `BLOB_ARCHIVE_CONTAINER`);
+  - `services/api/app/api/deps.py` and `services/api/app/main.py` (wiring);
+  - both `archive-restore-page.tsx` (the live form replaces the preview; "Restore files" opens the archived list; the rows say Open);
+  - `components/shared/views.tsx` (`blob-rehydrate`).
+- **Checks:**
+  - backend `pytest`: 747 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known `restore-jobs.tsx` violations only.
+- **Local check:**
+  - API in demo mode: archive Finance/2024 (3 files), stubs written, originals removed.
+  - Browser, end to end: Connect → library → pick HR/Handbook.docx → archive → job complete → archived list → stub link page → Rehydrate → "The file is back". A throwaway Playwright spec was used and deleted.
+- **Not done (needs the user's approval / action):**
+  - No Azure role assignment was made: the app registration "Polaris Workspace API" needs Storage Blob Data Contributor on the target storage account.
+  - No storage account was created.
+  - No app settings were changed.
+- Committed and pushed to `master` (release outcome below).
 
 ### 2026-10-15 — "Deploy this in master": already deployed
 
