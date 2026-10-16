@@ -5699,6 +5699,13 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-16 — "Has it been deployed to master": confirmed
+
+- `origin/master` is at `706cbe2`, which includes Blob Archive `b32b521`.
+- The Vercel production deployment for it succeeded.
+- The live `GET /blob-archive/config` returns `available: true, live: true`.
+- Nothing new was deployed.
+
 ### 2026-10-15 — RENORYS Blob Archive built and released (user request: "implement the blob archive feature … deploy to master once completed")
 
 - **Added:**
