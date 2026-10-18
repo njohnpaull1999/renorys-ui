@@ -5742,7 +5742,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - `tsc`: clean;
   - design checker: the 2 known violations.
 - **Note:** the CORS changes for renorys.com and renorys.renit.co.uk were committed by the user (`7ac8999`, `d04e338`) and are already on `master`.
-- **Released:** committed and pushed to `master` (outcome below).
+- **Released:** `47d3c0c` was pushed to `master`. The "API (Azure Functions container)" workflow succeeded, and so did the Vercel production deployment.
 
 ### 2026-10-18 — CORS: renorys.com, then renorys.renit.co.uk (two user requests)
 
