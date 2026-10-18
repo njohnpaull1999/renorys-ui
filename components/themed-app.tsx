@@ -11,7 +11,9 @@ export function ThemedApp() {
   const theme = useUiTheme()
   // Deep link from RenOrisX Home: /?view=migrations opens that view. Read only
   // once the theme is known, i.e. in the browser.
-  const initialView = theme ? new URLSearchParams(window.location.search).get('view') ?? undefined : undefined
+  const requested = theme ? new URLSearchParams(window.location.search).get('view') ?? undefined : undefined
+  // The Workspaces "Overview" page was merged into Home; old links open Home.
+  const initialView = requested === 'workspaces-overview' ? 'home' : requested
   // One frame, while the browser's preference is read: no flash of the other theme.
   if (!theme) return <div className="min-h-svh bg-background" />
   if (theme === 'modern') {

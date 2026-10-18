@@ -3,11 +3,11 @@ import type { ComponentType } from 'react'
 import { ConceptIcon as I } from '@/lib/icons'
 import {
   BrainCircuit,
+  PlayCircle,
   CalendarClock,
   FolderPlus,
   LayoutDashboard,
   PackagePlus,
-  PanelsTopLeft,
   ShieldAlert,
   UserCheck,
 } from 'lucide-react'
@@ -23,7 +23,6 @@ import {
 } from '@/components/shared/m365-icons'
 
 const UsersArt = brandIcon('users')
-const ApprovalsArt = brandIcon('approvals')
 const GovernanceArt = brandIcon('governance')
 
 /** A line icon (lucide) or a colour product mark (`m365-icons`). */
@@ -54,7 +53,7 @@ export interface NavSubItem {
 }
 
 /** Which Microsoft 365 product mark a group shows beside its name. */
-export type NavGroupMark = 'workspaces' | 'environments' | 'agents' | 'administration'
+export type NavGroupMark = 'workspaces' | 'environments' | 'agents' | 'administration' | 'training'
 
 export interface NavGroup {
   id: string
@@ -77,7 +76,6 @@ export const navGroups: NavGroup[] = [
     collapsible: true,
     mark: 'workspaces',
     items: [
-      { id: 'workspaces-overview', label: 'Overview', icon: PanelsTopLeft },
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: FolderPlus },
       { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage },
@@ -96,7 +94,6 @@ export const navGroups: NavGroup[] = [
       { id: 'archive-restore', label: 'Archive & Restore', icon: AzureStorageArt },
       { id: 'access-reviews', label: 'Access Reviews', icon: UserCheck, heading: 'SharePoint & Teams Governance' },
       { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
-      { id: 'recertify-renew', label: 'Recertify & Renew', icon: I.recertify },
       { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true },
       { id: 'approvals', label: 'Approvals', icon: I.approval, metricId: 'm-approvals' },
       { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
@@ -114,7 +111,6 @@ export const navGroups: NavGroup[] = [
       { id: 'pp-apps', label: 'My Apps', icon: AppsArt },
       { id: 'pp-flows', label: 'My Flows', icon: FlowsArt },
       { id: 'pp-access-reviews', label: 'Access Reviews', icon: UsersArt, heading: 'Power Platform Governance' },
-      { id: 'pp-certifications', label: 'Certifications', icon: ApprovalsArt },
       { id: 'pp-recertify-renew', label: 'Recertify & Renew', icon: CalendarClock },
       { id: 'pp-policy-violations', label: 'Policy Violations', icon: ShieldAlert },
     ],
@@ -170,6 +166,13 @@ export const navGroups: NavGroup[] = [
       { id: 'audit', label: 'Audit', icon: I.audit },
       { id: 'settings', label: 'Settings', icon: I.settings },
     ],
+  },
+  {
+    id: 'training',
+    label: 'Training Materials',
+    collapsible: true,
+    mark: 'training',
+    items: [{ id: 'training-create-workspace', label: 'Create a Workspace', icon: PlayCircle }],
   },
 ]
 

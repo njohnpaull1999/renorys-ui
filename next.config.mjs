@@ -20,6 +20,23 @@ const nextConfig = {
         source: '/brand/renorisx/v2/:file*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
       },
+      {
+        source: '/training/v1/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/brand/renorys/cloud-flow-v1/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+    ]
+  },
+  // The RENORYS Home launcher (/platform and its Policies and AI previews) is
+  // hidden for now: one Home, the app at /. Temporary (307), so browsers don't
+  // remember it; the launcher's code stays, and removing this brings it back.
+  async redirects() {
+    return [
+      { source: '/platform', destination: '/', permanent: false },
+      { source: '/platform/:path*', destination: '/', permanent: false },
     ]
   },
   env: {

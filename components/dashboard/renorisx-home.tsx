@@ -12,11 +12,12 @@ import { getAccessReviews, getApprovals, getViolations } from '@/lib/api/governa
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { ToneBadge, type Tone } from '@/components/shared/status'
-import { BRAND_ASSETS, BrandImage } from '@/components/shared/brand-image'
+import { BrandImage } from '@/components/shared/brand-image'
 import { WorkspaceTypeChip, WorkspaceTypeMark } from '@/components/shared/product-marks'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RenorysLettering } from '@/components/shared/polaris-mark'
+import { CloudFlowBackground, GovernanceCluster } from '@/components/shared/welcome-hero'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,23 +27,16 @@ import {
 
 /* ------------------------------------------------------------------ banner */
 
-/** "Welcome to RenOrisX": light blue, the supplied wave artwork, and the Microsoft 365 products it governs. */
+/** "Welcome to RENORYS": the cloud flow across the banner, the governance shield and its products on the right. */
 export function WelcomeBanner() {
   return (
     <section
       aria-label="Welcome"
       className="relative min-h-40 overflow-hidden rounded-xl border border-brand/15 bg-gradient-to-r from-card via-brand-muted/50 to-brand-muted px-6 py-7 shadow-xs md:px-8"
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- static brand artwork */}
-      <img
-        src={`${BRAND_ASSETS}/hero-clouds-1200.webp`}
-        alt=""
-        aria-hidden
-        width={1200}
-        height={298}
-        fetchPriority="high"
-        className="pointer-events-none absolute right-0 bottom-0 hidden h-full w-auto max-w-[62%] object-contain object-right-bottom opacity-45 lg:block"
-      />
+      <CloudFlowBackground />
+      {/* Beside the text (36rem) from 1220px; it shrinks with the room. */}
+      <GovernanceCluster className="hidden w-[min(27.5rem,calc(100%-36rem))] min-[1220px]:block" />
       <div className="relative z-10 max-w-2xl">
         <h1 className="text-[32px] leading-10 font-bold tracking-tight text-foreground md:text-[36px]">
           {/* The agreed logo's lettering, at the heading's capital height, on its baseline. */}
@@ -52,13 +46,6 @@ export function WelcomeBanner() {
         <p className="mt-2 text-sm text-muted-foreground">
           Govern workspaces, automate operations and protect your Microsoft 365 environment.
         </p>
-      </div>
-      <div aria-hidden className="pointer-events-none absolute top-1/2 right-8 hidden -translate-y-1/2 items-center gap-5 lg:flex xl:right-12 xl:gap-7">
-        <BrandImage name="sharepoint-365" size={64} priority className="size-16 translate-y-3 drop-shadow-md" />
-        <BrandImage name="teams-365" size={64} priority className="size-16 -translate-y-3 drop-shadow-md" />
-        <BrandImage name="copilot" size={64} priority className="size-16 translate-y-2 drop-shadow-md" />
-        <BrandImage name="power-platform" size={64} priority className="size-16 -translate-y-4 drop-shadow-md" />
-        <BrandImage name="onedrive" size={64} priority className="size-16 translate-y-3 drop-shadow-md" />
       </div>
     </section>
   )

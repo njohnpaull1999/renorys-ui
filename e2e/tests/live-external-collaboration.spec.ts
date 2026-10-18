@@ -19,10 +19,8 @@ import { expect, test, type Page, type Response } from '@playwright/test'
 
 const API = process.env.LIVE_API_URL ?? ''
 const SECONDARY = process.env.LIVE_SECONDARY_OWNER ?? ''
-const SENSITIVITY = process.env.LIVE_SENSITIVITY ?? 'External Limited'
 const AI_READY = process.env.LIVE_AI_READY ?? 'No'
 const DIVISION = process.env.LIVE_DIVISION ?? 'Information Technology (IT)'
-const PERSONAL_DATA = process.env.LIVE_PERSONAL_DATA ?? 'No'
 
 test.skip(
   process.env.LIVE_PROVISION !== '1' || !API || !SECONDARY,
@@ -62,7 +60,7 @@ test('provisions an External Collaboration workspace end to end', async ({ page 
     }
   })
 
-  await page.goto('/?view=workspaces-overview')
+  await page.goto('/')
   await page.getByTestId('command-create-workspace').click()
 
   await expect(page.getByText('What type of workspace are you setting up?')).toBeVisible()
@@ -70,22 +68,23 @@ test('provisions an External Collaboration workspace end to end', async ({ page 
   await answerText(page, 'e.g. Project CloudAventa', name)
   await choose(page, DIVISION)
 
-  // External Collaboration always has guests. The guest question is asked only when
+  // External Collaboration always has guests, is labelled External Limited and may
+  // not hold PII, so the template answers those. The guest question is asked only when
   // NEXT_PUBLIC_EXTERNAL_GUESTS_QUESTION_ENABLED is on (then only "Yes" is offered);
-  // otherwise the type answers it and the domains come next.
+  // partner domains only when Settings → "Ask for partner domains" is on.
   const guests = page.getByText('Will external guests need access to this workspace?')
   const domains = page.getByPlaceholder('e.g. partner.com, advisers.co.uk')
-  await expect(guests.or(domains)).toBeVisible()
+  const next = page
+    .getByText('Do you want to make this workspace AI-ready?')
+    .or(page.getByText('Do you want to enable file archiving for this workspace?'))
+  await expect(guests.or(domains).or(next)).toBeVisible()
   if (await guests.isVisible()) {
     await expect(page.getByRole('option', { name: 'No', exact: true })).toHaveCount(0)
     await page.getByRole('option', { name: /^Yes/ }).click()
   }
-  await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.example.com')
+  if (await domains.isVisible()) await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.example.com')
+  await expect(page.getByText('Will the workspace contain PII/GDPR information?')).toHaveCount(0)
 
-  // Guests mean the guest label (External Limited), selected for the user.
-  await page.getByRole('option', { name: new RegExp(`^${SENSITIVITY}`) }).click()
-  await expect(page.getByText('Will the workspace contain PII/GDPR information?')).toBeVisible()
-  await choose(page, PERSONAL_DATA)
   // AI-ready is asked only when NEXT_PUBLIC_AI_READY_QUESTION_ENABLED is on.
   const aiReady = page.getByText('Do you want to make this workspace AI-ready?')
   const archiving = page.getByText('Do you want to enable file archiving for this workspace?')
@@ -114,7 +113,12 @@ test('provisions an External Collaboration workspace end to end', async ({ page 
   // External Collaboration is approval-gated.
   await expect(page.getByText(/Awaiting approval from/)).toBeVisible()
   await page.screenshot({ path: 'screenshots/live-ext-02-awaiting-approval.png', fullPage: true })
-  await page.getByRole('button', { name: /^Approve as/ }).click()
+  // The secondary owner approves (as Approvals would); the conversation follows on its own.
+  const approved = await page.request.post(`${API}/api/v1/requests/${requestId}/approve`, {
+    headers: { 'X-Polaris-User': SECONDARY },
+    data: { decidedBy: SECONDARY },
+  })
+  expect(approved.ok()).toBeTruthy()
 
   await expect(page.getByText(/^(Workspace provisioned|Provisioning failed)$/)).toBeVisible({
     timeout: 28 * 60_000,

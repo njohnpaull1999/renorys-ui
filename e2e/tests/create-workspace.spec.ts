@@ -78,8 +78,7 @@ test.describe('dashboard', () => {
     await expect(page.getByTestId('feature-tiles').locator('[data-testid^="feature-"]')).toHaveCount(6)
     await expect(page.getByTestId('feature-document-generator')).toBeVisible()
 
-    // Workspaces > Overview: the governance dashboard from live data.
-    await page.goto('/?view=workspaces-overview')
+    // The governance dashboard (formerly Workspaces > Overview) is on Home too.
     await expect(page.getByTestId('home-needs-attention')).toBeVisible()
     expect(calls.some((c) => c.includes('/api/v1/workspaces'))).toBeTruthy()
     expect(calls.some((c) => c.includes('/api/v1/migrations'))).toBeTruthy()
@@ -95,7 +94,7 @@ test.describe('dashboard', () => {
 test.describe('create a GADD deal site', () => {
   test('completes the governed create path through the UI', async ({ page }) => {
     const calls = recordApiCalls(page)
-    await page.goto('/?view=workspaces-overview')
+    await page.goto('/')
 
     await page.getByTestId('command-create-workspace').click()
 
@@ -154,13 +153,25 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByText('Passed', { exact: true })).toBeVisible()
     await page.screenshot({ path: 'screenshots/02-collected.png', fullPage: true })
 
+    const submitted = page.waitForResponse(
+      (r) => r.url() === `${API_URL}/api/v1/workspaces` && r.request().method() === 'POST',
+    )
     await page.getByRole('button', { name: 'Provision workspace' }).click()
+    const { id: requestId } = await (await submitted).json()
 
-    // Deal sites are gated: a second person must approve.
+    // Deal sites are gated: a second person must approve. There is no stand-in
+    // button; the approver is notified and decides in Approvals.
     await expect(page.getByText(/Awaiting approval from/)).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Approve as/ })).toHaveCount(0)
     await page.screenshot({ path: 'screenshots/03-awaiting-approval.png', fullPage: true })
 
-    await page.getByRole('button', { name: /^Approve as/ }).click()
+    // The approver (the secondary owner) approves, as Approvals would; the
+    // conversation picks it up on its own.
+    const approved = await page.request.post(`${API_URL}/api/v1/requests/${requestId}/approve`, {
+      headers: { 'X-Polaris-User': 'amara.okafor@cloudaventa.onmicrosoft.com' },
+      data: { decidedBy: 'amara.okafor@cloudaventa.onmicrosoft.com' },
+    })
+    expect(approved.ok(), `${approved.status()} ${await approved.text()}`).toBeTruthy()
 
     await expect(page.getByText('Workspace provisioned')).toBeVisible({
       timeout: 60_000,
@@ -176,7 +187,7 @@ test.describe('create a GADD deal site', () => {
     expect(calls.some((c) => c.startsWith('POST /api/v1/workspaces/preview'))).toBeTruthy()
     expect(calls.some((c) => c.startsWith('POST /api/v1/workspaces/policy-check'))).toBeTruthy()
     expect(calls.some((c) => c === 'POST /api/v1/workspaces')).toBeTruthy()
-    expect(calls.some((c) => /POST \/api\/v1\/requests\/.+\/approve/.test(c))).toBeTruthy()
+    // The approval itself is the approver's (made above, outside the page).
     expect(calls.some((c) => /GET \/api\/v1\/requests\/[^/]+$/.test(c))).toBeTruthy()
 
     // Back on the dashboard, the workspace the conversation just created is there.
@@ -187,7 +198,7 @@ test.describe('create a GADD deal site', () => {
   })
 
   test('blocks a policy violation before anything is submitted', async ({ page }) => {
-    await page.goto('/?view=workspaces-overview')
+    await page.goto('/')
     await page.getByTestId('command-create-workspace').click()
 
     await choose(page, 'GADD Deal Site')
@@ -223,30 +234,27 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByPlaceholder('e.g. Project CloudAventa')).toBeVisible()
   })
 
-  test('a guests-only type still gets guests and External Limited; hidden questions are skipped', async ({ page }) => {
-    await page.goto('/?view=workspaces-overview')
+  test('External Collaboration: labelled automatically, no domains or PII questions, EXT at the end', async ({ page }) => {
+    await page.goto('/')
     await page.getByTestId('command-create-workspace').click()
 
-    // External Collaboration only allows guests: with the guest question hidden,
-    // the type answers "Yes" and the partner domains are still asked.
+    // Choosing the template says at once what it means for sharing and PII.
     await choose(page, 'External Collaboration')
+    await expect(page.getByText(/can be shared with existing guest users/).first()).toBeVisible()
+    await expect(page.getByText(/Personal data \(PII\) cannot be stored in this site/).first()).toBeVisible()
     await answerText(page, 'e.g. Project CloudAventa', 'Partner Portal')
     await choose(page, 'Information Technology (IT)')
+
+    // No guest, partner-domain (admin setting, off by default), label or PII question:
+    // the template answers them (External Limited, existing guests, PII "No").
     await expect(page.getByText('Will external guests need access to this workspace?')).toHaveCount(0)
-    await answerText(page, 'e.g. partner.com, advisers.co.uk', 'partner.com')
+    await expect(page.getByText(/Which partner domains should be allowed/)).toHaveCount(0)
+    await expect(page.getByText(/Sensitivity label:/)).toHaveCount(0)
+    await expect(page.getByText('Will the workspace contain PII/GDPR information?')).toHaveCount(0)
+    // The governed name: division, name, then EXT (like every other type).
+    await expect(page.getByText(/IT-PartnerPortal-EXT/).first()).toBeVisible()
 
-    // Only the guest label is offered, with the reason; no internal label.
-    await expect(
-      page.getByText(/External Limited — automatically selected because external guest access is enabled/),
-    ).toBeVisible()
-    await expect(page.getByRole('option', { name: /^External Limited/ })).toBeVisible()
-    for (const internal of ['Internal', 'Confidential', 'Strictly Confidential']) {
-      await expect(page.getByRole('option', { name: internal, exact: true })).toHaveCount(0)
-    }
-    await page.getByRole('option', { name: /^External Limited/ }).click()
-
-    await choose(page, 'No')
-    // PII/GDPR goes straight to file archiving: AI-ready is hidden and recorded as "No",
+    // Straight to file archiving: AI-ready is hidden and recorded as "No",
     // so no ROT cleanup requirement appears either.
     await expect(page.getByText('Do you want to enable file archiving for this workspace?')).toBeVisible()
     await expect(page.getByText('Do you want to make this workspace AI-ready?')).toHaveCount(0)

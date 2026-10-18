@@ -66,6 +66,8 @@ export function NotificationBell() {
       markNotificationRead(n.id).then((r) => setUnread(r.unread)).catch(() => undefined)
     }
     if (n.workspaceId) openWorkspace(n.workspaceId)
+    // A workspace request has no workspace yet: the approver decides in Approvals.
+    else if (n.kind === 'request_awaiting_approval') window.location.assign('/?view=approvals')
   }
 
   async function readAll() {

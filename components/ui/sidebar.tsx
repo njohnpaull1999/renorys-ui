@@ -695,7 +695,13 @@ function SidebarMenuSubButton({
   })
 }
 
+/** The sidebar's state, or null outside a SidebarProvider. */
+function useSidebarOptional() {
+  return React.useContext(SidebarContext)
+}
+
 export {
+  useSidebarOptional,
   Sidebar,
   SidebarContent,
   SidebarFooter,

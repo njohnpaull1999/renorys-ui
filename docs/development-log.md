@@ -280,6 +280,381 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-15 · RENORYS Blob Archive: SharePoint files to Azure Blob storage, with rehydration stubs
+
+- **Why:** the user asked for the "Coming soon" Blob Archive card to work:
+  - connect to a site URL and list its document libraries;
+  - choose a file or folder path, plus a storage account and container;
+  - archive the content;
+  - leave a small stub in the original location, so users can rehydrate a file when they need it.
+- **Flow per file** (`services/api/app/services/blob_archive_service.py`), ordered so a failure never loses the file:
+  1. Stream the file from Graph into a block blob at `{host}/{site path}/{library}/{folder}/{name}`. Metadata records the source site, library, path, item id, last modified, and who archived it.
+  2. Check the blob's size against the file's size.
+  3. Upload a `<name>.url` stub next to the file. SharePoint opens `.url` files as links, and this one points to `APP_URL/?view=blob-rehydrate&file=<id>`.
+  4. Only then delete the original, into the site recycle bin ("replace" mode). "Keep" mode leaves the original next to its stub.
+- **Rehydrate:** streams the blob back into the original folder (Graph upload session above 4 MiB) and removes the stub; the blob is kept. It refuses if a new file with that name has appeared in the folder.
+- **Who may:**
+  - archive: governance administrators, or the owners of the workspace whose site it is;
+  - rehydrate: also the workspace's members, and whoever archived the file.
+- **Storage auth:** the API's existing app registration, with a token for `https://storage.azure.com/` (`_TokenCache` now takes a scope). It needs the **Storage Blob Data Contributor** role on each storage account; a 403 says exactly that. The container is created if it's missing.
+- **Settings:**
+  - `BLOB_ARCHIVE_ACCOUNTS` (optional allow-list; the first is the default);
+  - `BLOB_ARCHIVE_CONTAINER` (suggested container, default `sharepoint-archive`).
+- **Availability:**
+  - Live when Graph writes are on (`GRAPH_ENABLED`); in memory with no credentials (local demo); off in between.
+  - Jobs and files are JSON records (`blob-archive-job`, `blob-archive-file`). No schema change.
+- **UI** (`components/shared/blob-archive.tsx`, used by both themes' Archive & Restore):
+  - The form has Connect, a library dropdown, a path input with a folder picker, the account and container, an access tier (Cool by default; Hot or Cold), and the replace/keep choice.
+  - Job progress shows while it runs.
+  - "Restore files" lists the archived files with Rehydrate.
+  - `?view=blob-rehydrate` is the page a stub's link opens.
+- **Rejected:**
+  - Archive access tier: rehydrating would take hours. Hot, Cool and Cold are instant.
+  - A storage account key or SAS in settings: it's a secret to rotate; RBAC on the app registration is narrower.
+  - Deleting before the size check, or before the stub exists.
+  - One stub for a whole folder: a stub per file keeps the folder browsable and each file restorable on its own.
+- **Follow-ups:**
+  - Grant the role on the chosen storage account (user action).
+  - Bulk rehydrate of a folder.
+  - Blob archive totals in reporting.
+
+### 2026-10-15 · No clean sign-off while guests remain; violations shown on Manage Workspace
+
+- **Why:** the user could sign off access to FA-FAConfitest-SCONF as "No changes needed" although it had a guest, and the violation didn't show on the Manage Workspace screen.
+- **Sign-off** (`governance_service.sign_off_block`, `complete_review`):
+  - While the workspace has a POL-001 violation (Strictly Confidential with external sharing or guests) or a GUEST violation (guests on an internal-only site), "No changes needed" and "Access removed" are refused, with the reason.
+  - The reason: remove the access and scan again, or choose Changes requested / Escalated, which stay allowed.
+  - The check reads the workspace's full scan with `get()`.
+  - Access Reviews items carry `signOffBlock`; the dialog shows it and disables those two options.
+- **Manage Workspace** (Modern and Classic):
+  - `GET /governance/violations?workspaceId=` is new.
+  - `components/shared/governance/workspace-violations.tsx` shows the workspace's open violations (control gaps excepted, which have their own dialog): rule, detail and "what to do", with Open Policy Violations.
+  - The status pill reads "Policy Violation" when any of them is High.
+- **Demo data:**
+  - GA-ProjectOrion-SCONF's demo scan includes the guest file scope, so POL-001 shows without a tenant.
+  - Demo "Fabrikam" names are now "Harbourside" (the demo guest, content-inventory folders); the user asked for no Fabrikam/Contoso/Northwind.
+- **Rejected:** blocking every sign-off; a reviewer must still be able to record "Changes requested" or "Escalated" for exactly this situation.
+
+### 2026-10-15 · Policy switches are real for POL-001 to POL-004
+
+- **Why:** the user switched off the deal-code policy (POL-002), but the deal-code check still blocked, and the switch came back on. The Policies page switches only changed the page's own state; the policy engine never saw them.
+- **What:**
+  - `domain/policy.py`: `SWITCHABLE_POLICIES` maps catalogue codes to engine rules:
+    - POL-001 → `sconf-internal-only`;
+    - POL-002 → `deal-code`;
+    - POL-003 → `two-owners`;
+    - POL-004 → `guest-domains`.
+  - `evaluate(req, disabled_rules)` keeps a switched-off rule in the checklist, passed, with "Switched off by an administrator".
+  - `plan_request` and the policy-check route use them. With `deal-code` off, a deal code is optional and only a well-formed one is kept, because the workspace record's `deal_code_shape` check refuses any other.
+  - Stored with the run-time settings (`app_records` kind `app-settings`, `disabledPolicies`).
+  - `GET /governance/policies` and `PUT /governance/policies/{code}`: governance admins when `GOVERNANCE_ADMINS` is set, otherwise anyone signed in; audited ("changed policy").
+  - `/catalog/workspace-types` reports `requiresDealCode: false` while POL-002 is off, so both themes' conversations skip the deal-code question and the summary drops the row.
+  - The Policies pages (Modern and Classic) load and save the switches (`usePolicySwitches`). POL-005 and POL-006 aren't enforced by the engine, so their switches are read-only and say so. The page text no longer says "preview only".
+- **Default:** everything on, so nothing changes until someone switches a policy off.
+- **Rejected:** applying POL-005 / POL-006 switches; there's no engine rule behind them yet.
+
+### 2026-10-15 · Guest violation fixed for the real store; POL-001 covers every type except External Collaboration
+
+- **Why it didn't show live:** `PgPermissionScanRepository.list()` returns summaries with `scopes` and `site_grants` stripped. The guest rule and Access Reviews' guest counts read those summaries, so in production they never saw a guest. The in-memory store used by tests keeps everything.
+- **Fix:** `_scans_by_workspace` reads every listed scan in full with `get()` (8 at a time, falling back to the summary). Violations, Access Reviews and the Access overview all get real guest counts.
+- **POL-001 (user's wording request):**
+  - "Strictly Confidential is internal-only", applying to every type except External Collaboration (which is labelled External Limited).
+  - Violations: one POL-001 per workspace, combining any external sharing (not only Any Guest) and any guests the latest scan found, with names and locations.
+  - The catalogue's POL-001 (Modern and Classic Policies pages) gets the new title, summary and description, and "applies to: all workspace types except External Collaboration". Modern's scope tag reads "All except External".
+- **Other ID changes:** guests on other internal-only workspaces are now rule `GUEST`, not POL-004. The `POL-002` / `POL-004` IDs from 2026-10-14 clashed with the catalogue's deal-code and approved-domains policies.
+- **Noted, not changed:** the catalogue's POL-004 ("Approved Domains must be named explicitly") no longer matches behaviour; partner domains are optional since 2026-10-12.
+
+### 2026-10-15 · Certifications: sample sites, so every state has data
+
+- **Why:** the user's Certifications page showed 0 everywhere. Its snapshot of real tenant sites (`lib/mock/site-lifecycle.ts`) has since been deleted from the tenant, and `useLiveSites` drops deleted sites, so nothing was left.
+- **What:**
+  - 12 sample sites with CloudAventa people and divisions, dated against the page's fixed "as of 24 Sept 2026":
+    - certified: 3; due within 30 days: 3; overdue: 2; never certified: 2; not enrolled: 2.
+  - They carry `sample: true` and are never sent to the tenant presence check, so they always show.
+  - The Modern and Classic banners now say the page uses sample data.
+  - The renewal view (same data) gets them too.
+- **Rejected:** dropping the presence check; deleted tenant sites would come back.
+
+### 2026-10-14 · Guests on a Strictly Confidential (or internal-only) site are a policy violation
+
+- **Why:** a guest (`renjpk_gmail.com#ext#…`, Contribute on a file) had access to FA-FAConfitest-SCONF, and no violation showed. Provisioning stops guests being set up, but nothing flagged one added later. The permission scan already found guests; only Access Reviews counted them.
+- **What** (`governance_service.violations_for`, now given the workspace's latest permission scan):
+  - **POL-002**, "Guest access on a Strictly Confidential site" (High): any guest the latest completed scan found, site-level or on a library, folder or file. The detail names the guests and where they are; the remedy is to remove the access and scan again.
+  - **POL-004**, "Guest access on an internal-only site" (High): the same on a workspace created without external guests (`external_guest_access` false).
+  - Guests on External Collaboration (or any type that allowed them) aren't flagged.
+  - A running or failed scan proves nothing.
+- **When it appears:** after a permission scan sees the guest. Scans run when someone presses Scan (one workspace, or all); they aren't scheduled.
+- **Not changed:** the workspace's stored status stays as it is; the violation is listed on Policy Violations and in Home's Needs attention.
+- **Rejected:** reading guests live from Microsoft 365 on every violations request: slow, and the scan already holds this per item.
+
+### 2026-10-14 · Training Materials in the menu, with the Create a Workspace video
+
+- **What:**
+  - A "Training Materials" section after Administration, in both themes (Modern: collapsible, with the "knowledge" artwork as its mark).
+  - Its first item, "Create a Workspace", opens `components/shared/training-page.tsx`: a title, a short description and the video (`<video controls preload="metadata" playsInline>`, sized to the 1440 × 620 recording, no autoplay).
+  - The user's `services/api/app/providers/Media/CreateWorkspace.mp4` (11 MB, 1:55) is copied to `public/training/v1/create-workspace.mp4`, a versioned folder cached for a year by `next.config.mjs`.
+- **Adding a video:** an entry in `TRAINING_VIDEOS`, a menu item and a `views.tsx` case.
+- **Rejected:** serving it from the API's folder; the API image isn't a file server, and the web app's static hosting caches and streams it.
+- **Note:** the original under `services/api/app/providers/Media/` is left untracked (not committed) for the user to delete.
+
+### 2026-10-13 · "Certifications" removed from Power Platform Governance in the menu
+
+- **What:** the `pp-certifications` entry is gone from the Environments group's Power Platform Governance section (Modern `nav-config.ts`; Classic never had it), and with it the now-unused `ApprovalsArt` icon constant. The section now has Access Reviews, Recertify & Renew and Policy Violations.
+- **Kept:** the page and its route (`?view=pp-certifications`), so it's one line to bring back.
+- **Why:** the user asked to remove it from the menu.
+
+### 2026-10-13 · "Recertify & Renew" removed from SharePoint & Teams Governance in the menu
+
+- **What:** the `recertify-renew` entry is gone from the SharePoint & Teams Governance group in both themes' `nav-config.ts`. The section now has Access Reviews, Certifications, Policy Violations, Approvals and Taxonomy.
+- **Kept:**
+  - The page and its route, so `?view=recertify-renew` still opens it and it's one line to bring back.
+  - Power Platform's own "Recertify & Renew" (`pp-recertify-renew`).
+- **Why:** the user asked to remove it from the SharePoint governance menu.
+
+### 2026-10-13 · External Collaboration names end in -EXT, like every other type
+
+- **Why:** the user wants `IT-ExternalClientCollaboration-EXT`, not `IT-EXT-ExternalClientCollaboration`, matching the other templates.
+- **What:** the 2026-10-12 type prefix is removed (`WorkspaceTypeSpec.name_prefix_code`, the `prefix_code` parameters in `naming.py` and their use in `provisioning.py`). Every type is `DIV-Name-SENS` again, and External Collaboration's label (External Limited) gives `-EXT`. Site URL: `/sites/it-externalclientcollaboration-ext`.
+- Sites already created with the prefix keep their names.
+
+### 2026-10-13 · Tenant sync: Sync now, and every run recorded
+
+- **Why:** the user asked for a button to trigger the tenant sync, and when it runs.
+- **When it runs:** every 10 minutes, on the Functions timer `reconcile_archive` (`0 */10 * * * *`) in production, and a loop under uvicorn locally.
+- **What** (`tenant_sync.run_and_record`):
+  - Scheduled and manual runs share a per-instance lock (`SyncBusy`, 409 on overlap) and record their outcome in the record store (`app_records`, kind `tenant-sync`): trigger, actor, start and finish times, counts, any error.
+  - Manual runs are audited ("ran the tenant sync").
+  - The report also counts content-type gaps closed.
+- **API:** `GET /governance/tenant-sync` (last run, running, schedule, may I run it); `POST /governance/tenant-sync` (Sync now; `GOVERNANCE_ADMINS` when set, otherwise any signed-in user, like the feature settings).
+- **UI:** Settings → Tenant sync: last run (when, scheduled or manual and by whom), the result in words, and a Sync now button (spins while running).
+- **Rejected:**
+  - Fire-and-forget: the pass usually finishes within a minute, and waiting shows its result straight away.
+  - A cross-instance lock: overlapping runs are idempotent, so a per-instance guard is enough.
+
+### 2026-10-13 · Deal sites keep 7 years; visible "Polaris" / "Northwind" wording removed
+
+**Retention.**
+- GADD and Five Arrows specs now carry `retention_years=7`, like every other type. The user wants no 10-year label dependency.
+- `bind_policies` checks the mapped label against this, so `RETENTION_LABELS` maps both deal types to the 7-year label.
+- The Policies page text says deal sites keep 7 years, with a 5-year minimum for everyone.
+
+**Visible wording.** User-facing API text says RENORYS instead of Polaris:
+- error messages, the "Granting RENORYS access to the site" step, gap details and remedies;
+- restore notifications, the email link ("Open in RENORYS");
+- the term-store label and the tenant-sync audit actor "RENORYS (tenant sync)";
+- demo audit text.
+
+Demo data "Northwind" is now "Meridian" (content inventory, browse sample, an agent's knowledge source). The archive form's storage-account placeholder is `cloudaventaarchive`.
+
+**Left on purpose (renaming would break things):**
+- Tenant object names: "Polaris Workspace Governance", "Polaris access group for…" descriptions, site-template titles "Polaris · …", "Polaris Migration POC" sites, the Polaris Word-template wording in `tpl-dms/manifest.json`.
+- The migration engine's event types (`Polaris.Migration.*`).
+- Identifiers: `X-Polaris-User`, `polaris-*` storage keys, `POLARIS_*` settings, package and resource names.
+- The `contoso.sharepoint.com` unconfigured-host placeholder.
+- Comments, docs and tests' own inputs.
+
+### 2026-10-13 · Named site collection admins on every new site (SITE_COLLECTION_ADMINS)
+
+- **Why:** the user wants `CloudAventa@CloudAventa.onmicrosoft.com` as site collection admin on each new workspace.
+- **What:**
+  - New setting `SITE_COLLECTION_ADMINS` (comma-separated UPNs).
+  - In "Assigning owners and members", after the owners group, each account is made a site collection admin over SharePoint REST app-only (`providers/site_admins.py`: `web/ensureuser`, `GetUserById(<id>)` MERGE `IsSiteAdmin`, read back to confirm). It retries twice (10 s, 20 s) while a new site settles.
+  - A refusal is noted in the step's detail, never a control gap or a failed run: it's an admin convenience, not a governance control.
+- **No new permission:** SharePoint `Sites.FullControl.All` with the existing certificate.
+- **In addition to the owners group, not instead of it:** workspace owners get their access, and their certification and recertification duties, through that group. Removing it would cut the owners out of their own sites and break the access model.
+- **Declined: running actions with the CloudAventa account's own credentials (delegated, from stored username/password).**
+  - It would mean keeping a Global Administrator's password in the API's settings.
+  - The password flow (ROPC) fails under MFA / Conditional Access, and Microsoft discourages it.
+  - Every action would be attributed to that person rather than to the governance service.
+  - Not needed: content types, guest sharing, labels, retention and admins all work app-only. The violations seen were timing (content types) and a missing implementation (guest sharing), both fixed in code.
+
+### 2026-10-12 · contoso.com replaced with the CloudAventa domain
+
+- **What:**
+  - Every `@contoso.com` address, in demo and seed data (seed users, Copilot / AI Foundry / permissions / content inventory / agents demo providers, `deps.py` demo groups, `mail.py` example), tests, CI (`e2e.yml` `NEXT_PUBLIC_POLARIS_DEV_USER`) and `.env.local.example`, is now `@cloudaventa.onmicrosoft.com`. Mixed-case test variants (`@Contoso.com`) are now `@CloudAventa.onmicrosoft.com`.
+  - `support.contoso.com` → `support.cloudaventa.com`; the CORS test origin → `polaris.cloudaventa.com`.
+  - 268 + 3 replacements, all string-only.
+- **Kept:**
+  - `contoso.sharepoint.com` / `contoso-admin.sharepoint.com`: the unconfigured-host placeholder that `deps.py` and the tenant sync's placeholder-host guard check for. It is never shown in production, where `SHAREPOINT_HOST` is CloudAventa's.
+  - The development log and design docs, which are historical.
+- **Not changed (needs the user's decision):** existing production records still name Contoso users: 5 audit events (agents created by the old seed users) and 25 of 77 migration jobs (requested by `eleanor.vance@contoso.com` during early testing). Audit events are meant to be immutable.
+
+### 2026-10-12 · Content types on a new DMS site: wait longer instead of reporting a 403
+
+- **Why:** the user is demoing to a client and must not see the "content types weren't added: SharePoint 403" violation at all, not even one that heals later.
+- **Likely cause** (the logs don't record which call failed):
+  - Graph sets the Project Proposal template once SharePoint makes the copied file visible. On a brand-new site that took longer than the 41 s Polaris waited.
+  - The REST fallback then writes the file into the content type's `_cts` folder. Group sites have custom scripts off, so that write is refused ("403 Access denied").
+- **What:**
+  - Graph's visibility waits are now 3, 6, 12, 20, 30 and 45 s (about 2 minutes).
+  - A refused fallback is reported as "hadn't made the template file visible yet, and writing it directly was refused (…)", naming the content type. A future failure says which step failed.
+  - `apply_template` tries the whole content-type pass again after 30, 60, 120 and 180 s before recording a gap.
+  - Tenant-sync self-heal stays as the last resort.
+- **Trade-off:** on a slow site the "Applying workspace template" step can take several minutes.
+- **Not proven on the tenant.** A rehearsal DMS request after deployment is the check.
+- **Rejected:** turning custom scripts on for the site so the fallback works; it weakens the site's security for a timing problem.
+
+### 2026-10-12 · External Collaboration sharing applied for real; content types self-heal; leave the create conversation any time
+
+**Guest sharing (External Collaboration).**
+- The "Configuring approved guest domains" step always recorded a policy violation ("…through the SharePoint admin API, not Microsoft Graph…").
+- It now sets the site's sharing through the SharePoint tenant admin API (new `providers/site_sharing.py`; `PATCH SPO.Tenant/sites('<id>')`, the call `site_labels` already uses, app-only under SharePoint `Sites.FullControl.All`). Every write is confirmed by reading `GetSitePropertiesByUrl` back.
+- No partner domains (the default): `SharingCapability` 3, "existing guests only".
+  - Internal users and existing Entra guest users with assigned permissions.
+  - No new guest invitations; Anyone links off; no domain restriction.
+- Named domains (admin switch on): new and existing guests from those domains only (allow-list).
+- The step is renamed "Configuring guest sharing (existing guests only)", and the type description says the same.
+- A failure is still a gap, now retryable: Retry in Manage Workspaces calls the same code (`template_repair.retry_guest_sharing`).
+- The summary panel shows "Guest access policy: Existing guests only" (or the named domains).
+- Not proven against the tenant from here: the read-back is what proves it on a real site.
+
+**Content types "SharePoint 403: Access denied".**
+- A new site briefly refuses app-only SharePoint REST calls. `apply_template` now retries the content types after 30, 60 and 120 s before recording anything.
+- If it still can't, the gap says so, and the tenant sync adds them later and closes the gap by itself (`template_repair.heal_content_types`, like `heal_retention`).
+- Existing gaps, e.g. IT-DMSDemoSite-INT, close on the next sync after deployment.
+
+**Create conversation.**
+- It fills the page beside the sidebar instead of covering it (`components/workspace/flow-frame.ts`, sized from the sidebar's state).
+- Both shells announce every navigation and the conversation closes on it; a submitted request carries on in the background.
+- After submitting (awaiting approval, provisioning or done), "My Workspaces" and "Manage Workspaces" buttons appear.
+
+**Summary panel.** Long values (email addresses, URLs) wrap instead of running into the label (`min-w-0`, `overflow-wrap: anywhere`).
+
+**Rejected:**
+- A domain allow-list for the default case: the user wants no domain restriction, existing guests only.
+- Showing the sidebar by moving the conversation into each page: the overlay offset keeps one component for every entry point.
+
+### 2026-10-12 · No "Approve as … (demo)": approvals happen the real way
+
+- **Why:** the user wants to demo the real process: the approver is notified (bell and email) and approves in the UI.
+- **What** (both create flows):
+  - The "Approve as <secondary owner> (demo)" button and its handler are removed.
+  - The footer says who was asked, that they've been notified in RENORYS and by email, and that they approve in Approvals.
+  - The conversation now polls the request while it awaits approval (every 5 s). When it moves to Provisioning it says "Approved by …" and follows provisioning as before.
+  - When it's rejected it says so with the reason, and the footer reads "Request rejected" (not "Provisioning failed").
+- The approval email links straight to Approvals (`APP_URL/?view=approvals`).
+- **E2E:** the GADD test approves through the API as the secondary owner, as the Approvals page would, and checks there is no stand-in button. The live External Collaboration test does the same.
+- **Rejected:** keeping the demo button behind a flag; the user asked for it removed.
+
+### 2026-10-12 · Workspace requests notify the approver (bell + email) and the requester
+
+- **Why:** the user's External Collaboration request showed "Awaiting approval from daniel.okoro…", but nobody was told. Notifications existed only for DMS document approvals and site restores.
+- **What** (`workspace_service.submit/approve/reject`, `domain/notifications.py`):
+  - When a request enters Awaiting Approval, the nominated secondary owner and every `GOVERNANCE_ADMINS` entry get "Workspace request awaiting your approval", in the bell and by email (now that email is configured). The requester is never notified as approver (segregation of duties).
+  - On approve or reject, the requester gets "Workspace request approved" (provisioning has started) or "Workspace request rejected" (with the reason).
+  - New kinds: `request_awaiting_approval`, `request_approved`, `request_rejected`. There's no database constraint on kind, so no migration.
+  - The bell opens Approvals for an awaiting-approval notification (no workspace exists yet).
+  - A notification failure is logged and never fails the request.
+- **Rejected:**
+  - Notifying only governance admins: the conversation names the secondary owner as the approver.
+  - A new "pending approver" field: the existing secondary owner and admin list already say who.
+- **Note:** requests submitted before this change aren't notified retroactively.
+
+### 2026-10-12 · Home: feature tiles back under the welcome banner
+
+- **What:** the six feature tiles (Workspace Governance … AI Document Generator) sit between the welcome banner and the quick actions (Create workspace …), as before the Overview merge. The rest of the merged Home keeps its order.
+- **Why:** the user asked for the tiles at the top "as it was before".
+
+### 2026-10-12 · Home merges Overview; DMS viewer, Office links and Convert to record; External Collaboration rules; GADD demo-content script
+
+**Home + Overview.**
+- What: the Workspaces "Overview" page was the same `HomeDashboard` in a second layout. Home now shows everything in one page: banner, quick actions (Create workspace, Manage, Review access, Migrate, Describe a task), Platform overview, Recent workspaces, Active migrations, Needs attention, feature tiles, KPIs and Recent activity.
+- The "Overview" entry, its `workspaces-overview` route and the `variant` prop are removed.
+- Old `?view=workspaces-overview` links open Home (`themed-app.tsx`).
+
+**DMS documents (`documents-panel.tsx`, new `document-viewer.tsx`; `dms_service`, `routes/dms.py`).**
+- Context: Polaris's DMS items have no SharePoint file behind them; their content is the template they were created from (Project Proposal, Deal Document Set default content).
+- View document: an in-app viewer shows the file's own text (new `domain/office_text.py`, standard-library reader for docx/pptx/xlsx), then properties and history (`GET …/items/{id}/preview`).
+- Open in Word / Excel / PowerPoint: Online opens Microsoft's Office viewer on the public template URL (`/dms-templates/…`). The desktop link uses the app's URI scheme (`ms-word:ofv|u|…`). The online viewer needs a public URL, so it works on the deployed site only.
+- Download: `GET …/items/{id}/file` returns the template, or a record's PDF.
+- Convert to record (`POST …/items/{id}/convert`, editors, template-based documents in Project Documents):
+  - renders a PDF (`office_export.pdf`) with the document's text, properties and history;
+  - publishes it to Published Documents as `<name>.pdf`, declared a record (locked) and linked to the original (`publishedFrom`);
+  - adds a "converted" history entry and refuses a second conversion.
+  - It doesn't depend on the records-division setting.
+- Approval email and bell: `submit` already notified the approver in the bell and by email when `NOTIFICATION_SENDER` is set. A test now covers it. Email is off in production until the sender and Mail.Send are configured (see the audit entry).
+
+**External Collaboration (`specs.py`, `naming.py`, `provisioning.py`, `policy.py`; both create flows).**
+- New spec fields, exposed on `/catalog/workspace-types`: `autoSensitivity`, `personalDataAllowed`, `selectionNotice`, `name_prefix_code`.
+- For External Collaboration:
+  - Label: External Limited, applied without asking.
+  - PII: the question isn't asked and is recorded as "No"; the policy refuses Yes or "Do not know".
+  - Notice: shown as soon as the template is chosen — content can be shared with existing guest users; personal data (PII) cannot be stored.
+  - Name: `DIV-EXT-Name` (e.g. `GA-EXT-PartnerPortal`; URL `/sites/ga-ext-partnerportal`). This replaces `DIV-Name-EXT`; existing sites keep their names.
+- Partner domains: asked only when the new run-time setting "Ask for partner domains" is on (Settings → Workspace requests; `GET/PUT /governance/features`, `app_settings_service`, stored in `app_records`, audited; default off).
+  - With no domains the policy passes: content is shared with existing guest users only.
+  - Domains that are given are still validated.
+- Who may switch it: `GOVERNANCE_ADMINS` when set, otherwise any signed-in user (audited).
+
+**GADD demo content (`services/api/scripts/seed_gadd_demo_content.py`).**
+- What it does, for the user to run as themselves (`az login`):
+  - creates 3 Entra security groups;
+  - uploads 17 fictitious "Project Harbour" documents into GA-GADDDemosite-CONF's deal folders and a new "HR and People DD" folder;
+  - gives 2 folders and 3 files unique permissions, granted to the security groups (and one user) through SharePoint REST.
+- Plan-only by default; `--apply` makes the changes. Re-runnable; nothing is deleted or overwritten.
+
+**Rejected:**
+- Real SharePoint files behind DMS items: a larger change (upload on create, drive item ids, Graph conversion with `?format=pdf`), left as a follow-up.
+- An iframe of the Office viewer inside the app: it fails on localhost and for non-public files; the in-app text preview works everywhere.
+- Hard-coding the External Collaboration type name in the UI: spec flags keep the rules in the service.
+- A build-time flag for partner domains: the user asked for an admin switch.
+- Running the tenant seeding from this session: the safety check blocks extracting Azure CLI tokens into a script, so the user runs it.
+
+### 2026-10-11 · Create Workspace: plain icons for Governed / Policy checked / Approval controlled (local)
+
+- **Why:** the user asked to remove the yellow diffused background behind the three assurance illustrations and keep it simple.
+- **What:** `components/workspace/create-workspace-page.tsx` shows lucide `ShieldCheck`, `FileCheck2` and `UserCheck` inline (20px, brand blue) beside each label, in place of the 64px illustrations. The three PNGs in `public/brand/workspace-request/` are removed (nothing else used them).
+- **Rejected:**
+  - Stripping the glow from the PNGs: it is painted into the artwork and opaque next to the icons. An alpha cut and a warm-colour cut both left peach smudges, a faded shield and clipped check badges.
+  - Icons in tinted tiles: the design system forbids them (Icons, rule 2; the checker flagged it).
+
+### 2026-10-11 · One Home: the RENORYS Home launcher (/platform) hidden for now (local)
+
+- **Why:** the user asked why Home and the platform page differ, then: "hide platform for now … when the users click on the home it should land the current home". `/platform` was the 2026-10-04 launcher POC; the main Home has since covered nearly everything it offered.
+- **What:**
+  - `next.config.mjs` `redirects()` sends `/platform` and `/platform/:path*` (the Policies & Compliance sample page and the RENORYS AI preview) to `/` with a temporary 307, so browsers don't remember it.
+  - The Modern top bar's "RENORYS Home" link is removed (`components/app-shell/top-bar.tsx`).
+- **Kept:** the launcher's code (`app/platform`, `components/platform`), so deleting the two redirect rules and restoring the link brings it back. The main Home's tiles, including AI Document Generator, open views inside the app and are unaffected.
+- **Rejected:** deleting the launcher pages ("for now" means reversible); a `redirect()` in each page (the config rule runs before rendering and covers every sub-path in one place).
+
+### 2026-10-11 · Welcome banners: cloud-flow background across the banner, shield and products in front (local)
+
+- **Why:** the user's brief: the cloud flow must run across the entire banner with no abrupt boundary. The governance shield and the Microsoft 365 icons go in front on the right, using the approved assets. Banner height and the tiles below stay exactly where they are.
+- **What** (`components/shared/welcome-hero.tsx`, used by Home's `WelcomeBanner` and `/platform`'s welcome banner):
+  - `CloudFlowBackground`: the supplied cloud-flow WebP (960/1440/1920 w, `srcset` + `sizes`), `object-cover` centred over the whole banner, with a white-to-transparent wash on the left for text contrast. It shows at every width, phones included (14 KB there).
+  - `GovernanceCluster`: one static inline SVG (440×160 drawing space, scales as a unit). It holds the RENORYS logo shield (`mark-light.webp`) on a glowing platform, the existing product icons (SharePoint, Teams, OneDrive, Copilot, Power Platform, Documents, Storage; `-128.webp`) on platforms, and curved links with nodes. No animation.
+  - The cluster shows beside the text from 1220px (Home) and 1250px (`/platform`), and shrinks with the room.
+- **Replaced:** the governance-network illustration (`GovernanceHeroArt`, `public/brand/renorys/hero-v2/`), whose baked-in background gave a visible edge. Its source PNG stays in `design/` for reference. The immutable caching rule now covers `public/brand/renorys/cloud-flow-v1/`.
+- **Rejected:**
+  - A CSS `background-image` with `image-set`: it selects by pixel density, not banner width. An `<img>` with `srcset` and `object-cover` gives the same cover/centre result and picks the right file per width.
+  - Cutting the shield and icons out of the composite: per the asset README they aren't transparent.
+
+### 2026-10-11 · Governance-network illustration on RENORYS Home too, and on narrower screens (local)
+
+- **Why:** the user found the illustration "completely lost" on Home and the platform. It showed only on the Modern Home, and only at 1330px and wider; RENORYS Home (`/platform`) still had the old clouds and icons.
+- **What:**
+  - A shared `GovernanceHeroArt` (`components/shared/governance-hero-art.tsx`) is used by both welcome banners. It replaces the clouds and the four icons on `/platform`.
+  - It shows from 1240px (Home) and 1280px (`/platform`). Where there isn't room for the whole artwork, object-cover crops it from the left, keeping the shield and the icons right of it.
+  - A CSS mask fades the cropped edge over up to 6rem, growing with how much is cropped, so the uncropped artwork keeps its own soft edge.
+  - Banner heights are unchanged: 160px (Home) and 176px (`/platform`) at 1920/1536/1366/1280.
+- **Not changed:** the Classic theme's Home has no welcome banner, so there is nowhere to put it without adding one.
+- **Rejected:**
+  - A fixed 3rem fade: it dimmed SharePoint when the artwork isn't cropped.
+  - Showing it below about 1240px: the shield would sit under the text.
+
+### 2026-10-11 · Home welcome banner: the governance-network illustration (local, not deployed)
+
+- **What:** the Modern Home `WelcomeBanner` (`components/dashboard/renorisx-home.tsx`) shows the supplied "Microsoft 365 Governance Network" illustration on the right, in place of the faint clouds and the row of five product icons. The banner's size, padding, radius, background and text are unchanged; the image is absolutely positioned at the banner's height, so the banner's height and the cards below cannot move.
+- **Image:** the supplied PNG has the welcome text baked in, so only its artwork is used: crop x 800–2172, y 170–640 (1372×470). A feathered transparency mask hides the embedded heading, chevron and body text, and a smooth fade from x 830 to x 945 makes the left edge blend into the banner's light blue without touching any icon. The shield and the product graphics are not moved or resized relative to each other.
+- **Delivery:** `<picture>` with AVIF then WebP at 480/720/960/1372 w and `sizes="29rem"` (it renders about 464 CSS px wide at every desktop size). `fetchPriority="high"`, not lazy, because it is the desktop LCP element. Under 1330px wide there's no room beside the text, so those screens get a 1px GIF source and download nothing; the banner looks as before there. Files are in the versioned `public/brand/renorys/hero-v2/`, served `public, max-age=31536000, immutable` (`next.config.mjs`). The source PNG is kept, unserved, in `design/brand/renorys-homepage/`.
+- **Rejected:**
+  - The first package's `00_Full_Banner_Original.png`, used briefly, was superseded by the user's newer image and brief before any review.
+  - Full-width or taller artwork: it would need a taller banner, which the brief forbids.
+  - Showing it at 1024–1329px: it would sit under the text or lose the shield.
+  - `<link rel=preload>`: the home renders client-side behind sign-in, so a head preload would also fire on the sign-in screen. `fetchPriority` on the image is enough.
+  - Individual icon crops: per the package README they are not transparent icons.
+- **Follow-ups (not done):** the sidebar's `wordmark-dark.webp` is 62 KB, the largest image on the page, and could be made much smaller without a visible change. Mobile LCP is held back by JavaScript (TBT), not images.
+
 ### 2026-10-11 · The agreed RENORYS logo on every page
 
 - After approving the Home page: "now apply this to all pages".
@@ -5324,12 +5699,463 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-16 — "Has it been deployed to master": confirmed
+
+- `origin/master` is at `706cbe2`, which includes Blob Archive `b32b521`.
+- The Vercel production deployment for it succeeded.
+- The live `GET /blob-archive/config` returns `available: true, live: true`.
+- Nothing new was deployed.
+
+### 2026-10-15 — RENORYS Blob Archive built and released (user request: "implement the blob archive feature … deploy to master once completed")
+
+- **Added:**
+  - `services/api/app/providers/blob_archive.py` (Graph SharePoint files, Azure Blob REST, in-memory fakes);
+  - `services/api/app/services/blob_archive_service.py`;
+  - `services/api/app/api/routes/blob_archive.py`;
+  - `services/api/tests/test_blob_archive.py` (10 tests);
+  - `lib/api/blob-archive.ts`;
+  - `components/shared/blob-archive.tsx`.
+- **Edited:**
+  - `services/api/app/providers/graph.py` (token scope);
+  - `services/api/app/config.py` (`BLOB_ARCHIVE_ACCOUNTS`, `BLOB_ARCHIVE_CONTAINER`);
+  - `services/api/app/api/deps.py` and `services/api/app/main.py` (wiring);
+  - both `archive-restore-page.tsx` (the live form replaces the preview; "Restore files" opens the archived list; the rows say Open);
+  - `components/shared/views.tsx` (`blob-rehydrate`).
+- **Checks:**
+  - backend `pytest`: 747 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known `restore-jobs.tsx` violations only.
+- **Local check:**
+  - API in demo mode: archive Finance/2024 (3 files), stubs written, originals removed.
+  - Browser, end to end: Connect → library → pick HR/Handbook.docx → archive → job complete → archived list → stub link page → Rehydrate → "The file is back". A throwaway Playwright spec was used and deleted.
+- **Not done (needs the user's approval / action):**
+  - No Azure role assignment was made: the app registration "Polaris Workspace API" needs Storage Blob Data Contributor on the target storage account.
+  - No storage account was created.
+  - No app settings were changed.
+- **Released:** `b32b521` was pushed to `master`.
+  - The "API (Azure Functions container)" workflow succeeded, and so did the Vercel production deployment.
+  - Live `GET /blob-archive/config` returns `available: true, live: true` (real SharePoint and Azure Storage), with no account allow-list set.
+  - `/?view=blob-rehydrate` serves.
+
+### 2026-10-15 — "Deploy this in master": already deployed
+
+- `origin/master` was already `2c85b57` (sign-off guard, Manage Workspace violations), released earlier this day: API deploy and Vercel production succeeded, and the live `/governance/access-reviews` carries `signOffBlock` for FA-FAConfitest-SCONF. Nothing was pending, so nothing was pushed.
+
+### 2026-10-15 — Sign-off guard and Manage Workspace violations (user request)
+
+- **Edited:**
+  - backend: `services/api/app/services/governance_service.py`, `services/api/app/api/routes/governance.py`, `services/api/app/providers/{demo_permissions,content_inventory}.py`, `services/api/tests/test_governance.py` (+2);
+  - frontend: `lib/api/governance.ts`, `components/shared/governance/access-reviews-page.tsx`, both `manage-workspace-page.tsx`.
+- **Added:** `components/shared/governance/workspace-violations.tsx`.
+- **Checks:**
+  - backend `pytest` 737 passed, 22 skipped; `tsc` clean; design checker at the 2 known.
+  - Local API: GA-ProjectOrion-SCONF scanned → POL-001 naming "Harbourside Counsel (guest)"; "No changes needed" refused with the reason; "Escalated" accepted.
+  - Browser: Manage Workspace shows the violation banner and the "Policy violation" status.
+- Committed and pushed to `master`.
+
+### 2026-10-15 — Released: POL-001, real policy switches; a video committed by mistake and removed
+
+- **Pushed:** `origin/master` `b9deba1` → `5ab78c9` (full scans for guest rules, POL-001) → `d4a8a84` (policy switches) → `4b996c6`.
+- **Mistake:** `d4a8a84` also committed the user's untracked `services/api/app/providers/Media/CreateWorkspace.mp4` (11 MB), because `git add services/api/app` swept it in.
+  - `4b996c6` untracks it (the user's local file is untouched) and adds the folder to `.gitignore`.
+  - The blob stays in history; `master` wasn't rewritten.
+  - The video is served from `public/training/v1/` as before.
+- **Workflows:** API deploy for `d4a8a84`: success (`4b996c6` started one more, no behaviour change). Vercel production for `4b996c6`: success.
+- **Live:**
+  - `GET /governance/policies` → `{"disabled": [], "switchable": ["POL-001", "POL-002", "POL-003", "POL-004"], "canChange": true}`;
+  - `/governance/violations` lists POL-001 for FA-FAConfitest-SCONF;
+  - `/governance/access` shows 1 guest there.
+
+### 2026-10-15 — Real policy switches; Access Governance guest count checked (user request)
+
+- **Live (read-only):** after `5ab78c9`, `/governance/violations` lists POL-001 for FA-FAConfitest-SCONF naming renjpk and the file, and `/governance/access` reports `guests 1`. The user's "Guests 0" screenshot predates that release.
+- **Edited:**
+  - backend: `services/api/app/domain/{policy,provisioning}.py`, `services/api/app/services/{app_settings_service,workspace_service}.py`, `services/api/app/api/routes/{governance,workspaces,catalog}.py`;
+  - frontend: `lib/api/governance.ts`, both `policies-page.tsx`.
+- **Added:** `components/shared/governance/use-policy-switches.ts`; tests in `services/api/tests/test_app_settings.py` (+3).
+- **Checks:**
+  - backend `pytest` 735 passed, 22 skipped; `tsc` clean;
+  - browser: POL-002 switched off, stays off after reload; POL-005 read-only; with POL-002 off a GADD conversation doesn't ask for a deal code;
+  - E2E 5 passed, 1 skipped, 2 failed only on the known stale `NEXT_PUBLIC_POLARIS_DEV_USER` of the user's running dev server.
+- **Release:** pushed to `master` with this entry.
+
+### 2026-10-15 — Why the guest violation didn't show; POL-001 wording (user request)
+
+- **Live checks (read-only):**
+  - `/governance/violations` returned `[]`;
+  - the stored scan of FA-FAConfitest-SCONF (`ws-b7941415ca46`, complete 2026-10-14 23:11 UTC) has `user:renjpk_gmail.com#ext#…` on `Portfolio Reporting/Northbridge-DealRoom/06_Regulatory_Compliance/GDPR_Data_Handling.txt`;
+  - cause: summaries from `list()` (above).
+- **Edited:** `services/api/app/services/governance_service.py`, `services/api/tests/test_governance.py` (+2 tests: summary-only store; POL-001 sharing), both `policies-page.tsx`.
+- **Checks:** backend `pytest` 732 passed, 22 skipped; `tsc` clean; design checker at the 2 known.
+- **Release:** pushed to `master` with this entry; the result is in the next entry.
+
+### 2026-10-15 — Guest-violation release; Certifications sample data (user request)
+
+- **Guest violation (`a720843`):** the first push failed (`ssh: connect to host github.com port 22: Connection timed out`). After the connection came back, it was pushed: `origin/master` `c7e2e10` → `a720843`.
+- **Certifications:**
+  - edited `lib/mock/site-lifecycle.ts`, `components/governance/use-live-sites.ts`, both `certifications-page.tsx`;
+  - `tsc` clean; browser: every card has a count and the sample sites are listed.
+- Committed and pushed to `master` with this entry; results in the next entry.
+
+### 2026-10-14 — Guest-access violation rule (local)
+
+- **Edited:** `services/api/app/services/governance_service.py`, `services/api/tests/test_governance.py` (4 tests).
+- **Checks:** backend `pytest` all passed (see the reply).
+- Committed locally; not deployed.
+
+### 2026-10-14 — Released: Training Materials (user request)
+
+- **Pushed:** `origin/master` `213e224` → `c7e2e10` (fast-forward; includes `ed4926f`). Frontend only, so no API deploy.
+- **Vercel production:** success.
+- **Live:** `GET /training/v1/create-workspace.mp4` (range request) → 206 Partial Content, `video/mp4`, 11,354,266 bytes, `Cache-Control: public, max-age=31536000, immutable`.
+
+### 2026-10-14 — Training Materials and the Create a Workspace video (local)
+
+- **Added:** `components/shared/training-page.tsx`, `public/training/v1/create-workspace.mp4` (copy of the user's file).
+- **Edited:** both `nav-config.ts`, `components/app-shell/app-sidebar.tsx`, `components/shared/views.tsx`, `next.config.mjs`.
+- **Checks:** `tsc` clean; design checker at the 2 known; browser: the menu shows Training Materials → Create a Workspace, and the video loads (1:55, 1440 × 620) without letterboxing.
+- Committed locally; not deployed.
+
+### 2026-10-13 — Released: menu clean-up (user request)
+
+- **Pushed:** `origin/master` `a4e3b6a` → `213e224` (fast-forward): `d64d0c5` (log), `11fbaa9` (SharePoint Recertify & Renew out of the menu), `213e224` (Power Platform Certifications out of the menu).
+- **Workflows:** frontend only; Web and E2E ran, no API deploy. Vercel production: success.
+
+### 2026-10-13 — Removed Power Platform Certifications from the menu (local)
+
+- **Edited:** `components/app-shell/nav-config.ts`.
+- **Checks:** `tsc` clean; browser: Environments → Power Platform Governance shows Access Reviews, Recertify & Renew, Policy Violations.
+- Committed locally; not deployed (together with `11fbaa9`).
+
+### 2026-10-13 — Removed Recertify & Renew from the SharePoint governance menu (local)
+
+- **Edited:** `components/app-shell/nav-config.ts`, `components/classic/app-shell/nav-config.ts`.
+- **Checks:** `tsc` clean; no E2E test uses it; browser: the SharePoint & Teams Governance section no longer lists it.
+- Committed locally; not deployed.
+
+### 2026-10-13 — Released: External Collaboration -EXT suffix (user request)
+
+- **Pushed:** `origin/master` `83d43f9` → `a4e3b6a` (fast-forward; includes `7ddf136`).
+- **Workflows:** API Test + Build image and deploy: success. Vercel production: success.
+- **Live:** `POST /workspaces/preview` (External Collaboration, IT, "External Client Collaboration") checked once the new version served (see the reply).
+
+### 2026-10-13 — External Collaboration naming back to -EXT suffix (local)
+
+- **Edited:** `services/api/app/domain/{specs,naming,provisioning}.py`, `services/api/tests/{test_policy,test_site_admins,test_site_sharing}.py`, `e2e/tests/create-workspace.spec.ts`.
+- **Checks:**
+  - backend `pytest` 726 passed, 22 skipped;
+  - local `POST /workspaces/preview` gives `IT-ExternalClientCollaboration-EXT`;
+  - E2E External Collaboration test passed.
+- Committed locally; not deployed.
+
+### 2026-10-13 — Released: Sync now (user request)
+
+- **Pushed:** `origin/master` `9f00079` → `83d43f9` (fast-forward; includes `1a69f75`).
+- **Workflows:** API Test + Build image and deploy: success. Vercel production: success.
+- **Live:** `GET /governance/tenant-sync` returns 200 `{"last": null, "running": false, "scheduleMinutes": 10, "canRun": true}`. No run is recorded until the next scheduled run or Sync now.
+- Sync now wasn't pressed from here; the user can run it from Settings.
+
+### 2026-10-13 — Sync now button (local)
+
+- **Edited:** `services/api/app/services/tenant_sync.py`, `services/api/function_app.py`, `services/api/app/main.py`, `services/api/app/api/routes/governance.py`, `lib/api/governance.ts`, `components/shared/governance/settings-page.tsx`.
+- **Added:** `services/api/tests/test_tenant_sync_now.py` (3 tests).
+- **Checks:**
+  - backend `pytest` all passed (see the reply); `function_app.py` compiles (the Functions package isn't installed locally);
+  - `tsc` clean; design checker at the 2 known;
+  - browser: Settings → Sync now ran and showed the result.
+- Committed locally; not deployed.
+
+### 2026-10-13 — Released: 7-year deal sites, site collection admin, visible wording
+
+- **Pushed:** `origin/master` `7e43132` → `9f00079` (fast-forward; includes `8b68478`, `f94d128` site collection admins, `9f00079`).
+- **Workflows:** API Test + Build image and deploy: success. Vercel production: success.
+- **Azure (user-approved):** on `func-polapi-perrm346wmhua`:
+  - `RETENTION_LABELS` now maps GADD Deal Site and Five Arrows Deal Site to `7-year` (was `10-year`); the other types are unchanged at `7-year`.
+  - `SITE_COLLECTION_ADMINS=CloudAventa@CloudAventa.onmicrosoft.com` added.
+  - The app restarted on the settings change.
+- **Live:** `/governance/settings` shows both deal types on `7-year`; the catalogue reports `retentionYears` 7 for both.
+- **Existing deal sites:** a GADD workspace with an open 10-year retention gap (GA-GADDDemosite-CONF) is bound to the 7-year label by the tenant sync's `heal_retention` on its next run, closing the gap.
+
+### 2026-10-13 — 7-year retention for deal sites; visible wording; site admins enabled (user request)
+
+- **Edited:**
+  - `specs.py` (GADD, Five Arrows `retention_years` 7), both `policies-page.tsx`, `archive-restore-page.tsx`;
+  - 20 API files (visible strings only, 42 replacements);
+  - tests: `test_retention.py`, `test_site_restore_domain.py`, `test_site_restore_service.py`, `test_template_repair.py`.
+- **Checks:** backend `pytest` 723 passed, 22 skipped; `tsc` clean; no E2E test uses the changed wording.
+- **Release and Azure settings** (`RETENTION_LABELS` deal types → 7-year, `SITE_COLLECTION_ADMINS=CloudAventa@CloudAventa.onmicrosoft.com`): recorded in the next entry.
+
+### 2026-10-13 — Site collection admin on new sites (local)
+
+- **Added:** `services/api/app/providers/site_admins.py`, `services/api/tests/test_site_admins.py` (4 tests).
+- **Edited:** `services/api/app/config.py`, `services/api/app/providers/graph.py`, `services/api/app/api/deps.py`.
+- **Checks:** backend `pytest` all passed (see the reply).
+- Committed locally. Not deployed; `SITE_COLLECTION_ADMINS` not set in Azure (needs the user's go-ahead).
+
+### 2026-10-13 — Released: guest sharing, create page navigation, content types, CloudAventa rename; production records not changed
+
+- **Request:** "yes please" (deploy, and update the old Contoso production records).
+- **Pushed:** `origin/master` `2823197` → `7e43132` (fast-forward): `7c8c387`, `0f7963f`, `0cd06e8`, `7e43132`.
+- **Workflows:** API (Azure Functions container) Test + Build image and deploy: success. Vercel production: success.
+- **Live:**
+  - after the container restart, the catalogue shows the new External Collaboration description ("existing external guests…");
+  - `/copilot/overview` has no contoso.com.
+- **Production records not changed:**
+  - `audit_events` is append-only by design (grants), so its 5 Contoso entries can't be updated and were left.
+  - A dry-run script for the 25 migration jobs (`requested_by`), reading `DATABASE_URL` from the Function App settings, was refused by the auto-mode safety check ("Production Reads"). Nothing was read or changed.
+  - Agents stored in the database (`/agents`, 26 Contoso addresses) are data too, also unchanged.
+  - Options for the user: allow it in their permission settings, or run the update themselves.
+
+### 2026-10-12 — Replace contoso.com with CloudAventa (local)
+
+- **Replaced** across 52 + 3 files (no docs).
+- **Checks:**
+  - API `pytest` 719 passed, 22 skipped.
+  - migration-manager: `test_sharepoint_rest`, `test_lower_spo`, `test_multiplex_spo` 26 passed. `test_multiplex_orchestrator` needs `hypothesis` (not installed locally; runs in CI).
+  - E2E: 5 passed, 1 skipped, 2 failed only because the user's running `next dev` was started with `NEXT_PUBLIC_POLARIS_DEV_USER=eleanor.vance@contoso.com`. The browser was seen sending that header, and the API confirmed the new user owns the 7 seeded workspaces (incl. GA-ProjectAtlas-CONF). That dev server was not restarted.
+- **Production (read-only):** counted contoso.com in live `/audit` (5), `/migrations` (25 of 77 jobs), `/workspaces` (0), `/governance/approvals` (0).
+- Committed locally; not pushed or deployed.
+
+### 2026-10-12 — Content-types 403: diagnosis attempt and longer waits (local)
+
+- **Tried to read production logs (read-only):**
+  - `az monitor app-insights query` and `az monitor log-analytics query` both failed locally (a broken Azure CLI extension: permission denied on its metadata file).
+  - The Log Analytics REST path returned 404.
+  - ARM `…/workspaces/log-polapi-perrm346wmhua/api/query` returned no rows for "Access denied" / "content types" over 3 days.
+- **Edited:** `services/api/app/providers/content_types.py` (waits, named fallback error), `services/api/app/providers/graph.py` (retries 30/60/120/180 s).
+- **Checks:** backend `pytest` all passed (see the reply).
+- Committed locally; not pushed or deployed.
+
+### 2026-10-12 — Guest sharing, summary overlap, content-types 403, leaving the create page (local)
+
+- **Requests:**
+  - External Collaboration should be "existing guests only" automatically, with no policy violation;
+  - the summary panel overlaps long owner emails;
+  - users must be able to leave the create page after submitting;
+  - fix the "content types weren't added: SharePoint 403" gap.
+- **Edited:**
+  - backend: `app/providers/graph.py`, `app/providers/mock.py`, `app/api/deps.py`, `app/domain/specs.py`, `app/services/template_repair.py`, `app/services/tenant_sync.py`;
+  - frontend: both `live-summary-panel.tsx`, both `live-create-flow.tsx`, both `create-flow.tsx`, both `app-shell.tsx`, `components/ui/sidebar.tsx` (`useSidebarOptional`).
+- **Added:** `app/providers/site_sharing.py`, `components/workspace/flow-frame.ts`, `tests/test_site_sharing.py` (6), tests in `test_template_repair.py` (4).
+- **Checks:**
+  - backend `pytest` 716 passed before the last 3 tests; `test_template_repair.py` 13 passed;
+  - `tsc` clean; design checker at the 2 known;
+  - E2E 7 passed, 1 skipped (fresh local API);
+  - browser: the conversation sits beside the sidebar, and clicking My Workspaces closes it and opens the page; the summary shows "Guest access policy: Existing guests only".
+- Committed locally (`7c8c387` and the next commit); not pushed or deployed.
+
+### 2026-10-12 — Demo approve button removed; request notifications released (user request)
+
+- **Edited:** both `live-create-flow.tsx`, `services/api/app/services/notification_service.py`, `services/api/tests/test_request_notifications.py`, `e2e/tests/create-workspace.spec.ts`, `e2e/tests/live-external-collaboration.spec.ts`.
+- **E2E fixes along the way:**
+  - the approve call needs `decidedBy` (a 422 without it);
+  - the "page called approve" assertion was removed;
+  - two reruns hit the known "workspace already exists at ga-projectnorthwind-conf" leftover, so the local API was restarted.
+- **Checks:** backend `pytest` 709 passed, 22 skipped; `tsc` clean; design checker at the 2 known; E2E 7 passed, 1 skipped on a fresh local API.
+- Committed with the request-notification change (`f582344`) and fast-forwarded `origin/master`. The deployment result is in the reply.
+
+### 2026-10-12 — Why workspace approvals sent no email or notification; fixed (local, not deployed)
+
+- **Cause:** `workspace_service` never created notifications; only `dms_service` and restores did.
+- **Edited:** `services/api/app/domain/notifications.py`, `services/api/app/services/workspace_service.py`, `components/shared/notification-bell.tsx`.
+- **Added:** `services/api/tests/test_request_notifications.py` (3 tests).
+- **Checks:** backend `pytest` 709 passed, 22 skipped; `tsc` clean; ruff: no new findings beyond 4 pre-existing long lines.
+- Committed locally on `feature/home-dms-external-collab`; not pushed or deployed.
+
+### 2026-10-12 — Checked the user's tenant steps (read-only)
+
+- **Email: done.**
+  - Live `/health` reports `emailConfigured: true`.
+  - `NOTIFICATION_SENDER`, `APP_URL` and `GOVERNANCE_ADMINS` are set on `func-polapi-perrm346wmhua` (names checked, not values).
+  - The Polaris Workspace API service principal has the Graph Mail.Send app role (granted 2026-10-12 13:15 UTC).
+  - The Exchange application access policy can't be checked from here.
+- **GADD demo content: documents and groups done.**
+  - All 17 documents are in place (01 Pitch 3; 02 Due Diligence 4 files plus the HR and People DD folder with 2; 03 3; 04 3; 05 2).
+  - `sg-GA-GADDDemosite-CONF-InvestmentCommittee`, `-HRDueDiligence` and `-DealLeads` exist.
+- **Unique permissions: not applied.**
+  - The five target items still show only the site's standard Owners / Members (write) / Visitors (read) groups.
+  - Most likely the script's SharePoint REST step failed for the Azure CLI's delegated token.
+  - Gave the user the steps to set them in the SharePoint UI ("Manage access" → stop inheriting → grant the groups).
+
+### 2026-10-12 — Feature tiles moved up on Home; merged and deployed (user request)
+
+- Edited `components/dashboard/home-dashboard.tsx` (order only). `tsc` clean.
+- Restarted the local API; a Playwright screenshot of Home at 1440px shows banner → tiles → quick actions → Platform overview.
+- Committed and fast-forwarded `origin/master`, including the pending log-only commit `6bb885b`. The result is recorded in the reply and the next entry.
+
+### 2026-10-12 — "Do the steps for me": GADD seeding and approval emails (blocked; nothing changed)
+
+- **GADD seeding:** running `scripts.seed_gadd_demo_content --apply` was refused by Claude Code's auto-mode safety check. Nothing ran; no groups, files or permissions were created.
+- **Approval emails:**
+  - Checked: the ExchangeOnlineManagement module (3.10.1) is installed.
+  - Started an Exchange Online session in device-code mode, to create the shared mailbox, the "RENORYS Mail Senders" group and the application access policy. Reading the sign-in code was refused by the safety check, so the job was stopped before anyone signed in. Nothing was created in Exchange.
+  - Not done, on purpose:
+    - granting Mail.Send to Polaris Workspace API: without the access policy it would let the app send as any mailbox;
+    - setting `NOTIFICATION_SENDER` / `APP_URL`: the mailbox doesn't exist yet.
+- **Left with the user:** the step-by-step instructions given earlier the same day, or allowing these commands in their Claude Code permission settings.
+
+### 2026-10-12 — Instructions for the GADD seeding and approval emails; log pushed to master (user request)
+
+- **Read only:**
+  - app registrations starting "Polaris": `polaris`, `Polaris Workspace API`, `Polaris Workspace SPA`;
+  - the deployed API's `AZURE_CLIENT_ID` (an identifier, not a secret), which is **Polaris Workspace API** (`5247dfcc-4a4d-4a4d-ba13-c8e98e919487`). Mail.Send goes on this app.
+- **Gave the user step-by-step instructions:**
+  - running `scripts/seed_gadd_demo_content.py --apply`;
+  - a shared sender mailbox; Graph Mail.Send (application) with admin consent; an Exchange application access policy limiting it to that mailbox;
+  - setting `NOTIFICATION_SENDER` / `APP_URL` (optionally `GOVERNANCE_ADMINS`) on `func-polapi-perrm346wmhua`;
+  - checks: `/health` `emailConfigured`, Settings, a test approval.
+  - No tenant, Azure or permission change was made by Claude.
+- **Pushed** the log-only commits to `origin/master`, so `master` matches the branch.
+
+### 2026-10-12 — Released: Home/Overview merge, DMS viewer and records, External Collaboration rules
+
+- **Scope check:** `origin/master` `8f8e918` was an ancestor. The range is `01c4d11` (log) and `a7beedd`: frontend, API code and tests, one script, and the log. No workflow, alembic or migration-manager files.
+- **Pushed:** `feature/home-dms-external-collab`; `origin/master` `8f8e918` → `a7beedd` (fast-forward).
+- **Workflows:**
+  - API (Azure Functions container): success.
+  - Vercel production for `a7beedd`: success. The deployment environment is named "production" (lowercase) this time.
+  - Web: failed at the design-system check on the 2 known `restore-jobs.tsx` violations, as before.
+  - E2E: running at the time of writing; it has been failing on the Docker Hub rate limit.
+- **Live checks:**
+  - API `/health`: ok, version 0.3.0, `emailConfigured: false`.
+  - `GET /governance/features`: `askPartnerDomains: false`.
+  - The workspace-types catalogue gives External Collaboration `autoSensitivity: true`, `personalDataAllowed: false` and the notice.
+  - `POST /workspaces/preview` for External Collaboration / GA / "Partner Portal" gives `GA-EXT-PartnerPortal` (`/sites/ga-ext-partnerportal`).
+  - polaris.renit.co.uk Home 200; `/dms-templates/Project Proposal Template.docx` 200 (used by the Office links).
+- **Still for the user:**
+  - run `scripts/seed_gadd_demo_content.py --apply`;
+  - Mail.Send, `NOTIFICATION_SENDER` and `APP_URL` for approval emails;
+  - optionally `GOVERNANCE_ADMINS`.
+
+### 2026-10-12 — Home/Overview merge, DMS viewer and records, External Collaboration rules, GADD demo content; merge and deploy (user request)
+
+- **Branch** `feature/home-dms-external-collab` from `ui/renorys-branding` (`01c4d11`, which contains `master`).
+- **Investigated** with four parallel read-only searches: Overview vs Home, DMS, External Collaboration, and tenant seeding/permissions.
+- **Frontend:**
+  - edited: `home-dashboard.tsx`, `nav-config.ts`, `views.tsx`, `section-pages.tsx`, `themed-app.tsx`, `documents-panel.tsx`, both `live-create-flow.tsx`, `settings-page.tsx`, `lib/api/{client,governance,types}.ts`, `lib/workspace-rules.ts`, `e2e/tests/create-workspace.spec.ts`, `e2e/tests/live-external-collaboration.spec.ts`;
+  - added: `components/workspace/dms/document-viewer.tsx`.
+- **Backend:**
+  - edited: `routes/dms.py`, `routes/governance.py`, `schemas.py`, `domain/{dms,naming,policy,provisioning,specs}.py`, `services/dms_service.py`, `tests/test_dms.py`, `tests/test_policy.py`;
+  - added: `domain/office_text.py`, `services/app_settings_service.py`, `tests/test_app_settings.py`, `scripts/seed_gadd_demo_content.py`.
+  - No database migration: the setting uses the existing `app_records` table.
+- **Checks:**
+  - backend `pytest`: 706 passed, 22 skipped. One old test (domains required) was replaced by the new rule's tests.
+  - `tsc` clean; design checker at the 2 known violations; local `next build` passed.
+  - E2E (`create-workspace`, `manage-workspace`, `migration`): 7 passed, 1 skipped, after restarting the local API.
+  - Browser checks: merged Home; no Overview in the menu; Settings switch (off); on a local DMS workspace, View document, Open in Word links and Convert to record (record published).
+- **Tenant (read-only):**
+  - with the user's `az` session, read GA-GADDDemosite-CONF's group, library folders (5, empty), owners and members, the existing `sg-GA*` groups and the directory's users;
+  - listed the deployed API's app setting *names* matching NOTIFICATION / APP_URL / GOVERNANCE_ADMINS / RECORDS_DIVISIONS: none are set.
+- **Not done (blocked):** a read-only SharePoint REST probe that pulled an Azure CLI token into a script was refused by the auto-mode safety check (credential exploration). Seeding the GADD site is therefore left to the user: `services/api/scripts/seed_gadd_demo_content.py`. Its plan was run offline; no tenant calls.
+- **For the user, outside deployment:**
+  1. Run the seeding script with `--apply`.
+  2. To turn on approval emails: choose a sender mailbox; grant the API app registration Microsoft Graph **Mail.Send** (application) with admin consent, scoped to that mailbox; set `NOTIFICATION_SENDER` and `APP_URL` on `func-polapi-perrm346wmhua`.
+  3. Optionally set `GOVERNANCE_ADMINS`, so only named admins can change the switch.
+- Release steps and results are recorded below.
+
+### 2026-10-11 — Merge and deploy: Create Workspace plain icons (user request)
+
+- **Scope check:** `origin/master` `8808e13` was an ancestor; the range adds `94b1649` (log) and `8f8e918`: `create-workspace-page.tsx`, the three removed PNGs and the log. No backend, workflow or migration files.
+- **Pushed:** `ui/renorys-branding`; `origin/master` `8808e13` → `8f8e918` (fast-forward). Vercel Production deployment for `8f8e918`: success.
+- **Live check:** Home 200; the removed `workspace-request/governed.png` is 404; `/platform` still redirects (307). The Create Workspace page is behind sign-in, so it needs the user's session to view.
+- **CI:** the Web workflow failed at the design-system check on the 2 known `restore-jobs.tsx` violations, as on previous releases. E2E was still running.
+- No backend, API, database or auth changes.
+
+### 2026-10-11 — Create Workspace assurance icons simplified (local, not deployed)
+
+- Tried two glow-removal passes on the PNGs in the scratchpad (alpha threshold, then warm-hue removal); neither was clean.
+- Edited `components/workspace/create-workspace-page.tsx`; removed `public/brand/workspace-request/{governed,policy-checked,approval-controlled}.png`.
+- `tsc` clean; design checker back to the 2 known violations (a first tinted-tile version added one, then fixed). Playwright screenshot of the Modern Create Workspace page checked.
+- Committed locally; not pushed or deployed.
+
+### 2026-10-11 — Merge and deploy: cloud-flow banner and one Home (user request)
+
+- **Scope check:** `origin/master` `f68df46` was an ancestor of `ui/renorys-branding`. The range adds `74ecf36` (log), `08a8555`, `8511a2f` and `8808e13`: 19 files, frontend, config, assets and docs only; no `services/`, `migration-manager/`, alembic or workflow files.
+- **Local production build:** passed. Reverted its incidental `tsconfig.tsbuildinfo` / `next-env.d.ts` changes.
+- **Pushed:** `ui/renorys-branding`; `origin/master` `f68df46` → `8808e13` (fast-forward). Vercel Production deployment for `8808e13`: success.
+- **Live check (polaris.renit.co.uk):**
+  - `/platform`, `/platform/ai` and `/platform/policies` return 307 to `/`;
+  - `cloud-flow-v1/cloud-flow-{960,1440,1920}.webp` return 200 with `public, max-age=31536000, immutable`; the removed `hero-v2` artwork is 404; `mark-light.webp` is 200.
+  - Home itself is behind sign-in, so it needs the user's session to view.
+- **CI:** the Web workflow failed at the design-system check on the same 2 known `restore-jobs.tsx` violations as the previous releases. E2E was still running (it has been failing on the Docker Hub rate limit).
+- No backend, API, database or auth changes.
+
+### 2026-10-11 — Platform launcher hidden; Home is the one landing page (local, not deployed)
+
+- Checked what links to `/platform`: only the Modern top bar's "RENORYS Home" link and the launcher's own pages; no E2E test uses it. Read the Next 16 redirects guide (`node_modules/next/dist/docs/01-app/02-guides/redirecting.md`).
+- Edited `next.config.mjs` (temporary redirects) and `components/app-shell/top-bar.tsx` (link and unused `LayoutGrid` import removed).
+- Checks:
+  - `tsc` clean;
+  - `curl`: `/platform`, `/platform/ai` and `/platform/policies` return 307 to `/`;
+  - Playwright: `/platform` and `/platform/ai` land on Home ("Welcome to RENORYS") with no "RENORYS Home" link.
+- Committed locally; not pushed or deployed. No backend, API or database changes.
+
+### 2026-10-11 — Cloud-flow welcome banners (local, not deployed)
+
+- Assets from `Downloads/RENORYS_cloud_flow_assets`. Added `public/brand/renorys/cloud-flow-v1/cloud-flow-{960,1440,1920}.webp` (14 / 25 / 36 KB, as supplied), `design/brand/renorys-homepage/cloud-flow-source.png` and `cloud-flow-README.txt`.
+- Removed `public/brand/renorys/hero-v2/` and `components/shared/governance-hero-art.tsx`; added `components/shared/welcome-hero.tsx`.
+- Edited `components/dashboard/renorisx-home.tsx`, `components/platform/platform-home.tsx` and `next.config.mjs` (caching rule path).
+- `tsc` clean; design checker unchanged (2 known). Playwright screenshots at 1920/1366/1280/390:
+  - Home banner 160px (246 on phones), `/platform` 176px, as before;
+  - background across the full width; cluster on the right from 1220/1250px.
+- Committed locally; not pushed or deployed. No backend, API, navigation or database changes.
+
+### 2026-10-11 — Illustration "completely lost": RENORYS Home and narrower screens (local, not deployed)
+
+- Screenshotted localhost: Modern Home showed the artwork at 160px; `/platform` showed the old artwork; Classic Home has no banner.
+- Added `components/shared/governance-hero-art.tsx`. Edited `components/dashboard/renorisx-home.tsx` (`WelcomeBanner` uses it, from 1240px) and `components/platform/platform-home.tsx` (welcome banner uses it, from 1280px; the clouds image and the four product icons removed).
+- `tsc` clean. Playwright screenshots of both banners at 1920/1536/1366/1280: heights unchanged (160 / 176px); the shield and icons are visible at every width.
+- Committed locally; not pushed or deployed. No backend, API or database changes.
+
+### 2026-10-11 — Merge and deploy the Home banner illustration (user request)
+
+- **Scope check:** `origin/master` `7eef67d` was an ancestor of `ui/renorys-branding`. The range adds `9093ac4` and `b71ac62` (log only) and `f68df46`. That is: the banner component, `next.config.mjs` caching rule, `public/brand/renorys/hero-v2/` images, the source PNG under `design/`, and the log. No `services/`, `migration-manager/`, alembic or workflow files.
+- **Pushed:** `ui/renorys-branding`; `origin/master` `7eef67d` → `f68df46` (fast-forward). Only the web app deploys.
+- **Vercel:** Production deployment for `f68df46` succeeded (after the branch Preview).
+- **Live check (polaris.renit.co.uk):**
+  - `hero-v2/governance-network-480.avif` and `-960.webp` return 200 with the right types and `public, max-age=31536000, immutable`. They exist only in this deployment, so the domain is on `f68df46`.
+  - Title "RENORYS | Workspace Governance".
+  - The Home page itself is behind sign-in, so it needs the user's session to view.
+- **CI:** the Web workflow failed at the design-system check on the 2 known `restore-jobs.tsx` violations, the same as on `7eef67d`, `8ba3e01` and `74e17d4`, and not caused by this change. E2E was still running; it has been failing on the Docker Hub `postgres:16` rate limit.
+- No backend, API, database or configuration changes.
+
+### 2026-10-11 — Home banner illustration and image performance (local, not deployed)
+
+- Two pasted briefs: use the asset package's banner (performance and validation requirements), then a newer "Microsoft 365 Governance Network" image with the critical rule "do not increase the existing welcome banner height by even 1px". The second brief's image and rules were applied.
+- **Baseline:** a production build of `b71ac62` on port 3100, Lighthouse 12.8 (scratchpad install, Playwright's Chromium, Modern theme, cold cache each run, 3 runs):
+  - desktop: LCP 1.46–1.73 s, CLS 0.061, 182 KB of images;
+  - mobile: LCP 7.5–8.1 s, TBT 2.5–2.9 s.
+  - Playwright before-screenshots at 1920, 1366, 1280, 1024 and 390: banner 160px tall (246px on phones), cards at 240px (326px).
+  - A separate-worktree build failed (Turbopack refuses a linked `node_modules`); the worktree was removed.
+- **Images:** made with Pillow (+ pillow-avif) in the scratchpad venv. Added `public/brand/renorys/hero-v2/governance-network-{480,720,960,1372}.{avif,webp}` (448 KB in all; one file is served per visit, 18 KB at 1×) and `design/brand/renorys-homepage/governance-network-source.png`. An intermediate `hero-v1` set from the first package was created and then removed, uncommitted.
+- **Edited:** `components/dashboard/renorisx-home.tsx` (`WelcomeBanner` only) and `next.config.mjs` (immutable caching for `hero-v2`).
+- **Checks:** `tsc` clean; design checker unchanged (the 2 known `restore-jobs.tsx` violations).
+  - After-screenshots: banner height and card positions identical at all five widths.
+  - Lighthouse on the final production build: desktop LCP 1.45–1.54 s (the illustration, 18 KB AVIF), CLS 0.051 (the hero no longer shifts anything; the rest is the Recent activity list), 158 KB of images. Mobile: LCP 6.8–7.0 s with 139 KB of images; the illustration isn't downloaded on mobile.
+- Reverted the build's incidental changes to `next-env.d.ts` and `tsconfig.tsbuildinfo`; stopped the port 3100 server.
+- No backend, API, database, auth or deployment changes. Nothing pushed or deployed.
+
+### 2026-10-11 — Welcome-copy update removed for now (user request)
+
+- The user asked to remove the new welcome copy for now.
+- **Switched the working tree** back to `ui/renorys-branding` (`9093ac4`), whose frontend matches the live site (`origin/master`). The dev server now shows the previous banners ("Microsoft 365 Governance & Data Platform"); checked in the browser on Home and RENORYS Home, with the new copy absent.
+- The new copy stays on the unpushed branch `ui/renorys-welcome-message` (`6358c25`) for later. Nothing was deleted, pushed or deployed.
+
 ### 2026-10-11 — Merge and deploy the RENORYS UI change alone (user request)
 
 - **Scope check:** `origin/master` was `8ba3e01`, an ancestor of `ui/renorys-branding`. The range adds only `aedda75`, `c0a580e`, `6c75c98` (UI) and this note. No files outside `app/`, `components/`, `lib/`, `hooks/`, `public/`, `e2e/tests/`, `docs/`; no `services/`, `migration-manager/`, alembic or workflow files.
 - **Release:** push `ui/renorys-branding`; fast-forward `origin/master`. Only the web app (Vercel) deploys; the API and migration-manager workflows have path filters and aren't triggered.
 - `dev/rjp` was not moved: it holds later log-only commits that aren't on this branch.
 - Results are recorded below.
+- **Pushed:** `ui/renorys-branding`; `origin/master` `8ba3e01` → `7eef67d`.
+- **Workflows:** only Web and E2E were triggered. Vercel Production deployment for `7eef67d`: success.
+- **Live polaris.renit.co.uk:**
+  - title "RENORYS | Workspace Governance";
+  - head links `/favicon.ico` (48), `/icon.png` (256), `/apple-icon.png` (180), all 200; the live `favicon.ico` is byte-identical to the built logo-shield favicon; the old `/icon.svg` is 404;
+  - `mark-dark`, `mark-light` and `wordmark-dark` assets 200;
+  - the sign-in screen shows the RENORYS logo (shield, lettering, chevron) and "Sign in to RENORYS", with no page errors (`shots/live-signin.png`).
+  - Pages behind sign-in need the user's session to view.
+- No backend, API, database, migration or configuration changes.
 
 ### 2026-10-11 — RENORYS logo applied to all pages (local, not pushed)
 

@@ -103,6 +103,9 @@ export interface AccessReviewItem extends WorkspaceRef {
   state: 'Due' | 'Reviewed'
   lastReview: AccessReviewRecord | null
   canReview: boolean
+  /** Why "No changes needed" / "Access removed" can't be chosen yet (guests or
+   *  external sharing on an internal-only site), or null. */
+  signOffBlock?: string | null
 }
 
 export interface AccessRow extends WorkspaceRef {
@@ -139,8 +142,11 @@ export interface GovernanceSettings {
   reviewOutcomes: string[]
 }
 
-export const getViolations = (signal?: AbortSignal) =>
-  request<Violation[]>(v1('/governance/violations'), { signal })
+export const getViolations = (signal?: AbortSignal, workspaceId?: string) =>
+  request<Violation[]>(
+    v1(`/governance/violations${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''}`),
+    { signal },
+  )
 
 export const getApprovals = (signal?: AbortSignal) =>
   request<Approvals>(v1('/governance/approvals'), { signal })
@@ -166,3 +172,59 @@ export const getAuditLog = (limit = 1000, signal?: AbortSignal) =>
 
 export const getGovernanceSettings = (signal?: AbortSignal) =>
   request<GovernanceSettings>(v1('/governance/settings'), { signal })
+
+/** Settings an administrator switches at run time (Settings page). */
+export interface FeatureSettings {
+  /** Ask "Which partner domains should be allowed?" when a workspace has guests. */
+  askPartnerDomains: boolean
+  /** Whether the signed-in user may change them. */
+  canChange: boolean
+}
+
+/** The tenant sync's last run (scheduled every few minutes, or Sync now). */
+export interface TenantSyncRun {
+  trigger: 'schedule' | 'manual'
+  actor: string | null
+  startedAt: string
+  finishedAt?: string
+  checked?: number
+  deleted?: number
+  restored?: number
+  archiveChanged?: number
+  retentionBound?: number
+  contentTypesAdded?: number
+  unknown?: number
+  error?: string
+}
+
+export interface TenantSyncStatus {
+  last: TenantSyncRun | null
+  running: boolean
+  scheduleMinutes: number
+  canRun: boolean
+}
+
+export const getTenantSync = (signal?: AbortSignal) =>
+  request<TenantSyncStatus>(v1('/governance/tenant-sync'), { signal })
+
+/** Sync now: the same pass the schedule runs. Returns when it has finished. */
+export const runTenantSync = () => request<TenantSyncStatus>(v1('/governance/tenant-sync'), { method: 'POST' })
+
+/** Catalogue policies switched off by an administrator (Administration → Policies). */
+export interface PolicySwitches {
+  disabled: string[]
+  switchable: string[]
+  canChange: boolean
+}
+
+export const getPolicySwitches = (signal?: AbortSignal) =>
+  request<PolicySwitches>(v1('/governance/policies'), { signal })
+
+export const setPolicySwitch = (code: string, enabled: boolean) =>
+  request<PolicySwitches>(v1(`/governance/policies/${encodeURIComponent(code)}`), { method: 'PUT', body: { enabled } })
+
+export const getFeatureSettings = (signal?: AbortSignal) =>
+  request<FeatureSettings>(v1('/governance/features'), { signal })
+
+export const updateFeatureSettings = (changes: Partial<Pick<FeatureSettings, 'askPartnerDomains'>>) =>
+  request<FeatureSettings>(v1('/governance/features'), { method: 'PUT', body: changes })

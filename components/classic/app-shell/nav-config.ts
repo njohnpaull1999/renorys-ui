@@ -1,4 +1,5 @@
 // Polaris Classic: the origin/master version of components/app-shell/nav-config.ts, kept for the Classic theme.
+import { PlayCircle } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 import { ConceptIcon as I } from '@/lib/icons'
@@ -85,7 +86,6 @@ export const navGroups: NavGroup[] = [
     items: [
       { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview, badge: 5 },
       { id: 'certifications', label: 'Certifications', icon: I.certification, badge: 2 },
-      { id: 'recertify-renew', label: 'Recertify & Renew', icon: I.recertify },
       {
         id: 'policy-violations',
         label: 'Policy Violations',
@@ -107,6 +107,11 @@ export const navGroups: NavGroup[] = [
       { id: 'audit', label: 'Audit', icon: I.audit },
       { id: 'settings', label: 'Settings', icon: I.settings },
     ],
+  },
+  {
+    id: 'training',
+    label: 'Training Materials',
+    items: [{ id: 'training-create-workspace', label: 'Create a Workspace', icon: PlayCircle }],
   },
 ]
 

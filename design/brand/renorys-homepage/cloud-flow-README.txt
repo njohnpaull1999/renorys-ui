@@ -1,0 +1,3 @@
+RENORYS homepage banner assets
+
+Use RENORYS_cloud_flow_1920.webp as a CSS background on the EXISTING hero container; keep existing banner height and text as HTML. Use background-size: cover; background-position: center center; avoid a hard image boundary. Apply a left-side white-to-transparent overlay if necessary for text contrast. Keep the existing shield-and-chevron RENORYS brand logo. Do not alter any backend, navigation, or card positions. Responsive image variants are provided; use a picture element or image-set where practical. Test at 1366px and 1920px; no change to banner height. Keep original source PNG for design reference only.

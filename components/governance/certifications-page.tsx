@@ -225,9 +225,8 @@ export function CertificationsPage() {
       />
 
       <PreviewNotice>
-        Proof of concept. The sites are real — read from the tenant’s Microsoft 365 groups — but their
-        certification history is illustrative and nothing on this page is wired to the governance service. Buttons
-        are shown disabled.
+        Proof of concept with sample data: certification history and most sites are illustrative, and nothing
+        on this page is wired to the governance service yet. Buttons are shown disabled.
       </PreviewNotice>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">

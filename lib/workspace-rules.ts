@@ -44,6 +44,23 @@ export function sensitivityChoices(spec: WorkspaceTypeSpec | null, body: Workspa
   return spec.allowedSensitivities.filter((s) => s !== spec.guestSensitivity)
 }
 
+/**
+ * What a type answers on its own (spec flags): an automatic label, and "No"
+ * for personal data where it may not be stored (External Collaboration).
+ */
+export function typeRulesPatch(spec: WorkspaceTypeSpec | null | undefined): Partial<WorkspaceRequestBody> {
+  return {
+    ...(spec?.autoSensitivity ? { sensitivity: spec.defaultSensitivity as WorkspaceRequestBody['sensitivity'] } : {}),
+    ...(spec?.personalDataAllowed === false ? { personalData: 'No' as const } : {}),
+  }
+}
+
+/** Whether the conversation asks for the sensitivity label. */
+export const asksSensitivity = (spec: WorkspaceTypeSpec) => !spec.autoSensitivity
+
+/** Whether the conversation asks the PII/GDPR question. */
+export const asksPersonalData = (spec: WorkspaceTypeSpec) => spec.personalDataAllowed !== false
+
 /** The ROT cleanup requirement an AI-ready answer brings ("Monthly"), or null. */
 export function rotCleanupFor(spec: WorkspaceTypeSpec | null, aiReady: boolean | null | undefined): string | null {
   return aiReady ? (spec?.aiReadyRotCleanup ?? null) : null

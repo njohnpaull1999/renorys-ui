@@ -57,6 +57,13 @@ function buildSlots(
     ...(featureFlags.externalGuestsQuestionEnabled || body.externalGuestAccess
       ? [{ label: 'External guests', value: yesNo(body.externalGuestAccess) }]
       : []),
+    // With guests: existing guests only, unless partner domains were named (admin setting).
+    ...(body.externalGuestAccess
+      ? [{
+          label: 'Guest access policy',
+          value: body.guestDomains?.length ? `Approved domains: ${body.guestDomains.join(', ')}` : 'Existing guests only',
+        }]
+      : []),
     ...(featureFlags.aiReadyQuestionEnabled ? [{ label: 'AI-ready', value: yesNo(body.aiReady) }] : []),
     { label: 'File archiving', value: yesNo(body.fileArchiving) },
   ]
@@ -143,12 +150,12 @@ export function LiveSummaryPanel({
               key={slot.label}
               className="flex items-start justify-between gap-4 border-b border-border/60 py-2.5 last:border-b-0"
             >
-              <dt className="text-xs font-medium text-muted-foreground">
+              <dt className="shrink-0 text-xs font-medium text-muted-foreground">
                 {slot.label}
               </dt>
               <dd
                 className={cn(
-                  'max-w-[60%] text-right text-sm break-words',
+                  'min-w-0 max-w-[60%] text-right text-sm [overflow-wrap:anywhere]',
                   slot.value
                     ? 'font-medium text-foreground'
                     : 'text-muted-foreground/50',

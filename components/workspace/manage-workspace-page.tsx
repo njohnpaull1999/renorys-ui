@@ -49,6 +49,7 @@ import type { ApiWorkspace, PermissionScanSummary } from '@/lib/api/types'
 import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { DataSourceBanner } from '@/components/shared/data-source'
+import { WorkspaceViolationsBanner, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SensitivityBadge, WorkspaceStatusIndicator } from '@/components/shared/status-badge'
@@ -375,6 +376,8 @@ function WorkspaceDetail({
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('overview')
   const hasGaps = workspace.status === 'Policy Violation' && workspace.controlGaps.length > 0
+  // Other open violations (e.g. guests on a Strictly Confidential site), from the governance service.
+  const violations = useWorkspaceViolations(workspace.id)
   const created = formatDate(workspace.createdAt)
   const archiveConfigured = useArchiveConfigured()
   const archived = isArchived(workspace.archive)
@@ -414,10 +417,18 @@ function WorkspaceDetail({
                 Policy violation
               </Button>
             ) : (
-              <WorkspaceStatusIndicator status={workspace.status as WorkspaceStatus} pill />
+              <WorkspaceStatusIndicator
+                status={(violations.some((v) => v.severity === 'High') ? 'Policy Violation' : workspace.status) as WorkspaceStatus}
+                pill
+              />
             )}
           </div>
         </div>
+        {violations.length > 0 && (
+          <div className="px-5 pt-3">
+            <WorkspaceViolationsBanner violations={violations} />
+          </div>
+        )}
         <nav aria-label="Workspace sections" className="mt-3 flex gap-1 overflow-x-auto px-3">
           {TABS.filter((t) => t.id !== 'documents' || isDms).map((t) => {
             const active = t.id === tab

@@ -22,3 +22,5 @@ e2e/playwright-report/
 
 # Polaris creds
 palris-creds.txt
+# Local media drop folder (training videos are served from public/training/)
+services/api/app/providers/Media/

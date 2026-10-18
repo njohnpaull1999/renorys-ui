@@ -58,6 +58,13 @@ function buildSlots(
     ...(featureFlags.externalGuestsQuestionEnabled || body.externalGuestAccess
       ? [{ label: 'External guests', value: yesNo(body.externalGuestAccess) }]
       : []),
+    // With guests: existing guests only, unless partner domains were named (admin setting).
+    ...(body.externalGuestAccess
+      ? [{
+          label: 'Guest access policy',
+          value: body.guestDomains?.length ? `Approved domains: ${body.guestDomains.join(', ')}` : 'Existing guests only',
+        }]
+      : []),
     ...(featureFlags.aiReadyQuestionEnabled ? [{ label: 'AI-ready', value: yesNo(body.aiReady) }] : []),
     { label: 'File archiving', value: yesNo(body.fileArchiving) },
   ]
@@ -148,12 +155,12 @@ export function LiveSummaryPanel({
                 <dt className="shrink-0 text-[13px] text-muted-foreground">{slot.label}</dt>
                 <dd
                   className={cn(
-                    'flex max-w-[62%] items-center justify-end gap-1.5 text-right text-[13px] break-words',
+                    'flex min-w-0 max-w-[62%] items-center justify-end gap-1.5 text-right text-[13px] [overflow-wrap:anywhere]',
                     slot.value ? 'font-medium text-foreground' : 'text-muted-foreground/60',
                   )}
                 >
                   {slot.value ? (
-                    <span className="flex items-center gap-1.5 animate-in fade-in slide-in-from-bottom-1 duration-300">
+                    <span className="flex min-w-0 items-center gap-1.5 animate-in fade-in slide-in-from-bottom-1 duration-300">
                       {slot.label === 'Workspace type' && (
                         <WorkspaceTypeMark type={slot.value} className="size-4 shrink-0" aria-hidden />
                       )}

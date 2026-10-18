@@ -22,7 +22,7 @@ export function useLiveSites(): LifecycleSite[] {
     if (!isApiConfigured) return
     const controller = new AbortController()
     getSitePresence(
-      sites.map((s) => s.url),
+      sites.filter((s) => !s.sample).map((s) => s.url),
       controller.signal,
     )
       .then((r) => setGone(new Set(Object.entries(r.results).filter(([, v]) => v === 'deleted').map(([u]) => u))))
@@ -32,5 +32,5 @@ export function useLiveSites(): LifecycleSite[] {
     return () => controller.abort()
   }, [])
 
-  return useMemo(() => sites.filter((s) => !gone.has(s.url)), [gone])
+  return useMemo(() => sites.filter((s) => s.sample || !gone.has(s.url)), [gone])
 }

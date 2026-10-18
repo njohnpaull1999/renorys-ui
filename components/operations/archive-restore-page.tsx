@@ -7,7 +7,6 @@ import {
   ChevronRight,
   CircleCheck,
   Cloud,
-  Database,
   File,
   FileText,
   Folder,
@@ -16,7 +15,6 @@ import {
   Link2,
   Network,
   RotateCcw,
-  Server,
   Settings,
   TriangleAlert,
 } from 'lucide-react'
@@ -26,22 +24,20 @@ import { useSectionData } from '@/hooks/use-section-data'
 import { isApiConfigured, listDeletedWorkspaces, listWorkspaces } from '@/lib/api/client'
 import type { ApiWorkspace, MigrationJob } from '@/lib/api/types'
 import { useArchiveConfigured } from '@/components/shared/workspace-archive'
+import { BlobArchiveForm, BlobArchivedFilesList } from '@/components/shared/blob-archive'
 import { ArchivedWorkspacesList, SiteArchivePicker } from '@/components/shared/archive-site'
 import { DELETED_EXPLAINER, DeletedWorkspacesList } from '@/components/shared/deleted-workspaces'
 import { ArchivedFilesList, FileArchiveForm } from '@/components/shared/file-archive'
 import { RestoreJobsList } from '@/components/shared/restore-jobs'
-import { SharePointLogo } from '@/components/shared/sharepoint-logo'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { identity } from '@/components/operations/migration-shared'
 import {
-  DirectionArrow,
   FormField,
   IconInput,
   SelectBox,
-  SideCard,
 } from '@/components/operations/migration-form-parts'
-import { ArchiveBoxIllustration, BlobIllustration } from '@/components/operations/archive-illustrations'
+import { ArchiveBoxIllustration } from '@/components/operations/archive-illustrations'
 import { CreateMigrationForm, FormTitle } from '@/components/operations/new-migration-page'
 
 /**
@@ -63,12 +59,12 @@ import { CreateMigrationForm, FormTitle } from '@/components/operations/new-migr
  * Once a backend exists, flip the matching flag and wire that form's submit.
  */
 
-type View = 'overview' | 'm365-files' | 'm365-site' | 'blob-archive' | 'restore' | 'archived' | 'restore-jobs' | 'deleted'
+type View = 'overview' | 'm365-files' | 'm365-site' | 'blob-archive' | 'blob-restore' | 'restore' | 'archived' | 'restore-jobs' | 'deleted'
 
 /** Flip when each capability's engine and API exist. Microsoft 365 Archive
  *  (sites and files) is live when the service says so
  *  (`/health.m365ArchiveConfigured`; docs/specs/m365-archive, m365-file-archive). */
-const blobArchiveAvailable = false
+const blobArchiveAvailable = true
 
 /** Tinted icon tiles, by meaning (docs/design-system.md → Icons, rule 2). */
 const tile = {
@@ -277,7 +273,17 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
             <RestoreJobsList onShowArchived={() => setView('archived')} />
           </section>
         )}
-        {view === 'blob-archive' && <ArchiveForm onBack={back} />}
+        {view === 'blob-archive' && <BlobArchiveForm onBack={back} onShowArchived={() => setView('blob-restore')} />}
+      {view === 'blob-restore' && (
+        <section aria-label="Blob archived files" className="flex flex-col gap-3">
+          <FormTitle title="RENORYS Blob Archive: restore files" onBack={back} backLabel="Archive & Restore" />
+          <p className="text-sm text-muted-foreground">
+            Files archived to Azure Blob storage. Rehydrate one to put it back in its SharePoint folder; its stub is
+            removed and the archived copy is kept.
+          </p>
+          <BlobArchivedFilesList />
+        </section>
+      )}
         {view === 'restore' && (
           <CreateMigrationForm
             kind="azureFiles"
@@ -346,14 +352,17 @@ function Overview({ onSelect, m365Available }: { onSelect: (view: View) => void;
               testId="blob-archive-files"
               icon={File}
               title="Archive files"
-              description="Copy selected files to Azure archive storage, with the details needed to find and restore them."
+              description="Copy files to Azure Blob storage and leave a stub in their place to bring them back."
               onClick={() => onSelect('blob-archive')}
+              label="Open"
             />
             <ActionRow
               testId="blob-restore-files"
               icon={RotateCcw}
               title="Restore files"
-              description="Bring files archived to Azure storage back into SharePoint, with their permissions."
+              description="Bring files archived to Azure storage back into their SharePoint folders."
+              onClick={() => onSelect('blob-restore')}
+              label="Open"
             />
           </ApproachCard>
         </div>
@@ -960,159 +969,5 @@ function NumberedStep({
         {children}
       </div>
     </div>
-  )
-}
-
-type AfterArchive = 'keep' | 'stub' | 'delete'
-
-/** Replacing or deleting SharePoint content is a future capability: these
- *  say so, and nothing here changes SharePoint. */
-const afterArchiveHint: Record<AfterArchive, string> = {
-  keep: 'The originals stay in SharePoint. Nothing is removed.',
-  stub:
-    'Future capability, not implemented: each archived file would be replaced by a reference that opens it from the archive.',
-  delete:
-    'Future capability, not implemented: the originals would be deleted from SharePoint once the archive is verified.',
-}
-
-/**
- * PolarisX Blob Archive, files: a settings preview. SharePoint source, Azure
- * archive storage as the destination, what to select and what would happen to
- * the originals. It can't be submitted until the archive engine exists;
- * nothing is sent.
- */
-function ArchiveForm({ onBack }: { onBack: () => void }) {
-  const [selection, setSelection] = useState<Selection>('inactive')
-  const [inactiveDays, setInactiveDays] = useState('365')
-  const [afterArchive, setAfterArchive] = useState<AfterArchive>('keep')
-  const [account, setAccount] = useState('')
-  const [container, setContainer] = useState('')
-  const [prefix, setPrefix] = useState('')
-
-  return (
-    <form
-      aria-label="RENORYS Blob Archive: files"
-      onSubmit={(e) => e.preventDefault()}
-      className="flex w-full flex-col gap-4"
-    >
-      <div className="flex flex-col gap-1">
-        <FormTitle title="RENORYS Blob Archive: files" onBack={onBack} backLabel="Archive & Restore" />
-        <p className="text-sm text-muted-foreground">
-          Archive SharePoint content to Azure Blob storage, with the details needed to find it and restore it later.
-        </p>
-      </div>
-
-      <PreviewNotice>
-        RENORYS Blob Archive is coming soon. This preview shows its settings: nothing is archived or sent, and
-        RENORYS doesn&apos;t connect to Azure from this page. Replacing or deleting the originals after archiving
-        is a future capability.
-      </PreviewNotice>
-
-      <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1.3fr)]">
-        <SideCard
-          side="source"
-          tone="sharepoint"
-          mark={<SharePointLogo className="size-7" />} /* design-ok: product mark */
-          title="Source"
-          description="Select the SharePoint site and the content to archive."
-          pill="SharePoint Online"
-        >
-          <SharePointLocationFields folderHint="Leave the folder empty to archive the entire library." />
-        </SideCard>
-        <DirectionArrow />
-        <SideCard
-          side="destination"
-          tone="sharepoint"
-          mark={<Database className="size-6 text-primary" />} /* design-ok: destination mark */
-          title="Destination"
-          description="The Azure Blob container where archived content will be stored."
-          pill="Azure Blob Storage"
-        >
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
-            <div className="flex flex-col gap-4">
-              <FormField label="Storage account" hint="Leave empty to use the archive storage your administrator set.">
-                <IconInput
-                  icon={Server}
-                  name="storageAccount"
-                  value={account}
-                  onChange={(e) => setAccount(e.target.value)}
-                  placeholder="polarisxarchive"
-                />
-              </FormField>
-              <FormField label="Container">
-                <IconInput
-                  icon={Database}
-                  name="container"
-                  value={container}
-                  onChange={(e) => setContainer(e.target.value)}
-                  placeholder="sharepoint-archive"
-                />
-              </FormField>
-              <FormField
-                label="Path prefix (optional)"
-                hint={`Files will be stored under ${prefix.trim() || 'sharepoint'}/{site}/{library}/…`}
-              >
-                <IconInput
-                  icon={Folder}
-                  name="pathPrefix"
-                  value={prefix}
-                  onChange={(e) => setPrefix(e.target.value)}
-                  placeholder="sharepoint/finance"
-                />
-              </FormField>
-            </div>
-            <div className="hidden flex-col items-center gap-3 xl:flex">
-              <BlobIllustration className="w-44" />
-              <ul className="flex flex-col gap-2">
-                <Assurance>Content is stored in Azure Blob storage.</Assurance>
-                <Assurance>Archived files can be restored to SharePoint.</Assurance>
-                <Assurance>Their SharePoint location, dates and authors are kept.</Assurance>
-              </ul>
-            </div>
-          </div>
-        </SideCard>
-      </div>
-
-      <StepCard
-        icon={Settings}
-        title="Archiving options"
-        description="Choose what to archive, how long files must be inactive, and what happens after archiving."
-      >
-        <div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-3">
-          <SelectionFields
-            selection={selection}
-            onSelection={setSelection}
-            inactiveDays={inactiveDays}
-            onInactiveDays={setInactiveDays}
-          />
-          <FormField
-            label="After archiving"
-            hint={
-              <span className={afterArchive === 'delete' ? 'text-destructive' : undefined}>
-                {afterArchiveHint[afterArchive]}
-              </span>
-            }
-          >
-            <SelectBox
-              name="afterArchive"
-              value={afterArchive}
-              onChange={(e) => setAfterArchive(e.target.value as AfterArchive)}
-            >
-              <option value="keep">Keep the originals</option>
-              <option value="stub">Replace with an archive reference (future)</option>
-              <option value="delete">Delete the originals (future)</option>
-            </SelectBox>
-          </FormField>
-        </div>
-        <div className="flex flex-col gap-3 rounded-lg border border-primary/15 bg-brand-muted/50 p-3 lg:flex-row lg:items-center">
-          <p className="flex flex-1 items-start gap-2.5 text-[13px] text-foreground/80">
-            <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-            RENORYS will track each file&apos;s SharePoint location, dates, authors and governance details so it
-            can be found and restored later. Until then, nothing in SharePoint is changed from this page.
-          </p>
-          <FormActions onBack={onBack} label="Archive files" available={blobArchiveAvailable} />
-        </div>
-      </StepCard>
-    </form>
   )
 }

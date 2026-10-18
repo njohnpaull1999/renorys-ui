@@ -2,13 +2,9 @@
 // Polaris Classic: the origin/master version of components/administration/policies-page.tsx, kept for the Classic theme.
 
 /**
- * Policies — administrative mock.
- *
- * Deliberately static: renders a fixed, in-file list of governance policy
- * rules with a client-side enabled/disabled toggle only. Nothing here calls
- * the API — the real policy engine lives in `app/domain/policy.py` and is
- * evaluated server-side on every workspace request. This page previews what
- * an administration surface over that ruleset could look like.
+ * Policies: the governance catalogue. POL-001 to POL-004 switch the policy
+ * engine's rules (GET/PUT /governance/policies, `usePolicySwitches`); the
+ * others are shown for reference.
  */
 
 import { useState } from 'react'
@@ -27,6 +23,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { SectionHeader } from '@/components/shared/section-header'
+import { usePolicySwitches } from '@/components/shared/governance/use-policy-switches'
 import { Stat } from '@/components/classic/shared/stat'
 import { ToneBadge } from '@/components/classic/shared/status'
 import { Switch } from '@/components/ui/switch'
@@ -48,10 +45,10 @@ const initialPolicies: MockPolicy[] = [
   {
     id: 'pol-sconf-no-guest',
     code: 'POL-001',
-    title: 'Strictly Confidential blocks guest access',
-    description: 'A workspace classified Strictly Confidential may not enable Any Guest external sharing, regardless of workspace type.',
+    title: 'Strictly Confidential is internal-only',
+    description: 'A Strictly Confidential workspace may not share externally or give guests access, whatever its type. External Collaboration is the exception: it is labelled External Limited and shared with existing guests.',
     severity: 'Blocking',
-    appliesTo: 'All workspace types',
+    appliesTo: 'All workspace types except External Collaboration',
     enabled: true,
   },
   {
@@ -94,7 +91,7 @@ const initialPolicies: MockPolicy[] = [
     id: 'pol-retention-floor',
     code: 'POL-006',
     title: 'Minimum retention by division',
-    description: 'Five Arrows workspaces may not set retention below 10 years; all others below 5, regardless of what the template proposes.',
+    description: 'Deal sites (GADD and Five Arrows) and all other workspaces keep 7 years; none may set retention below 5, regardless of what the template proposes.',
     severity: 'Blocking',
     appliesTo: 'All workspace types',
     enabled: false,
@@ -102,14 +99,8 @@ const initialPolicies: MockPolicy[] = [
 ]
 
 export function PoliciesPage() {
-  const [policies, setPolicies] = useState(initialPolicies)
+  const { policies, toggle, control, error: switchError } = usePolicySwitches(initialPolicies)
   const [expanded, setExpanded] = useState<string | null>(null)
-
-  function toggle(id: string) {
-    setPolicies((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, enabled: !p.enabled } : p)),
-    )
-  }
 
   const blockingCount = policies.filter((p) => p.severity === 'Blocking' && p.enabled).length
   const warningCount = policies.filter((p) => p.severity === 'Warning' && p.enabled).length
@@ -118,8 +109,9 @@ export function PoliciesPage() {
     <div className="flex flex-1 flex-col gap-6 p-6">
       <SectionHeader
         title="Policies"
-        description="The rules the policy engine checks every workspace request against. Preview only — toggling here does not affect provisioning."
+        description="The rules the policy engine checks on every workspace request. POL-001 to POL-004 switch the engine's rules on or off for new requests; the others are shown for reference."
       />
+      {switchError && <p className="text-sm text-destructive">{switchError}</p>}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Stat label="Blocking rules active" value={blockingCount} hint="Stop provisioning when they fail" />
@@ -167,8 +159,9 @@ export function PoliciesPage() {
                   <Switch
                     checked={p.enabled}
                     onCheckedChange={() => toggle(p.id)}
+                    disabled={control(p).disabled}
                     aria-label={`${p.enabled ? 'Disable' : 'Enable'} ${p.title}`}
-                    title={`${p.enabled ? 'Enabled' : 'Disabled'} · preview only, not wired to the policy engine`}
+                    title={control(p).title}
                   />
                 </div>
               </div>
@@ -180,8 +173,8 @@ export function PoliciesPage() {
       <Alert>
         <ShieldCheck aria-hidden />
         <AlertDescription>
-          This is a static preview. The rules actually enforced live in the governance service and are
-          evaluated on every workspace request — the switches here have no effect on them.
+          POL-001 to POL-004 switch the governance service's rules for every new request; switching one
+          off is recorded in the audit log. The other policies are shown for reference.
         </AlertDescription>
       </Alert>
     </div>

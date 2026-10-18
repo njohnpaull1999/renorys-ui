@@ -9,6 +9,8 @@
 import type { ReactNode } from 'react'
 
 import { AiOverviewPage, CreateAgentPage, ManageAgentsPage, MyAgentsPage } from '@/components/shared/ai/agents'
+import { TrainingVideoPage } from '@/components/shared/training-page'
+import { BlobRehydratePage } from '@/components/shared/blob-archive'
 import { AiDocumentGeneratorPage } from '@/components/shared/ai/document-generator'
 import {
   AppsPage,
@@ -32,7 +34,6 @@ import {
 import {
   AgentGovernancePage,
   PpPolicyViolationsPage,
-  WorkspacesOverviewPage,
 } from '@/components/shared/section-pages'
 
 import {
@@ -57,6 +58,9 @@ export type Navigate = (id: string) => void
 
 export function renderSharedView(id: string, navigate: Navigate): ReactNode | null {
   switch (id) {
+    // Where a RENORYS Blob Archive stub's link lands (/?view=blob-rehydrate&file=…).
+    case 'blob-rehydrate':
+      return <BlobRehydratePage />
     // AI & Agents
     case 'ai-overview':
       return <AiOverviewPage navigate={navigate} />
@@ -93,6 +97,9 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <PolicyViolationsPage navigate={navigate} />
     case 'approvals':
       return <ApprovalsPage navigate={navigate} />
+    // Training Materials
+    case 'training-create-workspace':
+      return <TrainingVideoPage id={id} />
     // Administration
     case 'access-governance':
       return <AccessGovernancePage navigate={navigate} />
@@ -101,8 +108,6 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
     case 'settings':
       return <SettingsPage navigate={navigate} />
     // Sectioned navigation
-    case 'workspaces-overview':
-      return <WorkspacesOverviewPage navigate={navigate} />
     case 'pp-policy-violations':
       return <PpPolicyViolationsPage navigate={navigate} />
     case 'agent-governance':

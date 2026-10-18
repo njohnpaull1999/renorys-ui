@@ -4,6 +4,7 @@
 import { Compass, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { useCloseOnNavigate, useFlowFrameStyle } from '@/components/workspace/flow-frame'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { FlowHeader } from '@/components/classic/workspace/chat'
 import { LiveCreateFlow } from '@/components/classic/workspace/live-create-flow'
@@ -58,10 +59,12 @@ const explanation: Record<string, { title: string; detail: string }> = {
 }
 
 function NotAvailableYet({ intent, onClose }: { intent: Intent; onClose: () => void }) {
+  const frame = useFlowFrameStyle()
+  useCloseOnNavigate(onClose)
   const copy = explanation[intent] ?? explanation.manage
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-background animate-in fade-in duration-200">
+    <div style={frame} className="fixed inset-y-0 right-0 z-50 flex flex-col bg-background animate-in fade-in duration-200">
       <FlowHeader
         title={copy.title}
         subtitle="Not available yet"

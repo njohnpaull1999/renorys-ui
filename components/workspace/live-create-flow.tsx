@@ -5,6 +5,8 @@ import { ArrowUp, Check, ExternalLink, PanelRight, RotateCcw, Trash2, TriangleAl
 
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { useCloseOnNavigate, useFlowFrameStyle } from '@/components/workspace/flow-frame'
+import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   Dialog,
@@ -35,7 +37,6 @@ import { usePolling } from '@/hooks/use-api'
 import {
   ACTING_USER,
   ApiError,
-  approveRequest,
   discardRequest,
   getRequest,
   getUsers,
@@ -58,7 +59,16 @@ import type {
 import { getDivisions } from '@/lib/api/client'
 import { displayText } from '@/lib/branding'
 import { useConversationClearance } from '@/hooks/use-conversation-clearance'
-import { guestAccessChoices, guestAccessPatch, guestAnswerForType, sensitivityChoices } from '@/lib/workspace-rules'
+import {
+  asksPersonalData,
+  asksSensitivity,
+  guestAccessChoices,
+  guestAccessPatch,
+  guestAnswerForType,
+  sensitivityChoices,
+  typeRulesPatch,
+} from '@/lib/workspace-rules'
+import { getFeatureSettings } from '@/lib/api/governance'
 import { useLiveSummary } from '@/hooks/use-live-summary'
 import { featureFlags } from '@/lib/config'
 
@@ -162,6 +172,8 @@ function typePatch(chosen: WorkspaceTypeSpec | undefined, type: string): Partial
     ...(featureFlags.externalGuestsQuestionEnabled
       ? { sensitivity: null, externalSharing: null, externalGuestAccess: null, guestDomains: [] }
       : guestAnswerForType(chosen ?? null)),
+    // What the type answers itself: an automatic label, "No" for PII where it can't be stored.
+    ...typeRulesPatch(chosen),
   }
 }
 
@@ -171,6 +183,7 @@ function buildSteps(
   spec: WorkspaceTypeSpec | null,
   divisions: Division[],
   people: Principal[],
+  askPartnerDomains: boolean,
 ): StepDef[] {
   const steps: StepDef[] = [
     {
@@ -185,6 +198,7 @@ function buildSteps(
       })),
       apply: (answer) => typePatch(specs.find((s) => s.type === answer), answer),
       echo: (answer) => `A ${answer.toLowerCase()}.`,
+      note: (answer) => specs.find((s) => s.type === answer)?.selectionNotice ?? undefined,
     },
     {
       key: 'name',
@@ -233,7 +247,9 @@ function buildSteps(
     })
   }
 
-  if (body.externalGuestAccess) {
+  // Optional, an admin setting (Settings → "Ask for partner domains"); off,
+  // content is shared with existing guest users only.
+  if (body.externalGuestAccess && askPartnerDomains) {
     steps.push({
       key: 'guestDomains',
       prompt:
@@ -251,7 +267,8 @@ function buildSteps(
 
   if (spec) {
     const guests = Boolean(body.externalGuestAccess)
-    steps.push({
+    // A type with an automatic label (External Collaboration) isn't asked.
+    if (asksSensitivity(spec)) steps.push({
       key: 'sensitivity',
       prompt: guests
         ? `Sensitivity label: ${spec.guestSensitivity} — automatically selected because external guest access is enabled.`
@@ -269,9 +286,10 @@ function buildSteps(
       }),
     })
 
-    // Asked for every type; the policy engine requires an answer, and
-    // "Do not know" is recorded for a privacy review to follow up.
-    steps.push({
+    // Asked for every type that may hold personal data; the policy engine
+    // requires an answer, and "Do not know" is recorded for a privacy review.
+    // Where PII may not be stored (External Collaboration) the answer is "No".
+    if (asksPersonalData(spec)) steps.push({
       key: 'personalData',
       prompt: 'Will the workspace contain PII/GDPR information?',
       kind: 'choice',
@@ -367,9 +385,15 @@ export function LiveCreateFlow({
   initialType?: string
   onClose: () => void
 }) {
+  // Beside the navigation, not over it; navigating anywhere closes the conversation
+  // (a submitted request carries on in the background).
+  const frame = useFlowFrameStyle()
+  const navigate = useShellNavigation()
+  useCloseOnNavigate(onClose)
   const [specs, setSpecs] = useState<WorkspaceTypeSpec[]>([])
   const [divisions, setDivisions] = useState<Division[]>([])
   const [people, setPeople] = useState<Principal[]>([])
+  const [askPartnerDomains, setAskPartnerDomains] = useState(false)
   const [catalogError, setCatalogError] = useState<string | null>(null)
 
   const [body, setBody] = useState<WorkspaceRequestBody>(startBody)
@@ -421,7 +445,7 @@ export function LiveCreateFlow({
   )
 
   const steps = useMemo(
-    () => buildSteps(body, specs, spec, divisions, people),
+    () => buildSteps(body, specs, spec, divisions, people, askPartnerDomains),
     [body, specs, spec, divisions, people],
   )
   const currentStep = steps[stepIndex]
@@ -433,12 +457,15 @@ export function LiveCreateFlow({
       getWorkspaceTypes(controller.signal),
       getDivisions(controller.signal),
       getUsers(undefined, controller.signal),
+      // A settings outage shouldn't stop a request: the question stays hidden.
+      getFeatureSettings(controller.signal).catch(() => null),
     ])
-      .then(([typeSpecs, divs, users]) => {
+      .then(([typeSpecs, divs, users, features]) => {
         if (controller.signal.aborted) return
         setSpecs(typeSpecs)
         setDivisions(divs)
         setPeople(users)
+        setAskPartnerDomains(Boolean(features?.askPartnerDomains))
         setPhase('collecting')
         say(
           'assistant',
@@ -449,6 +476,7 @@ export function LiveCreateFlow({
         const chosen = initialType ? typeSpecs.find((s) => s.type === initialType) : undefined
         if (chosen) {
           say('user', `A ${chosen.type.toLowerCase()}.`)
+          if (chosen.selectionNotice) say('assistant', chosen.selectionNotice)
           setBody((b) => ({ ...b, ...typePatch(chosen, chosen.type) }))
           setAnswered(true)
           setStepIndex(1)
@@ -502,10 +530,29 @@ export function LiveCreateFlow({
   usePolling(
     (signal) => getRequest(request!.id, signal),
     {
-      enabled: request !== null && phase === 'provisioning',
-      done: (value) => value.status !== 'Provisioning',
+      // Also while awaiting approval: the approver decides elsewhere (Approvals,
+      // the email or the bell), and the conversation follows.
+      enabled: request !== null && (phase === 'provisioning' || phase === 'awaiting-approval'),
+      intervalMs: phase === 'awaiting-approval' ? 5000 : undefined,
+      done: (value) => value.status !== 'Provisioning' && value.status !== 'Awaiting Approval',
       onUpdate: (value) => {
         setRequest(value)
+        if (value.status === 'Awaiting Approval') return
+        if (value.status === 'Provisioning') {
+          if (phase === 'awaiting-approval') {
+            setPhase('provisioning')
+            say('assistant', `Approved by ${value.approver ?? 'the approver'}. Provisioning has started.`)
+          }
+          return
+        }
+        if (value.status === 'Rejected') {
+          setPhase('failed')
+          say(
+            'assistant',
+            `Rejected by ${value.approver ?? 'the approver'}: ${value.error ?? 'no reason given'}. Nothing was created.`,
+          )
+          return
+        }
         if (value.status === 'Completed') {
           setPhase('done')
           if (value.workspaceId) {
@@ -651,29 +698,6 @@ export function LiveCreateFlow({
   }
 
   /**
-   * Approve as the nominated secondary owner.
-   *
-   * Standing in for that person is a demo affordance and is labelled as one.
-   * The service still enforces segregation of duties, so approving as the
-   * requester is refused with a 409 — the rule is not being bypassed here.
-   */
-  async function handleApprove() {
-    const approver = body.secondaryOwner
-    if (!request || !approver) return
-    setActionError(null)
-    try {
-      const updated = await approveRequest(request.id, approver)
-      setRequest(updated)
-      setPhase('provisioning')
-      say('user', `Approved by ${approver}.`)
-    } catch (cause: unknown) {
-      setActionError(
-        cause instanceof ApiError ? cause.message : 'Could not approve the request.',
-      )
-    }
-  }
-
-  /**
    * Run the failed request again from the step that failed.
    *
    * The service reuses what the run already created in Microsoft 365 rather
@@ -737,7 +761,7 @@ export function LiveCreateFlow({
 
   if (catalogError) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col bg-background">
+      <div style={frame} className="fixed inset-y-0 right-0 z-50 flex flex-col bg-background">
         <FlowHeader
           title="Create a workspace"
           subtitle="Governance service unavailable"
@@ -761,7 +785,7 @@ export function LiveCreateFlow({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-background animate-in fade-in duration-200">
+    <div style={frame} className="fixed inset-y-0 right-0 z-50 flex flex-col bg-background animate-in fade-in duration-200">
       <FlowHeader
         title="Create a workspace"
         subtitle="Guided by RENORYS · checked by the governance service"
@@ -895,24 +919,31 @@ export function LiveCreateFlow({
               )}
 
               {phase === 'awaiting-approval' && (
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm text-muted-foreground">
-                    {body.secondaryOwner
-                      ? `Awaiting approval from ${body.secondaryOwner}.`
-                      : 'Awaiting approval from a governance approver. No secondary owner was nominated, so this cannot be approved from here.'}
-                  </p>
-                  {body.secondaryOwner && (
-                    <Button variant="outline" onClick={handleApprove}>
-                      Approve as {body.secondaryOwner} (demo)
-                    </Button>
-                  )}
-                </div>
+                <p className="text-sm text-muted-foreground" data-testid="awaiting-approval">
+                  {body.secondaryOwner
+                    ? `Awaiting approval from ${body.secondaryOwner}. They've been notified in RENORYS and by email, and approve it in Approvals. This updates on its own.`
+                    : 'Awaiting approval from a governance approver, who has been notified and approves it in Approvals. This updates on its own.'}
+                </p>
               )}
 
               {phase === 'provisioning' && (
                 <p className="text-center text-sm text-muted-foreground">
                   Provisioning — following progress on the right…
                 </p>
+              )}
+
+              {(phase === 'awaiting-approval' || phase === 'provisioning' || phase === 'done') && (
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm" data-testid="flow-leave">
+                  <span className="text-muted-foreground">
+                    {phase === 'done' ? 'Done here.' : 'No need to wait here: this carries on in the background.'}
+                  </span>
+                  <Button variant="outline" size="sm" onClick={() => navigate('my-workspaces')}>
+                    My Workspaces
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => navigate('manage-workspace')}>
+                    Manage Workspaces
+                  </Button>
+                </div>
               )}
 
               {phase === 'blocked' && (
@@ -954,7 +985,7 @@ export function LiveCreateFlow({
                           <X className="size-3.5" />
                         )}
                       </span>
-                      {phase === 'done' ? 'Workspace provisioned' : 'Provisioning failed'}
+                      {phase === 'done' ? 'Workspace provisioned' : request?.status === 'Rejected' ? 'Request rejected' : 'Provisioning failed'}
                     </p>
                     {phase === 'done' && siteUrl && (
                       <a

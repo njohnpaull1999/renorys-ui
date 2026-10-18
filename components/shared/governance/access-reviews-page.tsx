@@ -68,7 +68,11 @@ function SignOffDialog({
   onClose: () => void
   onDone: () => void
 }) {
-  const [outcome, setOutcome] = useState(OUTCOMES[0].id)
+  // While an internal-only site still has guests (or external sharing), it
+  // can't be signed off as fine: only Changes requested or Escalated.
+  const blocked = Boolean(item?.signOffBlock)
+  const [chosen, setOutcome] = useState(OUTCOMES[0].id)
+  const outcome = blocked && (chosen === 'No changes needed' || chosen === 'Access removed') ? 'Changes requested' : chosen
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -106,10 +110,20 @@ function SignOffDialog({
             ))}
           </ul>
         )}
+        {item?.signOffBlock && (
+          <p className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+             data-testid="sign-off-blocked">
+            {item.signOffBlock}
+          </p>
+        )}
         <RadioGroup value={outcome} onValueChange={(v) => setOutcome(v as string)} aria-label="Outcome">
           {OUTCOMES.map((o) => (
             <label key={o.id} className="flex cursor-pointer items-start gap-2.5 rounded-md px-1 py-1">
-              <RadioGroupItem value={o.id} className="mt-0.5" />
+              <RadioGroupItem
+                value={o.id}
+                className="mt-0.5"
+                disabled={blocked && (o.id === 'No changes needed' || o.id === 'Access removed')}
+              />
               <span className="flex flex-col">
                 <span className="text-sm font-medium text-foreground">{o.id}</span>
                 <span className="text-xs text-muted-foreground">{o.hint}</span>
