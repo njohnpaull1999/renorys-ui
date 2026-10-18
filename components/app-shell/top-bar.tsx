@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ChevronDown, ChevronRight, CircleHelp, House, LogOut, Search, Stethoscope } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleHelp, House, LogOut, Stethoscope } from 'lucide-react'
 import { useMsal } from '@azure/msal-react'
 
 import { cn } from '@/lib/utils'
@@ -21,10 +21,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Kbd } from '@/components/ui/kbd'
 import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger } from '@/components/ui/sidebar'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { NotificationBell } from '@/components/shared/notification-bell'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
@@ -63,21 +61,7 @@ export function TopBar({ title, section }: { title: string; section?: string }) 
         </>
       )}
 
-      <div className="hidden min-w-0 max-w-sm flex-1 lg:block">
-        <InputGroup className="h-8 rounded-md bg-canvas">
-          <InputGroupAddon>
-            <Search className="text-muted-foreground" />
-          </InputGroupAddon>
-          <InputGroupInput
-            placeholder="Search workspaces, agents, apps…"
-            aria-label="Global search"
-            className="text-[13px]"
-          />
-          <InputGroupAddon align="inline-end">
-            <Kbd>⌘K</Kbd>
-          </InputGroupAddon>
-        </InputGroup>
-      </div>
+      {/* Global search was removed until it searches something (2026-10-18). */}
 
       <div className="ml-auto flex items-center gap-1">
         {/* The "RENORYS Home" launcher link is gone while /platform is hidden (next.config.mjs redirects). */}

@@ -7,7 +7,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { ArrowRight, CircleAlert, CircleCheck, FlaskConical } from 'lucide-react'
+import { ArrowRight, CircleAlert, CircleCheck } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useApi } from '@/hooks/use-api'
@@ -28,12 +28,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 export function Frame({
   title,
   description,
-  note,
   mark = 'copilot',
   children,
 }: {
   title: string
   description: string
+  /** The data source's note ("Test data: …"); no longer shown on the page. */
   note?: string
   mark?: BrandArt
   children: ReactNode
@@ -47,12 +47,6 @@ export function Frame({
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>
       </div>
-      {note && (
-        <p className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-muted/50 px-3 py-2 text-sm text-foreground" data-testid="copilot-test-data">
-          <FlaskConical aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-          {note}
-        </p>
-      )}
       {children}
     </div>
   )

@@ -280,6 +280,32 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-18 · Global search removed; "Test data:" notices hidden; demo seed renamed to CloudAventa
+
+- **Global search:** the box in both top bars (Modern and Classic) is removed. The user said it didn't work; it was never wired to anything.
+- **"Test data:" notices:** the shared `Frame` (`components/shared/ai/copilot-governance.tsx`) no longer draws its yellow "Test data: …" block. That covers Copilot governance, AI Foundry governance and Power Platform governance. The API still sends `note`; it just isn't shown.
+- **contoso in code:**
+  - No `@contoso.com` remained in the repository.
+  - The demo seed (`app/store/seed.py` site URLs, `agents_service` demo knowledge sources) and the example addresses in error messages (site browser, assessment, blob archive) now use `cloudaventa.sharepoint.com`.
+  - Kept: `contoso.sharepoint.com` where it is the "SHAREPOINT_HOST not configured" placeholder (`config.py` default, `presence.py`, `deps.py`, `exchange_labels.py`), along with infra defaults and tests. Changing those would break unconfigured-host detection, and the e2e expectation that follows the default.
+- **contoso in production data (not done):**
+  - Live data still has `@contoso.com` in 25 migration jobs (`requestedBy`, with `contoso.sharepoint.com` source URLs) and in the seeded demo agents (owners, `createdBy`, knowledge sources).
+  - A startup cleanup that rewrote every text, text[] and jsonb column was drafted, then dropped before release. Auto mode blocked the work, and it is a broad, hard-to-reverse production database change, which needs the user's explicit approval first.
+
+### 2026-10-18 · CORS: allow renorys.com and renorys.renit.co.uk
+
+- **What:** `DEFAULT_ORIGIN_REGEX` (`services/api/app/cors.py`) now also allows, over HTTPS:
+  - `renorys.com` and any of its subdomains;
+  - `renorys.renit.co.uk`, plus `renorys-*.renit.co.uk` aliases, matching how `polaris*.renit.co.uk` works. These are not allowed on vercel.app.
+- **Why:** user requests to allow the renorys.com domain and a renorys subdomain on renit.co.uk.
+- **Kept strict:**
+  - anchored at both ends;
+  - no `http://`;
+  - no ports;
+  - no lookalike or suffixed hosts.
+- **Rejected:** listing each origin in `CORS_ORIGINS` by hand.
+- **Note:** an Azure `CORS_ORIGIN_REGEX` app setting, if set, overrides this default.
+
 ### 2026-10-15 · RENORYS Blob Archive: SharePoint files to Azure Blob storage, with rehydration stubs
 
 - **Why:** the user asked for the "Coming soon" Blob Archive card to work:
@@ -5698,6 +5724,36 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-18 — Remove contoso, the "Test data:" block, and global search; deploy (user requests)
+
+- **Searched:**
+  - repository: no `@contoso.com`; 115 other `contoso` mentions, mostly `contoso.sharepoint.com` in tests and placeholders;
+  - live API: `@contoso.com` in `/migrations` (25) and `/agents` (26 occurrences across the 6 agents); none in workspaces, audit (first page), violations, access reviews, dashboard, home or notifications.
+- **Edited:**
+  - `components/app-shell/top-bar.tsx`, `components/classic/app-shell/top-bar.tsx` (search removed);
+  - `components/shared/ai/copilot-governance.tsx` (notice removed);
+  - `services/api/app/store/seed.py`, `services/api/app/services/{agents_service,assessment_service,blob_archive_service}.py`, `services/api/app/providers/sharepoint_browse.py` (contoso → cloudaventa).
+- **Tried and reverted:**
+  - an e2e expectation change: it follows the placeholder default;
+  - `services/api/app/store/demo_rename.py`, a production data rewrite: drafted, never run or committed, deleted after auto mode blocked a related command.
+- **Checks:**
+  - backend `pytest`: 758 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known violations.
+- **Note:** the CORS changes for renorys.com and renorys.renit.co.uk were committed by the user (`7ac8999`, `d04e338`) and are already on `master`.
+- **Released:** committed and pushed to `master` (outcome below).
+
+### 2026-10-18 — CORS: renorys.com, then renorys.renit.co.uk (two user requests)
+
+- **Edited:**
+  - `services/api/app/cors.py`;
+  - `services/api/tests/test_cors.py` (+11 tests).
+- **Checks:** `pytest tests/test_cors.py`: 31 passed.
+- **Not done:**
+  - not committed or deployed;
+  - no Azure settings read or changed.
+- **Not applied:** the earlier "Files in Azure Blob storage" Archived items edit. The user rejected it.
 
 ### 2026-10-16 — "Has it been deployed to master": confirmed
 

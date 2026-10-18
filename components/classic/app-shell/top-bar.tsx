@@ -2,7 +2,7 @@
 // Polaris Classic: the origin/master version of components/app-shell/top-bar.tsx, kept for the Classic theme.
 
 import Link from 'next/link'
-import { CircleHelp, LogOut, Search } from 'lucide-react'
+import { CircleHelp, LogOut } from 'lucide-react'
 import { useMsal } from '@azure/msal-react'
 
 import { cn } from '@/lib/utils'
@@ -12,14 +12,8 @@ import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
 import { isAuthConfigured } from '@/lib/auth/msal-config'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import { Kbd } from '@/components/ui/kbd'
 import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger } from '@/components/ui/sidebar'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { NotificationBell } from '@/components/shared/notification-bell'
 
@@ -37,20 +31,7 @@ export function TopBar({ title }: { title: string }) {
         </span>
       </div>
 
-      <div className="mx-auto hidden w-full max-w-md md:block">
-        <InputGroup className="h-9 rounded-lg bg-background">
-          <InputGroupAddon>
-            <Search className="text-muted-foreground" />
-          </InputGroupAddon>
-          <InputGroupInput
-            placeholder="Search workspaces, groups, policies…"
-            aria-label="Global search"
-          />
-          <InputGroupAddon align="inline-end">
-            <Kbd>⌘K</Kbd>
-          </InputGroupAddon>
-        </InputGroup>
-      </div>
+      {/* Global search was removed until it searches something (2026-10-18). */}
 
       <div className="ml-auto flex items-center gap-1.5">
         <ConnectionIndicator />
