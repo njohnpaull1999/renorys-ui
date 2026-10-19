@@ -31,7 +31,6 @@ import type {
 import { ListPageHeader } from '@/components/shared/list-page'
 import { SharePointLogo } from '@/components/shared/sharepoint-logo'
 import { FileShareMark, OnPremisesMark } from '@/components/shared/product-marks'
-import { ToneBadge } from '@/components/shared/status'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Button } from '@/components/ui/button'
@@ -221,13 +220,7 @@ function MigrationTypePicker({
                 >
                   <Icon className="size-11" /> {/* design-ok: product/source mark */}
                 </span>
-                {t.unavailable ? (
-                  <ToneBadge tone="neutral">{t.unavailable.status}</ToneBadge>
-                ) : (
-                  <>
-                    <ChevronRight className="size-6" style={{ color: 'var(--mark-blue)' }} strokeWidth={2.25} aria-hidden /> {/* design-ok: card chevron */}
-                  </>
-                )}
+                <ChevronRight className="size-6" style={{ color: 'var(--mark-blue)' }} strokeWidth={2.25} aria-hidden /> {/* design-ok: card chevron */}
               </span>
               <span className="mt-4 text-lg font-bold tracking-tight text-foreground">{t.label}</span>
               <span className="mt-1 text-sm text-muted-foreground">{t.description}</span>
@@ -874,10 +867,6 @@ function ConnectorRequired({
             Online and file share migrations are available now.
           </EmptyDescription>
         </EmptyHeader>
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          Status
-          <ToneBadge tone="neutral">{type.unavailable?.status}</ToneBadge>
-        </div>
       </Empty>
       <div className="flex items-center justify-end">
         <Button type="button" variant="outline" onClick={onBack}>

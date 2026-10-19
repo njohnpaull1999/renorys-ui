@@ -280,6 +280,14 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-19 · "Coming soon" removed from SharePoint On-Premises migration
+
+- **What:**
+  - The SharePoint On-Premises card on New Migration (Modern and Classic) shows no "Coming soon" badge; Modern shows the same arrow as the other cards.
+  - The page it opens no longer shows "Status: Coming soon". It still explains that the RENORYS On-Premises Connector is required.
+- **Why:** the user asked for the badge to be removed.
+- **Unchanged:** On-Premises migration itself, which still needs the connector.
+
 ### 2026-10-18 · Global search removed; "Test data:" notices hidden; demo seed renamed to CloudAventa
 
 - **Global search:** the box in both top bars (Modern and Classic) is removed. The user said it didn't work; it was never wired to anything.
@@ -5724,6 +5732,22 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-19 — Remove "Coming soon" from SharePoint On-Premises; deploy (user request)
+
+- **Edited:** `components/operations/new-migration-page.tsx`, `components/classic/operations/new-migration-page.tsx` (badges and the unused `ToneBadge` imports removed).
+- **Checks:** `tsc` clean; design checker at the 2 known violations.
+- **Committed and pushed to `master`.** The uncommitted `services/api/app/store/demo_rename.py` (the blocked contoso data fix) was left out.
+
+### 2026-10-18 — Narrow contoso data fix approved by the user; blocked by auto mode, not applied
+
+- The user approved a run-once rename, limited to `migration_jobs` (`requested_by`, `source_site_url`) and the demo agents (`app_records` of kind `agents.agent`).
+- **Written, uncommitted:** `services/api/app/store/demo_rename.py`.
+  - Parameterised `replace()` UPDATEs, scoped to the tenant.
+  - Recorded once per database as `maintenance`/`rename-contoso-v1`.
+  - Never touches the audit log.
+- **Blocked:** auto mode refused the step that would wire it into API start-up and add its tests (Modify Shared Resources). Nothing was wired, committed, deployed or run against any database.
+- **Waiting on:** the user to allow it, or to run the change themselves.
 
 ### 2026-10-18 — Remove contoso, the "Test data:" block, and global search; deploy (user requests)
 

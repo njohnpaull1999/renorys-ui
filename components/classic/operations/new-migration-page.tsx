@@ -16,7 +16,6 @@ import type {
 } from '@/lib/api/types'
 import { PageHeader } from '@/components/shared/page-header'
 import { SharePointLogo } from '@/components/classic/shared/sharepoint-logo'
-import { ToneBadge } from '@/components/classic/shared/status'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Button } from '@/components/ui/button'
@@ -165,7 +164,6 @@ function MigrationTypePicker({ onSelect }: { onSelect: (type: MigrationType) => 
                   aria-hidden
                   className="size-5 text-muted-foreground transition-colors group-hover:text-primary"
                 />
-                {t.unavailable && <ToneBadge tone="neutral">{t.unavailable.status}</ToneBadge>}
               </span>
               <span className="text-sm font-semibold text-foreground">{t.label}</span>
               <span className="text-sm text-muted-foreground">{t.description}</span>
@@ -711,10 +709,6 @@ function ConnectorRequired({
             Online and file share migrations are available now.
           </EmptyDescription>
         </EmptyHeader>
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          Status
-          <ToneBadge tone="neutral">{type.unavailable?.status}</ToneBadge>
-        </div>
       </Empty>
       <div className="flex items-center justify-end">
         <Button type="button" variant="outline" onClick={onBack}>
