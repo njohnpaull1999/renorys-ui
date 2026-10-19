@@ -5737,7 +5737,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 
 - **Edited:** `components/operations/new-migration-page.tsx`, `components/classic/operations/new-migration-page.tsx` (badges and the unused `ToneBadge` imports removed).
 - **Checks:** `tsc` clean; design checker at the 2 known violations.
-- **Committed and pushed to `master`.** The uncommitted `services/api/app/store/demo_rename.py` (the blocked contoso data fix) was left out.
+- **Released:** committed and pushed to `master` as `09411cc`; the Vercel production deployment succeeded. The uncommitted `services/api/app/store/demo_rename.py` (the blocked contoso data fix) was left out.
 
 ### 2026-10-18 — Narrow contoso data fix approved by the user; blocked by auto mode, not applied
 
