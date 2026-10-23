@@ -7,7 +7,7 @@
  * browser — `request` only speaks JSON.
  */
 
-import { ACTING_USER, API_BASE_URL, ApiError, request, v1 } from '@/lib/api/client'
+import { API_BASE_URL, ApiError, authHeaders, request, v1 } from '@/lib/api/client'
 
 export type SourceKind =
   | 'upload-file'
@@ -176,7 +176,7 @@ export async function downloadDraft(id: string, format: ExportFormat): Promise<s
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}${v1(`/ai/drafts/${id}/export?format=${format}`)}`, {
-      headers: { 'X-Polaris-User': ACTING_USER },
+      headers: await authHeaders(),
       cache: 'no-store',
     })
   } catch (cause) {

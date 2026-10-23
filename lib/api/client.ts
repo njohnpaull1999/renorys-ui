@@ -99,6 +99,29 @@ export function setActingUser(upn: string): void {
   ACTING_USER = upn
 }
 
+/** Gets an access token for the API, or null; registered by the auth provider. */
+type TokenProvider = () => Promise<string | null>
+let tokenProvider: TokenProvider | null = null
+
+/** Called by the auth provider when sign-in is configured with an API scope. */
+export function setTokenProvider(provider: TokenProvider | null): void {
+  tokenProvider = provider
+}
+
+/**
+ * Headers that say who is calling: an Entra access token when sign-in has
+ * one (the service verifies it), and `X-Polaris-User` for services that still
+ * accept the header. Every call to the API goes through this.
+ */
+export async function authHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'X-Polaris-User': ACTING_USER }
+  if (tokenProvider) {
+    const token = await tokenProvider()
+    if (token) headers.Authorization = `Bearer ${token}`
+  }
+  return headers
+}
+
 /**
  * An API failure. `message` is what the UI shows, with the legacy product
  * name normalised for display (`displayText`); `detail` keeps the service's
@@ -142,6 +165,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   const { method = 'GET', body, signal } = options
+  const identity = await authHeaders()
 
   let response: Response
   try {
@@ -150,7 +174,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       signal,
       headers: {
         'Content-Type': 'application/json',
-        'X-Polaris-User': ACTING_USER,
+        ...identity,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: 'no-store',
@@ -685,7 +709,7 @@ export async function downloadDmsFile(workspaceId: string, itemId: string): Prom
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}${dms(workspaceId, `/items/${itemId}/file`)}`, {
-      headers: { 'X-Polaris-User': ACTING_USER },
+      headers: await authHeaders(),
       cache: 'no-store',
     })
   } catch (cause) {

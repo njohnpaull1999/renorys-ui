@@ -20,6 +20,15 @@ const tenantId = process.env.NEXT_PUBLIC_AZURE_TENANT_ID ?? ''
 
 export const isAuthConfigured = clientId.length > 0 && tenantId.length > 0
 
+/**
+ * The RENORYS API's delegated scope, e.g. `api://<API client id>/access_as_user`.
+ * When set, every API call carries an Entra access token for it
+ * (`Authorization: Bearer …`), which the service verifies. Unset: calls carry
+ * only `X-Polaris-User`, as before (the service's AUTH_MODE decides whether
+ * that is still accepted).
+ */
+export const apiScope = (process.env.NEXT_PUBLIC_POLARIS_API_SCOPE ?? '').trim()
+
 export const msalConfig: Configuration = {
   auth: {
     clientId,
@@ -44,4 +53,9 @@ export const msalConfig: Configuration = {
  */
 export const loginRequest = {
   scopes: ['User.Read'],
+  // Consent to the API scope at sign-in, so the first API call needs no prompt.
+  extraScopesToConsent: apiScope ? [apiScope] : [],
 }
+
+/** The token request for API calls. */
+export const apiTokenRequest = { scopes: apiScope ? [apiScope] : [] }

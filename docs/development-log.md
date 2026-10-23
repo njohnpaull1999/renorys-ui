@@ -280,6 +280,46 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-23 · Phase 1a: Entra access tokens verified by the API
+
+- **Why:** the API took the caller's identity from `X-Polaris-User`, a header anyone can set. The AI governance and Secure Notebook work (per-user source checks, Information Barriers) can't be trusted without a verified identity.
+- **API:**
+  - `app/auth.py` verifies Entra access tokens: RS256 signature against the tenant's published keys (cached, re-fetched on an unknown key id), issuer (v1 or v2), tenant, audience, expiry and not-before (5 minutes' leeway), and the `access_as_user` delegated scope. App-only tokens are refused as users.
+  - `deps.current_user_upn` uses the token's UPN whenever one is sent. An invalid token gets a 401 whenever a tenant and audience are configured.
+  - `AUTH_MODE` (`header` default, `optional`, `required`) decides what happens without a token.
+  - `AUTH_AUDIENCES` defaults to the API app's client id and `api://<client id>`.
+  - `/health` reports `authMode`.
+- **Web:**
+  - `msal-config.ts` adds `NEXT_PUBLIC_POLARIS_API_SCOPE`, consented at sign-in.
+  - `auth-provider.tsx` registers a token getter (silent, with a redirect only when Entra requires one) when the MSAL instance is created. Children's effects run first, so their first calls already carry a token.
+  - `client.ts authHeaders()` adds `Authorization: Bearer …` (plus the old header during the switch-over) to every call, including the three raw downloads (AI draft export, assessment CSV, DMS file).
+- **Rejected:**
+  - PyJWT or MSAL for Python: a new dependency for a few standard steps over `cryptography`, which is already installed.
+  - Switching straight to `required`: production would lock everyone out until the web app sends tokens. Switching via `optional` avoids that.
+- **Follow-ups:**
+  - Tenant: expose `access_as_user` on the API app registration and pre-authorise the web app (awaiting approval).
+  - Set `NEXT_PUBLIC_POLARIS_API_SCOPE` and `AUTH_MODE=optional`, then `required`.
+  - Later: on-behalf-of for per-user Microsoft 365 reads (Phase 2).
+
+### 2026-10-23 · No Agent 365 licence: RENORYS replicates its governance features
+
+- **Decision (user):** Agent 365 won't be bought. Phase 4 becomes the "RENORYS Agent Registry and Control", built on licensed sources only:
+  - the Graph Copilot agent catalogue;
+  - Power Platform / Dataverse for Copilot Studio;
+  - Foundry via Azure Resource Manager;
+  - Entra service principals;
+  - Purview audit;
+  - Defender;
+  - RENORYS's own records.
+- **Full parity planned:** registry, requests and approvals, ownership and sponsors, management rules, policies (AG-001 to AG-014), audience recertification with group drill-down, permission analysis.
+- **Partial:** block and allow (through existing Copilot, Power Platform and Azure controls, or a deep link), tool and MCP registry, observability for Microsoft-built agents (usage reports and audit only).
+- **Not possible without Agent 365:** shown as "Requires Agent 365", never estimated:
+  - per-agent tokens, latency and cost for Microsoft-built agents;
+  - agent instances and AI teammates;
+  - agent licence assignment;
+  - native Agent 365 security signals (replaced by Defender and Entra ID Protection).
+- **Rejected:** calling Agent 365-gated APIs without a licence (breaches Microsoft's terms and the brief).
+
 ### 2026-10-19 · "Coming soon" removed from SharePoint On-Premises migration
 
 - **What:**
@@ -5732,6 +5772,74 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-23 — Tenant change for Phase 1a: `access_as_user` scope and consent (user: "approve")
+
+- **Signed in:** the user ran `az login` as `CloudAventa@CloudAventa.onmicrosoft.com` (tenant `d28b88dd-…`). No password or token was handled by Claude.
+- **Read first:**
+  - "Polaris Workspace API" (`5247dfcc-…`, object `32c22455-…`) already had `api://5247dfcc-…`, v2 tokens, SPA redirect URLs and the scope `Workspace.ReadWrite`, pre-authorised for "Polaris Workspace SPA" (`829418fc-…`).
+  - The live site's JavaScript signs in with `5247dfcc` itself, so the web app and API are one registration and no other app needed pre-authorising.
+- **Changed:**
+  1. Added a delegated scope `access_as_user` ("Access RENORYS as the signed-in user"). `Workspace.ReadWrite`, the pre-authorisation and the identifier URI are unchanged. The previous `api` block was saved for rollback (session scratchpad `api-backup.json`).
+  2. Created an `oauth2PermissionGrant` (AllPrincipals, client = resource = service principal `39271b48-…`), scope `access_as_user` only. To roll back, delete grant `SBsnOe-ObkeOd6-FJxcBI0gbJznvjm5HjnevhScXASM`.
+- **Not changed:** Graph permissions, other grants, redirect URLs, secrets, Conditional Access.
+- **Deploy (user: "yes"):**
+  - Vercel project `polaris`: added the plain variable `NEXT_PUBLIC_POLARIS_API_SCOPE=api://5247dfcc-4a4d-4a4d-ba13-c8e98e919487/access_as_user` for production and preview (Vercel connector).
+  - Function App `func-polapi-perrm346wmhua`: set `AUTH_MODE=optional` (`az functionapp config appsettings set`, output suppressed).
+  - Committed Phase 1a and pushed to `master`. Release outcome below.
+  - Switching to `AUTH_MODE=required` waits until real sign-ins are confirmed to carry valid tokens.
+
+### 2026-10-23 — Phase 1a built locally: Entra token verification (user: "ok")
+
+- **Added:**
+  - `services/api/app/auth.py`;
+  - `services/api/tests/test_auth.py` (17 tests: valid v1/v2, key cache; forged, tampered, unknown key, `alg=none`, expired, other tenant, audience or issuer, app-only, malformed; header vs token precedence).
+- **Edited:**
+  - `services/api/app/config.py` (`AUTH_MODE`, `AUTH_AUDIENCES`);
+  - `services/api/app/api/deps.py` (`current_user_upn`);
+  - `services/api/app/api/routes/health.py`, `services/api/app/api/schemas.py` (`authMode`);
+  - `lib/auth/msal-config.ts`, `lib/api/client.ts`, `lib/api/ai.ts`, `lib/api/assessment.ts`, `components/auth/auth-provider.tsx`.
+- **Checks:**
+  - backend `pytest`: 775 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known violations;
+  - local API in header mode answers as before;
+  - E2E create-workspace, manage-workspace and migration: 7 passed, 1 skipped. A first run failed only because the dev server was started without `NEXT_PUBLIC_POLARIS_DEV_USER` (CI sets it).
+- **Not done:** no tenant change, no commit, no deploy. The app-registration change was proposed for approval.
+
+### 2026-10-23 — "I can sign in with global admin, can you do everything for me" (working agreement, no changes)
+
+- **Agreed approach:**
+  - The user signs in themselves (`az login`, later `Connect-IPPSSession`), and I work through that session. No password is shared or stored.
+  - Each tenant change is listed first and confirmed once.
+  - Commits and deploys still wait for an explicit "deploy".
+  - Purchases, trials and licence assignment stay with the user.
+- Proposed Phase 1a (Entra sign-in) and its single tenant change.
+- No changes made.
+
+### 2026-10-23 — "Don't want to buy Agent 365; replicate its features" (decision recorded, no code)
+
+- Answered with a parity matrix (full, partial, not possible).
+- Saved a project memory (`no-agent-365-licence`).
+- No code, tenant or licence changes.
+
+### 2026-10-23 — Question: what's needed to build up to Phase 4 (advice only)
+
+- Listed the licences, Azure resources, tenant configuration and app permissions per phase.
+- No changes made.
+
+### 2026-10-23 — Licensing question: Copilot Business add-on, and whether a Copilot Studio trial is needed (advice only)
+
+- Advice only: no code, tenant or licence changes.
+
+### 2026-10-23 — AI Governance, Agent 365 & Secure Notebook brief: Phase 0 questions answered (no code)
+
+- **Request:** the user supplied the implementation brief. They asked:
+  - which licences are needed on top of E5 (no E7);
+  - for agent recertification that drills down into Entra groups, with members added and removed, like workspaces;
+  - for the hard parts and limitations before building.
+- **Read only:** user identity (`deps.current_user_upn`, from the `X-Polaris-User` header; no Entra SSO yet), `group_service` (nested-group detail, add and remove, non-editable reasons for dynamic and synced groups), `agents_service` (RENORYS-local agent records), and the Copilot, AI Foundry and Power Platform governance providers (demo data only).
+- **No code, tenant, Azure or licence changes.** Nothing committed. The brief says to wait for approval before building.
 
 ### 2026-10-19 — Remove "Coming soon" from SharePoint On-Premises; deploy (user request)
 

@@ -3,13 +3,32 @@
 import { useEffect, useMemo, useRef } from 'react'
 import {
   EventType,
+  InteractionRequiredAuthError,
   PublicClientApplication,
   type AccountInfo,
 } from '@azure/msal-browser'
 import { MsalProvider } from '@azure/msal-react'
 
-import { isAuthConfigured, msalConfig } from '@/lib/auth/msal-config'
-import { setActingUser } from '@/lib/api/client'
+import { apiScope, apiTokenRequest, isAuthConfigured, msalConfig } from '@/lib/auth/msal-config'
+import { setActingUser, setTokenProvider } from '@/lib/api/client'
+
+/**
+ * An access token for the RENORYS API: from MSAL's cache when it can, renewed
+ * silently when it can't, and a sign-in redirect only when Entra insists.
+ */
+async function apiToken(instance: PublicClientApplication): Promise<string | null> {
+  await instance.initialize()
+  const account = instance.getActiveAccount() ?? instance.getAllAccounts()[0]
+  if (!account) return null
+  try {
+    return (await instance.acquireTokenSilent({ ...apiTokenRequest, account })).accessToken
+  } catch (error) {
+    if (error instanceof InteractionRequiredAuthError) {
+      await instance.acquireTokenRedirect({ ...apiTokenRequest, account })
+    }
+    return null
+  }
+}
 
 /**
  * Wraps the app in MSAL's provider and keeps the API client's acting-user
@@ -27,7 +46,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const instance = useMemo(() => {
     if (!isAuthConfigured) return null
     if (!instanceRef.current) {
-      instanceRef.current = new PublicClientApplication(msalConfig)
+      const created = new PublicClientApplication(msalConfig)
+      instanceRef.current = created
+      // Registered here, not in an effect: children's effects run first and
+      // their first API calls must already carry a token.
+      if (apiScope) setTokenProvider(() => apiToken(created))
     }
     return instanceRef.current
   }, [])
