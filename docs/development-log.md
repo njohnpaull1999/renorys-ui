@@ -280,6 +280,15 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-23 · `/me` uses the verified sign-in; `AUTH_MODE=required`
+
+- **Why:** before requiring tokens, every route was checked for direct reads of `X-Polaris-User`. `GET /me` (the profile in the sidebar) read the header itself, so with tokens required it would still have shown whatever name a caller sent.
+- **What:**
+  - `deps.signed_in_upn` uses the same rules as `current_user_upn` (token first; the header only when not `required`), but returns None, not the demo user, when nobody is signed in. `/me` uses it.
+  - Production then switches to `AUTH_MODE=required`.
+- **Checked:** no server-side caller of the API relies on the header. Tenant sync and timers call services in-process. E2E runs its own API in `header` mode. Scripts in `services/api/scripts` are manual tools for local or header-mode APIs.
+- **Rollback:** set `AUTH_MODE=optional` on the Function App.
+
 ### 2026-10-23 · Phase 1b: agent registry, findings AG-001 to AG-014, agent recertification with group drill-down
 
 - **Why:** the user asked for Phase 1b: govern AI agents like workspaces, including drilling into audience groups and adding or removing people during recertification. There is no Agent 365 licence (see the decision of the same date).
