@@ -18,6 +18,7 @@ import {
   reviewAgent,
   takeAgentFocus,
   updateAgent,
+  PLATFORMS,
   type Agent,
   type AgentActivity,
   type AgentAudience,
@@ -399,12 +400,27 @@ function AgentDetails({
                 <Item label="Created" value={`${formatDateTime(agent.createdAt)} by ${nameOf(agent.createdBy)}`} wide />
                 <Item label="Last reviewed" value={agent.lastReviewedAt ? formatDate(agent.lastReviewedAt) : 'Never'} />
                 <Item label="Review due" value={formatDate(agent.reviewDue)} />
+                <Item label="Runs in" value={PLATFORMS.find((p) => p.id === (agent.platform ?? 'renorys'))?.label ?? 'RENORYS only'} />
               </dl>
-              <div>
-                <h3 className="mb-2 text-sm font-semibold text-foreground">Provisioning</h3>
-                <ProvisioningTimeline steps={agent.provisioning} />
-              </div>
-              <CopilotStudioNotice />
+              {agent.provisioningError && (
+                <p className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                  Microsoft couldn&apos;t create it, so it&apos;s a draft: {agent.provisioningError} Publish it again once that&apos;s fixed.
+                </p>
+              )}
+              {agent.msUrl && (
+                <a className="text-sm text-primary hover:underline" href={agent.msUrl} target="_blank" rel="noreferrer">
+                  Open in {PLATFORMS.find((p) => p.id === agent.platform)?.label}
+                </a>
+              )}
+              {!agent.msId && (
+                <>
+                  <div>
+                    <h3 className="mb-2 text-sm font-semibold text-foreground">Provisioning</h3>
+                    <ProvisioningTimeline steps={agent.provisioning} />
+                  </div>
+                  <CopilotStudioNotice />
+                </>
+              )}
             </TabsContent>
 
             <TabsContent value="knowledge" className="flex flex-col gap-3 pt-2">

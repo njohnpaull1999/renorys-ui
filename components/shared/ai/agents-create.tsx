@@ -32,6 +32,8 @@ import {
   type Agent,
   type AgentInput,
   type CapabilityId,
+  PLATFORMS,
+  type AgentPlatform,
 } from '@/lib/api/agents'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -81,6 +83,8 @@ const EMPTY: AgentInput = {
   gdpr: false,
   externalSharing: false,
   sensitiveInformation: false,
+  platform: 'm365-copilot',
+  instructions: '',
 }
 
 /** What blocks moving past a step, or null. Mirrors the service rules; the service checks again. */
@@ -164,12 +168,21 @@ export function CreateAgentPage({ navigate }: { navigate: Navigate }) {
             <ToneBadge tone={STATUS_TONE[created.status]}>{created.status}</ToneBadge>
           </div>
           <p className="text-sm text-muted-foreground">
-            {created.status === 'Draft'
-              ? 'Saved as a draft. Publish it from Manage Agents when it is ready.'
-              : created.status === 'Provisioning'
-                ? 'Provisioning — this takes about ten seconds.'
-                : 'Provisioning complete. The agent is active for its audience.'}
+            {created.provisioningError
+              ? `Saved as a draft: Microsoft couldn\u2019t create it. ${created.provisioningError}`
+              : created.status === 'Draft'
+                ? 'Saved as a draft. Publish it from Manage Agents when it is ready.'
+                : created.msId
+                  ? `Created in ${PLATFORMS.find((p) => p.id === created.platform)?.label}. It's now in the Agent Registry for governance and recertification.`
+                  : created.status === 'Provisioning'
+                    ? 'Provisioning — this takes about ten seconds.'
+                    : 'Provisioning complete. The agent is active for its audience.'}
           </p>
+          {created.msUrl && (
+            <a className="text-sm text-primary hover:underline" href={created.msUrl} target="_blank" rel="noreferrer">
+              Open in {PLATFORMS.find((p) => p.id === created.platform)?.label}
+            </a>
+          )}
           <ProvisioningTimeline steps={created.provisioning} />
           <CopilotStudioNotice />
           <div className="flex flex-wrap gap-2">
@@ -296,6 +309,28 @@ export function CreateAgentPage({ navigate }: { navigate: Navigate }) {
                     placeholder="Briefly describe what the agent does…"
                   />
                   <CharCount value={draft.description} />
+                </Field>
+                <Field label="Where should it run? *" hint={PLATFORMS.find((p) => p.id === draft.platform)?.hint}>
+                  <select
+                    className={selectClass}
+                    value={draft.platform}
+                    onChange={(e) => set({ platform: e.target.value as AgentPlatform })}
+                    data-testid="agent-platform"
+                  >
+                    {PLATFORMS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Instructions" hint="What the agent should do and how. RENORYS adds its governance rules.">
+                  <Textarea
+                    value={draft.instructions}
+                    onChange={(e) => set({ instructions: e.target.value })}
+                    rows={4}
+                    placeholder="e.g. Answer questions about our HR policies. Quote the policy and link to it."
+                  />
                 </Field>
                 <Field label="Business purpose *" hint="Describe the business need and expected benefits; reviewers check this.">
                   <Textarea
@@ -463,6 +498,7 @@ export function CreateAgentPage({ navigate }: { navigate: Navigate }) {
             <div className="flex flex-col gap-4">
               <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
                 <Summary label="Name" value={draft.name} />
+                <Summary label="Runs in" value={PLATFORMS.find((p) => p.id === draft.platform)?.label ?? '—'} />
                 <Summary label="Division" value={draft.division ? divisionName(draft.division) : '—'} />
                 <Summary label="Description" value={draft.description || '—'} wide />
                 <Summary label="Business purpose" value={draft.businessPurpose} wide />

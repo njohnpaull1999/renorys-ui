@@ -280,6 +280,27 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-23 · Create Agent creates real agents: Microsoft 365 Copilot (declarative) and Microsoft Foundry
+
+- **What:** Create Agent has "Where should it run?": Microsoft 365 Copilot (default), Microsoft Foundry, or RENORYS only. It also has an Instructions field.
+  - **Microsoft 365 Copilot** (`CopilotPublisher`):
+    - RENORYS builds a Teams app package: manifest 1.19, a declarative agent (v1.3) with instructions plus the RENORYS governance rules, `OneDriveAndSharePoint` items from the agent's SharePoint knowledge, `WebSearch`, `CodeInterpreter` for "generate", conversation starters, and generated RENORYS icons.
+    - It publishes the package to the org catalogue **as the signed-in user**: the API exchanges their token on their behalf for Graph `AppCatalog.ReadWrite.All`.
+    - SharePoint is read as whoever uses the agent.
+  - **Foundry** (`FoundryPublisher`): an agent in `FOUNDRY_PROJECT_ENDPOINT` on `FOUNDRY_MODEL` (gpt-4.1-mini), created as the app (Azure AI Developer). Its metadata carries the RENORYS id, owners, classification and division.
+  - If Microsoft refuses, the agent is kept as a **draft with the reason**; publishing the draft retries for real.
+  - Deleting removes it from Microsoft too: from the catalogue on behalf of the user, or from Foundry.
+- **Registry:**
+  - Published Copilot agents appear as platform Microsoft 365 Copilot, billing "included". There's no discovery source for them without Agent 365, so RENORYS's own record is the source.
+  - RENORYS-created Foundry agents come back through Foundry discovery, with owners and classification from their metadata, so they aren't listed twice.
+- **Rejected:**
+  - publishing as the app (Graph's catalogue publish doesn't support application permissions, and it shouldn't bypass who's accountable);
+  - writing Copilot Studio agents straight into Dataverse (see the earlier decision).
+- **Follow-ups:**
+  - restricting a Copilot agent's audience: Microsoft has no API, so it's done in the admin centre's Integrated apps;
+  - Copilot Studio creation from a template;
+  - Foundry knowledge (vector stores or SharePoint connection) beyond instructions.
+
 ### 2026-10-23 · Real Power Platform environments with DLP; agent cost per month (licence share and pay-as-you-go)
 
 - **Environments** (`app/providers/power_platform_admin.py`, `power_platform_service`):
@@ -5842,6 +5863,28 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-23 — Real agent creation built and released (user: "yes" to building Copilot and Foundry creation)
+
+- **Added:**
+  - `services/api/app/providers/agent_publish.py`;
+  - `services/api/tests/test_agent_publish.py` (6 tests).
+- **Edited:**
+  - `services/api/app/domain/agents.py` (platform, instructions, Microsoft ids, error);
+  - `services/api/app/services/agents_service.py` (real create, publish of a draft, delete);
+  - `services/api/app/api/routes/agents.py` (platform and instructions; passes the user's token; meta lists the platforms);
+  - `services/api/app/api/deps.py` (`bearer_token`, publishers);
+  - `services/api/app/config.py` (`FOUNDRY_PROJECT_ENDPOINT`, `FOUNDRY_MODEL`);
+  - `services/api/app/providers/agent_sources.py` (registry linking);
+  - `lib/api/agents.ts`;
+  - `components/shared/ai/agents-create.tsx`, `components/shared/ai/agents-manage.tsx`.
+- **Function App settings:** `FOUNDRY_PROJECT_ENDPOINT=https://docgen-ai-lvcpcssrrzldi.services.ai.azure.com/api/projects/docgen-project` (read from the project's ARM endpoints) and `FOUNDRY_MODEL=gpt-4.1-mini`.
+- **Checks:**
+  - backend `pytest`: 812 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known violations;
+  - the package was built locally and its icons checked visually.
+- **Released:** committed and pushed to `master` (outcome below).
 
 ### 2026-10-23 — Built and released: real environments with DLP, and agent cost (user: "deploy to master"; also "hybrid PAYG and licence cost", "costing should be displayed")
 

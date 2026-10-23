@@ -57,7 +57,30 @@ export interface Agent {
   provisioning: ProvisioningStep[]
   demo: boolean
   canManage: boolean
+  /** Where it runs: a RENORYS record, or created for real in Microsoft. */
+  platform?: AgentPlatform
+  instructions?: string
+  msId?: string | null
+  msUrl?: string | null
+  /** Why Microsoft refused to create it (it was kept as a draft). */
+  provisioningError?: string | null
 }
+
+export type AgentPlatform = 'renorys' | 'm365-copilot' | 'foundry'
+
+export const PLATFORMS: { id: AgentPlatform; label: string; hint: string }[] = [
+  {
+    id: 'm365-copilot',
+    label: 'Microsoft 365 Copilot',
+    hint: 'Published to your organisation\u2019s app catalogue as you. People open it in Copilot; it reads SharePoint as whoever uses it.',
+  },
+  {
+    id: 'foundry',
+    label: 'Microsoft Foundry',
+    hint: 'Created in the Foundry project on the approved model, billed pay-as-you-go to Azure. Runs as its own identity.',
+  },
+  { id: 'renorys', label: 'RENORYS only', hint: 'A governed record only; nothing is created in Microsoft.' },
+]
 
 export interface AgentActivity {
   id: string
@@ -69,6 +92,8 @@ export interface AgentActivity {
 
 export interface AgentsMeta {
   copilotStudioConnected: boolean
+  /** Platforms agents can be created on for real. */
+  platforms?: AgentPlatform[]
   reviewIntervalDays: number
 }
 
@@ -94,6 +119,8 @@ export interface AgentInput {
   externalSharing: boolean
   sensitiveInformation: boolean
   draft?: boolean
+  platform?: AgentPlatform
+  instructions?: string
 }
 
 export type AgentPatch = Partial<Omit<AgentInput, 'knowledgeSources' | 'primaryOwner' | 'secondaryOwner' | 'draft'>>
