@@ -5818,6 +5818,20 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-23 — "Switch to required": sign-in enforced on the API; question about tenant sync answered
+
+- **Before switching:**
+  - Searched for server-side callers relying on `X-Polaris-User`; there are none, apart from manual scripts.
+  - Found `/me` reading the header directly. Fixed (`deps.signed_in_upn`, +3 tests; 797 passed) and deployed as `783a6ec`; the "API (Azure Functions container)" workflow succeeded.
+- **Switched:** Function App setting `AUTH_MODE=required` (output suppressed).
+- **Live check:**
+  - `/health` reports `authMode: required` (200);
+  - `/workspaces` without a token, and with only `X-Polaris-User`, return 401 "Sign in to continue.";
+  - `/me` with only the header returns 401;
+  - token settings match the tenant: `AZURE_TENANT_ID=d28b88dd-…`, audience `5247dfcc-…` (v2 tokens).
+- **Rollback:** `AUTH_MODE=optional`.
+- **User question:** "does it sync with tenant; will I see an agent created in RENORYS". Answered: discovery runs with the 10-minute tenant sync, refreshes when the registry is opened and older than 30 minutes, and on "Discover now". New RENORYS agents appear at the next discovery. Offered immediate appearance, not built.
+
 ### 2026-10-23 — Phase 1b built locally (user: "Start Phase 1b … please for me"; option 1 declined, option 2 not chosen)
 
 - **Probed the live tenant (read only, through the user's `az login`):**
