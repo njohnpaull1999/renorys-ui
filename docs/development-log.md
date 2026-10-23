@@ -5786,7 +5786,15 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **Deploy (user: "yes"):**
   - Vercel project `polaris`: added the plain variable `NEXT_PUBLIC_POLARIS_API_SCOPE=api://5247dfcc-4a4d-4a4d-ba13-c8e98e919487/access_as_user` for production and preview (Vercel connector).
   - Function App `func-polapi-perrm346wmhua`: set `AUTH_MODE=optional` (`az functionapp config appsettings set`, output suppressed).
-  - Committed Phase 1a and pushed to `master`. Release outcome below.
+  - Committed Phase 1a (`e71c36e`) and pushed to `master`.
+  - **Released:**
+    - The "API (Azure Functions container)" workflow succeeded, and so did the Vercel production deployment.
+    - The "Web" workflow failed only on the 2 known design-check violations (`restore-jobs.tsx`).
+  - **Live check:**
+    - `/health` reports `authMode: optional`;
+    - a call without a token still answers (200);
+    - a forged token is refused (401, "signed with an unknown key");
+    - the live site's JavaScript contains the `access_as_user` scope.
   - Switching to `AUTH_MODE=required` waits until real sign-ins are confirmed to carry valid tokens.
 
 ### 2026-10-23 — Phase 1a built locally: Entra token verification (user: "ok")
