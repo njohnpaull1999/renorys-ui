@@ -5847,7 +5847,14 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
      The first attempt failed with `MissingSubscription` because Git Bash rewrote the `/subscriptions/…` scope; it was retried with `MSYS_NO_PATHCONV=1`.
   2. Graph application permission `AgentIdentity.Read.All`: app role assignment `SBsnOe-ObkeOd6-FJxcBI9cZH2SWNctAq8zTw7HwPAo` (admin consent).
   3. Function App setting `FOUNDRY_SUBSCRIPTIONS=4c7e4347-2b5d-4689-8631-70e2c3f379f2` (output suppressed).
-- **Released:** committed and pushed to `master` (outcome below). `AUTH_MODE` stays `optional`.
+- **Released:** `566f442` was pushed to `master`.
+  - The "API (Azure Functions container)" workflow succeeded, and so did the Vercel production deployment. `AUTH_MODE` stays `optional`.
+  - **Live discovery** (`POST /ai-governance/sync`):
+    - RENORYS: connected, 7 agents;
+    - Foundry: connected, 0 agents (the project has none yet);
+    - Entra agent identities: connected, 0;
+    - Copilot Studio: not configured (no Dataverse environment yet);
+    - Microsoft 365 Copilot: requires Agent 365.
 
 ### 2026-10-23 — User confirms RENORYS works signed in as CloudAventa (private window)
 
