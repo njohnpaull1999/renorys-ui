@@ -9,6 +9,33 @@ import type { EffectiveMembers, GroupDetail, PrincipalKind } from '@/lib/api/typ
 
 export type AudienceScope = 'owner-only' | 'selected' | 'organisation'
 
+export interface AgentCost {
+  period: string
+  currency: string
+  /** Covered by something already paid for (Copilot licences, prepaid credit packs). */
+  licence: number | null
+  /** Pay-as-you-go spend this agent caused. */
+  metered: number | null
+  total: number | null
+  billing: 'licence' | 'prepaid' | 'pay-as-you-go' | 'included' | 'none'
+  basis: string
+  estimated: boolean
+}
+
+export interface Pricing {
+  currency: string
+  copilot_licence_per_user: number
+  credit_payg: number
+  credit_pack_price: number
+  credit_pack_size: number
+  credit_prepaid: number
+  credits_per_message: number
+  messages_per_conversation: number
+  models: Record<string, [number, number]>
+  list_prices: boolean
+  canEdit?: boolean
+}
+
 export interface AgentSummary {
   id: string
   name: string
@@ -26,6 +53,8 @@ export interface AgentSummary {
   reviewOverdue: boolean
   findings: number
   highFindings: number
+  billing: string
+  cost: AgentCost | null
 }
 
 export interface AgentFinding {
@@ -70,6 +99,7 @@ export interface AgentDetail extends AgentSummary {
     lastReviewedBy: string | null
     expiresAt: string | null
   }
+  usage: Record<string, number | string | null> | null
   findingsList: AgentFinding[]
   signOffBlock: string | null
   reviews: AgentReview[]
@@ -125,6 +155,11 @@ export const listAgentSources = (signal?: AbortSignal) =>
 
 export const syncAgentRegistry = () =>
   request<Record<string, { status: string; agents: number }>>(v1('/ai-governance/sync'), { method: 'POST' })
+
+export const getAgentPricing = (signal?: AbortSignal) => request<Pricing>(v1('/ai-governance/pricing'), { signal })
+
+export const updateAgentPricing = (changes: Partial<Pricing>) =>
+  request<Pricing>(v1('/ai-governance/pricing'), { method: 'PUT', body: changes })
 
 export const recertifyAgent = (id: string, outcome: string, notes?: string) =>
   request<AgentReview>(v1(`${agentPath(id)}/reviews`), { method: 'POST', body: { outcome, notes } })

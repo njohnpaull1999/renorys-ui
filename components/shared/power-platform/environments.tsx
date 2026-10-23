@@ -239,6 +239,23 @@ export function EnvironmentSheet({
                 <Row label="Classification">{env.classification}</Row>
                 <Row label="Created">{formatDate(env.createdAt)}</Row>
                 {env.url && <Row label="Environment URL">{env.url}</Row>}
+                {env.msEnvironmentId && (
+                  <Row label="Power Platform">
+                    <a
+                      className="text-primary hover:underline"
+                      href={`https://admin.powerplatform.microsoft.com/environments/environment/${env.msEnvironmentId}/hub`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open in the admin centre
+                    </a>
+                  </Row>
+                )}
+                {env.msEnvironmentId && (
+                  <Row label="Data policy in Power Platform">{env.dlpPolicyId ? 'Applied' : 'Not applied yet'}</Row>
+                )}
+                {env.billing && <Row label="Billing">{env.billing === 'pay-as-you-go' ? 'Pay-as-you-go (Azure)' : 'Licences / prepaid'}</Row>}
+                {env.provisioningError && <Row label="Problem">{env.provisioningError}</Row>}
                 {env.requestedBy && <Row label="Requested by">{env.requestedBy}</Row>}
                 {env.decidedBy && (
                   <Row label={env.status === 'Rejected' ? 'Rejected by' : 'Approved by'}>
@@ -253,7 +270,7 @@ export function EnvironmentSheet({
                   <p className="text-sm text-muted-foreground">{env.purpose}</p>
                 </div>
               )}
-              {env.source === 'request' && (
+              {env.source === 'request' && env.simulated && (
                 <p className="text-xs text-muted-foreground">
                   Simulated: no Power Platform admin connection is configured, so this environment exists only as a
                   governed request in RENORYS.

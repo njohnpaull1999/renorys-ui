@@ -10,7 +10,7 @@
 import { request, v1 } from '@/lib/api/client'
 
 export type EnvironmentType = 'Developer' | 'Sandbox' | 'Production'
-export type EnvironmentStatus = 'Pending approval' | 'Provisioning' | 'Active' | 'Rejected'
+export type EnvironmentStatus = 'Pending approval' | 'Provisioning' | 'Active' | 'Rejected' | 'Failed'
 export type Region = 'United Kingdom' | 'Europe'
 export type DataPolicy = 'Business data only' | 'Standard'
 export type Classification = 'Internal' | 'Confidential' | 'Strictly Confidential'
@@ -54,6 +54,11 @@ export interface PpEnvironment {
   requiresApproval: boolean
   canDecide: boolean
   simulated: boolean
+  /** The real Power Platform environment (GUID), once RENORYS created it. */
+  msEnvironmentId?: string | null
+  dlpPolicyId?: string | null
+  provisioningError?: string | null
+  billing?: 'licence' | 'pay-as-you-go'
 }
 
 export interface EnvironmentRequestBody {

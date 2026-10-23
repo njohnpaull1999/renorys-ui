@@ -9,7 +9,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { DataSourceBanner } from '@/components/shared/data-source'
 import { ToneBadge, type Tone } from '@/components/shared/status'
 import { ApiError, isApiConfigured } from '@/lib/api/client'
-import type { EnvironmentStatus, EnvironmentType } from '@/lib/api/power-platform'
+import { getPowerPlatformOverview, type EnvironmentStatus, type EnvironmentType } from '@/lib/api/power-platform'
+import { useApi } from '@/hooks/use-api'
 
 export const ADMIN_NOTE = 'Power Platform admin connection: not configured — environment creation is simulated.'
 
@@ -39,8 +40,10 @@ export function PpPage({
   )
 }
 
-/** The standing notice that nothing here talks to a real Power Platform tenant yet. */
+/** The standing notice that nothing here talks to a real Power Platform tenant yet (hidden once it does). */
 export function SimulatedNotice({ compact = false }: { compact?: boolean }) {
+  const { data } = useApi(getPowerPlatformOverview)
+  if (data?.adminConnectionConfigured) return null
   return (
     <Alert className="border-warning/40" data-testid="pp-simulated-notice">
       <Info className="size-4" />
@@ -85,13 +88,15 @@ export const envStatusTone: Record<EnvironmentStatus, Tone> = {
   Provisioning: 'info',
   Active: 'success',
   Rejected: 'danger',
+  Failed: 'danger',
 }
 
 export const envStatusHint: Record<EnvironmentStatus, string> = {
   'Pending approval': 'Production environments need approval from someone other than the requester.',
-  Provisioning: 'Being created (simulated — it becomes Active after about 10 seconds).',
+  Provisioning: 'Being created in Power Platform (simulated when the admin connection is off).',
   Active: 'Ready to use.',
   Rejected: 'The request was rejected; see the reason in the details.',
+  Failed: 'Power Platform could not create it; the details say why.',
 }
 
 export const envTypeHint: Record<EnvironmentType, string> = {

@@ -27,6 +27,7 @@ import { useApi } from '@/hooks/use-api'
 import { ApiError } from '@/lib/api/client'
 import {
   agentGroupApi,
+  getAgentPricing,
   getRegistryAgent,
   listAgentFindings,
   listAgentSources,
@@ -34,9 +35,12 @@ import {
   recertifyAgent,
   syncAgentRegistry,
   updateAgentGovernance,
+  updateAgentPricing,
+  type AgentCost,
   type AgentDetail,
   type AgentSummary,
   type AudienceScope,
+  type Pricing,
   type SourceHealth,
 } from '@/lib/api/ai-governance'
 import { Card, Frame, Loading, SEVERITY, Stat, Table, date, td } from '@/components/shared/ai/copilot-governance'
@@ -86,6 +90,30 @@ function FindingsBadge({ total, high }: { total: number; high: number }) {
   return <ToneBadge tone={high ? 'danger' : 'warning'}>{high ? `${high} high · ${total}` : total}</ToneBadge>
 }
 
+const BILLING_LABEL: Record<string, string> = {
+  'pay-as-you-go': 'Pay-as-you-go',
+  prepaid: 'Prepaid credits',
+  included: 'Included in licence',
+  licence: 'Licence',
+  none: 'No Microsoft cost',
+}
+
+export function money(value: number | null | undefined, currency = 'GBP') {
+  if (value === null || value === undefined) return '—'
+  return new Intl.NumberFormat('en-GB', { style: 'currency', currency, maximumFractionDigits: 2 }).format(value)
+}
+
+function CostCell({ cost }: { cost: AgentCost | null }) {
+  if (!cost || cost.total === null) return <span className="text-muted-foreground">—</span>
+  return (
+    <span title={cost.basis}>
+      {money(cost.total, cost.currency)}
+      {cost.estimated && <span className="text-xs text-muted-foreground"> est.</span>}
+      <div className="text-xs text-muted-foreground">{BILLING_LABEL[cost.billing] ?? cost.billing}</div>
+    </span>
+  )
+}
+
 function SyncButton({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -120,7 +148,7 @@ function SyncButton({ onDone }: { onDone: () => void }) {
 
 function AgentTable({ agents, onOpen }: { agents: AgentSummary[]; onOpen: (id: string) => void }) {
   return (
-    <Table head={['Agent', 'Platform', 'Owners', 'Audience', 'Classification', 'Findings', 'Next review']} min={900}>
+    <Table head={['Agent', 'Platform', 'Owners', 'Audience', 'Classification', 'Findings', 'Cost (month)', 'Next review']} min={1000}>
       {agents.map((a) => (
         <tr key={a.id} className="border-b border-border/50 last:border-0">
           <td className={td}>
@@ -137,6 +165,9 @@ function AgentTable({ agents, onOpen }: { agents: AgentSummary[]; onOpen: (id: s
           <td className={td}>{a.classification ?? <span className="text-muted-foreground">—</span>}</td>
           <td className={td}>
             <FindingsBadge total={a.findings} high={a.highFindings} />
+          </td>
+          <td className={td}>
+            <CostCell cost={a.cost} />
           </td>
           <td className={td}>
             {a.nextReview ? (
@@ -189,7 +220,11 @@ export function AgentRegistryPage({ navigate }: { navigate: Navigate }) {
             <Stat value={data.filter((a) => !a.owners.length).length} label="Without an owner" danger={data.some((a) => !a.owners.length)} />
             <Stat value={data.filter((a) => a.highFindings).length} label="High risk" danger={data.some((a) => a.highFindings)} />
             <Stat value={data.filter((a) => a.reviewOverdue).length} label="Recertification overdue" danger={data.some((a) => a.reviewOverdue)} />
-            <Stat value={data.filter((a) => a.audienceScope === 'organisation').length} label="Shared org-wide" />
+            <Stat
+              value={money(data.reduce((sum, a) => sum + (a.cost?.metered ?? 0), 0))}
+              label="Pay-as-you-go this month"
+              sub={`${money(data.reduce((sum, a) => sum + (a.cost?.licence ?? 0), 0))} covered by licences`}
+            />
           </div>
           <Card title="Agents">
             <div className="flex flex-wrap items-end gap-3">
@@ -274,6 +309,7 @@ export function AgentDetailView({
             <TabsTrigger value="data">Data &amp; tools</TabsTrigger>
             <TabsTrigger value="governance">Governance</TabsTrigger>
             <TabsTrigger value="findings">Findings ({agent.findingsList.length})</TabsTrigger>
+            <TabsTrigger value="cost">Cost</TabsTrigger>
             <TabsTrigger value="recertify">Recertification</TabsTrigger>
           </TabsList>
 
@@ -373,6 +409,10 @@ export function AgentDetailView({
             <FindingsCard agent={agent} />
           </TabsContent>
 
+          <TabsContent value="cost" className="pt-4">
+            <CostCard agent={agent} />
+          </TabsContent>
+
           <TabsContent value="recertify" className="pt-4">
             <RecertifyCard agent={agent} onDone={refresh} onReviewGroups={() => setTab('users')} />
           </TabsContent>
@@ -385,6 +425,120 @@ export function AgentDetailView({
         onOpenChange={(open) => !open && setOpenGroup(null)}
       />
     </Frame>
+  )
+}
+
+function CostCard({ agent }: { agent: AgentDetail }) {
+  const c = agent.cost
+  return (
+    <Card title={`Cost${c?.period ? ` · ${c.period}` : ''}`}>
+      {!c ? (
+        <p className="text-sm text-muted-foreground">No cost information.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Stat value={money(c.total, c.currency)} label="This month" sub={c.estimated ? 'Estimate' : undefined} />
+            <Stat value={money(c.metered, c.currency)} label="Pay-as-you-go" sub="New spend this agent caused" />
+            <Stat value={money(c.licence, c.currency)} label="Covered by licences" sub="Its share of what's already paid" />
+            <Stat value={BILLING_LABEL[c.billing] ?? c.billing} label="How it's paid for" />
+          </div>
+          <p className="text-sm text-foreground">{c.basis}</p>
+          {agent.usage && (
+            <dl className="grid gap-3 sm:grid-cols-3">
+              {Object.entries(agent.usage)
+                .filter(([k, v]) => v !== null && v !== '' && k !== 'period')
+                .map(([k, v]) => (
+                  <Fact key={k} label={k.replace(/_/g, ' ')}>
+                    {typeof v === 'number' ? v.toLocaleString('en-GB') : String(v)}
+                  </Fact>
+                ))}
+            </dl>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Prices are set under Connected Platforms, Pricing. Microsoft&apos;s invoice is the final figure; this splits it
+            agent by agent.
+          </p>
+        </>
+      )}
+    </Card>
+  )
+}
+
+const PRICE_FIELDS: { key: keyof Pricing; label: string }[] = [
+  { key: 'copilot_licence_per_user', label: 'Microsoft 365 Copilot licence (per user / month)' },
+  { key: 'credit_payg', label: 'Copilot Credit, pay-as-you-go (per credit)' },
+  { key: 'credit_pack_price', label: 'Prepaid credit pack price' },
+  { key: 'credit_pack_size', label: 'Credits in a pack' },
+  { key: 'credits_per_message', label: 'Credits per Copilot Studio message' },
+  { key: 'messages_per_conversation', label: 'Messages per conversation' },
+]
+
+function PricingCard() {
+  const { data, error, refresh } = useApi(getAgentPricing)
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const save = async () => {
+    setBusy(true)
+    setSaveError(null)
+    try {
+      await updateAgentPricing(
+        Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, Number(v)])) as Partial<Pricing>,
+      )
+      setDraft({})
+      refresh()
+    } catch (c) {
+      setSaveError(message(c, "Couldn't save the prices."))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Card title="Pricing">
+      {error && <ErrorAlert text={error} />}
+      {!data ? (
+        <Loading />
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">
+            {data.list_prices
+              ? 'List prices in GBP. Enter your contract prices so costs match your invoices.'
+              : 'Your organisation\u2019s prices.'}{' '}
+            Pay-as-you-go is billed to Azure; prepaid packs and Copilot licences are shared across the agents that use
+            them.
+          </p>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {PRICE_FIELDS.map((f) => (
+              <label key={f.key} className="flex flex-col gap-1 text-sm">
+                <span className="text-foreground">{f.label}</span>
+                <Input
+                  type="number"
+                  step="any"
+                  disabled={!data.canEdit}
+                  value={draft[f.key] ?? String(data[f.key] ?? '')}
+                  onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
+                />
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Foundry models (per million tokens, input / output):{' '}
+            {Object.entries(data.models)
+              .map(([m, [i, o]]) => `${m} ${money(i, data.currency)} / ${money(o, data.currency)}`)
+              .join(' · ')}
+          </p>
+          {saveError && <ErrorAlert text={saveError} />}
+          {data.canEdit && (
+            <div className="flex justify-end">
+              <Button onClick={() => void save()} disabled={busy || Object.keys(draft).length === 0}>
+                {busy && <Loader2 className="animate-spin" aria-hidden />}
+                Save prices
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </Card>
   )
 }
 
@@ -716,6 +870,7 @@ export function ConnectedPlatformsPage() {
               </Card>
             ))}
           </div>
+          <PricingCard />
         </>
       )}
     </Frame>

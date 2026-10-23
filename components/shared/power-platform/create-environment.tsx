@@ -224,7 +224,11 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
             <CardDescription>
               {pending
                 ? `“${result.name}” is a Production environment, so someone other than you must approve it. You'll see the decision in My Environments.`
-                : `“${result.name}” is provisioning (simulated) and will be Active in about 10 seconds.`}
+                : result.status === 'Failed'
+                  ? `Power Platform couldn't create “${result.name}”: ${result.provisioningError ?? 'no reason given.'}`
+                  : result.simulated
+                    ? `“${result.name}” is provisioning (simulated) and will be Active in about 10 seconds.`
+                    : `“${result.name}” is being created in Power Platform with Dataverse. It takes a few minutes; it becomes Active with its data policy applied. Follow it in My Environments.`}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 text-sm">
@@ -275,7 +279,7 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
             <CardDescription>
               {form.type === 'Production'
                 ? 'Production: this goes to approval. Someone other than you must approve it.'
-                : `${form.type}: no approval needed — it will be provisioned straight away (simulated).`}
+                : `${form.type}: no approval needed — it will be provisioned straight away.`}
             </CardDescription>
           </CardHeader>
           <CardContent>

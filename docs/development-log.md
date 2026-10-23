@@ -280,6 +280,31 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-23 · Real Power Platform environments with DLP; agent cost per month (licence share and pay-as-you-go)
+
+- **Environments** (`app/providers/power_platform_admin.py`, `power_platform_service`):
+  - When a request is created (or, for Production, approved), RENORYS asks the Power Platform admin (BAP) API, as the registered management app, to build the environment: Dataverse, UK or EU, GBP, optional security group.
+  - It reads progress until the environment is ready, then applies a **RENORYS data policy scoped to that environment only**:
+    - business connectors (Microsoft 365, Dataverse, Azure OpenAI) are grouped as Business;
+    - consumer and data-egress connectors (Dropbox, Gmail, X, Box, Google Drive, Twilio, Slack) are blocked;
+    - under "Business data only", everything else is blocked too.
+  - A refusal (e.g. no capacity) or a failed build ends as status **Failed** with the reason.
+  - Without the admin connection, the old simulated behaviour is kept.
+  - Records gain `ms_environment_id`, `dlp_policy_id`, `provisioning_error` and `billing`. The UI shows them, links to the admin centre, and hides the "simulated" notice when connected.
+- **Cost** (`app/domain/agent_cost.py`): each agent's month is split into **licence** (covered by Copilot licences or prepaid Copilot Credit packs) and **metered** (pay-as-you-go via an Azure billing policy, and every Foundry agent). It always comes with its `basis` and an `estimated` flag:
+  - Foundry: tokens per agent, summed from runs, × model price per million tokens.
+  - Copilot Studio: conversations from Dataverse transcripts × messages per conversation × credits per message × the pay-as-you-go or prepaid credit price.
+  - Microsoft 365 Copilot agents: included for licensed users; the unlicensed share is metered.
+  - No usage gives no number, never a guessed 0.
+  - Prices are editable by governance admins (`GET/PUT /ai-governance/pricing`); the defaults are list prices in GBP, labelled as such.
+  - UI: a Cost (month) column, a "Pay-as-you-go this month" summary figure, a Cost tab per agent, and a Pricing card on Connected Platforms.
+- **Rejected:**
+  - showing Microsoft list prices as fact. They are editable and labelled; Microsoft's invoice is final.
+  - estimating Foundry cost from deployment-level metrics, which aren't per agent.
+- **Not built yet:**
+  - creating agents in Microsoft 365 Copilot (declarative), Foundry and Copilot Studio from RENORYS;
+  - creating Copilot Studio agents. There's no supported create API; the template-solution approach is planned. The user's request to "create one Copilot Studio agent for me" was answered with the reason.
+
 ### 2026-10-23 · `/me` uses the verified sign-in; `AUTH_MODE=required`
 
 - **Why:** before requiring tokens, every route was checked for direct reads of `X-Polaris-User`. `GET /me` (the profile in the sidebar) read the header itself, so with tokens required it would still have shown whatever name a caller sent.
@@ -5817,6 +5842,82 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-23 — Built and released: real environments with DLP, and agent cost (user: "deploy to master"; also "hybrid PAYG and licence cost", "costing should be displayed")
+
+- **Added:**
+  - `services/api/app/providers/power_platform_admin.py`;
+  - `services/api/app/domain/agent_cost.py`;
+  - `services/api/tests/test_power_platform_real.py` (3 tests);
+  - `services/api/tests/test_agent_cost.py` (6 tests).
+- **Edited:**
+  - `services/api/app/domain/power_platform.py` (Failed status, real-provisioning fields);
+  - `services/api/app/services/power_platform_service.py` (real create, poll, DLP; overview connection flag);
+  - `services/api/app/api/routes/power_platform.py`, `services/api/app/api/deps.py`;
+  - `services/api/app/domain/agent_registry.py`, `services/api/app/providers/agent_sources.py` (billing and usage), `services/api/app/services/agent_registry_service.py`, `services/api/app/api/routes/ai_governance.py` (cost, pricing);
+  - `lib/api/ai-governance.ts`, `lib/api/power-platform.ts`;
+  - `components/shared/ai/agent-governance.tsx`;
+  - `components/shared/power-platform/{common,environments,create-environment}.tsx`.
+- **Checks:**
+  - backend `pytest`: 806 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known violations;
+  - localhost: Cost tab shows £8.64 for 18.4M + 2.15M gpt-4.1-mini tokens (throwaway spec, deleted).
+- **Released:** committed and pushed to `master` (outcome below).
+
+### 2026-10-23 — Approvals 1, 2 and 3 applied for real environments and agents (user: "approve 1 2 3 and deploy to master")
+
+All made through the user's `az login` (CloudAventa global admin).
+
+1. **Power Platform management app:** registered "Polaris Workspace API" (`5247dfcc-…`), via `PUT …/adminApplications/{appId}` on the BAP API. The app can now create environments and DLP policies as an admin.
+2. **Graph delegated `AppCatalog.ReadWrite.All`:** appended to the existing AllPrincipals grant `…` for "Polaris Workspace API" → Microsoft Graph.
+   - The previous scope list is unchanged apart from the addition.
+   - Used on behalf of the signed-in user, to publish Copilot declarative agents.
+3. **Azure RBAC for service principal `39271b48-…`:**
+   - *Azure AI Developer* on `docgen-ai-lvcpcssrrzldi/projects/docgen-project`;
+   - *Cognitive Services Contributor* on `docgen-ai-lvcpcssrrzldi`.
+- The user also confirmed their Copilot Business add-on includes "Copilot Studio in Copilot for M365".
+
+### 2026-10-23 — Request: real Power Platform environments with DLP, and real Copilot Studio, Copilot declarative and Foundry agents, governed, with cost per agent (plan; awaiting approvals)
+
+- **Probed (read only):**
+  - Foundry `docgen-ai-lvcpcssrrzldi` has deployment `gpt-4.1-mini`, and `polaris-aoai` has `polaris-agent-gpt` (gpt-4.1-mini);
+  - Power Platform has no DLP policies and no management apps;
+  - the tenant capacity API refused the CLI token, so capacity is unknown.
+- **Plan:**
+  1. Environments with Dataverse and a baseline DLP policy, via the Power Platform admin API;
+  2. agents:
+     - 2a: Copilot declarative agent, published to the org catalogue on behalf of the signed-in admin;
+     - 2b: Foundry agent in a chosen or new project;
+     - 2c: Copilot Studio agent from a template solution (no supported create API);
+  3. registry governance and recertification as built;
+  4. cost per agent:
+     - Foundry: tokens × price;
+     - Copilot Studio: messages × credits, an estimate;
+     - Copilot agents: included in the licence.
+- **Approvals requested:**
+  1. Power Platform management-app registration;
+  2. delegated `AppCatalog.ReadWrite.All`;
+  3. Azure AI Developer on `docgen-project`, and Cognitive Services Contributor on the AI account.
+- **User actions requested:** start the Copilot Studio trial; build one template agent.
+- No changes made.
+
+### 2026-10-23 — "Can I create a Power Platform environment and a Copilot Studio agent on it" (advice; no changes)
+
+- **Advised a manual path:** a Developer or Trial environment with Dataverse, then a Copilot Studio agent with SharePoint knowledge, published and shared with a security group. RENORYS then connects through an application user and `COPILOT_STUDIO_ENVIRONMENTS`, both needing approval.
+- **Offered a RENORYS-driven path:**
+  - real environment creation via the Power Platform admin API, which needs the app registered once as a management app;
+  - agent creation by importing a template solution, rather than unsupported direct Dataverse writes.
+- No changes made.
+
+### 2026-10-23 — "Where can I see it in the tenant" (answered; no changes)
+
+- **Checked:** `agents_service` records RENORYS agents and runs a *simulated* provisioning timeline. Nothing is created in Microsoft 365, so the agent is visible only in RENORYS.
+- **Options offered:**
+  - A: a Microsoft 365 Copilot declarative agent via the org app catalogue (recommended);
+  - B: a Foundry agent;
+  - C: a Copilot Studio agent.
+- Awaiting the user's choice. No changes made.
 
 ### 2026-10-23 — "Switch to required": sign-in enforced on the API; question about tenant sync answered
 
