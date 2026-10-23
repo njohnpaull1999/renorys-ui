@@ -5884,7 +5884,9 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - `tsc`: clean;
   - design checker: the 2 known violations;
   - the package was built locally and its icons checked visually.
-- **Released:** committed and pushed to `master` (outcome below).
+- **Released:** `003a928` was pushed to `master`.
+  - The "API (Azure Functions container)" workflow succeeded, and so did the Vercel production deployment.
+  - A live first creation needs a signed-in user (the API requires tokens). Handed to the user to try.
 
 ### 2026-10-23 — Built and released: real environments with DLP, and agent cost (user: "deploy to master"; also "hybrid PAYG and licence cost", "costing should be displayed")
 
