@@ -5863,7 +5863,9 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - `tsc`: clean;
   - design checker: the 2 known violations;
   - localhost: Cost tab shows £8.64 for 18.4M + 2.15M gpt-4.1-mini tokens (throwaway spec, deleted).
-- **Released:** committed and pushed to `master` (outcome below).
+- **Released:** `a2f3ac9` was pushed to `master`.
+  - The "API (Azure Functions container)" workflow succeeded, and so did the Vercel production deployment. `authMode` is still `required`.
+  - Live end-to-end checks of environment creation need a signed-in user, since the API requires tokens. Handed to the user to try from Environments → Create Environment.
 
 ### 2026-10-23 — Approvals 1, 2 and 3 applied for real environments and agents (user: "approve 1 2 3 and deploy to master")
 
