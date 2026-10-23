@@ -280,6 +280,42 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-23 · Phase 1b: agent registry, findings AG-001 to AG-014, agent recertification with group drill-down
+
+- **Why:** the user asked for Phase 1b: govern AI agents like workspaces, including drilling into audience groups and adding or removing people during recertification. There is no Agent 365 licence (see the decision of the same date).
+- **Model:** `app/domain/agent_registry.py` gives one `RegistryAgent` for every platform. It records:
+  - the source id, kept so the agent stays traceable to its platform;
+  - owners, audience (users, groups, everyone, owners only), knowledge, tools;
+  - whether it reads data as the user or as itself, and its identity's privileges.
+
+  RENORYS's own `Governance` overlay (sponsor, owners, classification, approved audience and tools, review interval, expiry, exceptions) survives re-discovery.
+- **Rules AG-001 to AG-014:** implemented with severities, remedies and a "blocks clean sign-off" flag.
+  - AG-004 and AG-005 use the existing permission scans and workspace sensitivity and guests, for SharePoint knowledge linked to RENORYS workspaces.
+  - AG-014 flags agents that read SharePoint with their own identity while shared beyond their owners.
+- **Sources** (`app/providers/agent_sources.py`): each returns agents plus health, and never invented data.
+  - RENORYS agents.
+  - Foundry: Azure Resource Manager for projects and their role assignments (the audience), plus the project agent API. Needs `FOUNDRY_SUBSCRIPTIONS`, Reader, and Azure AI User.
+  - Entra agent identities (Graph beta).
+  - Copilot Studio via Dataverse `bots` (`COPILOT_STUDIO_ENVIRONMENTS` plus an application user).
+  - Microsoft 365 Copilot catalogue: reported as "requires Agent 365". The live tenant answered 403 "Customer must be licensed for Agent 365".
+  - Demo agents locally.
+- **Service** (`app/services/agent_registry_service.py`):
+  - sync, run on the tenant-sync timer and on demand, and refreshed when older than 30 minutes;
+  - governance updates (governance admins, owners or sponsor);
+  - audience group detail, effective members, add and remove, reusing `container.access`. The path is verified from a group in the agent's audience; groups are editable by their Entra owners or governance admins; dynamic, synced and mail-enabled groups are refused with the reason;
+  - recertification with the same outcomes as workspace reviews. Clean outcomes are refused while blocking findings remain.
+- **API:** `/ai-governance/*`; agent ids are URL-encoded and matched as `:path`.
+- **UI** (`components/shared/ai/agent-governance.tsx`, both themes): Agent Registry, agent detail (Overview, Users & groups, Data & tools, Governance, Findings, Recertification), Agent Findings, Agent Recertification and Connected Platforms. Agent Governance appears in the navigation.
+  - `GroupMembersDialog` gained an optional `api` prop. The workspace behaviour is the default, unchanged.
+- **Rejected:**
+  - the Graph Copilot catalogue (Agent 365-gated);
+  - letting an agent's owner edit any group in its audience, since a group can reach far more than the agent. They must be the group's Entra owner or a governance admin, as with workspaces.
+- **Follow-ups (approvals needed):**
+  - Foundry: set `FOUNDRY_SUBSCRIPTIONS`, and grant Reader on the subscription and Azure AI User on the project.
+  - Entra agent identities: `AgentIdentity.Read.All` or `Application.Read.All`.
+  - Copilot Studio: an environment URL and an application user, once the first agent exists.
+  - Teams org catalogue: optional `AppCatalog.Read.All`.
+
 ### 2026-10-23 · Phase 1a: Entra access tokens verified by the API
 
 - **Why:** the API took the caller's identity from `X-Polaris-User`, a header anyone can set. The AI governance and Secure Notebook work (per-user source checks, Information Barriers) can't be trusted without a verified identity.
@@ -5772,6 +5808,75 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-23 — Phase 1b built locally (user: "Start Phase 1b … please for me"; option 1 declined, option 2 not chosen)
+
+- **Probed the live tenant (read only, through the user's `az login`):**
+  - the app holds `Group.ReadWrite.All`, `User.Read.All`, `Sites.FullControl.All`, `Mail.Send` and sensitivity-label permissions;
+  - the Copilot catalogue answered 403 (needs Agent 365);
+  - Entra agent identities are reachable (none yet);
+  - Power Platform has the default environment only, without Dataverse;
+  - Foundry has `docgen-ai-lvcpcssrrzldi` (project `docgen-project`) and `polaris-aoai-newmy3smxp6lk`;
+  - the Teams org catalogue needs `AppCatalog.Read.All`.
+- **Added:**
+  - `services/api/app/domain/agent_registry.py`;
+  - `services/api/app/providers/agent_sources.py`;
+  - `services/api/app/services/agent_registry_service.py`;
+  - `services/api/app/api/routes/ai_governance.py`;
+  - `services/api/tests/test_agent_registry.py` (19 tests);
+  - `lib/api/ai-governance.ts`;
+  - `components/shared/ai/agent-governance.tsx`.
+- **Edited:**
+  - `services/api/app/config.py` (`FOUNDRY_SUBSCRIPTIONS`, `COPILOT_STUDIO_ENVIRONMENTS`);
+  - `services/api/app/main.py`, `services/api/app/services/tenant_sync.py` (registry sync);
+  - `components/workspace/group-members-dialog.tsx` (optional `api`);
+  - both `nav-config.ts`;
+  - `components/shared/views.tsx`.
+- **Checks:**
+  - backend `pytest`: 794 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known violations;
+  - browser on localhost: registry, group drill-down with nested group and Remove/Add, recertification blocked by AG-014 with only "Changes requested" or "Escalated" allowed, Connected Platforms showing "Requires Agent 365" (throwaway spec, deleted);
+  - E2E regression: 7 passed, 1 skipped.
+- **Approved and applied (user: "deploy and approve 1 and 2"), all through the user's `az login`:**
+  1. Azure RBAC for the service principal `39271b48-…` ("Polaris Workspace API"):
+     - *Reader* on subscription `4c7e4347-…` ("Subscription Polaris");
+     - *Cognitive Services Data Reader* (read-only data actions) on `docgen-ai-lvcpcssrrzldi/projects/docgen-project`.
+
+     "Azure AI User" doesn't exist in this tenant's role list, so I used Data Reader instead of "Cognitive Services User", which can also list keys and secrets.
+     The first attempt failed with `MissingSubscription` because Git Bash rewrote the `/subscriptions/…` scope; it was retried with `MSYS_NO_PATHCONV=1`.
+  2. Graph application permission `AgentIdentity.Read.All`: app role assignment `SBsnOe-ObkeOd6-FJxcBI9cZH2SWNctAq8zTw7HwPAo` (admin consent).
+  3. Function App setting `FOUNDRY_SUBSCRIPTIONS=4c7e4347-2b5d-4689-8631-70e2c3f379f2` (output suppressed).
+- **Released:** committed and pushed to `master` (outcome below). `AUTH_MODE` stays `optional`.
+
+### 2026-10-23 — User confirms RENORYS works signed in as CloudAventa (private window)
+
+- Confirmed that Phase 1a works end to end with a real sign-in in `optional` mode.
+- No changes made.
+
+### 2026-10-23 — "I want to sign in with CloudAventa" (steps given, no changes)
+
+- Gave steps: a private window, or RENORYS sign-out followed by Microsoft sign-out and "Use another account".
+- Offered to deploy the account picker (`prompt: select_account`).
+- No changes made.
+
+### 2026-10-23 — "Why has it picked my renjpk personal account" (explained; fixes proposed, not built)
+
+- **Cause:** RENORYS sign-out clears only MSAL's cache. The browser's Microsoft session (guest `renjpk@gmail.com`) remained, and `loginRedirect` without an account prompt reused it silently. Create Workspace then took the signed-in user as primary owner.
+- **Failure:** a guest's token names their home email, not their directory UPN (`renjpk_gmail.com#EXT#@CloudAventa.onmicrosoft.com`), so Graph `/users/renjpk@gmail.com` returned 404 at provisioning.
+- **Proposed, awaiting approval:**
+  1. `prompt: select_account` at sign-in;
+  2. resolve a guest's directory UPN from the token's `oid`;
+  3. refuse guests as primary or secondary owners.
+- No changes made.
+
+### 2026-10-23 — "Adding document and viewing option in DMS disappeared" (investigated; no code change)
+
+- **Cause:** after signing out and back in, the browser was signed in as `renjpk` (guest `renjpk@gmail.com`, UPN `renjpk_gmail.com#EXT#@CloudAventa.onmicrosoft.com`). That account isn't an owner or member of IT-DMSDemoSite-INT; the owners are `CloudAventa@…` and `daniel.okoro@…`.
+- The DMS shows create, view and edit actions only to owners and members (`dms_service.can_edit` → `role_for`).
+- **Checked:** live `GET /workspaces/{id}` with each identity returns role `Owner` for `CloudAventa@…` and none for the guest.
+- **Advice given:** sign in as `CloudAventa@…`, or add the guest to the workspace.
+- `AUTH_MODE` stays `optional`.
 
 ### 2026-10-23 — Tenant change for Phase 1a: `access_as_user` scope and consent (user: "approve")
 

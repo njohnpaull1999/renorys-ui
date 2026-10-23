@@ -10,6 +10,12 @@ import type { ReactNode } from 'react'
 
 import { AiOverviewPage, CreateAgentPage, ManageAgentsPage, MyAgentsPage } from '@/components/shared/ai/agents'
 import { TrainingVideoPage } from '@/components/shared/training-page'
+import {
+  AgentFindingsPage,
+  AgentRecertificationPage,
+  AgentRegistryPage,
+  ConnectedPlatformsPage,
+} from '@/components/shared/ai/agent-governance'
 import { BlobRehydratePage } from '@/components/shared/blob-archive'
 import { AiDocumentGeneratorPage } from '@/components/shared/ai/document-generator'
 import {
@@ -70,6 +76,15 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <CreateAgentPage navigate={navigate} />
     case 'ai-manage-agents':
       return <ManageAgentsPage navigate={navigate} />
+    // Agent governance (registry, findings, recertification, platforms)
+    case 'agent-registry':
+      return <AgentRegistryPage navigate={navigate} />
+    case 'agent-findings':
+      return <AgentFindingsPage navigate={navigate} />
+    case 'agent-recertification':
+      return <AgentRecertificationPage navigate={navigate} />
+    case 'agent-platforms':
+      return <ConnectedPlatformsPage />
     case 'ai-document-generator':
       return <AiDocumentGeneratorPage navigate={navigate} />
     // Power Platform

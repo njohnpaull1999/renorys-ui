@@ -152,6 +152,17 @@ export const navGroups: NavGroup[] = [
           { id: 'foundry-monitoring', label: 'Monitoring & Lifecycle' },
         ],
       },
+      {
+        id: 'agent-registry',
+        label: 'Agent Governance',
+        icon: I.manageAgents,
+        children: [
+          { id: 'agent-registry', label: 'Agent Registry' },
+          { id: 'agent-findings', label: 'Agent Findings' },
+          { id: 'agent-recertification', label: 'Agent Recertification' },
+          { id: 'agent-platforms', label: 'Connected Platforms' },
+        ],
+      },
     ],
   },
   {

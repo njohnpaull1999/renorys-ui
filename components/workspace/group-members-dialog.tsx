@@ -37,6 +37,7 @@ import {
 } from 'lucide-react'
 
 import { ApiError, addGroupMember, getEffectiveMembers, getGroup, removeGroupMember } from '@/lib/api/client'
+import type { GroupApi } from '@/lib/api/ai-governance'
 import type { DirectoryPrincipal, EffectiveMembers, GroupDetail, GroupMember } from '@/lib/api/types'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -80,18 +81,34 @@ function message(cause: unknown, fallback: string) {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
+/** The workspace's group API, in the shape the dialog uses (agents pass their own). */
+function workspaceGroupApi(workspaceId: string): GroupApi {
+  return {
+    scope: workspaceId,
+    get: (ref, signal, via) => getGroup(workspaceId, ref, signal, via),
+    effective: (ref, via, signal) => getEffectiveMembers(workspaceId, ref, via, signal),
+    add: (ref, principalId, kind, signal, via) => addGroupMember(workspaceId, ref, principalId, kind, signal, via),
+    remove: (ref, memberId, signal, via) => removeGroupMember(workspaceId, ref, memberId, signal, via),
+  }
+}
+
 export function GroupMembersDialog({
-  workspaceId,
+  workspaceId = '',
+  api: apiProp,
   groupRef,
   fallbackName,
   onOpenChange,
 }: {
-  workspaceId: string
+  /** The workspace whose group this is; or pass `api` for another scope (an agent's audience). */
+  workspaceId?: string
+  api?: GroupApi
   /** Open when set: `sitegroup:<id>` or an Entra object ID. */
   groupRef: string | null
   fallbackName?: string
   onOpenChange: (open: boolean) => void
 }) {
+  const api = useMemo(() => apiProp ?? workspaceGroupApi(workspaceId), [apiProp, workspaceId])
+  const scope = api.scope
   const rootLevel = (ref: string | null): Level[] => (ref ? [{ ref, name: fallbackName ?? 'Group', via: [] }] : [])
   const [root, setRoot] = useState(groupRef)
   const [stack, setStack] = useState<Level[]>(() => rootLevel(groupRef))
@@ -101,7 +118,7 @@ export function GroupMembersDialog({
     setStack(rootLevel(groupRef))
   }
   const level = stack.at(-1) ?? null
-  const key = level ? keyOf(workspaceId, level) : null
+  const key = level ? keyOf(scope, level) : null
 
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const [attempt, setAttempt] = useState(0)
@@ -122,7 +139,7 @@ export function GroupMembersDialog({
   useEffect(() => {
     if (!key || !level || cached(key)) return
     const controller = new AbortController()
-    getGroup(workspaceId, level.ref, controller.signal, level.via)
+    api.get(level.ref, controller.signal, level.via)
       .then((g) => {
         cache.set(key, { group: g, at: Date.now() })
         rerender()
@@ -131,7 +148,7 @@ export function GroupMembersDialog({
         if (!controller.signal.aborted) setFailure({ key, message: message(cause, 'Could not load this group.') })
       })
     return () => controller.abort()
-  }, [workspaceId, key, level, attempt])
+  }, [api, key, level, attempt])
 
   // Each level keeps its scroll position, so going back lands where you were.
   const listRef = useRef<HTMLDivElement>(null)
@@ -169,12 +186,12 @@ export function GroupMembersDialog({
   const changed = useCallback(
     (g: GroupDetail) => {
       if (!key) return
-      for (const k of cache.keys()) if (k.startsWith(`${workspaceId}>`)) cache.delete(k)
+      for (const k of cache.keys()) if (k.startsWith(`${scope}>`)) cache.delete(k)
       cache.set(key, { group: g, at: Date.now() })
       setEffective(null)
       rerender()
     },
-    [workspaceId, key],
+    [scope, key],
   )
 
   const existing = useMemo(
@@ -190,14 +207,14 @@ export function GroupMembersDialog({
     setBusy('add')
     setActionError(null)
     try {
-      changed(await addGroupMember(workspaceId, level.ref, selected.id, selected.kind, undefined, level.via))
+      changed(await api.add(level.ref, selected.id, selected.kind, undefined, level.via))
       setSelected(null)
     } catch (cause) {
       setActionError(message(cause, `Could not add ${selected.displayName}.`))
     } finally {
       setBusy(null)
     }
-  }, [workspaceId, level, selected, changed])
+  }, [api, level, selected, changed])
 
   const remove = useCallback(
     async (member: GroupMember) => {
@@ -205,7 +222,7 @@ export function GroupMembersDialog({
       setBusy(member.id)
       setActionError(null)
       try {
-        changed(await removeGroupMember(workspaceId, level.ref, member.id, undefined, level.via))
+        changed(await api.remove(level.ref, member.id, undefined, level.via))
       } catch (cause) {
         setActionError(message(cause, `Could not remove ${member.displayName}.`))
       } finally {
@@ -213,7 +230,7 @@ export function GroupMembersDialog({
         setConfirming(null)
       }
     },
-    [workspaceId, level, changed],
+    [api, level, changed],
   )
 
   const toggleEffective = () => {
@@ -223,7 +240,7 @@ export function GroupMembersDialog({
       return
     }
     setEffective({ key })
-    getEffectiveMembers(workspaceId, level.ref, level.via)
+    api.effective(level.ref, level.via)
       .then((data) => setEffective((e) => (e?.key === key ? { key, data } : e)))
       .catch((cause) =>
         setEffective((e) =>
@@ -236,7 +253,7 @@ export function GroupMembersDialog({
   const groups = group?.members.filter((m) => m.kind === 'group') ?? []
   const nested = stack.length > 1
   const inPath = new Set(stack.map((l) => l.ref.toLowerCase()))
-  const crumbName = (l: Level) => cached(keyOf(workspaceId, l))?.displayName ?? l.name
+  const crumbName = (l: Level) => cached(keyOf(scope, l))?.displayName ?? l.name
 
   const row = (m: GroupMember) => {
     const isGroup = m.kind === 'group'
