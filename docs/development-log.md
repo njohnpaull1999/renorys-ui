@@ -5922,7 +5922,8 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - The review step shows the Copilot Studio notice only for "RENORYS only"; real platforms get "if Microsoft refuses, it's kept as a draft with the reason".
 - **Checks:** `tsc` clean; design checker at the 2 known violations.
 - Committed and pushed to `master` (outcome below).
-- Next sync to check whether the agent appears in the Agent 365 catalogue, linked to its RENORYS record.
+- `34a5707` was pushed to `master`; the Vercel production deployment succeeded.
+- **Confirmed in Microsoft:** the 15:30 UTC sync logged `Agent 365 catalogue: 362 package(s)` (previously 361), with `type` values `thirdParty 331, firstParty 30, lob 1`. The new `lob` (line-of-business) package is the RENORYS-published agent, which RENORYS treats as the organisation's own.
 
 ### 2026-10-25 — Catalogue details built and released (user: "yes")
 
