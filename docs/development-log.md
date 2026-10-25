@@ -5939,7 +5939,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - backend `pytest`: 833 passed, 22 skipped;
   - `tsc`: clean;
   - design checker: the 2 known violations.
-- **Released:** committed and pushed to `master` (outcome below).
+- **Released:** `f1bc126` was pushed to `master`; the API workflow and Vercel production deployment succeeded. The live result is checked by the user's Sync now.
 
 ### 2026-10-25 — Role swap on `docgen-project` (user: "approve")
 
