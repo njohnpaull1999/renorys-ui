@@ -72,6 +72,8 @@ export interface CopilotDataProtection extends Sourced {
   audit: { enabled: boolean; retentionDays: number | null }
   labels: { label: string; files: number; copilotUse: string }[]
   recommendations: string[]
+  /** DLP rule matches from the Purview audit log (types of sensitive data only, never the content). */
+  dlpMatches?: { time: string; user: string; workload: string | null; policies: string[]; types: string[]; blocked: boolean }[]
 }
 
 export interface CopilotUsage extends Sourced {

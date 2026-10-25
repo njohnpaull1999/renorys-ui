@@ -280,6 +280,19 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-25 · Copilot oversharing accuracy, label names, DLP evidence (CP-006), and KS-001
+
+- **Bug:** every site showed "External sharing on" and labels showed only "Labelled".
+  - The bulk `GetSitePropertiesFromSharePointByFilters` doesn't report each site's own `SharingCapability` reliably, so sites are now listed in bulk and **each site's own properties are read** (`GetSitePropertiesByUrl`, up to 400, 8 at a time). That's the same call `site_sharing` uses to confirm what it set, parsed with its `_capability`.
+  - **Label names** now come from Microsoft (`security/informationProtection/sensitivityLabels`, beta then v1.0, `SensitivityLabels.Read.All`), merged over RENORYS's own label map. Unknown ids show "Unknown label".
+- **DLP evidence:** a second asynchronous Purview audit query (`operationFilters: ["DlpRuleMatch"]`, 7 days).
+  - Kept: time, user, workload, policy and rule names, sensitive-information *types*, blocked or matched. **Never the matched values.**
+  - Data protection shows the matches and blocked counts, and a matches table.
+  - **CP-006** "DLP policy matched sensitive information (GDPR / PII)" is raised per match: High when blocked, Medium otherwise.
+  - Policy settings still can't be read by apps, so the page says so.
+- **KS-001** (agent registry, High, blocks a clean sign-off): a Strictly Confidential workspace used as an agent's knowledge while the agent is available beyond its owners.
+- **Rejected:** reading DLP policy settings through Security & Compliance PowerShell for now (needs Exchange.ManageAsApp, a Compliance role and PowerShell in the container; offered as a later option).
+
 ### 2026-10-25 · Agent 365 catalogue: owners, origin, pending requests, identity link
 
 - **Owners:** a catalogue `ownerId` (organisation agents) is resolved to a UPN through Graph `users/{id}` (`User.Read.All`, already held), cached per sync.
@@ -5913,6 +5926,20 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-25 — User report: wrong labels and sharing on Access & Sharing; requests for a Strictly Confidential agent violation and DLP (GDPR/PII) violations
+
+- **Edited:**
+  - `services/api/app/services/copilot_sync.py` (per-site properties, Graph label names, DLP audit query);
+  - `services/api/app/providers/copilot_live.py` (DLP summary and matches, CP-006);
+  - `services/api/app/domain/agent_registry.py` (KS-001);
+  - tests in `test_copilot_live.py` (+2) and `test_agent_registry.py` (+1);
+  - `lib/api/copilot.ts`, `components/shared/ai/copilot-governance.tsx` (DLP matches table).
+- **Checks:**
+  - backend `pytest`: 833 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known violations.
+- **Released:** committed and pushed to `master` (outcome below).
 
 ### 2026-10-25 — Role swap on `docgen-project` (user: "approve")
 

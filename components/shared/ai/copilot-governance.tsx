@@ -451,7 +451,7 @@ export function CopilotDataProtectionPage(_: { navigate: Navigate }) {
             <Stat
               value={data.dlpPolicy ? data.dlpPolicy.mode : 'Unable to verify'}
               label="DLP for Copilot"
-              sub={data.dlpPolicy ? `${data.dlpPolicy.matches30d} matches · ${data.dlpPolicy.blocked30d} blocked` : 'No Microsoft API: check Purview'}
+              sub={data.dlpPolicy ? `${data.dlpPolicy.matches30d} matches · ${data.dlpPolicy.blocked30d} blocked (7 days)` : 'Not read yet: Sync now'}
             />
             <Stat
               value={data.referencedFiles ? n(data.referencedFiles.labelled + data.referencedFiles.unlabelled) : 'Unavailable'}
@@ -471,6 +471,27 @@ export function CopilotDataProtectionPage(_: { navigate: Navigate }) {
                   </tr>
                 ))}
               </Table>
+            </Card>
+            <Card title="DLP matches (7 days, from the audit log)" className="xl:col-span-2">
+              {!data.dlpMatches || data.dlpMatches.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No DLP matches recorded. Policy settings can&apos;t be read by apps; this shows what your policies actually caught.
+                  Audit can take up to an hour to show a new match.
+                </p>
+              ) : (
+                <Table head={['Time', 'User', 'Where', 'Sensitive information', 'Policy', 'Outcome']} min={880}>
+                  {data.dlpMatches.map((m, i) => (
+                    <tr key={i} className="border-b border-border/60 last:border-0">
+                      <td className={cn(td, 'whitespace-nowrap text-muted-foreground')}>{time(m.time)}</td>
+                      <td className={td}>{m.user}</td>
+                      <td className={td}>{m.workload ?? '—'}</td>
+                      <td className={td}>{m.types.join(', ') || '—'}</td>
+                      <td className={cn(td, 'text-muted-foreground')}>{m.policies.join(', ') || '—'}</td>
+                      <td className={td}><ToneBadge tone={m.blocked ? 'danger' : 'warning'}>{m.blocked ? 'Blocked' : 'Matched'}</ToneBadge></td>
+                    </tr>
+                  ))}
+                </Table>
+              )}
             </Card>
             <Card title="Recommendations">
               <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm text-foreground">
