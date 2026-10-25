@@ -412,7 +412,7 @@ function AgentDetails({
                   {agent.platform === 'm365-copilot' ? 'Manage in the Microsoft 365 admin centre (Agents)' : `Open in ${PLATFORMS.find((p) => p.id === agent.platform)?.label}`}
                 </a>
               )}
-              {!agent.msId && (
+              {(agent.platform ?? 'renorys') === 'renorys' && (
                 <>
                   <div>
                     <h3 className="mb-2 text-sm font-semibold text-foreground">Provisioning</h3>

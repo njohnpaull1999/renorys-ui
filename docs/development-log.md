@@ -5914,6 +5914,14 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-25 — Foundry agent creation refused: wrong Azure role; simulated notices on failed agents fixed
+
+- **Refused:** "next demo agent foundry" was kept as a draft. Foundry: service principal `39271b48-…` "lacks the required data action `Microsoft.CognitiveServices/accounts/AIServices/agents/write`".
+- **Cause:** the *Azure AI Developer* role assigned under approval 3 grants `…/OpenAI/*`, Speech, ContentSafety and MaaS data actions, but **not AIServices agents**.
+- **Role comparison (read only):** *Cognitive Services Data Contributor (Preview)* grants data actions `Microsoft.CognitiveServices/*` only (no management actions, no key or secret listing). *Cognitive Services User* adds `listkeys` and `connections/listsecrets`.
+- **Proposed to the user, awaiting approval:** replace Azure AI Developer with Data Contributor on `docgen-project`.
+- **UI fix:** the simulated provisioning timeline and Copilot Studio notice now show only for "RENORYS only" agents, not for a Copilot or Foundry agent Microsoft refused (`agents-create.tsx`, `agents-manage.tsx`). `tsc` clean; design checker at the 2 known violations. Committed and pushed to `master`.
+
 ### 2026-10-25 — "Why DLP shows Unable to verify; I created a Copilot policy in Purview" (explained; usage-report bug fixed)
 
 - **DLP:** Microsoft Graph has no API that lists Purview DLP policies. They're readable only through Security & Compliance PowerShell (`Get-DlpCompliancePolicy`), or seen indirectly as DLP rule matches in audit or Activity Explorer. "Unable to verify" is correct; options were offered to the user.

@@ -183,7 +183,7 @@ export function CreateAgentPage({ navigate }: { navigate: Navigate }) {
               {created.platform === 'm365-copilot' ? 'Manage in the Microsoft 365 admin centre (Agents)' : `Open in ${PLATFORMS.find((p) => p.id === created.platform)?.label}`}
             </a>
           )}
-          {!created.msId && (
+          {(created.platform ?? 'renorys') === 'renorys' && (
             <>
               <ProvisioningTimeline steps={created.provisioning} />
               <CopilotStudioNotice />
