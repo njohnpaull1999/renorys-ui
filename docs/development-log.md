@@ -5938,7 +5938,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   2. `allowedForAll`/`allowedForSome` hadn't matched and showed as "not available"; they're now everyone / specific users and groups;
   3. declarative agents (`DeclarativeCopilots`) weren't recognised as agents; Copilot and Agent element kinds now count, while bots, tabs and connectors don't.
 - Tests were extended with the live values. Backend `pytest`: 828 passed, 22 skipped.
-- **Fix released:** committed and pushed to `master` (outcome below).
+- **Fix released:** `e11d1fb` was pushed to `master`; the API workflow succeeded. It takes effect at the next 10-minute sync.
 
 ### 2026-10-25 — `CopilotPackages.Read.All` approved and granted; Agent 365 source built and released
 
