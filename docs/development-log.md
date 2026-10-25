@@ -5926,7 +5926,19 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - backend `pytest`: 828 passed, 22 skipped;
   - `tsc`: clean;
   - design checker: the 2 known violations.
-- **Released:** committed and pushed to `master` (outcome below).
+- **Released:** `1c29ce1` was pushed to `master`; the API workflow and Vercel deployment succeeded.
+- **Live values logged at the 12:20 UTC sync** (counts only):
+  - `type`: firstParty 30, thirdParty 331;
+  - `platform`: "Not Available" 361;
+  - `requestStatus` and `requestType`: None 361;
+  - `availableTo`: allowedForAll 353, allowedForSome 8;
+  - `elementTypes`: DeclarativeCopilots 225, CustomEngineCopilots 94, Bots 157, ComposeExtensions 76, StaticTabs 73, ConfigurableTabs 42, AgentConnectors 58, AgentSkills 25, Activities 11, Extensions 6, ConvertedExchangeAddIn 6, MeetingExtensionDefinition 4, AgenticUserTemplates 4, Connectors 2.
+- **The values showed three wrong mappings, fixed straight away:**
+  1. `firstParty` had been treated as the organisation's own; it's now Microsoft, `thirdParty` is Partner, anything else is Organisation;
+  2. `allowedForAll`/`allowedForSome` hadn't matched and showed as "not available"; they're now everyone / specific users and groups;
+  3. declarative agents (`DeclarativeCopilots`) weren't recognised as agents; Copilot and Agent element kinds now count, while bots, tabs and connectors don't.
+- Tests were extended with the live values. Backend `pytest`: 828 passed, 22 skipped.
+- **Fix released:** committed and pushed to `master` (outcome below).
 
 ### 2026-10-25 — `CopilotPackages.Read.All` approved and granted; Agent 365 source built and released
 
