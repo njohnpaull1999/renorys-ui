@@ -409,7 +409,7 @@ function AgentDetails({
               )}
               {agent.msUrl && (
                 <a className="text-sm text-primary hover:underline" href={agent.msUrl} target="_blank" rel="noreferrer">
-                  Open in {PLATFORMS.find((p) => p.id === agent.platform)?.label}
+                  {agent.platform === 'm365-copilot' ? 'Manage in the Microsoft 365 admin centre (Agents)' : `Open in ${PLATFORMS.find((p) => p.id === agent.platform)?.label}`}
                 </a>
               )}
               {!agent.msId && (

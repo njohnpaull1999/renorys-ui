@@ -180,7 +180,7 @@ export function CreateAgentPage({ navigate }: { navigate: Navigate }) {
           </p>
           {created.msUrl && (
             <a className="text-sm text-primary hover:underline" href={created.msUrl} target="_blank" rel="noreferrer">
-              Open in {PLATFORMS.find((p) => p.id === created.platform)?.label}
+              {created.platform === 'm365-copilot' ? 'Manage in the Microsoft 365 admin centre (Agents)' : `Open in ${PLATFORMS.find((p) => p.id === created.platform)?.label}`}
             </a>
           )}
           {!created.msId && (
