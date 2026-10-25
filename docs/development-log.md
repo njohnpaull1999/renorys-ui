@@ -280,6 +280,13 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-25 · Security fix: every API router requires a signed-in user
+
+- **Found** while adding the Copilot routes: 35 routes never asked who was calling, so `AUTH_MODE=required` didn't cover them. Examples: `/audit`, `/users`, `/directory/principals`, `/migrations`, `/permission-scans`, `/requests`, `/governance/audit`, `/copilot/*`, `/catalog/*`. The live `/api/v1/audit` answered 200 without a token.
+- **Fix:** `current_user_upn` is now a router-level dependency for every API router in `main.py`. With `required`, every route needs a valid Entra token; `/health` and the separately token-protected `/admin` routes are unchanged.
+- **Test:** `tests/test_auth_everywhere.py` checks those routes return 401 with only the header under `required`, and that `/health` stays open.
+- **Rejected:** adding the dependency route by route, which is what let these through.
+
 ### 2026-10-23 · Create Agent creates real agents: Microsoft 365 Copilot (declarative) and Microsoft Foundry
 
 - **What:** Create Agent has "Where should it run?": Microsoft 365 Copilot (default), Microsoft Foundry, or RENORYS only. It also has an Instructions field.
@@ -5863,6 +5870,74 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-25 — Security fix released ahead of the Copilot work
+
+- Edited `services/api/app/main.py`; added `services/api/tests/test_auth_everywhere.py`.
+- Backend `pytest`: 814 passed, 22 skipped.
+- Committed only these files (the in-progress Copilot files stay out) and pushed to `master`. Outcome below.
+
+### 2026-10-25 — "Buy one licence" (Agent 365)
+
+- Purchases are the user's to make in their own account, so none was made.
+- Gave purchase and assignment steps (admin centre → Purchase services; assign to CloudAventa). The catalogue API will be re-tested once it's assigned.
+- Continuing with step 1 (live Copilot Governance) meanwhile.
+
+### 2026-10-25 — Approvals A and B applied (user: "approve a and b"); Agent 365 licensing question answered
+
+- **Graph application permissions** for "Polaris Workspace API" (service principal `39271b48-…`), granted with admin consent through the user's `az login`:
+  - `LicenseAssignment.Read.All`: app role assignment `SBsnOe-ObkeOd6-FJxcBI1FYPqjoBJ1AkSFdWnUodG8`;
+  - `AuditLogsQuery.Read.All`: app role assignment `SBsnOe-ObkeOd6-FJxcBI5259qagt9hKuY9nemO-BLs`.
+- **Agent 365 licensing** (web research, third-party summaries):
+  - per-user, about $15/user/month standalone, or in E7;
+  - one licence covers the agents a person uses, owns, sponsors or manages;
+  - E5 is a listed prerequisite.
+
+  Whether a single licence unlocks the tenant-wide catalogue API is not documented in the sources found.
+
+### 2026-10-25 — External brief pasted ("Complete the existing Copilot & Agent Governance capabilities"): gap analysis, no changes
+
+- The three documents it cites (`ai-agents-and-platform.md`, `renorisx-ai-architecture.md`, `renorisx-platform.md`) aren't in the repository. The repository was taken as the authority, as the brief itself says.
+- **Mapped to current state:**
+  - **done and live:** Entra token validation (`required`), the agent registry with AG rules, recertification and cost, real Copilot and Foundry agent creation, real environment provisioning with DLP;
+  - **blocked:** Agent 365 inventory and management. Graph answered "Customer must be licensed for Agent 365" on 2026-10-23, and the user decided not to buy it, which conflicts with the brief's P0;
+  - **pending approvals A and B:** live Copilot Governance;
+  - **not done:**
+    - Power Platform real inventory and the creation-restriction check;
+    - Notebook discovery (needs a proof of concept);
+    - knowledge-source and connector governance;
+    - creation-restriction status;
+    - a multi-tenant deployment.
+- **Asked the user:** keep Agent 365 out or trial it; approve A and B; confirm the order of work.
+
+### 2026-10-25 — "Concentrate on Copilot governance, implemented and synced with the tenant" (probed; plan and approvals requested)
+
+- **Probed (read only, through the user's `az login`):**
+  - `subscribedSkus` shows MICROSOFT_365_COPILOT_FOR_BUSINESS with 2 of 25 assigned;
+  - the Copilot usage reports and the Purview audit query API refused the CLI's delegated token (scopes the CLI lacks, not a tenant block);
+  - SharePoint admin refused the CLI token. RENORYS's app already uses the SharePoint admin API in production.
+- **Plan:** real sources per Copilot page:
+  - usage reports, already permitted via `Reports.Read.All`;
+  - CopilotInteraction audit;
+  - site oversharing from SharePoint site properties and permission scans;
+  - labels.
+
+  Plus rules CP-001 to CP-005, a "Hide from Copilot" action (Restricted Content Discovery via the SharePoint admin API), hourly sync and "Sync now". DLP-for-Copilot and Copilot Notebooks are shown honestly where no supported API exists.
+- **Approvals requested:**
+  - A: `LicenseAssignment.Read.All`;
+  - B: `AuditLogsQuery.Read.All`.
+
+  A user decision was also requested on concealed names in reports.
+- No changes made.
+
+### 2026-10-25 — "If there's no API, how does RENORYS set a Copilot agent's users?" (researched; options offered, nothing built)
+
+- **Researched:** `Update-M365TeamsApp -AppAssignmentType UsersAndGroups` is the supported way to set a Teams/Copilot app's availability. Microsoft lists `Get`/`Update-M365TeamsApp` as **not supported with application-based authentication**, so a service can't run it unattended. The underlying Teams admin API is undocumented and was rejected.
+- **Options offered:**
+  1. Secure by default: org-wide "custom apps not available by default" (a user action), plus a RENORYS admin task with the exact command and deep link, recorded on completion. Recertification asks owners to attest the audience, shown as "not machine-verifiable".
+  2. Steer strictly restricted agents to Foundry (Azure RBAC via the API) or Copilot Studio (security-group sharing, to be verified).
+  3. A stored admin account (not recommended; credentials and MFA).
+- Awaiting the user's choice. No changes made.
 
 ### 2026-10-23 — Real agent creation built and released (user: "yes" to building Copilot and Foundry creation)
 
