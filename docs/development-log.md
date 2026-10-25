@@ -5919,7 +5919,10 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - backend `pytest`: 826 passed, 22 skipped;
   - `tsc`: clean;
   - design checker: the 2 known violations.
-- **Released:** committed and pushed to `master` (outcome below).
+- **Released:** `9909754` was pushed to `master`.
+  - The API workflow succeeded, and so did the Vercel production deployment.
+  - **Live check** (Log Analytics; the CLI's App Insights extension failed with a local file-permission error, so the workspace was queried over REST): the 12:00 UTC tenant sync logged `Agent 365 catalogue: 361 package(s)`, with fields `agentIdentityId, appId, assetId, availableTo, createdDateTime, deployedTo, displayName, elementTypes, governanceMetadata, id, isBlocked, lastModifiedDateTime, longDescription, manifestId, manifestVersion, ownerId, platform, publisher, requestStatus, requestType, shortDescription, supportedHosts, type, version`. `reconcile_archive` succeeded (85 s), and no discovery or Copilot sync failures were logged.
+  - **Follow-up offered:** owners from `ownerId`, pending approvals from `requestStatus`, separating Microsoft or partner agents from organisation agents via `type`/`publisher`, and linking `agentIdentityId`.
 
 ### 2026-10-25 — Agent 365 trial started by the user; catalogue API re-tested
 
