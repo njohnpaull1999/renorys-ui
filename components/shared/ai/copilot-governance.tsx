@@ -2,12 +2,13 @@
 
 /**
  * Copilot Governance: Overview, Access & Sharing, Copilot Notebooks, Data
- * Protection, Usage & Audit and Policy Violations. Test data until the
- * Microsoft 365 connections exist; every page says so.
+ * Protection, Usage & Audit and Policy Violations. Live from the tenant when
+ * the service is connected (synced hourly, or Sync now); figures Microsoft
+ * doesn't expose are shown as unavailable, never as zero.
  */
 
-import type { ReactNode } from 'react'
-import { ArrowRight, CircleAlert, CircleCheck } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { ArrowRight, CircleAlert, CircleCheck, Eye, EyeOff, Loader2, RefreshCw } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useApi } from '@/hooks/use-api'
@@ -18,7 +19,10 @@ import {
   getCopilotOverview,
   getCopilotUsage,
   getCopilotViolations,
+  setCopilotSiteVisibility,
+  syncCopilot,
 } from '@/lib/api/copilot'
+import { ApiError } from '@/lib/api/client'
 import { BrandImage, type BrandArt } from '@/components/shared/brand-image'
 import { ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
@@ -108,22 +112,151 @@ export function Table({ head, children, min = 720 }: { head: string[]; children:
 
 export const td = 'px-3 py-2.5 first:pl-0'
 
+/* ---------------------------------------------------------------- live data helpers */
+
+const STATUS_LABEL: Record<string, string> = {
+  live: 'Live',
+  error: 'Error',
+  'not-connected': 'Not connected',
+  'not-synced': 'Not synced',
+  unsupported: 'Unsupported',
+  pending: 'Running',
+}
+const STATUS_TONE: Record<string, Tone> = {
+  live: 'success',
+  error: 'danger',
+  'not-connected': 'neutral',
+  'not-synced': 'neutral',
+  unsupported: 'neutral',
+  pending: 'info',
+}
+const SOURCE_NAMES: Record<string, string> = {
+  licences: 'Licences',
+  usage: 'Usage reports',
+  sites: 'SharePoint sites',
+  audit: 'Interaction audit',
+  notebooks: 'Notebooks',
+  dlp: 'DLP',
+  retention: 'Retention',
+}
+
+/** A figure, or "Unavailable" when Microsoft doesn't expose it to apps. */
+const val = (v: number | null | undefined, suffix = '') => (v === null || v === undefined ? 'Unavailable' : `${n(v)}${suffix}`)
+
+/** Where the page's data came from: when it was synced, each source's state, and Sync now. */
+function SyncBar({
+  data,
+  onSynced,
+}: {
+  data: { source: string; syncedAt?: string | null; availability?: Record<string, { status: string; detail: string }> }
+  onSynced: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (data.source !== 'live') {
+    return (
+      <p className="rounded-lg border border-warning/30 bg-warning-muted/40 px-3 py-2 text-sm text-foreground">
+        Test data: this service has no Microsoft 365 connection, so nothing here is from your tenant.
+      </p>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-card px-4 py-3 shadow-xs" data-testid="copilot-sync">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">
+          {data.syncedAt ? `Synced from your tenant ${time(data.syncedAt)}.` : 'Not synchronised yet.'} Refreshes hourly.
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          className="ml-auto"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            setError(null)
+            try {
+              await syncCopilot()
+              onSynced()
+            } catch (c) {
+              setError(c instanceof ApiError ? c.message : "Couldn't synchronise just now.")
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          {busy ? <Loader2 className="animate-spin" aria-hidden /> : <RefreshCw aria-hidden />}
+          Sync now
+        </Button>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {Object.entries(data.availability ?? {}).map(([key, part]) => (
+          <span key={key} title={part.detail || undefined}>
+            <ToneBadge tone={STATUS_TONE[part.status] ?? 'neutral'}>
+              {SOURCE_NAMES[key] ?? key}: {STATUS_LABEL[part.status] ?? part.status}
+            </ToneBadge>
+          </span>
+        ))}
+      </div>
+      {Object.entries(data.availability ?? {})
+        .filter(([, p]) => p.status === 'error' || p.status === 'not-connected' || p.status === 'pending')
+        .map(([key, p]) => (
+          <p key={key} className="text-xs text-muted-foreground">
+            {SOURCE_NAMES[key] ?? key}: {p.detail}
+          </p>
+        ))}
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </div>
+  )
+}
+
+/** Hide a site from Copilot (Restricted Content Discovery), or show it again. */
+function VisibilityButton({ siteUrl, hidden, onDone }: { siteUrl: string; hidden: boolean; onDone: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <Button
+        size="sm"
+        variant={hidden ? 'outline' : 'default'}
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true)
+          setError(null)
+          try {
+            await setCopilotSiteVisibility(siteUrl, !hidden)
+            onDone()
+          } catch (c) {
+            setError(c instanceof ApiError ? c.message : "Couldn't change it just now.")
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        {busy ? <Loader2 className="animate-spin" aria-hidden /> : hidden ? <Eye aria-hidden /> : <EyeOff aria-hidden />}
+        {hidden ? 'Show to Copilot' : 'Hide from Copilot'}
+      </Button>
+      {error && <span className="text-xs text-destructive">{error}</span>}
+    </span>
+  )
+}
+
 /* ---------------------------------------------------------------- overview */
 
 export function CopilotOverviewPage({ navigate }: { navigate: Navigate }) {
-  const { data } = useApi(getCopilotOverview)
+  const { data, refresh } = useApi(getCopilotOverview)
   return (
     <Frame title="Copilot governance" description="Who uses Microsoft 365 Copilot, what it can reach, and whether its use stays within policy." note={data?.note}>
       {!data ? (
         <Loading />
       ) : (
         <>
+          <SyncBar data={data} onSynced={refresh} />
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <Stat value={n(data.licensedUsers)} label="Licensed users" />
-            <Stat value={n(data.activeUsers30d)} label="Active (30 days)" sub={`${data.adoptionPercent}% adoption`} />
-            <Stat value={data.notebooks} label="Copilot Notebooks" sub={`${data.sharedNotebooks} shared`} />
-            <Stat value={`${data.labelCoveragePercent}%`} label="Label coverage" sub="of content Copilot referenced" />
-            <Stat value={data.oversharedSites} label="High-risk overshared sites" danger={data.oversharedSites > 0} sub={data.oversharedSites ? 'Copilot can reach them' : undefined} />
+            <Stat value={val(data.licensedUsers)} label="Licensed users" />
+            <Stat value={val(data.activeUsers30d)} label="Active (30 days)" sub={data.adoptionPercent === null ? undefined : `${data.adoptionPercent}% adoption`} />
+            <Stat value={val(data.notebooks)} label="Copilot Notebooks" sub={data.notebooks === null ? 'Not exposed to apps' : `${data.sharedNotebooks} shared`} />
+            <Stat value={val(data.labelCoveragePercent, '%')} label="Label coverage" sub="of SharePoint sites" />
+            <Stat value={val(data.oversharedSites)} label="Overshared sites" danger={(data.oversharedSites ?? 0) > 0} sub={data.oversharedSites ? 'Copilot can reach them' : undefined} />
             <Stat value={data.openViolations} label="Open violations" sub={`${data.highViolations} high`} danger={data.highViolations > 0} />
           </div>
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -139,7 +272,7 @@ export function CopilotOverviewPage({ navigate }: { navigate: Navigate }) {
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
                         {r.check}
-                        <ToneBadge tone={r.ok ? 'success' : 'warning'}>{r.state}</ToneBadge>
+                        <ToneBadge tone={r.ok ? 'success' : 'warning'}>{STATUS_LABEL[r.state] ?? r.state}</ToneBadge>
                       </span>
                       <span className="text-xs text-muted-foreground">{r.detail}</span>
                     </span>
@@ -147,15 +280,19 @@ export function CopilotOverviewPage({ navigate }: { navigate: Navigate }) {
                 ))}
               </ul>
             </Card>
-            <Card title="Most used apps (30 days)">
-              <ul className="flex flex-col gap-3">
-                {data.topApps.map((a) => (
-                  <li key={a.app} className="flex flex-col gap-1 text-sm">
-                    <span className="flex justify-between"><span className="text-foreground">{a.app}</span><span className="text-muted-foreground tabular-nums">{n(a.interactions)}</span></span>
-                    <Bar value={a.interactions} max={data.topApps[0].interactions} />
-                  </li>
-                ))}
-              </ul>
+            <Card title="Copilot users by app (30 days)">
+              {data.topApps.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No Copilot activity reported yet.</p>
+              ) : (
+                <ul className="flex flex-col gap-3">
+                  {data.topApps.map((a) => (
+                    <li key={a.app} className="flex flex-col gap-1 text-sm">
+                      <span className="flex justify-between"><span className="text-foreground">{a.app}</span><span className="text-muted-foreground tabular-nums">{n(a.interactions)}</span></span>
+                      <Bar value={a.interactions} max={data.topApps[0].interactions} />
+                    </li>
+                  ))}
+                </ul>
+              )}
               <div className="mt-auto flex flex-wrap gap-2 pt-2">
                 <Button size="sm" variant="outline" onClick={() => navigate('copilot-violations')}>Policy violations <ArrowRight data-icon="inline-end" /></Button>
                 <Button size="sm" variant="outline" onClick={() => navigate('copilot-access')}>Access &amp; sharing <ArrowRight data-icon="inline-end" /></Button>
@@ -171,54 +308,80 @@ export function CopilotOverviewPage({ navigate }: { navigate: Navigate }) {
 /* -------------------------------------------------------- access & sharing */
 
 export function CopilotAccessPage(_: { navigate: Navigate }) {
-  const { data } = useApi(getCopilotAccess)
+  const { data, refresh } = useApi(getCopilotAccess)
+  const live = data?.source === 'live'
   return (
-    <Frame title="Access & sharing" description="Copilot licences, adoption by division, and the content Copilot can reach through oversharing." note={data?.note}>
+    <Frame title="Access & sharing" description="Copilot licences, adoption by department, and the SharePoint content Copilot can reach through oversharing." note={data?.note}>
       {!data ? (
         <Loading />
       ) : (
         <>
+          <SyncBar data={data} onSynced={refresh} />
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat value={n(data.licences.assigned)} label="Licences assigned" sub={data.licences.sku} />
-            <Stat value={n(data.licences.available)} label="Licences available" />
-            <Stat value={data.restrictedSearch.enabled ? 'On' : 'Off'} label="Restricted SharePoint Search" sub={data.restrictedSearch.enabled ? `${data.restrictedSearch.allowedSites} allowed sites` : 'All reachable sites'} danger={!data.restrictedSearch.enabled} />
-            <Stat value={data.excludedSites.length} label="Sites excluded from Copilot" />
+            <Stat value={val(data.licences?.assigned)} label="Licences assigned" sub={data.licences?.sku} />
+            <Stat value={val(data.licences?.available)} label="Licences available" />
+            <Stat value={data.oversharedSites.length} label="Overshared sites" danger={data.oversharedSites.some((s) => s.risk === 'High')} />
+            <Stat value={data.excludedSites.length} label="Hidden from Copilot" />
           </div>
-          <Card title="Licences and adoption by division">
-            <Table head={['Division', 'Licensed', 'Active (30 days)', 'Adoption']} min={560}>
-              {data.byDivision.map((d) => (
-                <tr key={d.code} className="border-b border-border/60 last:border-0">
-                  <td className={td}>{d.division} <span className="text-muted-foreground">({d.code})</span></td>
-                  <td className={cn(td, 'tabular-nums')}>{d.licensed}</td>
-                  <td className={cn(td, 'tabular-nums')}>{d.active30d}</td>
-                  <td className={cn(td, 'w-48')}>
-                    <span className="flex items-center gap-2"><Bar value={d.adoptionPercent} max={100} /><span className="w-10 text-right tabular-nums">{d.adoptionPercent}%</span></span>
-                  </td>
-                </tr>
-              ))}
-            </Table>
+          <Card title="Licences and adoption by department">
+            {data.byDivision.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No licensed users reported.</p>
+            ) : (
+              <Table head={['Department', 'Licensed', 'Active (30 days)', 'Adoption']} min={560}>
+                {data.byDivision.map((d) => (
+                  <tr key={d.code} className="border-b border-border/60 last:border-0">
+                    <td className={td}>{d.division}</td>
+                    <td className={cn(td, 'tabular-nums')}>{d.licensed}</td>
+                    <td className={cn(td, 'tabular-nums')}>{d.active30d}</td>
+                    <td className={cn(td, 'w-48')}>
+                      <span className="flex items-center gap-2"><Bar value={d.adoptionPercent} max={100} /><span className="w-10 text-right tabular-nums">{d.adoptionPercent}%</span></span>
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            )}
           </Card>
           <Card title="Overshared sites Copilot can reach">
-            <p className="text-xs text-muted-foreground">{data.restrictedSearch.detail}</p>
-            <Table head={['Site', 'Shared with', 'Files', 'Sensitive files', 'Risk', 'Owner']}>
-              {data.oversharedSites.map((s) => (
-                <tr key={s.site} className="border-b border-border/60 last:border-0">
-                  <td className={cn(td, 'font-medium text-foreground')}>{s.site}</td>
-                  <td className={cn(td, 'text-muted-foreground')}>{s.audience}</td>
-                  <td className={cn(td, 'tabular-nums')}>{n(s.files)}</td>
-                  <td className={cn(td, 'tabular-nums', s.sensitiveFiles && 'text-destructive')}>{s.sensitiveFiles}</td>
-                  <td className={td}><ToneBadge tone={SEVERITY[s.risk]}>{s.risk}</ToneBadge></td>
-                  <td className={cn(td, 'text-muted-foreground')}>{s.owner}</td>
-                </tr>
-              ))}
-            </Table>
+            <p className="text-xs text-muted-foreground">
+              Sites open to Everyone, guests or external sharing. Hiding a site from Copilot keeps it working for its members but
+              stops Copilot and organisation-wide search surfacing it (Restricted Content Discovery).
+            </p>
+            {data.oversharedSites.length === 0 ? (
+              <p className="flex items-center gap-2 text-sm text-foreground"><CircleCheck className="size-4 text-success" aria-hidden />No overshared sites found.</p>
+            ) : (
+              <Table head={['Site', 'Label', 'Open to', 'Risk', 'Owner', '']} min={900}>
+                {data.oversharedSites.map((s) => (
+                  <tr key={s.site} className="border-b border-border/60 last:border-0">
+                    <td className={cn(td, 'font-medium text-foreground')}>
+                      {s.title ?? s.site}
+                      <div className="text-xs font-normal break-all text-muted-foreground">{s.site}</div>
+                    </td>
+                    <td className={td}>{s.label ? <ToneBadge tone="governance">{s.label}</ToneBadge> : <ToneBadge tone="warning">No label</ToneBadge>}</td>
+                    <td className={cn(td, 'text-muted-foreground')}>{s.audience}</td>
+                    <td className={td}><ToneBadge tone={SEVERITY[s.risk]}>{s.risk}</ToneBadge></td>
+                    <td className={cn(td, 'text-muted-foreground')}>{s.owner}</td>
+                    <td className={td}>{live && <VisibilityButton siteUrl={s.site} hidden={false} onDone={refresh} />}</td>
+                  </tr>
+                ))}
+              </Table>
+            )}
           </Card>
-          <Card title="Excluded from Copilot">
-            <ul className="flex flex-col gap-1.5 text-sm">
-              {data.excludedSites.map((s) => (
-                <li key={s.site} className="flex flex-wrap justify-between gap-2"><span className="font-medium text-foreground">{s.site}</span><span className="text-muted-foreground">{s.reason} · since {date(s.since)}</span></li>
-              ))}
-            </ul>
+          <Card title="Hidden from Copilot">
+            {data.excludedSites.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No sites are hidden from Copilot.</p>
+            ) : (
+              <ul className="flex flex-col gap-2 text-sm">
+                {data.excludedSites.map((s) => (
+                  <li key={s.site} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium break-all text-foreground">{s.site}</span>
+                    <span className="flex items-center gap-3">
+                      <span className="text-muted-foreground">{s.reason}{s.since ? ` · since ${date(s.since)}` : ''}</span>
+                      {live && <VisibilityButton siteUrl={s.site} hidden onDone={refresh} />}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
         </>
       )}
@@ -229,38 +392,43 @@ export function CopilotAccessPage(_: { navigate: Navigate }) {
 /* -------------------------------------------------------------- notebooks */
 
 export function CopilotNotebooksPage(_: { navigate: Navigate }) {
-  const { data } = useApi(getCopilotNotebooks)
+  const { data, refresh } = useApi(getCopilotNotebooks)
   const rows = data?.notebooks ?? []
+  const notice = data?.availability?.notebooks
   return (
     <Frame title="Copilot Notebooks" description="Notebooks people build with Copilot: what they reference, who they're shared with, and how they're labelled." note={data?.note}>
       {!data ? (
         <Loading />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat value={rows.length} label="Notebooks" />
-            <Stat value={rows.filter((r) => r.sharedWith > 0).length} label="Shared" />
-            <Stat value={rows.filter((r) => r.externalShared).length} label="Shared externally" danger={rows.some((r) => r.externalShared)} />
-            <Stat value={rows.filter((r) => !r.sensitivity).length} label="Unlabelled" danger={rows.some((r) => !r.sensitivity)} />
-          </div>
-          <Card title="Notebooks">
-            <Table head={['Notebook', 'Owner', 'Pages', 'References', 'Shared with', 'Sensitivity', 'Last modified']} min={860}>
-              {rows.map((r) => (
-                <tr key={r.id} className="border-b border-border/60 last:border-0">
-                  <td className={cn(td, 'font-medium text-foreground')}>
-                    {r.name}
-                    {r.externalShared && <ToneBadge tone="danger" className="ml-2">External</ToneBadge>}
-                  </td>
-                  <td className={cn(td, 'text-muted-foreground')}>{r.owner}</td>
-                  <td className={cn(td, 'tabular-nums')}>{r.pages}</td>
-                  <td className={cn(td, 'tabular-nums')}>{r.references}</td>
-                  <td className={cn(td, 'tabular-nums')}>{r.sharedWith || '—'}</td>
-                  <td className={td}>{r.sensitivity ? <ToneBadge tone="governance">{r.sensitivity}</ToneBadge> : <ToneBadge tone="warning">Unlabelled</ToneBadge>}</td>
-                  <td className={cn(td, 'text-muted-foreground')}>{date(r.lastModified)}</td>
-                </tr>
-              ))}
-            </Table>
-          </Card>
+          <SyncBar data={data} onSynced={refresh} />
+          {notice?.status === 'unsupported' ? (
+            <Card title="Not available from Microsoft yet">
+              <p className="text-sm text-foreground">{notice.detail}</p>
+              <p className="text-xs text-muted-foreground">
+                RENORYS won&apos;t show notebooks it can&apos;t verify, and won&apos;t report them as compliant.
+              </p>
+            </Card>
+          ) : (
+            <Card title="Notebooks">
+              <Table head={['Notebook', 'Owner', 'Pages', 'References', 'Shared with', 'Sensitivity', 'Last modified']} min={860}>
+                {rows.map((r) => (
+                  <tr key={r.id} className="border-b border-border/60 last:border-0">
+                    <td className={cn(td, 'font-medium text-foreground')}>
+                      {r.name}
+                      {r.externalShared && <ToneBadge tone="danger" className="ml-2">External</ToneBadge>}
+                    </td>
+                    <td className={cn(td, 'text-muted-foreground')}>{r.owner}</td>
+                    <td className={cn(td, 'tabular-nums')}>{r.pages}</td>
+                    <td className={cn(td, 'tabular-nums')}>{r.references}</td>
+                    <td className={cn(td, 'tabular-nums')}>{r.sharedWith || '—'}</td>
+                    <td className={td}>{r.sensitivity ? <ToneBadge tone="governance">{r.sensitivity}</ToneBadge> : <ToneBadge tone="warning">Unlabelled</ToneBadge>}</td>
+                    <td className={cn(td, 'text-muted-foreground')}>{date(r.lastModified)}</td>
+                  </tr>
+                ))}
+              </Table>
+            </Card>
+          )}
         </>
       )}
     </Frame>
@@ -270,31 +438,39 @@ export function CopilotNotebooksPage(_: { navigate: Navigate }) {
 /* -------------------------------------------------------- data protection */
 
 export function CopilotDataProtectionPage(_: { navigate: Navigate }) {
-  const { data } = useApi(getCopilotDataProtection)
+  const { data, refresh } = useApi(getCopilotDataProtection)
   return (
     <Frame title="Data protection" description="Sensitivity labels, DLP for Copilot, retention and audit for Copilot interactions." note={data?.note}>
       {!data ? (
         <Loading />
       ) : (
         <>
+          <SyncBar data={data} onSynced={refresh} />
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat value={`${data.labelCoveragePercent}%`} label="Label coverage" sub={`${n(data.referencedFiles.unlabelled)} unlabelled files referenced`} danger />
-            <Stat value={data.dlpPolicy.mode} label="DLP for Copilot" sub={`${data.dlpPolicy.matches30d} matches · ${data.dlpPolicy.blocked30d} blocked (30 days)`} danger={data.dlpPolicy.mode !== 'On'} />
-            <Stat value={data.retention.enabled ? 'On' : 'Off'} label="Interaction retention" sub={data.retention.policy} />
-            <Stat value={data.audit.enabled ? 'On' : 'Off'} label="Interaction audit" sub={`${data.audit.retentionDays}-day retention`} />
+            <Stat value={val(data.labelCoveragePercent, '%')} label="Label coverage" sub="of SharePoint sites" />
+            <Stat
+              value={data.dlpPolicy ? data.dlpPolicy.mode : 'Unable to verify'}
+              label="DLP for Copilot"
+              sub={data.dlpPolicy ? `${data.dlpPolicy.matches30d} matches · ${data.dlpPolicy.blocked30d} blocked` : 'No Microsoft API: check Purview'}
+            />
+            <Stat
+              value={data.referencedFiles ? n(data.referencedFiles.labelled + data.referencedFiles.unlabelled) : 'Unavailable'}
+              label="Files Copilot referenced (7 days)"
+              sub={data.referencedFiles ? `${n(data.referencedFiles.unlabelled)} unlabelled` : undefined}
+              danger={(data.referencedFiles?.unlabelled ?? 0) > 0}
+            />
+            <Stat value={data.audit.enabled ? 'On' : 'Not read'} label="Interaction audit" sub={data.audit.retentionDays ? `${data.audit.retentionDays}-day retention` : undefined} />
           </div>
           <div className="grid gap-4 xl:grid-cols-2">
-            <Card title="Labels and Copilot">
-              <Table head={['Label', 'Files', 'Copilot use']} min={420}>
+            <Card title="Sensitivity labels on sites">
+              <Table head={['Label', 'Sites']} min={320}>
                 {data.labels.map((l) => (
                   <tr key={l.label} className="border-b border-border/60 last:border-0">
-                    <td className={td}><ToneBadge tone="governance">{l.label}</ToneBadge></td>
+                    <td className={td}>{l.label === 'No label' ? <ToneBadge tone="warning">No label</ToneBadge> : <ToneBadge tone="governance">{l.label}</ToneBadge>}</td>
                     <td className={cn(td, 'tabular-nums')}>{n(l.files)}</td>
-                    <td className={cn(td, 'text-muted-foreground')}>{l.copilotUse}</td>
                   </tr>
                 ))}
               </Table>
-              <p className="text-xs text-muted-foreground">DLP policy: {data.dlpPolicy.name}</p>
             </Card>
             <Card title="Recommendations">
               <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm text-foreground">
@@ -302,6 +478,9 @@ export function CopilotDataProtectionPage(_: { navigate: Navigate }) {
                   <li key={r}>{r}</li>
                 ))}
               </ol>
+              <a className="text-sm text-primary hover:underline" href="https://purview.microsoft.com/datalossprevention/policies" target="_blank" rel="noreferrer">
+                Open DLP policies in Microsoft Purview
+              </a>
             </Card>
           </div>
         </>
@@ -313,49 +492,62 @@ export function CopilotDataProtectionPage(_: { navigate: Navigate }) {
 /* ------------------------------------------------------------ usage & audit */
 
 export function CopilotUsagePage(_: { navigate: Navigate }) {
-  const { data } = useApi(getCopilotUsage)
+  const { data, refresh } = useApi(getCopilotUsage)
   const max = Math.max(1, ...(data?.activeUsersDaily.map((d) => d.activeUsers) ?? [1]))
   return (
-    <Frame title="Usage & audit" description="Daily Copilot activity, use by app, and the Copilot interaction audit trail." note={data?.note}>
+    <Frame title="Usage & audit" description="Daily Copilot activity, use by app, and the Copilot interaction audit trail (who, when, which app and which files: never prompt text)." note={data?.note}>
       {!data ? (
         <Loading />
       ) : (
         <>
+          <SyncBar data={data} onSynced={refresh} />
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <Card title="Active users per day (14 days)">
-              <div className="flex h-40 items-end gap-1.5" role="img" aria-label="Active users per day">
-                {data.activeUsersDaily.map((d) => (
-                  <div key={d.date} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${date(d.date)}: ${d.activeUsers} active users`}>
-                    <span className="w-full rounded-t-md bg-primary/80" style={{ height: `${(d.activeUsers / max) * 100}%` }} />
-                    <span className="text-[10px] text-muted-foreground">{d.date.slice(8, 10)}</span>
-                  </div>
-                ))}
-              </div>
+            <Card title="Active users per day">
+              {data.activeUsersDaily.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No daily activity reported yet.</p>
+              ) : (
+                <div className="flex h-40 items-end gap-1.5" role="img" aria-label="Active users per day">
+                  {data.activeUsersDaily.map((d) => (
+                    <div key={d.date} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${date(d.date)}: ${d.activeUsers} active users`}>
+                      <span className="w-full rounded-t-md bg-primary/80" style={{ height: `${(d.activeUsers / max) * 100}%` }} />
+                      <span className="text-[10px] text-muted-foreground">{d.date.slice(8, 10)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </Card>
-            <Card title="Interactions by app (30 days)">
-              <ul className="flex flex-col gap-3">
-                {data.byApp.map((a) => (
-                  <li key={a.app} className="flex flex-col gap-1 text-sm">
-                    <span className="flex justify-between"><span>{a.app}</span><span className="text-muted-foreground tabular-nums">{n(a.interactions)}</span></span>
-                    <Bar value={a.interactions} max={data.byApp[0].interactions} />
-                  </li>
-                ))}
-              </ul>
+            <Card title="Copilot users by app (30 days)">
+              {data.byApp.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No Copilot activity reported yet.</p>
+              ) : (
+                <ul className="flex flex-col gap-3">
+                  {data.byApp.map((a) => (
+                    <li key={a.app} className="flex flex-col gap-1 text-sm">
+                      <span className="flex justify-between"><span>{a.app}</span><span className="text-muted-foreground tabular-nums">{n(a.interactions)}</span></span>
+                      <Bar value={a.interactions} max={data.byApp[0].interactions} />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Card>
           </div>
-          <Card title="Audit trail">
-            <Table head={['Time', 'User', 'App', 'Action', 'Resources', 'Sensitivity']} min={820}>
-              {data.auditEvents.map((e, i) => (
-                <tr key={i} className="border-b border-border/60 last:border-0">
-                  <td className={cn(td, 'whitespace-nowrap text-muted-foreground')}>{time(e.time)}</td>
-                  <td className={td}>{e.user}</td>
-                  <td className={td}>{e.app}</td>
-                  <td className={cn(td, 'text-muted-foreground')}>{e.action}</td>
-                  <td className={td}>{e.resources}</td>
-                  <td className={td}>{e.sensitivity ? <ToneBadge tone="governance">{e.sensitivity}</ToneBadge> : '—'}</td>
-                </tr>
-              ))}
-            </Table>
+          <Card title="Audit trail (7 days)">
+            {data.auditEvents.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No Copilot interactions recorded yet, or the audit query is still running.</p>
+            ) : (
+              <Table head={['Time', 'User', 'App', 'Action', 'Resources', 'Sensitivity']} min={820}>
+                {data.auditEvents.map((e, i) => (
+                  <tr key={i} className="border-b border-border/60 last:border-0">
+                    <td className={cn(td, 'whitespace-nowrap text-muted-foreground')}>{time(e.time)}</td>
+                    <td className={td}>{e.user}</td>
+                    <td className={td}>{e.app}</td>
+                    <td className={cn(td, e.action === 'Jailbreak attempt' ? 'text-destructive' : 'text-muted-foreground')}>{e.action}</td>
+                    <td className={td}>{e.resources}</td>
+                    <td className={td}>{e.sensitivity ? <ToneBadge tone="governance">{e.sensitivity}</ToneBadge> : '—'}</td>
+                  </tr>
+                ))}
+              </Table>
+            )}
           </Card>
         </>
       )}
@@ -366,32 +558,46 @@ export function CopilotUsagePage(_: { navigate: Navigate }) {
 /* ---------------------------------------------------------- policy violations */
 
 export function CopilotViolationsPage(_: { navigate: Navigate }) {
-  const { data } = useApi(getCopilotViolations)
+  const { data, refresh } = useApi(getCopilotViolations)
   const rows = data?.violations ?? []
+  const live = data?.source === 'live'
   return (
-    <Frame title="Copilot policy violations" description="Copilot and notebook activity that broke a governance or data protection rule." note={data?.note}>
+    <Frame title="Copilot policy violations" description="Copilot oversharing, sensitive-content use, jailbreak attempts and unused licences (rules CP-001 to CP-005)." note={data?.note}>
       {!data ? (
         <Loading />
       ) : (
         <>
+          <SyncBar data={data} onSynced={refresh} />
           <div className="grid grid-cols-3 gap-3">
-            <Stat value={rows.filter((r) => r.status === 'Open').length} label="Open" danger />
-            <Stat value={rows.filter((r) => r.status === 'Investigating').length} label="Investigating" />
-            <Stat value={rows.filter((r) => r.status === 'Resolved').length} label="Resolved" />
+            <Stat value={rows.filter((r) => r.severity === 'High').length} label="High" danger={rows.some((r) => r.severity === 'High')} />
+            <Stat value={rows.filter((r) => r.severity === 'Medium').length} label="Medium" />
+            <Stat value={rows.filter((r) => r.severity === 'Low').length} label="Low" />
           </div>
           <Card title="Violations">
-            <Table head={['Rule', 'Subject', 'Owner', 'Severity', 'Detected', 'Status']} min={880}>
-              {rows.map((v) => (
-                <tr key={v.id} className="border-b border-border/60 last:border-0">
-                  <td className={cn(td, 'font-medium text-foreground')}>{v.rule}</td>
-                  <td className={td}>{v.subject}</td>
-                  <td className={cn(td, 'text-muted-foreground')}>{v.owner}</td>
-                  <td className={td}><ToneBadge tone={SEVERITY[v.severity]}>{v.severity}</ToneBadge></td>
-                  <td className={cn(td, 'whitespace-nowrap text-muted-foreground')}>{date(v.detected)}</td>
-                  <td className={td}><ToneBadge tone={VSTATUS[v.status]}>{v.status}</ToneBadge></td>
-                </tr>
-              ))}
-            </Table>
+            {rows.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {live ? 'No violations in what RENORYS could read. Sources marked unavailable above are not checked.' : 'No violations.'}
+              </p>
+            ) : (
+              <Table head={['Rule', 'Subject', 'Owner', 'Severity', 'Detected', '']} min={960}>
+                {rows.map((v) => (
+                  <tr key={v.id} className="border-b border-border/60 last:border-0">
+                    <td className={cn(td, 'font-medium text-foreground')}>{v.rule}</td>
+                    <td className={td}>{v.subject}</td>
+                    <td className={cn(td, 'text-muted-foreground')}>{v.owner}</td>
+                    <td className={td}><ToneBadge tone={SEVERITY[v.severity]}>{v.severity}</ToneBadge></td>
+                    <td className={cn(td, 'whitespace-nowrap text-muted-foreground')}>{date(v.detected)}</td>
+                    <td className={td}>
+                      {live && v.siteUrl ? (
+                        <VisibilityButton siteUrl={v.siteUrl} hidden={false} onDone={refresh} />
+                      ) : (
+                        <ToneBadge tone={VSTATUS[v.status]}>{v.status}</ToneBadge>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            )}
           </Card>
         </>
       )}

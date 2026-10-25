@@ -1,35 +1,54 @@
 /**
- * Copilot Governance (services/api/app/providers/copilot_governance.py).
- * Test data until the Copilot reporting, Purview and SharePoint Advanced
- * Management connections exist; every response carries `source` and `note`.
+ * Copilot Governance (services/api/app/api/routes/copilot.py).
+ *
+ * Live from the tenant when the service has Microsoft credentials: pages are
+ * built from a snapshot synced hourly (or with Sync now). A figure Microsoft
+ * doesn't expose to apps is `null` and shown as unavailable, never as 0; each
+ * response's `availability` says, per source, whether it was read and why not.
+ * Without credentials (local runs) the responses are labelled test data.
  */
 import { request, v1 } from '@/lib/api/client'
+
+export type PartStatus = 'live' | 'error' | 'not-connected' | 'not-synced' | 'unsupported' | 'pending'
 
 interface Sourced {
   source: 'demo' | 'live'
   note: string
+  syncedAt?: string | null
+  availability?: Record<string, { status: PartStatus; detail: string }>
 }
 
 export interface CopilotOverview extends Sourced {
-  licensedUsers: number
-  activeUsers30d: number
-  adoptionPercent: number
-  notebooks: number
-  sharedNotebooks: number
-  labelCoveragePercent: number
+  licensedUsers: number | null
+  activeUsers30d: number | null
+  adoptionPercent: number | null
+  notebooks: number | null
+  sharedNotebooks: number | null
+  labelCoveragePercent: number | null
   openViolations: number
   highViolations: number
-  oversharedSites: number
+  oversharedSites: number | null
   topApps: { app: string; interactions: number }[]
   readiness: { check: string; state: string; ok: boolean; detail: string }[]
 }
 
+export interface OversharedSite {
+  site: string
+  title?: string
+  audience: string
+  files: number | null
+  sensitiveFiles: number | null
+  risk: 'High' | 'Medium' | 'Low'
+  owner: string
+  label?: string | null
+}
+
 export interface CopilotAccess extends Sourced {
-  licences: { assigned: number; available: number; sku: string }
+  licences: { assigned: number; available: number; sku: string } | null
   byDivision: { code: string; division: string; licensed: number; active30d: number; adoptionPercent: number }[]
-  restrictedSearch: { enabled: boolean; allowedSites: number; detail: string }
-  excludedSites: { site: string; reason: string; since: string }[]
-  oversharedSites: { site: string; audience: string; files: number; sensitiveFiles: number; risk: 'High' | 'Medium' | 'Low'; owner: string }[]
+  restrictedSearch: { enabled: boolean; allowedSites: number; detail: string } | null
+  excludedSites: { site: string; reason: string; since: string | null }[]
+  oversharedSites: OversharedSite[]
 }
 
 export interface CopilotNotebook {
@@ -45,12 +64,12 @@ export interface CopilotNotebook {
 }
 
 export interface CopilotDataProtection extends Sourced {
-  labelCoveragePercent: number
-  referencedFiles: { labelled: number; unlabelled: number }
-  dlpPolicy: { name: string; mode: string; matches30d: number; blocked30d: number }
-  promptsBlocked30d: number
-  retention: { policy: string; enabled: boolean }
-  audit: { enabled: boolean; retentionDays: number }
+  labelCoveragePercent: number | null
+  referencedFiles: { labelled: number; unlabelled: number } | null
+  dlpPolicy: { name: string; mode: string; matches30d: number; blocked30d: number } | null
+  promptsBlocked30d: number | null
+  retention: { policy: string; enabled: boolean } | null
+  audit: { enabled: boolean; retentionDays: number | null }
   labels: { label: string; files: number; copilotUse: string }[]
   recommendations: string[]
 }
@@ -69,6 +88,8 @@ export interface CopilotViolation {
   severity: 'High' | 'Medium' | 'Low'
   detected: string
   status: 'Open' | 'Investigating' | 'Resolved'
+  /** Set for site findings, which can be fixed with Hide from Copilot. */
+  siteUrl?: string
 }
 
 export const getCopilotOverview = (signal?: AbortSignal) => request<CopilotOverview>(v1('/copilot/overview'), { signal })
@@ -80,3 +101,14 @@ export const getCopilotDataProtection = (signal?: AbortSignal) =>
 export const getCopilotUsage = (signal?: AbortSignal) => request<CopilotUsage>(v1('/copilot/usage'), { signal })
 export const getCopilotViolations = (signal?: AbortSignal) =>
   request<Sourced & { violations: CopilotViolation[] }>(v1('/copilot/violations'), { signal })
+
+/** Synchronise from the tenant now (governance administrators). */
+export const syncCopilot = () =>
+  request<Record<string, string>>(v1('/copilot/sync'), { method: 'POST' })
+
+/** Hide a site from Copilot (Restricted Content Discovery), or show it again. */
+export const setCopilotSiteVisibility = (siteUrl: string, hidden: boolean) =>
+  request<{ siteUrl: string; hidden: boolean; confirmed: boolean }>(v1('/copilot/sites/visibility'), {
+    method: 'POST',
+    body: { siteUrl, hidden },
+  })

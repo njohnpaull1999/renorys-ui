@@ -280,6 +280,28 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-25 · Copilot Governance live from the tenant
+
+- **Sync** (`app/services/copilot_sync.py`): one snapshot (`copilot.snapshot`), refreshed at most hourly by the tenant sync, or by `POST /copilot/sync` (governance admins). Each part records live, error, not-connected or pending, and why:
+  - **licences:** `subscribedSkus` and users holding a Copilot SKU (`LicenseAssignment.Read.All`, `User.Read.All`);
+  - **usage:** `getMicrosoft365CopilotUsageUserDetail` and `UserCountTrend`, D30 (`Reports.Read.All`). Concealed report names are detected (hex UPNs); then only counts are used and per-user rules are skipped;
+  - **sites:** SharePoint admin `GetSitePropertiesFromSharePointByFilters` (sharing, label, `RestrictContentOrgWideSearch`, owner), joined with RENORYS permission scans (Everyone grants, guests). OneDrive and redirect sites are excluded; capped at 2,000;
+  - **audit:** Purview `CopilotInteraction` via `security/auditLog/queries` (`AuditLogsQuery.Read.All`), 7 days, asynchronous (started on one sync, collected on the next). Only time, user, app, resources (name, site, label) and the jailbreak flag are kept; **no prompt or response text**.
+- **Pages** (`app/providers/copilot_live.py`): the same shapes as before. Unexposed figures are `null` and shown as "Unavailable", never 0. Every page carries `availability` per source.
+  - Copilot Notebooks, DLP-for-Copilot and Copilot retention are **unsupported** (no app-readable API), shown honestly with Purview links.
+- **Rules:**
+  - CP-001 (High): a sensitive site that's overshared and visible to Copilot;
+  - CP-002 (Medium): an unlabelled site open widely;
+  - CP-003 (Medium): Strictly Confidential content surfaced (audit);
+  - CP-004 (High): a jailbreak attempt;
+  - CP-005 (Low): a licence unused for 30 days, or on a disabled account.
+- **Action:** "Hide from Copilot" / "Show to Copilot" (`POST /copilot/sites/visibility`, governance admins): PATCHes `RestrictContentOrgWideSearch` through the SharePoint admin API, reads it back to confirm, audits, and updates the snapshot.
+- **Security:** the Copilot routes require a signed-in user (also now enforced router-wide).
+- **Rejected:**
+  - keeping demo figures alongside live ones;
+  - estimating notebook counts or DLP state;
+  - storing prompt text.
+
 ### 2026-10-25 · Security fix: every API router requires a signed-in user
 
 - **Found** while adding the Copilot routes: 35 routes never asked who was calling, so `AUTH_MODE=required` didn't cover them. Examples: `/audit`, `/users`, `/directory/principals`, `/migrations`, `/permission-scans`, `/requests`, `/governance/audit`, `/copilot/*`, `/catalog/*`. The live `/api/v1/audit` answered 200 without a token.
@@ -5870,6 +5892,24 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-25 — Copilot Governance live, built and released (after approvals A and B)
+
+- **Added:**
+  - `services/api/app/services/copilot_sync.py`;
+  - `services/api/app/providers/copilot_live.py`;
+  - `services/api/tests/test_copilot_live.py` (10 tests).
+- **Edited:**
+  - `services/api/app/api/routes/copilot.py` (live source, sync, visibility, sign-in);
+  - `services/api/app/services/tenant_sync.py` (hourly Copilot sync);
+  - `lib/api/copilot.ts`;
+  - `components/shared/ai/copilot-governance.tsx` (sync bar with per-source status, "Unavailable" handling, Hide/Show actions, honest Notebooks and DLP states).
+- **Checks:**
+  - backend `pytest`: 824 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known violations;
+  - all six Copilot pages render locally in demo mode without errors (throwaway spec, deleted).
+- **Released:** committed and pushed to `master` (outcome below).
 
 ### 2026-10-25 — Security fix released ahead of the Copilot work
 
