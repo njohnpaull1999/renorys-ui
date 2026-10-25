@@ -5914,6 +5914,14 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-25 — Role swap on `docgen-project` (user: "approve")
+
+- Through the user's `az login`, on `…/accounts/docgen-ai-lvcpcssrrzldi/projects/docgen-project` for service principal `39271b48-…`:
+  - **assigned** *Cognitive Services Data Contributor (Preview)*;
+  - **removed** *Azure AI Developer*.
+- The project now has *Cognitive Services Data Reader* and *Cognitive Services Data Contributor (Preview)*. *Cognitive Services Contributor* on the account (for creating projects) is unchanged.
+- Role assignments can take a few minutes to take effect. The user will republish the draft from Manage Agents (Enable).
+
 ### 2026-10-25 — Foundry agent creation refused: wrong Azure role; simulated notices on failed agents fixed
 
 - **Refused:** "next demo agent foundry" was kept as a draft. Foundry: service principal `39271b48-…` "lacks the required data action `Microsoft.CognitiveServices/accounts/AIServices/agents/write`".
