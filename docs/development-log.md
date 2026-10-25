@@ -280,6 +280,19 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-25 · Agent 365 catalogue as a registry source; unmanaged agents (AG-015)
+
+- **Source:** `M365CopilotSource` reads `GET /v1.0/copilot/admin/catalog/packages` and each package's details, as the app (`CopilotPackages.Read.All`).
+  - Only agent packages are kept (by `elementTypes` when present).
+  - Audience comes from `availableTo` and `allowedUsersAndGroups`; blocked means disabled; the manifest id becomes `external_id`.
+  - The licence error is reported as requires-licence, and a 403 as needs-permission.
+  - Fields are read defensively, because the API's documentation is thin. A one-line summary (count and field names, no content) is logged to Application Insights to confirm the live shape.
+- **Linking:**
+  - Catalogue agents whose manifest id matches a RENORYS-published Copilot agent (`ms_app_id`) take its owners and classification. RENORYS then stops listing that agent itself when the catalogue is connected, so there are no duplicates.
+  - Other catalogue agents are **unmanaged** until they get a RENORYS governance record, which raises **AG-015** (Medium).
+- **UI:** an Unmanaged badge, an "Unmanaged only" filter and a summary count in Agent Registry.
+- **Rejected:** auto-approving discovered agents (the brief: discovered without RENORYS registration is Unmanaged).
+
 ### 2026-10-25 · Copilot Governance live from the tenant
 
 - **Sync** (`app/services/copilot_sync.py`): one snapshot (`copilot.snapshot`), refreshed at most hourly by the tenant sync, or by `POST /copilot/sync` (governance admins). Each part records live, error, not-connected or pending, and why:
@@ -5892,6 +5905,21 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-25 — `CopilotPackages.Read.All` approved and granted; Agent 365 source built and released
+
+- **Granted** app role `CopilotPackages.Read.All` (assignment `SBsnOe-ObkeOd6-FJxcBI_kNf1o0bgZPlppb8QoGX2E`) through the user's `az login`.
+- **Edited:**
+  - `services/api/app/providers/agent_sources.py`;
+  - `services/api/app/domain/agent_registry.py` (`external_id`, `publisher`, `managed`, AG-015);
+  - `services/api/app/services/agent_registry_service.py` (catalogue first, linking, unmanaged);
+  - `services/api/tests/test_agent_registry.py` (+2 tests; local expectation is now not-configured);
+  - `lib/api/ai-governance.ts`, `components/shared/ai/agent-governance.tsx`.
+- **Checks:**
+  - backend `pytest`: 826 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known violations.
+- **Released:** committed and pushed to `master` (outcome below).
 
 ### 2026-10-25 — Agent 365 trial started by the user; catalogue API re-tested
 

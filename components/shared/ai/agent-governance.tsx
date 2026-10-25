@@ -156,6 +156,11 @@ function AgentTable({ agents, onOpen }: { agents: AgentSummary[]; onOpen: (id: s
               {a.name}
             </button>
             {a.status !== 'active' && <span className="ml-2 text-xs text-muted-foreground">({a.status})</span>}
+            {a.managed === false && (
+              <span className="ml-2" title="Found in Microsoft but not registered or approved in RENORYS">
+                <ToneBadge tone="warning">Unmanaged</ToneBadge>
+              </span>
+            )}
           </td>
           <td className={td}>{a.platform}</td>
           <td className={td}>
@@ -191,6 +196,7 @@ export function AgentRegistryPage({ navigate }: { navigate: Navigate }) {
   const [platform, setPlatform] = useState('')
   const [query, setQuery] = useState('')
   const [onlyFindings, setOnlyFindings] = useState(false)
+  const [onlyUnmanaged, setOnlyUnmanaged] = useState(false)
 
   const shown = useMemo(
     () =>
@@ -198,9 +204,10 @@ export function AgentRegistryPage({ navigate }: { navigate: Navigate }) {
         (a) =>
           (!platform || a.platform === platform) &&
           (!onlyFindings || a.findings > 0) &&
+          (!onlyUnmanaged || a.managed === false) &&
           (!query || `${a.name} ${a.owners.join(' ')}`.toLowerCase().includes(query.toLowerCase())),
       ),
-    [data, platform, query, onlyFindings],
+    [data, platform, query, onlyFindings, onlyUnmanaged],
   )
 
   if (selected) {
@@ -215,8 +222,17 @@ export function AgentRegistryPage({ navigate }: { navigate: Navigate }) {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <Stat value={data.length} label="Agents" sub={`${platforms.length} platform(s)`} />
-            <Stat value={data.filter((a) => a.status === 'active').length} label="Active" />
+            <Stat
+              value={data.length}
+              label="Agents"
+              sub={`${platforms.length} platform(s) · ${data.filter((a) => a.status === 'active').length} active`}
+            />
+            <Stat
+              value={data.filter((a) => a.managed === false).length}
+              label="Unmanaged"
+              sub="Found in Microsoft, not registered"
+              danger={data.some((a) => a.managed === false)}
+            />
             <Stat value={data.filter((a) => !a.owners.length).length} label="Without an owner" danger={data.some((a) => !a.owners.length)} />
             <Stat value={data.filter((a) => a.highFindings).length} label="High risk" danger={data.some((a) => a.highFindings)} />
             <Stat value={data.filter((a) => a.reviewOverdue).length} label="Recertification overdue" danger={data.some((a) => a.reviewOverdue)} />
@@ -238,6 +254,10 @@ export function AgentRegistryPage({ navigate }: { navigate: Navigate }) {
               <label className="flex items-center gap-2 text-sm text-foreground">
                 <input type="checkbox" checked={onlyFindings} onChange={(e) => setOnlyFindings(e.target.checked)} />
                 With findings only
+              </label>
+              <label className="flex items-center gap-2 text-sm text-foreground">
+                <input type="checkbox" checked={onlyUnmanaged} onChange={(e) => setOnlyUnmanaged(e.target.checked)} />
+                Unmanaged only
               </label>
               <div className="ml-auto">
                 <SyncButton onDone={refresh} />

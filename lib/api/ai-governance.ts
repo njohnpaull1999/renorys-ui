@@ -55,6 +55,9 @@ export interface AgentSummary {
   highFindings: number
   billing: string
   cost: AgentCost | null
+  /** False for an agent found in Microsoft that nobody registered in RENORYS. */
+  managed?: boolean
+  publisher?: string | null
 }
 
 export interface AgentFinding {
