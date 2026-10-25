@@ -280,6 +280,17 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-25 · Azure OpenAI without a key (Entra sign-in as the app)
+
+- **Why:** the AI Document Generator fell back to the demo engine ("free-form editing needs Azure OpenAI configured"), and the only path needed an API key in app settings.
+- **What** (`app/providers/ai_engine.py`):
+  - When `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT` are set **without** a key, the engine signs in to Azure OpenAI as the API's app registration (`https://cognitiveservices.azure.com/.default`) and sends `Authorization: Bearer` instead of `api-key`.
+  - A key still takes precedence if one is set.
+  - A sign-in failure becomes an `AiEngineError`, not a 500.
+  - +5 tests.
+- **Needs:** the "Cognitive Services OpenAI User" role for the app on `polaris-aoai-newmy3smxp6lk` (endpoint `https://polaris-aoai-newmy3smxp6lk.openai.azure.com/`, deployment `polaris-agent-gpt`).
+- **Rejected:** copying the resource key into app settings (a secret to handle and rotate).
+
 ### 2026-10-25 · Copilot oversharing accuracy, label names, DLP evidence (CP-006), and KS-001
 
 - **Bug:** every site showed "External sharing on" and labels showed only "Labelled".
@@ -5926,6 +5937,18 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-25 — Azure OpenAI key-free option: code built and released; the role assignment was blocked (user: "if it is not too complicated please do")
+
+- **Code:**
+  - edited `services/api/app/providers/ai_engine.py`; added `services/api/tests/test_ai_engine_entra.py`;
+  - backend `pytest`: 838 passed, 22 skipped;
+  - committed and pushed to `master`.
+- **Blocked:** assigning "Cognitive Services OpenAI User" to service principal `39271b48-…` on `polaris-aoai-newmy3smxp6lk` was **denied by auto mode (Permission Grant)**. It was not retried or worked around.
+- **Read only:** endpoint `https://polaris-aoai-newmy3smxp6lk.openai.azure.com/`; no `AZURE_OPENAI_*` settings exist on the Function App.
+- **Settings deliberately not set yet:** without the role, the engine would error instead of falling back to the demo engine.
+- **Handed to the user:** the role-assignment command or portal steps.
+- **Also:** the user reported "text are overlapping" without saying which page; asked for a screenshot.
 
 ### 2026-10-25 — User report: wrong labels and sharing on Access & Sharing; requests for a Strictly Confidential agent violation and DLP (GDPR/PII) violations
 
