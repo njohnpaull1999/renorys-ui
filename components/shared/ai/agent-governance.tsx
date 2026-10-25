@@ -156,13 +156,23 @@ function AgentTable({ agents, onOpen }: { agents: AgentSummary[]; onOpen: (id: s
               {a.name}
             </button>
             {a.status !== 'active' && <span className="ml-2 text-xs text-muted-foreground">({a.status})</span>}
+            {a.pendingRequest && (
+              <span className="ml-2" title={`Waiting in Microsoft: ${a.pendingRequest}`}>
+                <ToneBadge tone="info">Pending approval</ToneBadge>
+              </span>
+            )}
             {a.managed === false && (
               <span className="ml-2" title="Found in Microsoft but not registered or approved in RENORYS">
                 <ToneBadge tone="warning">Unmanaged</ToneBadge>
               </span>
             )}
           </td>
-          <td className={td}>{a.platform}</td>
+          <td className={td}>
+            {a.platform}
+            {a.origin && a.origin !== 'Organisation' && (
+              <div className="text-xs text-muted-foreground">Built by {a.origin}</div>
+            )}
+          </td>
           <td className={td}>
             {a.owners.length ? a.owners.join(', ') : <span className="text-destructive">No owner</span>}
           </td>
@@ -197,6 +207,7 @@ export function AgentRegistryPage({ navigate }: { navigate: Navigate }) {
   const [query, setQuery] = useState('')
   const [onlyFindings, setOnlyFindings] = useState(false)
   const [onlyUnmanaged, setOnlyUnmanaged] = useState(false)
+  const [view, setView] = useState<'all' | 'organisation' | 'pending'>('organisation')
 
   const shown = useMemo(
     () =>
@@ -205,9 +216,10 @@ export function AgentRegistryPage({ navigate }: { navigate: Navigate }) {
           (!platform || a.platform === platform) &&
           (!onlyFindings || a.findings > 0) &&
           (!onlyUnmanaged || a.managed === false) &&
+          (view === 'all' || (view === 'pending' ? Boolean(a.pendingRequest) : (a.origin ?? 'Organisation') === 'Organisation')) &&
           (!query || `${a.name} ${a.owners.join(' ')}`.toLowerCase().includes(query.toLowerCase())),
       ),
-    [data, platform, query, onlyFindings, onlyUnmanaged],
+    [data, platform, query, onlyFindings, onlyUnmanaged, view],
   )
 
   if (selected) {
@@ -245,6 +257,16 @@ export function AgentRegistryPage({ navigate }: { navigate: Navigate }) {
           <Card title="Agents">
             <div className="flex flex-wrap items-end gap-3">
               <Input className="max-w-xs" placeholder="Search name or owner" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search agents" />
+              <select
+                className={`${selectClass} max-w-56`}
+                value={view}
+                onChange={(e) => setView(e.target.value as typeof view)}
+                aria-label="Which agents"
+              >
+                <option value="organisation">Our organisation&apos;s agents</option>
+                <option value="pending">Pending approval in Microsoft</option>
+                <option value="all">All, including Microsoft and partner agents</option>
+              </select>
               <select className={`${selectClass} max-w-56`} value={platform} onChange={(e) => setPlatform(e.target.value)} aria-label="Platform">
                 <option value="">All platforms</option>
                 {platforms.map((p) => (

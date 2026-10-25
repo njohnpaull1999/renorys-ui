@@ -280,6 +280,14 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-25 · Agent 365 catalogue: owners, origin, pending requests, identity link
+
+- **Owners:** a catalogue `ownerId` (organisation agents) is resolved to a UPN through Graph `users/{id}` (`User.Read.All`, already held), cached per sync.
+- **Origin:** from `type` and the publisher: Microsoft, Partner or Organisation. **Only the organisation's own agents can be Unmanaged (AG-015)**; Microsoft and partner agents are governed by the catalogue's own settings. The registry defaults to "Our organisation's agents", with views for pending approvals and for everything.
+- **Pending approval:** a `requestStatus` other than none, approved, completed or rejected is shown as "Pending approval in Microsoft", with a view filter.
+- **Identity:** `agentIdentityId` becomes the agent's `identity_id`. The Entra agent-identity source skips identities already shown with their catalogue agent, so they aren't listed twice.
+- **Verification:** the distinct values of `type`, `platform`, `requestStatus`, `requestType`, `availableTo` and `elementTypes` are logged (counts only, no names) to confirm the mapping against the live tenant.
+
 ### 2026-10-25 · Agent 365 catalogue as a registry source; unmanaged agents (AG-015)
 
 - **Source:** `M365CopilotSource` reads `GET /v1.0/copilot/admin/catalog/packages` and each package's details, as the app (`CopilotPackages.Read.All`).
@@ -5905,6 +5913,20 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-25 — Catalogue details built and released (user: "yes")
+
+- **Edited:**
+  - `services/api/app/providers/agent_sources.py`;
+  - `services/api/app/domain/agent_registry.py` (`origin`, `pending_request`);
+  - `services/api/app/services/agent_registry_service.py`;
+  - `services/api/tests/test_agent_registry.py` (+2 tests);
+  - `lib/api/ai-governance.ts`, `components/shared/ai/agent-governance.tsx`.
+- **Checks:**
+  - backend `pytest`: 828 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known violations.
+- **Released:** committed and pushed to `master` (outcome below).
 
 ### 2026-10-25 — `CopilotPackages.Read.All` approved and granted; Agent 365 source built and released
 

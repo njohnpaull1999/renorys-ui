@@ -58,6 +58,10 @@ export interface AgentSummary {
   /** False for an agent found in Microsoft that nobody registered in RENORYS. */
   managed?: boolean
   publisher?: string | null
+  /** Who built it: the organisation, Microsoft or a partner (catalogue agents). */
+  origin?: 'Organisation' | 'Microsoft' | 'Partner'
+  /** A request waiting in Microsoft, e.g. a publish approval. */
+  pendingRequest?: string | null
 }
 
 export interface AgentFinding {
