@@ -5893,6 +5893,12 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-25 — Agent 365 trial started by the user; catalogue API re-tested
+
+- `subscribedSkus` shows `AGENT_365`, 1 of 25 assigned (trial).
+- `GET /copilot/admin/catalog/packages` (v1.0 and beta) no longer answers "Customer must be licensed for Agent 365". It now answers 403 with no message to the CLI's delegated token, which lacks the CopilotPackages scope.
+- Graph offers the app roles `CopilotPackages.Read.All` (`72f0655d-…`) and `CopilotPackages.ReadWrite.All` (`ed31732f-…`). Approval requested for Read.All before building the Agent 365 source.
+
 ### 2026-10-25 — Copilot Governance live, built and released (after approvals A and B)
 
 - **Added:**
@@ -5909,7 +5915,9 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - `tsc`: clean;
   - design checker: the 2 known violations;
   - all six Copilot pages render locally in demo mode without errors (throwaway spec, deleted).
-- **Released:** committed and pushed to `master` (outcome below).
+- **Released:** `d2869f7` was pushed to `master`.
+  - The "API (Azure Functions container)" workflow succeeded, and so did the Vercel production deployment.
+  - Live data needs a signed-in user (`required`). The first hourly Copilot sync runs with the tenant sync; handed to the user to check.
 
 ### 2026-10-25 — Security fix released ahead of the Copilot work
 
