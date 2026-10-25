@@ -183,8 +183,12 @@ export function CreateAgentPage({ navigate }: { navigate: Navigate }) {
               Open in {PLATFORMS.find((p) => p.id === created.platform)?.label}
             </a>
           )}
-          <ProvisioningTimeline steps={created.provisioning} />
-          <CopilotStudioNotice />
+          {!created.msId && (
+            <>
+              <ProvisioningTimeline steps={created.provisioning} />
+              <CopilotStudioNotice />
+            </>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button
               onClick={() => {
@@ -532,7 +536,14 @@ export function CreateAgentPage({ navigate }: { navigate: Navigate }) {
                 />
                 <Summary label="Governance review" value="Due 180 days after creation, then every 180 days." wide />
               </dl>
-              <CopilotStudioNotice />
+              {draft.platform === 'renorys' ? (
+                <CopilotStudioNotice />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Creating it makes it real in {PLATFORMS.find((p) => p.id === draft.platform)?.label}: if Microsoft refuses, it&apos;s kept
+                  as a draft with the reason.
+                </p>
+              )}
             </div>
           )}
 

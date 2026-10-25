@@ -5914,6 +5914,16 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-25 — First real agent created through RENORYS (Microsoft 365 Copilot); leftover simulated notices removed
+
+- The user created an agent with "Microsoft 365 Copilot", signed in as CloudAventa. RENORYS showed "Created in Microsoft 365 Copilot" with a link: the first live end-to-end publish (package plus on-behalf-of to the org catalogue).
+- **The success page still showed** "Not provisioned yet (draft)" and "Copilot Studio connection: not configured", left over from the simulated flow.
+  - Fixed in `components/shared/ai/agents-create.tsx`: the provisioning timeline and notice show only for agents not created in Microsoft (`msId` unset).
+  - The review step shows the Copilot Studio notice only for "RENORYS only"; real platforms get "if Microsoft refuses, it's kept as a draft with the reason".
+- **Checks:** `tsc` clean; design checker at the 2 known violations.
+- Committed and pushed to `master` (outcome below).
+- Next sync to check whether the agent appears in the Agent 365 catalogue, linked to its RENORYS record.
+
 ### 2026-10-25 — Catalogue details built and released (user: "yes")
 
 - **Edited:**
