@@ -5914,6 +5914,14 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-25 — "Why DLP shows Unable to verify; I created a Copilot policy in Purview" (explained; usage-report bug fixed)
+
+- **DLP:** Microsoft Graph has no API that lists Purview DLP policies. They're readable only through Security & Compliance PowerShell (`Get-DlpCompliancePolicy`), or seen indirectly as DLP rule matches in audit or Activity Explorer. "Unable to verify" is correct; options were offered to the user.
+- **Usage reports showed** "Microsoft refused (403). The app needs Reports.Read.All", although the app holds `Reports.Read.All` (the documented permission).
+  - Fix in `services/api/app/services/copilot_sync.py`: try `/v1.0/copilot/reports`, then `/beta/copilot/reports`, then `/beta/reports`, for `getMicrosoft365CopilotUsageUserDetail` and `UserCountTrend`. The error shown is now Microsoft's own message for each path (also logged as a warning), not a guessed permission.
+  - +2 tests; backend `pytest`: 830 passed, 22 skipped.
+- Committed and pushed to `master` (outcome below).
+
 ### 2026-10-25 — User screenshots of the created agent; link wording corrected
 
 - The success-page screenshot predated the 15:27 fix (it was created at 14:38, and the page doesn't reload). Manage Agents shows the agent correctly: "Runs in Microsoft 365 Copilot", Active, owners and classification, no simulated notices.
