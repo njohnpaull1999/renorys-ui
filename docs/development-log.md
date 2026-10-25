@@ -5875,7 +5875,10 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 
 - Edited `services/api/app/main.py`; added `services/api/tests/test_auth_everywhere.py`.
 - Backend `pytest`: 814 passed, 22 skipped.
-- Committed only these files (the in-progress Copilot files stay out) and pushed to `master`. Outcome below.
+- Committed only these files (the in-progress Copilot files stay out) as `2b07b85` and pushed to `master`.
+- **Released:**
+  - The API workflow succeeded.
+  - **Live check without a token:** `/api/v1/audit`, `/users`, `/migrations`, `/copilot/overview` and `/permission-scans` now return **401**; `/health` returns 200.
 
 ### 2026-10-25 — "Buy one licence" (Agent 365)
 
