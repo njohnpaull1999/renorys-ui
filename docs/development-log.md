@@ -6081,6 +6081,15 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User: "why can't i create from renorys" (Copilot Studio agents)
+
+- **Answered only; no change.** Creation was never built: `COPILOT_STUDIO_CONNECTED = False` in `agents_service.py`, and the agent is a RENORYS-only record.
+- **Proposed plan, awaiting go-ahead:**
+  - create the Dataverse `bot` (and its `botcomponent`s for instructions and knowledge) in the chosen RENORYS environment as the app;
+  - provision it, then publish (`PvaProvision`, `PvaPublish`);
+  - link it back like Foundry agents.
+- **Flagged as unverified:** the bot record shape is not a documented contract.
+
 ### 2026-10-26 — User: "i am able create environment from renorys. can we connect copilot studio"
 
 - **Verified (read-only):** "copilot renorys" (`b6cf2425-…`): Sandbox, created by the ServicePrincipal, group IT-UniquePermission-DemoGroup, Dataverse Ready (`copilotrenorys5271.crm17.dynamics.com`), switzerland.
