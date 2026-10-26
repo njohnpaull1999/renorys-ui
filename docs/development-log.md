@@ -280,6 +280,23 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Read-only agent findings reused for 5 minutes; Copilot violations point to the fix
+
+- **Bug:** Copilot Governance Overview and Policy Violations looked empty.
+  - Log Analytics showed both answering 200 after 10–12 s, so the page sat on its loading placeholder.
+  - Locally, demo mode returned full data (50 licences; violations incl. CP-008/CP-009).
+  - The cost was re-evaluating every agent's findings on each request (`with_findings`).
+- **Fix:**
+  - Read-only callers (`refresh=False`: Copilot pages, Policy Violations) reuse the last result for up to 5 minutes.
+  - Discovery, governance changes and recertification clear it.
+  - The registry pages still compute fresh.
+- **Also:** each Copilot violation has a Fix button.
+  - **Agent rows** open Agent Policy Violations.
+  - **Site rows** open Access & Sharing.
+  - **Licence rows** open licences.
+  - **Others** open Usage & Audit.
+- **Rejected alternative:** a timed background refresh. A cache cleared on write is simpler and always correct after a change.
+
 ### 2026-10-26 · Power Platform recertification and access review panel
 
 - **What:**
@@ -6164,6 +6181,20 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: Copilot Governance overview and violations empty; violations should point to the agent or workspace; where is agent recertification and how
+
+- **Diagnosis:**
+  - Log Analytics: `/copilot/overview` and `/copilot/violations` answer 200 after 9.6–12.4 s.
+  - Local demo-mode call: both return full data.
+- **Edited:**
+  - `services/api/app/services/agent_registry_service.py`;
+  - `components/shared/ai/copilot-governance.tsx`.
+- **Checks:**
+  - backend `pytest`: 867 passed, 22 skipped;
+  - `tsc --noEmit`: clean.
+- **Released:** committed and pushed to `master` (API restart plus Vercel).
+- **Explained:** Agents → Agent Governance → Agent Recertification.
 
 ### 2026-10-26 — User: "hide copilot note books"
 

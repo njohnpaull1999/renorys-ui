@@ -629,7 +629,7 @@ export function CopilotUsagePage(_: { navigate: Navigate }) {
 
 /* ---------------------------------------------------------- policy violations */
 
-export function CopilotViolationsPage(_: { navigate: Navigate }) {
+export function CopilotViolationsPage({ navigate }: { navigate: Navigate }) {
   const { data, refresh } = useApi(getCopilotViolations)
   const rows = data?.violations ?? []
   const live = data?.source === 'live'
@@ -651,7 +651,7 @@ export function CopilotViolationsPage(_: { navigate: Navigate }) {
                 {live ? 'No violations in what RENORYS could read. Sources marked unavailable above are not checked.' : 'No violations.'}
               </p>
             ) : (
-              <Table head={['Rule', 'Subject', 'Owner', 'Severity', 'Detected', '']} min={960}>
+              <Table head={['Rule', 'Subject', 'Owner', 'Severity', 'Detected', 'Fix', '']} min={1060}>
                 {rows.map((v) => (
                   <tr key={v.id} className="border-b border-border/60 last:border-0">
                     <td className={cn(td, 'font-medium text-foreground')}>{v.rule}</td>
@@ -659,6 +659,26 @@ export function CopilotViolationsPage(_: { navigate: Navigate }) {
                     <td className={cn(td, 'text-muted-foreground')}>{v.owner}</td>
                     <td className={td}><ToneBadge tone={SEVERITY[v.severity]}>{v.severity}</ToneBadge></td>
                     <td className={cn(td, 'whitespace-nowrap text-muted-foreground')}>{date(v.detected)}</td>
+                    <td className={td}>
+                      {/* Where to remove the violation: the agent, or the site in Access & Sharing. */}
+                      {v.id.startsWith('CP-008') || v.id.startsWith('CP-009') || v.subject.startsWith('Agent:') ? (
+                        <Button size="sm" variant="outline" onClick={() => navigate('agent-findings')}>
+                          Open agent
+                        </Button>
+                      ) : v.subject.startsWith('Site:') || v.siteUrl ? (
+                        <Button size="sm" variant="outline" onClick={() => navigate('copilot-access')}>
+                          Open site
+                        </Button>
+                      ) : v.subject.startsWith('User:') ? (
+                        <Button size="sm" variant="outline" onClick={() => navigate('copilot-access')}>
+                          Open licences
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="outline" onClick={() => navigate('copilot-usage')}>
+                          Open audit
+                        </Button>
+                      )}
+                    </td>
                     <td className={td}>
                       {live && v.siteUrl && v.rule.startsWith('CP-007') ? (
                         <ApplyPolicyButton siteUrl={v.siteUrl} onDone={refresh} />
