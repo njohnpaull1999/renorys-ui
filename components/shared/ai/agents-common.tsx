@@ -492,10 +492,11 @@ export function CopilotStudioNotice({ className }: { className?: string }) {
   return (
     <Alert className={className}>
       <Info aria-hidden />
-      <AlertTitle>Copilot Studio connection: not configured</AlertTitle>
+      <AlertTitle>Not created in Microsoft</AlertTitle>
       <AlertDescription>
-        The agent is a RENORYS-managed record. Provisioning steps are simulated until Copilot Studio is connected;
-        governance, ownership, audience and audit are real and stored by RENORYS.
+        The agent is a RENORYS-managed record: governance, ownership, audience and audit are real and stored by
+        RENORYS, and its provisioning steps are simulated. For a Copilot Studio agent, build it in Copilot Studio;
+        RENORYS discovers agents in its Copilot Studio environments.
       </AlertDescription>
     </Alert>
   )

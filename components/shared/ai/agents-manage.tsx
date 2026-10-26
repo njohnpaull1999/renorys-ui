@@ -19,6 +19,7 @@ import {
   takeAgentFocus,
   updateAgent,
   PLATFORMS,
+  recordOnly,
   type Agent,
   type AgentActivity,
   type AgentAudience,
@@ -412,7 +413,7 @@ function AgentDetails({
                   {agent.platform === 'm365-copilot' ? 'Manage in the Microsoft 365 admin centre (Agents)' : `Open in ${PLATFORMS.find((p) => p.id === agent.platform)?.label}`}
                 </a>
               )}
-              {(agent.platform ?? 'renorys') === 'renorys' && (
+              {recordOnly(agent.platform) && (
                 <>
                   <div>
                     <h3 className="mb-2 text-sm font-semibold text-foreground">Provisioning</h3>

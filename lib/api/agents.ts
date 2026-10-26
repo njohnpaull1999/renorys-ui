@@ -66,7 +66,7 @@ export interface Agent {
   provisioningError?: string | null
 }
 
-export type AgentPlatform = 'renorys' | 'm365-copilot' | 'foundry'
+export type AgentPlatform = 'renorys' | 'm365-copilot' | 'foundry' | 'copilot-studio'
 
 export const PLATFORMS: { id: AgentPlatform; label: string; hint: string }[] = [
   {
@@ -79,8 +79,17 @@ export const PLATFORMS: { id: AgentPlatform; label: string; hint: string }[] = [
     label: 'Microsoft Foundry',
     hint: 'Created in the Foundry project on the approved model, billed pay-as-you-go to Azure. Runs as its own identity.',
   },
+  {
+    id: 'copilot-studio',
+    label: 'Copilot Studio',
+    hint: 'Governed in RENORYS; build the agent itself in Copilot Studio. RENORYS doesn\u2019t create it there, and discovers agents in its Copilot Studio environments.',
+  },
   { id: 'renorys', label: 'RENORYS only', hint: 'A governed record only; nothing is created in Microsoft.' },
 ]
+
+/** Platforms where RENORYS keeps the governed record but creates nothing in Microsoft. */
+export const recordOnly = (platform: AgentPlatform | null | undefined) =>
+  (platform ?? 'renorys') === 'renorys' || platform === 'copilot-studio'
 
 export interface AgentActivity {
   id: string

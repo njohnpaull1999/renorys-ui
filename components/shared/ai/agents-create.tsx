@@ -33,6 +33,7 @@ import {
   type AgentInput,
   type CapabilityId,
   PLATFORMS,
+  recordOnly,
   type AgentPlatform,
 } from '@/lib/api/agents'
 import { Button } from '@/components/ui/button'
@@ -183,7 +184,7 @@ export function CreateAgentPage({ navigate }: { navigate: Navigate }) {
               {created.platform === 'm365-copilot' ? 'Manage in the Microsoft 365 admin centre (Agents)' : `Open in ${PLATFORMS.find((p) => p.id === created.platform)?.label}`}
             </a>
           )}
-          {(created.platform ?? 'renorys') === 'renorys' && (
+          {recordOnly(created.platform) && (
             <>
               <ProvisioningTimeline steps={created.provisioning} />
               <CopilotStudioNotice />
@@ -536,7 +537,7 @@ export function CreateAgentPage({ navigate }: { navigate: Navigate }) {
                 />
                 <Summary label="Governance review" value="Due 180 days after creation, then every 180 days." wide />
               </dl>
-              {draft.platform === 'renorys' ? (
+              {recordOnly(draft.platform) ? (
                 <CopilotStudioNotice />
               ) : (
                 <p className="text-sm text-muted-foreground">

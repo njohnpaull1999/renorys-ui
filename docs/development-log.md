@@ -280,6 +280,21 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · RENORYS data policies classify Copilot Studio's built-in connectors
+
+- **Bug:** agents in "copilot renorys" hit a data policy conflict. Under Business data only the default group is Blocked, which blocked Copilot Studio's built-in ("virtual") connectors, including its channels and SharePoint knowledge.
+- **Fix:** `policy_body()` uses the virtual connector ids from `Governance/v1/connectors/metadata/virtual`.
+  - **Business:** SharePoint/OneDrive knowledge, document knowledge, the Teams + M365 and SharePoint channels, Direct Line, the Copilot Studio and Work IQ SharePoint MCP connectors.
+  - **Blocked:** anonymous chat, Facebook, WhatsApp, skills, HTTP.
+  - **Public-website knowledge:** Blocked under Business only; non-business under Standard.
+- **Applied live** to "RENORYS - copilot renorys" (PATCH). The groups were read back.
+- **Rejected alternative:** making the Business-only default Non-business. Copilot Studio's connectors would then sit in a different group from SharePoint, which is still a conflict.
+
+### 2026-10-26 · "Copilot Studio" in "Where should it run?" (governed record)
+
+- **What:** a new platform `copilot-studio`. RENORYS keeps the governed record (rules, audience, recertification) and shows it as a Copilot Studio agent in the registry; nothing is created in Microsoft. The "not created in Microsoft" notice now covers both record-only platforms.
+- **Why:** the user asked for the option without implementing real creation, which isn't needed for the demo.
+
 ### 2026-10-26 · Copilot Studio discovery includes RENORYS-created environments
 
 - **What:** `CopilotStudioSource` searches `COPILOT_STUDIO_ENVIRONMENTS` plus every active RENORYS-created environment with a Dataverse URL, deduplicated. Billing comes from the environment record.
@@ -6080,6 +6095,26 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: created an agent in copilot test; policy conflict in the RENORYS environment; add Copilot Studio to "Where should it run?" only; "why copilot governance are empty"
+
+- **Read-only:** the agent "copilot agent demo1" in copilot test: its bot record and 14 bot components (knowledge source SharePoint `fafaconfitestsconf`, the SharePoint MCP tool, empty instructions).
+- **Read-only:** connectors in "copilot renorys" (1,324), and the virtual connector metadata.
+- **Tenant:** patched the data policy `4d208de9-…` ("RENORYS - copilot renorys") with the Copilot Studio classification.
+- **Edited:**
+  - `services/api/app/providers/power_platform_admin.py` (`policy_body`, connector sets);
+  - `services/api/app/domain/agents.py`;
+  - `services/api/app/api/routes/agents.py`;
+  - `services/api/app/providers/agent_sources.py`;
+  - `lib/api/agents.ts`;
+  - `components/shared/ai/agents-create.tsx`;
+  - `components/shared/ai/agents-manage.tsx`;
+  - `components/shared/ai/agents-common.tsx`;
+  - `services/api/tests/test_power_platform_real.py` (+2 tests).
+- **Checks:**
+  - backend `pytest`: 866 passed, 22 skipped;
+  - `tsc --noEmit`: clean.
+- **Released:** committed and pushed to `master`.
 
 ### 2026-10-26 — User: "why can't i create from renorys" (Copilot Studio agents)
 
