@@ -5977,6 +5977,11 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - design checker: the 2 known violations.
 - **Released:** `4cd1f93` was pushed to `master`.
 - **Mistake:** `git add services/api` also committed the never-wired `services/api/app/store/demo_rename.py` (the blocked contoso data fix). Nothing imports it, so it had no effect. It was removed from the repository in the next commit (`git rm --cached`; the local copy is kept, awaiting the user's decision).
+- **Deployed:** the API workflow and Vercel production deployment succeeded for both `4cd1f93` and `7e27c6d`.
+- **New requests, plan proposed (awaiting the go-ahead):**
+  1. environment-level DLP: view and change the policy, plus PP-DLP-001/002;
+  2. environment recertification, replacing the demo Power Platform access reviews;
+  3. Administration "AI & Platform" settings for Power Platform, agents and Copilot.
 
 ### 2026-10-26 — User: "why wrong information; can't see the classification in the label column and the right external sharing from the workspace"
 
