@@ -6074,6 +6074,15 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User: created an environment manually in the admin portal
+
+- **Read-only:** found "copilot test" (`d456c7bb-…`): Sandbox, Dataverse Ready at `https://orgc43c811d.crm17.dynamics.com`, location switzerland (placed through the Europe & UK macro region).
+- **D (approved earlier):** added the API's app registration (`5247dfcc-…`) as an application user through BAP `addAppUser`.
+  - Verified in Dataverse: "App Polaris Workspace API", enabled, role **System Administrator** (this environment only).
+  - The Dataverse `bots` table is readable and currently empty.
+- **E (approved earlier):** set `COPILOT_STUDIO_ENVIRONMENTS=https://orgc43c811d.crm17.dynamics.com` on Function App `func-polapi-perrm346wmhua`. This is not a secret.
+- **Next:** the user creates an agent in Copilot Studio in "copilot test", then Agent Registry → Discover now.
+
 ### 2026-10-26 — User (Global Admin): can't see the failed environments in the tenant to remove them; screenshot of My Environments
 
 - **Answered:** failed requests exist only in RENORYS. Remove failed (5) clears them; there's nothing in the tenant.
