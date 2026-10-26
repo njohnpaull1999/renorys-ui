@@ -280,6 +280,13 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Environments deleted in Power Platform are noticed
+
+- **What:** when an active, real environment is read and Power Platform reports it missing (404 or `Deleted`), RENORYS marks it Failed ("Deleted in Power Platform. Remove it here…") and audits `pp.environment.deleted`. It can then be cleared with Remove failed.
+- **Why:** "Demo Environment for studio" still showed Active after the user deleted it in the admin centre.
+- **Cost:** one admin-API read per active real environment per list.
+- **Rejected alternative:** a scheduled reconcile. More machinery; the list read is where the user looks.
+
 ### 2026-10-26 · Remove failed environment requests
 
 - **What:**
@@ -6066,6 +6073,16 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User (Global Admin): can't see the failed environments in the tenant to remove them; screenshot of My Environments
+
+- **Answered:** failed requests exist only in RENORYS. Remove failed (5) clears them; there's nothing in the tenant.
+- **Found:** "Demo Environment for studio" still showed Active after its deletion in the tenant.
+- **Edited:**
+  - `services/api/app/services/power_platform_service.py`;
+  - `services/api/tests/test_power_platform_real.py` (+1 test).
+- **Checks:** backend `pytest`: 863 passed, 22 skipped.
+- **Released:** committed and pushed to `master`.
 
 ### 2026-10-26 — User: "still getting same issue can you remove all the failed environments in renorys"
 
