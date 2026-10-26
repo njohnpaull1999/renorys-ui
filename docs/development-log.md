@@ -6044,6 +6044,12 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User: the admin centre sends `macroRegion: "europe-uk"`
+
+- **Azure:** set `POWER_PLATFORM_MACRO_REGION=europe-uk` on Function App `func-polapi-perrm346wmhua` (`rg-polaris-api`). This is not a secret. The app restarts on the change.
+- **Precondition:** the API deploy of `627f02d`, which reads the setting, had already succeeded.
+- **Next:** the user retries creating the Sandbox in RENORYS.
+
 ### 2026-10-26 — User: "Demo2" (Sandbox) failed: "macroRegion must be specified for this request"
 
 - **Research:** Microsoft Learn (macro regions; Provision New Environment API; ERP tutorial note on MacroRegionRequired).
