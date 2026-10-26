@@ -280,6 +280,18 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Sites exposed through widely shared agents count as overshared; CP-009
+
+- **What:** Copilot Governance treats a site as open widely when an agent shared with the whole organisation uses it as knowledge. For a Strictly Confidential site, any agent shared beyond its owners counts.
+  - Such sites count in "Overshared sites", appear in the oversharing list (audience "Knowledge for <agent> (…)"), and raise CP-001 (sensitive, High) or CP-002 (unlabelled, Medium).
+  - New CP-009 on the Copilot violations page: a Confidential or Strictly Confidential agent shared org-wide or sending data out (AG-013), or with knowledge above its classification (KS-002).
+  - Agent rows now carry their finding's severity.
+  - The overview's open/high violation counts include the agent rows, so they agree with the violations page.
+- **Why:** the user pointed out that an org-wide agent grounded on a Strictly Confidential workspace opens that content to everyone, even though SharePoint itself isn't overshared.
+- **Rejected alternatives:**
+  - Writing agent exposure into the sync snapshot: the agent registry already holds it, and reading it live keeps it current.
+  - Counting hidden (RCD) sites: they stay excluded, as before.
+
 ### 2026-10-26 · RENORYS-created Foundry agents keep their RENORYS knowledge and audience; KS-002
 
 - **Bug:** a Foundry agent created through RENORYS was listed from Foundry's view only (RENORYS skips its own record to avoid duplicates). Foundry has no knowledge of the SharePoint sources, the approved audience ("Organisation") or the classification chosen in RENORYS, so KS-001 couldn't fire for "next demo agent foundry".
@@ -5976,6 +5988,15 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User: an org-wide agent should make its knowledge sites count as overshared; violations for Confidential/Strictly Confidential agents shared widely
+
+- **Edited:**
+  - `services/api/app/providers/copilot_live.py` (agent exposure, risk, audience text, `agents` column);
+  - `services/api/app/api/routes/copilot.py` (`_agent_exposure`, CP-009, severities, overview counts);
+  - `services/api/tests/test_copilot_live.py` (+3 tests).
+- **Checks:** backend `pytest`: 850 passed, 22 skipped.
+- **Released:** committed locally; not pushed, awaiting the user's go-ahead to deploy.
+
 ### 2026-10-26 — User: "next demo agent foundry" (Internal, org-wide, Strictly Confidential knowledge) should raise every violation; where is the list
 
 - **Edited:**
@@ -5986,6 +6007,11 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **Checks:** backend `pytest`: 847 passed, 22 skipped.
 - **Released:** committed and pushed to `master`. Linking takes effect at the next discovery (10 minutes, or Discover now).
 - **Where to see the violations:** Agent Governance → Agent Findings; Administration/Governance → Policy Violations (category "AI agent"); Copilot Governance → Policy Violations (CP-008).
+
+### 2026-10-26 — User: "this looks ok" (screenshot: audience editor refusing "Organisation" for a Strictly Confidential agent)
+
+- Confirmation only. The existing audience guard behaves as intended. No code changed.
+- Waiting on the API deploy of `7ed8076`.
 
 ### 2026-10-26 — User: no Copilot violation for a Strictly Confidential site or for an internal agent with Strictly Confidential knowledge; licence label overflow; why Copilot Studio isn't connected
 
