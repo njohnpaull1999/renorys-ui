@@ -17,6 +17,7 @@ import {
   ConnectedPlatformsPage,
 } from '@/components/shared/ai/agent-governance'
 import { BlobRehydratePage } from '@/components/shared/blob-archive'
+import { AiPlatformAdminPage } from '@/components/shared/ai/ai-platform-admin'
 import { AiDocumentGeneratorPage } from '@/components/shared/ai/document-generator'
 import {
   AppsPage,
@@ -122,6 +123,8 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <AuditPage navigate={navigate} />
     case 'settings':
       return <SettingsPage navigate={navigate} />
+    case 'ai-platform-admin':
+      return <AiPlatformAdminPage navigate={navigate} />
     // Sectioned navigation
     case 'pp-policy-violations':
       return <PpPolicyViolationsPage navigate={navigate} />

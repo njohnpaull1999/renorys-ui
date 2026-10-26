@@ -117,6 +117,7 @@ export const navGroups: NavGroup[] = [
       { id: 'access-governance', label: 'Access Governance', icon: I.accessGovernance },
       { id: 'audit', label: 'Audit', icon: I.audit },
       { id: 'settings', label: 'Settings', icon: I.settings },
+      { id: 'ai-platform-admin', label: 'AI & Platform', icon: I.createAgent },
     ],
   },
   {

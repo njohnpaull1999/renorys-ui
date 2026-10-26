@@ -280,6 +280,21 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Administration → AI & Platform (read only)
+
+- **What:** a new Administration page, `ai-platform-admin`, in both themes.
+  - **Agent rules:** AG-001…015, KS-001/002, with area and severity.
+  - **Copilot rules:** CP-001…009.
+  - **Agent creation:** the platform options.
+  - **Classification:** what audience and knowledge each classification allows.
+  - **Recertification:** the rules that apply.
+  - **Power Platform environments:** the defaults.
+  - **Data policy:** RENORYS's connector groups.
+  - **Live data:** connected platforms and the pricing used for agent cost.
+- **Why:** the user asked for administration for Copilot and agents like the workspace pages, before a demo. A frontend-only change means no API restart.
+- **Caveat:** the rule and policy contents mirror the API constants by hand. The editable version (rule switches, templates, approved models and tools) should serve them from the API instead.
+- **Rejected alternative:** an editable page now. That needs API changes and a restart minutes before the demo.
+
 ### 2026-10-26 · AI governance demo mode (`AI_GOVERNANCE_DEMO`)
 
 - **What:** one switch for demos.
@@ -6127,6 +6142,19 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: "read only version should be fine"
+
+- **Edited:**
+  - `components/shared/ai/ai-platform-admin.tsx` (new);
+  - `components/shared/views.tsx`;
+  - `components/app-shell/nav-config.ts`;
+  - `components/classic/app-shell/nav-config.ts`.
+- **Checks:**
+  - `tsc --noEmit`: clean;
+  - the design-system check: only the 2 known `restore-jobs.tsx` violations;
+  - ESLint couldn't run (config error).
+- **Released:** committed and pushed to `master` (frontend; Vercel).
 
 ### 2026-10-26 — User: Administration covers workspaces only; can similar administration be added for Copilot, agents and so on?
 
