@@ -280,6 +280,16 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · AI governance demo mode (`AI_GOVERNANCE_DEMO`)
+
+- **What:** one switch for demos.
+  - **Agent discovery:** searches RENORYS's own agents plus seven sample agents (Microsoft 365 Copilot, Foundry, Copilot Studio, Entra). Their knowledge points at real RENORYS workspaces chosen by sensitivity, so the KS/AG rules fire on real classifications. They produce KS-001, KS-002, AG-013, AG-014, AG-008, AG-001, AG-007, AG-011 and AG-006.
+  - **Stored agents:** agents from earlier tenant syncs are hidden while demo mode is on.
+  - **Copilot Governance:** answered by the sample source.
+  - **Unchanged:** Power Platform environment creation stays real.
+- **Why:** the user has a demo within the hour and wants every option shown with data, with environment creation as the one live tenant flow.
+- **Rejected alternative:** writing sample records into the production database. It's irreversible data mixed with real records; a switch is reversible.
+
 ### 2026-10-26 · Discover now runs in the background; catalogue details read 8 at a time
 
 - **Bug:** Discover now showed "Could not reach the RENORYS API".
@@ -6117,6 +6127,20 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: demo in an hour; dummy data for Copilot, Microsoft 365 and Foundry agent governance, violations, recertification and administration; keep only environment creation live
+
+- **Edited:**
+  - `services/api/app/config.py`;
+  - `services/api/app/providers/agent_sources.py`;
+  - `services/api/app/services/agent_registry_service.py`;
+  - `services/api/app/api/routes/copilot.py`.
+- **Checks:**
+  - backend `pytest`: 867 passed, 22 skipped;
+  - local preview of the demo agents' findings.
+- **Released:** committed and pushed to `master`.
+- **Azure:** `AI_GOVERNANCE_DEMO=true` on the Function App after the deploy (requested by the user).
+- **Not done:** no new Administration "AI & Platform" settings page; there wasn't time before the demo.
 
 ### 2026-10-26 — User: Discover now: "Could not reach the RENORYS API …"
 
