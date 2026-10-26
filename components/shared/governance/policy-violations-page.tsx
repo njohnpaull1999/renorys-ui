@@ -35,8 +35,10 @@ import {
 
 type SeverityFilter = 'all' | 'High' | 'Medium' | 'Low'
 
-export function PolicyViolationsPage(_: { navigate: Navigate }) {
-  const openWorkspace = useOpenWorkspace()
+export function PolicyViolationsPage({ navigate }: { navigate: Navigate }) {
+  const openWorkspaceRaw = useOpenWorkspace()
+  // Agent findings share this list; they open in Agent Findings, not Manage Workspace.
+  const openWorkspace = (id: string) => (id.startsWith('agent:') ? navigate('agent-findings') : openWorkspaceRaw(id))
   const { data, error, loading, reload } = useLoad(getViolations)
   const [severity, setSeverity] = useState<SeverityFilter>('all')
   const [category, setCategory] = useState('all')

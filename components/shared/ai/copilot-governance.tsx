@@ -19,6 +19,7 @@ import {
   getCopilotOverview,
   getCopilotUsage,
   getCopilotViolations,
+  applyCopilotWorkspacePolicy,
   setCopilotSiteVisibility,
   syncCopilot,
 } from '@/lib/api/copilot'
@@ -148,7 +149,12 @@ function SyncBar({
   data,
   onSynced,
 }: {
-  data: { source: string; syncedAt?: string | null; availability?: Record<string, { status: string; detail: string }> }
+  data: {
+    source: string
+    syncedAt?: string | null
+    availability?: Record<string, { status: string; detail: string }>
+    sampleSections?: string[]
+  }
   onSynced: () => void
 }) {
   const [busy, setBusy] = useState(false)
@@ -205,7 +211,44 @@ function SyncBar({
           </p>
         ))}
       {error && <p className="text-xs text-destructive">{error}</p>}
+      {data.sampleSections && data.sampleSections.length > 0 && (
+        <p className="rounded-md border border-warning/30 bg-warning-muted/40 px-3 py-2 text-xs text-foreground" data-testid="copilot-sample-note">
+          <strong>Sample data, not from your tenant:</strong> {data.sampleSections.join(', ')}. Shown because live data
+          for these couldn&apos;t be read; everything else on this page is live. Violations are never sample data.
+        </p>
+      )}
     </div>
+  )
+}
+
+/** Set the site's SharePoint sharing to its RENORYS workspace policy (no guests). */
+function ApplyPolicyButton({ siteUrl, onDone }: { siteUrl: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true)
+          setError(null)
+          try {
+            await applyCopilotWorkspacePolicy(siteUrl)
+            onDone()
+          } catch (c) {
+            setError(c instanceof ApiError ? c.message : "Couldn't apply it just now.")
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        {busy && <Loader2 className="animate-spin" aria-hidden />}
+        Apply workspace policy
+      </Button>
+      {error && <span className="text-xs text-destructive">{error}</span>}
+    </span>
   )
 }
 
@@ -367,7 +410,14 @@ export function CopilotAccessPage(_: { navigate: Navigate }) {
                     </td>
                     <td className={td}><ToneBadge tone={SEVERITY[s.risk]}>{s.risk}</ToneBadge></td>
                     <td className={cn(td, 'text-muted-foreground')}>{s.owner}</td>
-                    <td className={td}>{live && <VisibilityButton siteUrl={s.site} hidden={false} onDone={refresh} />}</td>
+                    <td className={td}>
+                      {live && (
+                        <span className="flex flex-col gap-2">
+                          {s.policyMismatch && <ApplyPolicyButton siteUrl={s.site} onDone={refresh} />}
+                          <VisibilityButton siteUrl={s.site} hidden={false} onDone={refresh} />
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </Table>
@@ -409,7 +459,7 @@ export function CopilotNotebooksPage(_: { navigate: Navigate }) {
       ) : (
         <>
           <SyncBar data={data} onSynced={refresh} />
-          {notice?.status === 'unsupported' ? (
+          {notice?.status === 'unsupported' && rows.length === 0 ? (
             <Card title="Not available from Microsoft yet">
               <p className="text-sm text-foreground">{notice.detail}</p>
               <p className="text-xs text-muted-foreground">
@@ -616,7 +666,9 @@ export function CopilotViolationsPage(_: { navigate: Navigate }) {
                     <td className={td}><ToneBadge tone={SEVERITY[v.severity]}>{v.severity}</ToneBadge></td>
                     <td className={cn(td, 'whitespace-nowrap text-muted-foreground')}>{date(v.detected)}</td>
                     <td className={td}>
-                      {live && v.siteUrl ? (
+                      {live && v.siteUrl && v.rule.startsWith('CP-007') ? (
+                        <ApplyPolicyButton siteUrl={v.siteUrl} onDone={refresh} />
+                      ) : live && v.siteUrl ? (
                         <VisibilityButton siteUrl={v.siteUrl} hidden={false} onDone={refresh} />
                       ) : (
                         <ToneBadge tone={VSTATUS[v.status]}>{v.status}</ToneBadge>

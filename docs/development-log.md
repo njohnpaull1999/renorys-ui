@@ -280,6 +280,13 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Apply workspace policy; internal workspaces created with sharing off; agent violations in Policy Violations; labelled sample data in Copilot Governance
+
+- **Apply workspace policy** (`POST /copilot/sites/apply-policy`; workspace owners or governance admins): for an internal-only RENORYS workspace, sets SharePoint `SharingCapability` 0 through the new `SharePointSiteSharing.restrict`, confirmed by reading it back. The action is audited and the snapshot updated. It's a button on mismatched rows (Access & Sharing) and on CP-007 violations.
+- **New internal workspaces** (`external_sharing` Disabled): sharing is restricted inside the existing "Binding retention and audit policies" step (`runner` → `GraphProvisioner.restrict_sharing`). It never fails provisioning; a refusal is noted, and CP-007 then flags the site. Rejected: adding a new visible step to every workspace type.
+- **Agent violations on Policy Violations:** `governance_service.violations` adds the agent registry's findings for organisation agents (AG-001 … AG-015, KS-001) as rows with category "AI agent". **Open** goes to Agent Findings. Microsoft and partner agents are excluded.
+- **Sample data** (user request: "add some dummy data in Copilot governance if not able to fetch live data"): `SampledCopilotGovernance` fills a section from the demo source **only when that section's source isn't live** (Notebooks always). Every such section is listed in `sampleSections` and shown as "Sample data, not from your tenant: …". **Violations are never sampled.**
+
 ### 2026-10-26 · Copilot oversharing uses RENORYS's own truth; exact sharing levels; CP-007 policy mismatch
 
 - **Labels:** names now come from RENORYS's own `sensitivity_labels` table (the labels it applies), merged over the Graph list. The Graph list can fail without `InformationProtectionPolicy.Read.All`. When SharePoint's label still can't be named, the **RENORYS workspace classification** is shown and used for risk.
@@ -5950,6 +5957,25 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — Built and released: apply policy, sharing off at creation, agent rows in Policy Violations, labelled samples (user: "you can add"; "policy violation should be applicable for agents also"; "add some dummy data…"; "I would like to produce the violation in the live data")
+
+- **Added:**
+  - `services/api/app/providers/copilot_samples.py`.
+- **Edited:**
+  - `services/api/app/providers/site_sharing.py` (`restrict`);
+  - `services/api/app/providers/graph.py` (`restrict_sharing`);
+  - `services/api/app/services/runner.py`;
+  - `services/api/app/services/copilot_sync.py` (`apply_workspace_policy`);
+  - `services/api/app/api/routes/copilot.py`;
+  - `services/api/app/services/governance_service.py` (agent rows, logger);
+  - `services/api/tests/test_copilot_live.py` (+2);
+  - `lib/api/copilot.ts`, `components/shared/ai/copilot-governance.tsx`, `components/shared/governance/policy-violations-page.tsx`.
+- **Checks:**
+  - backend `pytest`: 842 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known violations.
+- **Released:** committed and pushed to `master` (outcome below).
 
 ### 2026-10-26 — User: "why wrong information; can't see the classification in the label column and the right external sharing from the workspace"
 

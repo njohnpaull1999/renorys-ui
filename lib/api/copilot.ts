@@ -16,6 +16,8 @@ interface Sourced {
   note: string
   syncedAt?: string | null
   availability?: Record<string, { status: PartStatus; detail: string }>
+  /** Sections showing sample figures because live data couldn't be read (never violations). */
+  sampleSections?: string[]
 }
 
 export interface CopilotOverview extends Sourced {
@@ -111,6 +113,10 @@ export const getCopilotViolations = (signal?: AbortSignal) =>
 /** Synchronise from the tenant now (governance administrators). */
 export const syncCopilot = () =>
   request<Record<string, string>>(v1('/copilot/sync'), { method: 'POST' })
+
+/** Set a workspace's SharePoint sharing to match its RENORYS policy (internal-only → no guests). */
+export const applyCopilotWorkspacePolicy = (siteUrl: string) =>
+  request<{ siteUrl: string; result: string }>(v1('/copilot/sites/apply-policy'), { method: 'POST', body: { siteUrl } })
 
 /** Hide a site from Copilot (Restricted Content Discovery), or show it again. */
 export const setCopilotSiteVisibility = (siteUrl: string, hidden: boolean) =>
