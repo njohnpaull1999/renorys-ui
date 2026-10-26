@@ -5938,6 +5938,11 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — Azure OpenAI switched on, key-free (user: "done")
+
+- **Confirmed (read only):** "Cognitive Services OpenAI User" on `polaris-aoai-newmy3smxp6lk` is now held by the app's service principal `39271b48-…`.
+- **Set Function App settings** (no key): `AZURE_OPENAI_ENDPOINT=https://polaris-aoai-newmy3smxp6lk.openai.azure.com/`, `AZURE_OPENAI_DEPLOYMENT=polaris-agent-gpt`. The engine signs in with Entra as the app. The live check is handed to the user (the API requires sign-in).
+
 ### 2026-10-26 — The user assigned the OpenAI role in the portal, to the wrong principal
 
 - **Read only:** "Cognitive Services OpenAI User" on `polaris-aoai-newmy3smxp6lk` is held by `CloudAventa@CloudAventa.onmicrosoft.com` (added by the user just now) and by `17e7e333-…` (pre-existing). The app "Polaris Workspace API" (`39271b48-…`) doesn't hold it.
