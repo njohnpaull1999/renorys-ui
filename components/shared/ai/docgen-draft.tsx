@@ -38,7 +38,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -394,7 +393,7 @@ function SaveToWorkspaceDialog({
         ) : workspaces.length === 0 ? (
           <p className="text-sm text-muted-foreground">You aren&apos;t an owner or member of any workspace yet.</p>
         ) : (
-          <ScrollArea className="max-h-64 rounded-md border">
+          <div className="max-h-64 overflow-y-auto rounded-md border" data-testid="save-workspace-list">
             <RadioGroup value={selected} onValueChange={(v) => setSelected(String(v))} className="gap-0 p-1">
               {workspaces.map((w) => (
                 <label
@@ -410,7 +409,7 @@ function SaveToWorkspaceDialog({
                 </label>
               ))}
             </RadioGroup>
-          </ScrollArea>
+          </div>
         )}
         {chosen && (
           <p className="text-xs text-muted-foreground">

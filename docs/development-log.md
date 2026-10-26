@@ -5938,6 +5938,12 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — Overlapping "Save to workspace" list fixed; Copilot usage-report cause found (missing permission); Notebooks question
+
+- **Overlap** (AI Document Generator → Save to workspace): the workspace list was in a `ScrollArea` with only `max-h-64`. That component needs a fixed height to scroll, so the list spilled over the format options and buttons. It's now a plain `max-h-64 overflow-y-auto` container (`components/shared/ai/docgen-draft.tsx`); no other `ScrollArea max-h` uses exist. `tsc` clean. Committed and pushed to `master`.
+- **Usage reports:** the Log Analytics warning shows **403 S2SUnauthorized "Invalid permission"** on `/v1.0/copilot/reports`, `/beta/copilot/reports` and `/beta/reports`. The app's role list (read on 2026-10-23) has **no `Reports.Read.All`**. My earlier statements that it was already granted were wrong (based on documentation mentions, not the grant list). Approval requested to grant it.
+- **Notebooks:** the user pasted "Copilot Notebooks: Unavailable, not exposed to apps". Explained; a proof of concept (step 3) was offered.
+
 ### 2026-10-25 — Azure OpenAI key-free option: code built and released; the role assignment was blocked (user: "if it is not too complicated please do")
 
 - **Code:**
