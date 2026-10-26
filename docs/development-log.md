@@ -280,6 +280,19 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Copilot oversharing uses RENORYS's own truth; exact sharing levels; CP-007 policy mismatch
+
+- **Labels:** names now come from RENORYS's own `sensitivity_labels` table (the labels it applies), merged over the Graph list. The Graph list can fail without `InformationProtectionPolicy.Read.All`. When SharePoint's label still can't be named, the **RENORYS workspace classification** is shown and used for risk.
+- **Sharing:** "External sharing on" is replaced by SharePoint's exact level:
+  - 0 only people in the organisation;
+  - 1 new and existing guests;
+  - 2 Anyone links, new and existing guests;
+  - 3 existing guests only.
+
+  The value is accurate: internal workspaces keep the tenant default, because RENORYS only sets sharing on External Collaboration sites.
+- **CP-007** (High when sensitive, else Medium): the RENORYS workspace policy is "no external sharing", but SharePoint allows guests. Shown on Policy Violations, with a "Workspace policy: no external sharing" badge on Access & Sharing.
+- **Follow-up offered:** an "Apply workspace policy" action that sets SharePoint sharing to match, through the existing site-sharing provider.
+
 ### 2026-10-25 · Azure OpenAI without a key (Entra sign-in as the app)
 
 - **Why:** the AI Document Generator fell back to the demo engine ("free-form editing needs Azure OpenAI configured"), and the only path needed an API key in app settings.
@@ -5937,6 +5950,19 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: "why wrong information; can't see the classification in the label column and the right external sharing from the workspace"
+
+- **Edited:**
+  - `services/api/app/services/copilot_sync.py` (label table, workspace join);
+  - `services/api/app/providers/copilot_live.py` (label fallback, sharing text, CP-007);
+  - `services/api/tests/test_copilot_live.py` (+2 tests);
+  - `lib/api/copilot.ts`, `components/shared/ai/copilot-governance.tsx` (mismatch badge).
+- **Checks:**
+  - backend `pytest`: 840 passed, 22 skipped;
+  - `tsc`: clean;
+  - design checker: the 2 known violations.
+- **Released:** committed and pushed to `master` (outcome below).
 
 ### 2026-10-26 — Copilot usage report: the permission now works; period and format fixed
 

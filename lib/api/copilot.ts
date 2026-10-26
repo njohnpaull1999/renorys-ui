@@ -41,6 +41,10 @@ export interface OversharedSite {
   risk: 'High' | 'Medium' | 'Low'
   owner: string
   label?: string | null
+  /** The RENORYS workspace's sharing policy, when the site is a RENORYS workspace. */
+  workspacePolicy?: string | null
+  /** The workspace is internal-only but SharePoint lets guests in. */
+  policyMismatch?: boolean
 }
 
 export interface CopilotAccess extends Sourced {

@@ -357,7 +357,14 @@ export function CopilotAccessPage(_: { navigate: Navigate }) {
                       <div className="text-xs font-normal break-all text-muted-foreground">{s.site}</div>
                     </td>
                     <td className={td}>{s.label ? <ToneBadge tone="governance">{s.label}</ToneBadge> : <ToneBadge tone="warning">No label</ToneBadge>}</td>
-                    <td className={cn(td, 'text-muted-foreground')}>{s.audience}</td>
+                    <td className={cn(td, 'text-muted-foreground')}>
+                      {s.audience}
+                      {s.policyMismatch && (
+                        <div className="mt-1">
+                          <ToneBadge tone="danger">Workspace policy: no external sharing</ToneBadge>
+                        </div>
+                      )}
+                    </td>
                     <td className={td}><ToneBadge tone={SEVERITY[s.risk]}>{s.risk}</ToneBadge></td>
                     <td className={cn(td, 'text-muted-foreground')}>{s.owner}</td>
                     <td className={td}>{live && <VisibilityButton siteUrl={s.site} hidden={false} onDone={refresh} />}</td>
