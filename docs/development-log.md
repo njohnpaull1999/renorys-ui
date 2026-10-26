@@ -280,6 +280,17 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · One data policy per environment, found by its scope
+
+- **Bug:** after the v1 fix, Power Platform held **three** identical "RENORYS – Demo Environment for studio" policies, created within 20 ms of each other.
+  - Several parallel reads of the environment list each retried the policy.
+  - The name lookup couldn't stop them, and the en dash read back as U+FFFD (possibly only `az` decoding on Windows).
+- **Fix:**
+  - Retries and first-time application are serialised per environment with an in-process lock. Inside the lock, the record is re-read, and nothing is done if a policy is already recorded.
+  - The existing policy is found by its scope: a RENORYS policy covering only this environment, not by name.
+  - New policy names use an ASCII hyphen.
+- **Rejected alternative:** a database lease. It's more machinery than one Function App instance needs. The lookup by scope is the second line of defence across instances.
+
 ### 2026-10-26 · Power Platform: data policy via the v1 API; security group resolved and Dataverse added
 
 - **Data policy bug:** RENORYS posted the flat policy (`displayName`, `connectorGroups`, …) to `PowerPlatform.Governance/v2/policies`. That endpoint expects a different shape: "Could not find member 'displayName' on object of type 'DlpPolicyDefinitionV2'".
@@ -6001,6 +6012,23 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: "Demo Environment for studio" created; how to fix the Copilot Studio connection
+
+- **Read-only checks (az rest):**
+  - The environment still has no Dataverse (`instanceUrl` empty) and no security group.
+  - Three duplicate RENORYS data policies scope it: `12e51e1f-…`, `36c34137-…`, `828fbd05-…`, all Business only.
+- **Edited:**
+  - `services/api/app/providers/power_platform_admin.py`;
+  - `services/api/app/services/power_platform_service.py`;
+  - `services/api/tests/test_power_platform_real.py` (+3 tests).
+- **Checks:** backend `pytest`: 857 passed, 22 skipped.
+- **Released:** committed locally; not pushed.
+- **Proposed to the user, awaiting approval (no tenant change made):**
+  - delete the 2 duplicate policies and rename the remaining one;
+  - add Dataverse to the environment;
+  - add the API's app registration as an application user;
+  - set `COPILOT_STUDIO_ENVIRONMENTS` on the Function App.
 
 ### 2026-10-26 — User: environment ready but the data policy was refused ('displayName' on DlpPolicyDefinitionV2); the environment was meant to be limited to an Entra group. Then: "yes push to master"
 
