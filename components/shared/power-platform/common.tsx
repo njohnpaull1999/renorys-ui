@@ -102,6 +102,8 @@ export const envStatusHint: Record<EnvironmentStatus, string> = {
 export const envTypeHint: Record<EnvironmentType, string> = {
   Developer: 'A personal environment for building and learning. Only its creator uses it.',
   Sandbox: 'A non-production environment for a team to build and test solutions. Created without approval.',
+  Trial:
+    'For trying things out, Copilot Studio included. Expires after 30 days (extendable once). Needs no database capacity. Created without approval.',
   Production: 'For apps and flows the business relies on. Needs approval and must be restricted to a security group.',
 }
 

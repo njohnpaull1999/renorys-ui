@@ -27,7 +27,7 @@ import { EnvStatusBadge, LoadProblem, PpPage, SimulatedNotice, envTypeHint } fro
 
 // Developer isn't offered: Microsoft makes the creator its owner, so one RENORYS creates can't hold
 // Dataverse or Copilot Studio. People create their own at make.powerapps.com.
-const TYPES: EnvironmentType[] = ['Sandbox', 'Production']
+const TYPES: EnvironmentType[] = ['Sandbox', 'Trial', 'Production']
 const REGIONS: { id: Region; hint: string }[] = [
   { id: 'United Kingdom', hint: 'Data stays in UK datacentres. The default for most teams.' },
   { id: 'Europe', hint: 'Data stays in EU datacentres, for teams serving European entities.' },
@@ -202,7 +202,7 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
       primaryOwner: form.primaryOwner.trim(),
       secondaryOwner: form.secondaryOwner.trim(),
       securityGroup: form.securityGroup.trim() || null,
-      dataverse: form.dataverse || Boolean(form.securityGroup.trim()),
+      dataverse: form.dataverse || Boolean(form.securityGroup.trim()) || form.type === 'Trial',
     }
     try {
       setResult(await createPpEnvironment(body))
@@ -279,7 +279,7 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
       ['Primary owner', form.primaryOwner.trim()],
       ['Secondary owner', form.secondaryOwner.trim()],
       ['Data policy', form.dataPolicy],
-      ['Dataverse', form.dataverse || form.securityGroup.trim() ? 'Yes' : 'No'],
+      ['Dataverse', form.dataverse || form.securityGroup.trim() || form.type === 'Trial' ? 'Yes' : 'No'],
       ['Security group', form.securityGroup.trim() || 'Not restricted'],
       ['Classification', form.classification],
       ['Business justification', form.purpose.trim()],
@@ -453,14 +453,16 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
             <span className="flex flex-col gap-0.5">
               <span className="text-sm font-medium text-foreground">Add a Dataverse database</span>
               <span className="text-xs text-muted-foreground">
-                {form.securityGroup.trim()
-                  ? 'Included: limiting the environment to a security group needs Dataverse. Uses Dataverse capacity.'
-                  : 'Needed for model-driven apps, Copilot Studio agents and structured business data. Uses Dataverse capacity.'}
+                {form.type === 'Trial'
+                  ? 'Included: a Trial environment comes with Dataverse.'
+                  : form.securityGroup.trim()
+                    ? 'Included: limiting the environment to a security group needs Dataverse. Uses Dataverse capacity.'
+                    : 'Needed for model-driven apps, Copilot Studio agents and structured business data. Uses Dataverse capacity.'}
               </span>
             </span>
             <Switch
-              checked={form.dataverse || Boolean(form.securityGroup.trim())}
-              disabled={Boolean(form.securityGroup.trim())}
+              checked={form.dataverse || Boolean(form.securityGroup.trim()) || form.type === 'Trial'}
+              disabled={Boolean(form.securityGroup.trim()) || form.type === 'Trial'}
               onCheckedChange={(v) => set('dataverse', Boolean(v))}
               aria-label="Add a Dataverse database"
             />

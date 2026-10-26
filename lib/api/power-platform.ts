@@ -9,7 +9,7 @@
 
 import { request, v1 } from '@/lib/api/client'
 
-export type EnvironmentType = 'Developer' | 'Sandbox' | 'Production'
+export type EnvironmentType = 'Developer' | 'Sandbox' | 'Trial' | 'Production'
 export type EnvironmentStatus = 'Pending approval' | 'Provisioning' | 'Active' | 'Rejected' | 'Failed'
 export type Region = 'United Kingdom' | 'Europe'
 export type DataPolicy = 'Business data only' | 'Standard'

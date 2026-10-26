@@ -280,6 +280,17 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Trial environment type
+
+- **What:** Create Environment offers **Trial**:
+  - Power Platform SKU `Trial`;
+  - Dataverse always included (switch locked on);
+  - no approval;
+  - 30 days, extendable once.
+- **Why:** the tenant's Power Platform entitlement is trial-only, so Sandbox and Production fail the database capacity check ("Trial licenses are limited to being able to only create Trial environments"). Trial needs no capacity and hosts Copilot Studio.
+- **Unverified live:** whether Microsoft lets an app (service principal) create a Trial environment.
+- **Rejected alternative:** turning a Sandbox request into Trial silently. The 30-day expiry must be the requester's choice.
+
 ### 2026-10-26 · Macro-region provisioning (POWER_PLATFORM_MACRO_REGION)
 
 - **What:** creating "Demo2" failed: "macroRegion must be specified for this request". Microsoft is moving tenants to macro-region provisioning (MC1444064). New environments then name a macro region geography (e.g. Europe & UK) instead of a datacenter location.
@@ -6043,6 +6054,22 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: "yes please" (add a Trial type to RENORYS)
+
+- **Edited:**
+  - `services/api/app/domain/power_platform.py`;
+  - `services/api/app/providers/power_platform_admin.py`;
+  - `services/api/app/services/power_platform_service.py`;
+  - `lib/api/power-platform.ts`;
+  - `components/shared/power-platform/common.tsx`;
+  - `components/shared/power-platform/create-environment.tsx`;
+  - `services/api/tests/test_power_platform_real.py` (+1 test).
+- **Prettier:** a run reformatted both components wholesale. Reverted, and only the intended lines were reapplied.
+- **Checks:**
+  - backend `pytest`: 861 passed, 22 skipped;
+  - `tsc --noEmit`: clean.
+- **Released:** committed and pushed to `master`.
 
 ### 2026-10-26 — User: "test demo" failed (trial licences can only create Trial environments; not enough capacity); can an environment be created without group and Dataverse?
 
