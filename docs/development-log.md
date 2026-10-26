@@ -280,6 +280,18 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Remove failed environment requests
+
+- **What:**
+  - `POST /power-platform/environments/remove-failed` and `DELETE /power-platform/environments/{id}` remove **failed** requests only.
+  - The requester can remove their own; a governance administrator can remove anyone's.
+  - Each removal is audited (`pp.environment.removed`, with the failure reason).
+  - My Environments shows "Remove failed (n)", and a failed environment's sheet has "Remove this request".
+- **Why:** the user's list filled with failed attempts (capacity and licensing). A failed request was never created in Power Platform, so only the RENORYS record goes; nothing in the tenant changes.
+- **Rejected alternatives:**
+  - Deleting the database records directly: a production data write outside the app, with no audit.
+  - Allowing removal of active environments: that would hide real tenant resources.
+
 ### 2026-10-26 · Trial environment type
 
 - **What:** Create Environment offers **Trial**:
@@ -6054,6 +6066,20 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: "still getting same issue can you remove all the failed environments in renorys"
+
+- **Edited:**
+  - `services/api/app/services/power_platform_service.py`;
+  - `services/api/app/api/routes/power_platform.py`;
+  - `lib/api/power-platform.ts`;
+  - `components/shared/power-platform/environments.tsx`;
+  - `services/api/tests/test_power_platform_real.py` (+1 test).
+- **Checks:**
+  - backend `pytest`: 862 passed, 22 skipped;
+  - `tsc --noEmit`: clean.
+- **Released:** committed and pushed to `master`. The user removes the failed requests with the new button; the records were not deleted by Claude.
+- **Trial creation:** the exact error message was requested from the user. It isn't logged; it's held only in the request record.
 
 ### 2026-10-26 — User: "yes please" (add a Trial type to RENORYS)
 

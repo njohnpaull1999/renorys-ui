@@ -137,6 +137,15 @@ export const rejectPpEnvironment = (id: string, reason: string, signal?: AbortSi
     signal,
   })
 
+export const removePpEnvironment = (id: string, signal?: AbortSignal) =>
+  request<{ removed: string[] }>(v1(`/power-platform/environments/${encodeURIComponent(id)}`), {
+    method: 'DELETE',
+    signal,
+  })
+
+export const removeFailedPpEnvironments = (signal?: AbortSignal) =>
+  request<{ removed: string[] }>(v1('/power-platform/environments/remove-failed'), { method: 'POST', signal })
+
 export const listPpApps = (signal?: AbortSignal) => request<PpApp[]>(v1('/power-platform/apps'), { signal })
 
 export const listPpFlows = (signal?: AbortSignal) => request<PpFlow[]>(v1('/power-platform/flows'), { signal })

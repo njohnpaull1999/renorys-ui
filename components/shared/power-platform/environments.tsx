@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, RefreshCw } from 'lucide-react'
+import { Plus, RefreshCw, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,6 +12,8 @@ import { DataTable, type DataTableColumn } from '@/components/shared/data-table'
 import type { Navigate } from '@/components/shared/views'
 import {
   approvePpEnvironment,
+  removeFailedPpEnvironments,
+  removePpEnvironment,
   listPpApprovals,
   listPpEnvironments,
   rejectPpEnvironment,
@@ -33,6 +35,23 @@ export function EnvironmentsPage({ navigate }: { navigate: Navigate }) {
   const envs = useLoad((s) => listPpEnvironments(s))
   const approvals = useLoad((s) => listPpApprovals(s))
   const [selected, setSelected] = useState<PpEnvironment | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const [removeError, setRemoveError] = useState<string | null>(null)
+  // Failed requests were never created in Power Platform; removing them only clears RENORYS's record.
+  const failed = (envs.data ?? []).filter((e) => e.status === 'Failed')
+
+  async function removeFailed() {
+    setRemoving(true)
+    setRemoveError(null)
+    try {
+      await removeFailedPpEnvironments()
+      envs.reload()
+    } catch (e) {
+      setRemoveError(e instanceof Error ? e.message : 'The failed requests could not be removed.')
+    } finally {
+      setRemoving(false)
+    }
+  }
 
   // Provisioning is time-based on the service; poll while anything is moving.
   const moving = (envs.data ?? []).some((e) => e.status === 'Provisioning')
@@ -114,6 +133,11 @@ export function EnvironmentsPage({ navigate }: { navigate: Navigate }) {
           <Button variant="outline" onClick={() => { envs.reload(); approvals.reload() }}>
             <RefreshCw className="size-4" /> Refresh
           </Button>
+          {failed.length > 0 && (
+            <Button variant="outline" disabled={removing} onClick={removeFailed}>
+              <Trash2 className="size-4" /> Remove failed ({failed.length})
+            </Button>
+          )}
           <Button onClick={() => navigate('pp-create-environment')}>
             <Plus className="size-4" /> Request environment
           </Button>
@@ -122,6 +146,7 @@ export function EnvironmentsPage({ navigate }: { navigate: Navigate }) {
     >
       <SimulatedNotice compact />
       <LoadProblem error={envs.error} />
+      {removeError && <p className="text-sm text-destructive">{removeError}</p>}
 
       {(approvals.data?.length ?? 0) > 0 && (
         <Card size="sm" data-testid="pp-awaiting-approval">
@@ -161,7 +186,15 @@ export function EnvironmentsPage({ navigate }: { navigate: Navigate }) {
         />
       </Card>
 
-      <EnvironmentSheet env={selected} onClose={() => setSelected(null)} onDecided={onDecided} />
+      <EnvironmentSheet
+        env={selected}
+        onClose={() => setSelected(null)}
+        onDecided={onDecided}
+        onRemoved={() => {
+          setSelected(null)
+          envs.reload()
+        }}
+      />
     </PpPage>
   )
 }
@@ -179,10 +212,12 @@ export function EnvironmentSheet({
   env,
   onClose,
   onDecided,
+  onRemoved,
 }: {
   env: PpEnvironment | null
   onClose: () => void
   onDecided: (env: PpEnvironment) => void
+  onRemoved: () => void
 }) {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -192,6 +227,20 @@ export function EnvironmentSheet({
     setReason('')
     setError(null)
   }, [env?.id])
+
+  async function remove() {
+    if (!env) return
+    setBusy(true)
+    setError(null)
+    try {
+      await removePpEnvironment(env.id)
+      onRemoved()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The request could not be removed.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function act(approve: boolean) {
     if (!env) return
@@ -256,6 +305,17 @@ export function EnvironmentSheet({
                 )}
                 {env.billing && <Row label="Billing">{env.billing === 'pay-as-you-go' ? 'Pay-as-you-go (Azure)' : 'Licences / prepaid'}</Row>}
                 {env.provisioningError && <Row label="Problem">{env.provisioningError}</Row>}
+                {env.status === 'Failed' && (
+                  <div className="flex flex-col gap-1">
+                    <Button variant="outline" size="sm" disabled={busy} className="self-start" onClick={remove}>
+                      <Trash2 className="size-4" /> Remove this request
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      It was never created in Power Platform; this only removes it from RENORYS.
+                    </p>
+                    {error && <p className="text-sm text-destructive">{error}</p>}
+                  </div>
+                )}
                 {env.requestedBy && <Row label="Requested by">{env.requestedBy}</Row>}
                 {env.decidedBy && (
                   <Row label={env.status === 'Rejected' ? 'Rejected by' : 'Approved by'}>
