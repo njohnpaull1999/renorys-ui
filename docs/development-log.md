@@ -280,6 +280,20 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Power Platform: data policy via the v1 API; security group resolved and Dataverse added
+
+- **Data policy bug:** RENORYS posted the flat policy (`displayName`, `connectorGroups`, …) to `PowerPlatform.Governance/v2/policies`. That endpoint expects a different shape: "Could not find member 'displayName' on object of type 'DlpPolicyDefinitionV2'".
+  - **Fix:** now uses `v1/policies?api-version=2018-01-01`, which takes that shape (the one the Power Platform admin PowerShell `New-DlpPolicy` sends).
+  - **Not verified live:** the tenant has no data policies to compare against. The first real creation will confirm it.
+- **Environments that missed their policy** ("Environment ready, but the data policy wasn't applied") are retried the next time they are read. On success, the error clears and the action is audited.
+- **Security group bug:** the "Demo Environment for studio" environment was created without its Entra group.
+  - **Cause 1:** Power Platform applies a group only through the environment's Dataverse database, and Dataverse was off.
+  - **Cause 2:** the form takes a group *name*, but Microsoft needs the object id.
+  - **Fix:** a group name is resolved through Graph (security-enabled groups only; zero or several matches are refused before anything is created), and choosing a group adds Dataverse. The form shows the Dataverse switch on and locked when a group is entered.
+- **Rejected alternatives:**
+  - Refusing a group without Dataverse: more friction, for the same outcome the user wanted.
+  - Keeping v2 and reshaping the body: its schema isn't documented.
+
 ### 2026-10-26 · Sites exposed through widely shared agents count as overshared; CP-009
 
 - **What:** Copilot Governance treats a site as open widely when an agent shared with the whole organisation uses it as knowledge. For a Strictly Confidential site, any agent shared beyond its owners counts.
@@ -5988,6 +6002,24 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User: environment ready but the data policy was refused ('displayName' on DlpPolicyDefinitionV2); the environment was meant to be limited to an Entra group. Then: "yes push to master"
+
+- **Pushed** `fa66902` (agent-exposed overshared sites, CP-009) to `master`.
+- **Read-only checks (az rest, Power Platform admin API):**
+  - no DLP policies exist (v1 or v2);
+  - "Demo Environment for studio" (Developer) has no Dataverse and no security group.
+- **Edited:**
+  - `services/api/app/providers/power_platform_admin.py`;
+  - `services/api/app/services/power_platform_service.py`;
+  - `components/shared/power-platform/create-environment.tsx`;
+  - `services/api/tests/test_power_platform_real.py` (+4 tests).
+- **Checks:**
+  - backend `pytest`: 854 passed, 22 skipped;
+  - `tsc --noEmit`: clean;
+  - ESLint couldn't run (config error).
+- **Released:** committed and pushed to `master`.
+- **Not done:** no tenant change. The existing environment still has no Dataverse or group. Adding Dataverse to it, or recreating it, is the user's choice.
+
 ### 2026-10-26 — User: an org-wide agent should make its knowledge sites count as overshared; violations for Confidential/Strictly Confidential agents shared widely
 
 - **Edited:**
@@ -5995,7 +6027,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - `services/api/app/api/routes/copilot.py` (`_agent_exposure`, CP-009, severities, overview counts);
   - `services/api/tests/test_copilot_live.py` (+3 tests).
 - **Checks:** backend `pytest`: 850 passed, 22 skipped.
-- **Released:** committed locally; not pushed, awaiting the user's go-ahead to deploy.
+- **Released:** pushed to `master` (`fa66902`) after the user said "yes push to master".
 
 ### 2026-10-26 — User: "next demo agent foundry" (Internal, org-wide, Strictly Confidential knowledge) should raise every violation; where is the list
 

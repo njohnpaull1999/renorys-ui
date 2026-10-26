@@ -200,6 +200,7 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
       primaryOwner: form.primaryOwner.trim(),
       secondaryOwner: form.secondaryOwner.trim(),
       securityGroup: form.securityGroup.trim() || null,
+      dataverse: form.dataverse || Boolean(form.securityGroup.trim()),
     }
     try {
       setResult(await createPpEnvironment(body))
@@ -265,7 +266,7 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
       ['Primary owner', form.primaryOwner.trim()],
       ['Secondary owner', form.secondaryOwner.trim()],
       ['Data policy', form.dataPolicy],
-      ['Dataverse', form.dataverse ? 'Yes' : 'No'],
+      ['Dataverse', form.dataverse || form.securityGroup.trim() ? 'Yes' : 'No'],
       ['Security group', form.securityGroup.trim() || 'Not restricted'],
       ['Classification', form.classification],
       ['Business justification', form.purpose.trim()],
@@ -400,7 +401,7 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
             <Field
               label={form.type === 'Production' ? 'Security group' : 'Security group (optional)'}
               htmlFor={`${ids}-sg`}
-              hint="Only members of this Entra ID group can use the environment. Required for Production."
+              hint="Only members of this Entra ID security group (name or object id) can use the environment. Adds Dataverse, which Power Platform needs to apply it. Required for Production."
               error={show('securityGroup')}
             >
               <Input
@@ -439,10 +440,17 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
             <span className="flex flex-col gap-0.5">
               <span className="text-sm font-medium text-foreground">Add a Dataverse database</span>
               <span className="text-xs text-muted-foreground">
-                Needed for model-driven apps and structured business data. Uses Dataverse capacity.
+                {form.securityGroup.trim()
+                  ? 'Included: limiting the environment to a security group needs Dataverse. Uses Dataverse capacity.'
+                  : 'Needed for model-driven apps, Copilot Studio agents and structured business data. Uses Dataverse capacity.'}
               </span>
             </span>
-            <Switch checked={form.dataverse} onCheckedChange={(v) => set('dataverse', Boolean(v))} aria-label="Add a Dataverse database" />
+            <Switch
+              checked={form.dataverse || Boolean(form.securityGroup.trim())}
+              disabled={Boolean(form.securityGroup.trim())}
+              onCheckedChange={(v) => set('dataverse', Boolean(v))}
+              aria-label="Add a Dataverse database"
+            />
           </label>
         </CardContent>
       </Card>
