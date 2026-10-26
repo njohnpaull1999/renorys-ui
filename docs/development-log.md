@@ -5975,7 +5975,8 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - backend `pytest`: 842 passed, 22 skipped;
   - `tsc`: clean;
   - design checker: the 2 known violations.
-- **Released:** committed and pushed to `master` (outcome below).
+- **Released:** `4cd1f93` was pushed to `master`.
+- **Mistake:** `git add services/api` also committed the never-wired `services/api/app/store/demo_rename.py` (the blocked contoso data fix). Nothing imports it, so it had no effect. It was removed from the repository in the next commit (`git rm --cached`; the local copy is kept, awaiting the user's decision).
 
 ### 2026-10-26 — User: "why wrong information; can't see the classification in the label column and the right external sharing from the workspace"
 
