@@ -46,7 +46,9 @@ export function PolicyViolationsPage({ navigate }: { navigate: Navigate }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  const items = useMemo(() => data ?? [], [data])
+  // Workspace violations only: agent violations are in Agents → Agent Policy Violations,
+  // and Copilot ones in Copilot Governance → Policy Violations.
+  const items = useMemo(() => (data ?? []).filter((v) => v.category !== 'AI agent'), [data])
   const count = (s: SeverityFilter) => (s === 'all' ? items.length : items.filter((v) => v.severity === s).length)
   const categories = useMemo(() => [...new Set(items.map((v) => v.category))].sort(), [items])
 

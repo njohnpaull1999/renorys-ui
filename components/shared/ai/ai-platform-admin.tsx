@@ -110,7 +110,7 @@ export function AiPlatformAdminPage({ navigate }: { navigate: Navigate }) {
       <Card title="Agent rules">
         <p className="text-sm text-muted-foreground">
           Applied to every agent in the registry. High findings block a clean recertification until fixed or excepted.
-          See them in <button className="text-primary hover:underline" onClick={() => navigate('agent-findings')}>Agent Findings</button>.
+          See them in <button className="text-primary hover:underline" onClick={() => navigate('agent-findings')}>Agent Policy Violations</button>.
         </p>
         <RuleTable rules={AGENT_RULES} />
       </Card>

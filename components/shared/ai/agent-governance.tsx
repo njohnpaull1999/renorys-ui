@@ -824,7 +824,7 @@ export function AgentFindingsPage({ navigate }: { navigate: Navigate }) {
     return <AgentDetailView agentId={selected} initialTab="findings" onBack={() => (setSelected(null), refresh())} navigate={navigate} />
   }
   return (
-    <Frame mark="security" title="Agent findings" description="Open findings across every agent, worst first: rules AG-001 to AG-014.">
+    <Frame mark="security" title="Agent policy violations" description="Open violations across every agent, worst first: rules AG-001 to AG-015, KS-001 and KS-002.">
       {error && <ErrorAlert text={error} />}
       {!data ? (
         <Loading />

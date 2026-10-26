@@ -66,7 +66,7 @@ export const navGroups: NavGroup[] = [
         icon: I.manageAgents,
         children: [
           { id: 'agent-registry', label: 'Agent Registry' },
-          { id: 'agent-findings', label: 'Agent Findings' },
+          { id: 'agent-findings', label: 'Agent Policy Violations' },
           { id: 'agent-recertification', label: 'Agent Recertification' },
           { id: 'agent-platforms', label: 'Connected Platforms' },
         ],

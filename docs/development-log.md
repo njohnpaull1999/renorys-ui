@@ -280,6 +280,15 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Workspace Policy Violations shows workspaces only; agents have their own
+
+- **What:**
+  - SharePoint & Teams Governance → Policy Violations hides the "AI agent" category.
+  - Agents → "Agent Findings" is renamed **Agent Policy Violations** (nav in both themes, page title, AI & Platform link).
+  - Copilot violations stay in Copilot Governance → Policy Violations.
+- **Why:** the user wants workspace violations kept separate from agent and Copilot ones.
+- **Frontend only:** no API restart before the demo. The API still returns agent rows on `/governance/violations` (decision of `4cd1f93`); removing them there is a later API change.
+
 ### 2026-10-26 · Administration → AI & Platform (read only)
 
 - **What:** a new Administration page, `ai-platform-admin`, in both themes.
@@ -6142,6 +6151,19 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: workspace Policy Violations should not list agent violations; show agent violations under Copilot and Agents
+
+- **Edited:**
+  - `components/shared/governance/policy-violations-page.tsx`;
+  - `components/shared/ai/agent-governance.tsx`;
+  - `components/app-shell/nav-config.ts`;
+  - `components/classic/app-shell/nav-config.ts`;
+  - `components/shared/ai/ai-platform-admin.tsx`.
+- **Checks:**
+  - `tsc --noEmit`: clean;
+  - design-system check: only the 2 known violations.
+- **Released:** committed and pushed to `master` (frontend; Vercel).
 
 ### 2026-10-26 — User: "read only version should be fine"
 
