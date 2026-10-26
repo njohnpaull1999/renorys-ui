@@ -5938,6 +5938,11 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — "Can you not assign the permission yourself" (Reports.Read.All granted; Azure OpenAI role blocked again)
+
+- **Granted** Graph application permission `Reports.Read.All` (role id `230c1aed-…`, read from Graph) to "Polaris Workspace API": app role assignment `SBsnOe-ObkeOd6-FJxcBIxowyFgv7NROtUb-RPfDXDs`, through the user's `az login`.
+- **Blocked again by auto mode (Permission Grant):** the Azure RBAC role "Cognitive Services OpenAI User" on `polaris-aoai-newmy3smxp6lk`. Not retried or worked around. Handed to the user (portal or command), or to a permission rule in Claude Code settings.
+
 ### 2026-10-26 — Overlapping "Save to workspace" list fixed; Copilot usage-report cause found (missing permission); Notebooks question
 
 - **Overlap** (AI Document Generator → Save to workspace): the workspace list was in a `ScrollArea` with only `max-h-64`. That component needs a fixed height to scroll, so the list spilled over the format options and buttons. It's now a plain `max-h-64 overflow-y-auto` container (`components/shared/ai/docgen-draft.tsx`); no other `ScrollArea max-h` uses exist. `tsc` clean. Committed and pushed to `master`.
