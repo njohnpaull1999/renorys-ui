@@ -5938,6 +5938,14 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — Copilot usage report: the permission now works; period and format fixed
+
+- After `Reports.Read.All`, Microsoft answered (Log Analytics):
+  - `/v1.0/copilot/reports`: 400 "JSON format is not supported";
+  - both beta paths: 400 "The period value 'RL30' is not supported with version 'v2'. Use 'RL28' instead."
+- **Fix** (`copilot_sync.USAGE_ATTEMPTS`): `/beta/copilot/reports` then `/beta/reports` with **D28**, falling back to D30. v1.0 is dropped (no JSON). Test updated; `test_copilot_live`: 14 passed.
+- Committed and pushed to `master` (outcome below).
+
 ### 2026-10-26 — Azure OpenAI switched on, key-free (user: "done")
 
 - **Confirmed (read only):** "Cognitive Services OpenAI User" on `polaris-aoai-newmy3smxp6lk` is now held by the app's service principal `39271b48-…`.
