@@ -280,6 +280,14 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · RENORYS-created Foundry agents keep their RENORYS knowledge and audience; KS-002
+
+- **Bug:** a Foundry agent created through RENORYS was listed from Foundry's view only (RENORYS skips its own record to avoid duplicates). Foundry has no knowledge of the SharePoint sources, the approved audience ("Organisation") or the classification chosen in RENORYS, so KS-001 couldn't fire for "next demo agent foundry".
+- **Fix:**
+  - Foundry discovery records the `renorys_agent_id` from the agent's metadata (written by `FoundryPublisher`).
+  - `_link_renorys_foundry` merges RENORYS's knowledge sources, audience (unioned with the project's role holders), owners and classification into the discovered agent.
+- **KS-002** (High, blocks a clean sign-off): knowledge more sensitive than the agent's classification (Internal < Confidential < Strictly Confidential; External Limited ranks with Internal). For example, an Internal agent with a Strictly Confidential source.
+
 ### 2026-10-26 · Strictly Confidential in Copilot and agents: wider-audience risk, CP-008, tolerant knowledge linking
 
 - **Copilot oversharing:** a Strictly Confidential site is High (CP-001) when **any** outside route exists: Everyone, guests, or SharePoint sharing 1, 2 **or 3 (existing guests only)**. Other labels keep the 1/2 threshold.
@@ -5967,6 +5975,17 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: "next demo agent foundry" (Internal, org-wide, Strictly Confidential knowledge) should raise every violation; where is the list
+
+- **Edited:**
+  - `services/api/app/providers/agent_sources.py`;
+  - `services/api/app/services/agent_registry_service.py`;
+  - `services/api/app/domain/agent_registry.py` (KS-002);
+  - `services/api/tests/test_agent_registry.py` (+2 tests).
+- **Checks:** backend `pytest`: 847 passed, 22 skipped.
+- **Released:** committed and pushed to `master`. Linking takes effect at the next discovery (10 minutes, or Discover now).
+- **Where to see the violations:** Agent Governance → Agent Findings; Administration/Governance → Policy Violations (category "AI agent"); Copilot Governance → Policy Violations (CP-008).
 
 ### 2026-10-26 — User: no Copilot violation for a Strictly Confidential site or for an internal agent with Strictly Confidential knowledge; licence label overflow; why Copilot Studio isn't connected
 
