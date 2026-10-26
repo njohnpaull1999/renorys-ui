@@ -6128,6 +6128,17 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User: sample licence counts unrealistic (tenant has 25; up to 50); agent governance empty; why two Foundry cards
+
+- **Copilot sample data:** scaled to 50 licences (all assigned, 36 active across six divisions). App interactions and daily active users were scaled to match.
+- **Agent governance empty:** the Discover now at 11:58 most likely ran just before demo mode went live, so no sample agents were stored. Demo mode now loads them on first read when none are stored.
+- **Two Foundry cards:** Connected Platforms showed the stored health of earlier real syncs, plus the demo source labelled with its default platform. In demo mode it now shows only RENORYS and "Sample agents (demo)".
+- **Edited:**
+  - `services/api/app/providers/copilot_governance.py`;
+  - `services/api/app/services/agent_registry_service.py`.
+- **Checks:** backend `pytest`: 867 passed, 22 skipped.
+- **Released:** committed and pushed to `master`. This is an API deploy, so one restart.
+
 ### 2026-10-26 — User: hide "Test data: this service has no Microsoft 365 connection…"; no sample data in Copilot Governance
 
 - **Checked (Log Analytics):** since 11:58, `/copilot/overview` and `/copilot/access` answer 200 with the sample source after the demo-mode deploy. The empty page was viewed before the deploy finished. Confirmed locally: the sample source returns licences, usage, sites and 5 violations.
