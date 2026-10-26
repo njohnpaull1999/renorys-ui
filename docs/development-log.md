@@ -6128,6 +6128,11 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User: "ok" (demo mode)
+
+- **Azure:** set `AI_GOVERNANCE_DEMO=true` on Function App `func-polapi-perrm346wmhua` (`rg-polaris-api`). The deploy of `0ea0495`, which reads it, was still queued; the earlier code ignores the setting.
+- **To undo after the demo:** set `AI_GOVERNANCE_DEMO=false` (or remove it), then Discover now.
+
 ### 2026-10-26 — User: demo in an hour; dummy data for Copilot, Microsoft 365 and Foundry agent governance, violations, recertification and administration; keep only environment creation live
 
 - **Edited:**
