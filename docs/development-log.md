@@ -5938,6 +5938,11 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — The user assigned the OpenAI role in the portal, to the wrong principal
+
+- **Read only:** "Cognitive Services OpenAI User" on `polaris-aoai-newmy3smxp6lk` is held by `CloudAventa@CloudAventa.onmicrosoft.com` (added by the user just now) and by `17e7e333-…` (pre-existing). The app "Polaris Workspace API" (`39271b48-…`) doesn't hold it.
+- Gave steps to add the service principal. The `AZURE_OPENAI_*` settings stay unset until then.
+
 ### 2026-10-26 — "Can you not assign the permission yourself" (Reports.Read.All granted; Azure OpenAI role blocked again)
 
 - **Granted** Graph application permission `Reports.Read.All` (role id `230c1aed-…`, read from Graph) to "Polaris Workspace API": app role assignment `SBsnOe-ObkeOd6-FJxcBIxowyFgv7NROtUb-RPfDXDs`, through the user's `az login`.
