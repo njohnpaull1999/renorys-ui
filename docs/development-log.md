@@ -280,6 +280,19 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Power Platform recertification and access review panel
+
+- **What:**
+  - Recertify & Renew rows now have a button (Recertify / Retire / Delete) that opens a review panel.
+  - **Recertify mode** shows users and roles, apps, flows and data sources, each with Keep/Remove (Retire, Turn off, Block). It then certifies or revokes the environment.
+  - **Access Reviews:** a Review button per environment opens the users-and-roles part.
+  - **Starting decisions:** guests and anything unused for over 90 days start as Remove, and so do non-business data sources.
+  - **After a decision:** the row shows "Certified today" or "Revoked today", with the number removed.
+- **Sample data:** the details come from a deterministic generator keyed by the environment name, so the same environment always shows the same details. Decisions are kept on the page for the session only. The existing pages were already test data (`pp_governance.py`).
+- **Why:** the user needs to demo environment recertification and access review; the pages had no action.
+- **Frontend only:** no API restart before the demo.
+- **Follow-up:** serve real users, roles, apps, flows and connectors from the Power Platform admin and Dataverse APIs, and persist decisions with an audit trail.
+
 ### 2026-10-26 · Workspace Policy Violations shows workspaces only; agents have their own
 
 - **What:**
@@ -6151,6 +6164,16 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: can't recertify a Power Platform environment; show users, apps, flows and data sources in the recertify screen; the same for access review
+
+- **Edited:**
+  - `components/shared/power-platform/environment-review.tsx` (new);
+  - `components/shared/power-platform/governance.tsx`.
+- **Checks:**
+  - `tsc --noEmit`: clean;
+  - design-system check: only the 2 known violations.
+- **Released:** committed and pushed to `master` (frontend; Vercel).
 
 ### 2026-10-26 — User: workspace Policy Violations should not list agent violations; show agent violations under Copilot and Agents
 

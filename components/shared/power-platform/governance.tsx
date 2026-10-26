@@ -6,7 +6,14 @@
  * connection exists; every page says so.
  */
 
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import {
+  EnvironmentReviewSheet,
+  type ReviewOutcome,
+  type ReviewTarget,
+} from '@/components/shared/power-platform/environment-review'
 import { useApi } from '@/hooks/use-api'
 import { getPpAccessReviews, getPpCertifications, getPpRecertify } from '@/lib/api/pp-governance'
 import { Card, Frame, Loading, Stat, Table, date, td } from '@/components/shared/ai/copilot-governance'
@@ -26,8 +33,35 @@ const STATE_TONE: Record<string, Tone> = {
 
 const who = (upn: string | null) => (upn ? upn.split('@')[0] : '—')
 
+/** Review state for the page: which environment is open, and what was decided this session. */
+function useReviews() {
+  const [target, setTarget] = useState<ReviewTarget | null>(null)
+  const [done, setDone] = useState<Record<string, ReviewOutcome>>({})
+  const sheet = (
+    <EnvironmentReviewSheet
+      target={target}
+      onClose={() => setTarget(null)}
+      onDone={(o) => {
+        setDone((cur) => ({ ...cur, [o.environment]: o }))
+        setTarget(null)
+      }}
+    />
+  )
+  return { open: setTarget, done, sheet }
+}
+
+function Outcome({ outcome }: { outcome: ReviewOutcome }) {
+  return (
+    <span className="flex flex-col gap-0.5">
+      <ToneBadge tone={outcome.decision === 'Certified' ? 'success' : 'danger'}>{outcome.decision} today</ToneBadge>
+      {outcome.removed > 0 && <span className="text-xs text-muted-foreground">{outcome.removed} removed</span>}
+    </span>
+  )
+}
+
 export function PpAccessReviewsPage(_: { navigate: Navigate }) {
   const { data } = useApi(getPpAccessReviews)
+  const reviews = useReviews()
   return (
     <Frame
       mark="environments"
@@ -46,7 +80,7 @@ export function PpAccessReviewsPage(_: { navigate: Navigate }) {
             <Stat value={data.summary.guestMakers} label="Guest makers" danger={data.summary.guestMakers > 0} />
           </div>
           <Card title="Environments">
-            <Table head={['Environment', 'Classification', 'Owners', 'Makers', 'Admins', 'Guests', 'Last reviewed', 'Review']} min={900}>
+            <Table head={['Environment', 'Classification', 'Owners', 'Makers', 'Admins', 'Guests', 'Last reviewed', 'Review', '']} min={1000}>
               {data.items.map((e) => (
                 <tr key={e.environment} className="border-b border-border/60 align-top last:border-0">
                   <td className={td}>
@@ -70,7 +104,22 @@ export function PpAccessReviewsPage(_: { navigate: Navigate }) {
                   <td className={cn(td, 'tabular-nums', e.guests > 0 && 'text-destructive')}>{e.guests}</td>
                   <td className={cn(td, 'text-muted-foreground')}>{e.lastReviewed ? date(e.lastReviewed) : 'Never'}</td>
                   <td className={td}>
-                    <ToneBadge tone={STATE_TONE[e.state]}>{e.state}</ToneBadge>
+                    {reviews.done[e.environment] ? (
+                      <Outcome outcome={reviews.done[e.environment]} />
+                    ) : (
+                      <ToneBadge tone={STATE_TONE[e.state]}>{e.state}</ToneBadge>
+                    )}
+                  </td>
+                  <td className={td}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        reviews.open({ environment: e.environment, owner: e.owner, classification: e.classification, mode: 'access' })
+                      }
+                    >
+                      Review
+                    </Button>
                   </td>
                 </tr>
               ))}
@@ -78,6 +127,7 @@ export function PpAccessReviewsPage(_: { navigate: Navigate }) {
           </Card>
         </>
       )}
+      {reviews.sheet}
     </Frame>
   )
 }
@@ -159,6 +209,7 @@ export function PpCertificationsPage(_: { navigate: Navigate }) {
 
 export function PpRecertifyRenewPage(_: { navigate: Navigate }) {
   const { data } = useApi(getPpRecertify)
+  const reviews = useReviews()
   return (
     <Frame
       mark="environments"
@@ -188,7 +239,23 @@ export function PpRecertifyRenewPage(_: { navigate: Navigate }) {
                   <td className={cn(td, 'text-muted-foreground')}>{q.reasons.join(' · ')}</td>
                   <td className={cn(td, 'text-muted-foreground')}>{date(q.lastActivity)}</td>
                   <td className={td}>
-                    <ToneBadge tone={q.suggestedAction === 'Recertify' ? 'warning' : 'danger'}>{q.suggestedAction}</ToneBadge>
+                    {reviews.done[q.kind === 'App' ? q.environment : q.name] ? (
+                      <Outcome outcome={reviews.done[q.kind === 'App' ? q.environment : q.name]} />
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant={q.suggestedAction === 'Recertify' ? 'outline' : 'destructive'}
+                        onClick={() =>
+                          reviews.open({
+                            environment: q.kind === 'App' ? q.environment : q.name,
+                            owner: q.owner,
+                            mode: 'recertify',
+                          })
+                        }
+                      >
+                        {q.suggestedAction}
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -196,6 +263,7 @@ export function PpRecertifyRenewPage(_: { navigate: Navigate }) {
           </Card>
         </>
       )}
+      {reviews.sheet}
     </Frame>
   )
 }
