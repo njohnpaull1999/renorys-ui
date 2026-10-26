@@ -6044,6 +6044,16 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User: "test demo" failed (trial licences can only create Trial environments; not enough capacity); can an environment be created without group and Dataverse?
+
+- **Answered only; no code, tenant or Azure change.**
+- **Answer:** Sandbox and Production need tenant database capacity even without Dataverse, and the tenant's Power Platform entitlement is trial-only.
+- **Possible routes:**
+  - a Trial environment (30 days; Copilot Studio works). RENORYS would need a "Trial" type, which is a code change and was offered;
+  - a Developer environment created by the user;
+  - pay-as-you-go (the billing policy in progress).
+- **Pointed out:** an environment without Dataverse can't host Copilot Studio.
+
 ### 2026-10-26 — User chose pay-as-you-go: creating a billing policy (Subscription Polaris, rg-polaris-governance, UK South)
 
 - **Guidance only; no change by Claude.**
