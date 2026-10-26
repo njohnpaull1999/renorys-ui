@@ -280,6 +280,14 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · RENORYS no longer creates Developer environments for real
+
+- **What:** when Power Platform is connected, a Developer request is rejected (422) with an explanation. The form now defaults to Sandbox, and its Developer hint says to create one at make.powerapps.com. Simulated mode is unchanged.
+- **Why:** Microsoft makes a Developer environment's creator its owner, and Dataverse can only be provisioned for a user owner. "Demo Environment for studio" was created by the app, and Add Dataverse failed even from the admin centre: `MissingUserDetails` for the app's service principal. So an app-created Developer environment can never host Copilot Studio.
+- **Rejected alternatives:**
+  - Creating Developer environments on the user's behalf (OBO, delegated Power Platform scope): more consent and work, for a one-person environment.
+  - Silently creating a Sandbox instead: it changes what the user asked for.
+
 ### 2026-10-26 · No security group on Developer environments
 
 - **What:** Power Platform refuses a security group on Developer (and Default) environments: `CannotSetSecurityGroupIdForEnvironmentType`.
@@ -6020,6 +6028,20 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: Add Dataverse failed in the admin centre (MissingUserDetails); approved deleting the environment and stopping Developer creation ("sure")
+
+- **Tenant:** deleting "Demo Environment for studio" (`eeb26236-…`) via the admin API was **blocked by the Claude Code permission classifier**. Not retried. The user will delete it in the admin centre.
+- **Not done:** the data policy `12e51e1f-…` scoped to that environment remains. Delete it after the environment is gone.
+- **Edited:**
+  - `services/api/app/services/power_platform_service.py`;
+  - `components/shared/power-platform/create-environment.tsx`;
+  - `components/shared/power-platform/common.tsx`;
+  - `services/api/tests/test_power_platform_real.py` (+1 test).
+- **Checks:**
+  - backend `pytest`: 859 passed, 22 skipped;
+  - `tsc --noEmit`: clean.
+- **Released:** committed and pushed to `master`.
 
 ### 2026-10-26 — User approved A, B, D, E; group "IT-UniquePermission-DemoGroup"; "push to master"
 

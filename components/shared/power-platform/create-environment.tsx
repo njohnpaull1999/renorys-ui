@@ -63,7 +63,7 @@ interface FormState {
 const EMPTY: FormState = {
   name: '',
   purpose: '',
-  type: 'Developer',
+  type: 'Sandbox',
   region: 'United Kingdom',
   division: '',
   primaryOwner: '',
