@@ -6044,6 +6044,14 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User chose pay-as-you-go: creating a billing policy (Subscription Polaris, rg-polaris-governance, UK South)
+
+- **Guidance only; no change by Claude.**
+- **Explained:**
+  - The billing policy's Power Platform region must match the environment's region.
+  - Creation must name the policy; otherwise the capacity check fails first.
+- **Planned once the policy id is known (with approval):** RENORYS sends `billingPolicy.id` when creating environments, through the Power Platform API (`api.powerplatform.com`, `environmentmanagement/provisioning/environments`, 2024-10-01). That API takes `macroRegion`, `billingPolicy` and `linkedEnvironmentMetadata.securityGroupId`. An earlier validation probe showed RENORYS's app can call it.
+
 ### 2026-10-26 — User: "Demo from RO sandbox1" failed: tenant needs at least 1 GB of database capacity
 
 - **Answered only; no code, tenant or Azure change.**
