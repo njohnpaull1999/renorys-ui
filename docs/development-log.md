@@ -280,6 +280,15 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Macro-region provisioning (POWER_PLATFORM_MACRO_REGION)
+
+- **What:** creating "Demo2" failed: "macroRegion must be specified for this request". Microsoft is moving tenants to macro-region provisioning (MC1444064). New environments then name a macro region geography (e.g. Europe & UK) instead of a datacenter location.
+  - New setting `POWER_PLATFORM_MACRO_REGION`. When it is set, RENORYS sends a top-level `macroRegion` instead of `location` (they are mutually exclusive).
+  - Without it, the refusal explains what to set.
+- **Probing:** a deliberately invalid value (rejected at validation, so nothing is created) confirmed that BAP 2021-04-01 accepts a top-level `macroRegion` (`InvalidMacroRegion`) and rejects it under `properties`.
+- **Still unknown:** the accepted value strings. Microsoft doesn't publish them, and guessing a valid one would create an environment. They will be read from the admin centre's own request.
+- **Also:** the create result now shows "Environment wasn't created" (red) when the status is Failed. Before, it said "Environment is being created".
+
 ### 2026-10-26 · Developer removed from the Create environment form
 
 - **What:** the form offers Sandbox and Production only. The API still refuses Developer when Power Platform is connected.
@@ -6034,6 +6043,22 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: "Demo2" (Sandbox) failed: "macroRegion must be specified for this request"
+
+- **Research:** Microsoft Learn (macro regions; Provision New Environment API; ERP tutorial note on MacroRegionRequired).
+- **Read-only:** BAP locations at API versions 2021-04-01, 2023-06-01 and 2024-05-01 list no macro regions.
+- **Probes:** two create requests with an invalid `macroRegion` to BAP and to api.powerplatform.com. Both were rejected at validation; no environment was created.
+- **Edited:**
+  - `services/api/app/config.py`;
+  - `services/api/app/providers/power_platform_admin.py`;
+  - `components/shared/power-platform/create-environment.tsx`;
+  - `services/api/tests/test_power_platform_real.py` (+1 test).
+- **Checks:**
+  - backend `pytest`: 860 passed, 22 skipped;
+  - `tsc --noEmit`: clean.
+- **Released:** committed and pushed to `master`.
+- **Next:** the user captures the `macroRegion` value from the admin centre (or creates the Sandbox there); then set `POWER_PLATFORM_MACRO_REGION`, with approval.
 
 ### 2026-10-26 — User: deleted the environment; "still developer option shown in renorys"
 

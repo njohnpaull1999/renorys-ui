@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useMemo, useState } from 'react'
-import { ArrowLeft, CheckCircle2, Clock } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Clock, XCircle } from 'lucide-react'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -216,13 +216,24 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
 
   if (step === 'done' && result) {
     const pending = result.status === 'Pending approval'
+    const failed = result.status === 'Failed'
     return (
       <PpPage title="Create Environment" description="Request a governed Power Platform environment.">
         <Card data-testid="pp-create-result">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              {pending ? <Clock className="size-5 text-warning" /> : <CheckCircle2 className="size-5 text-success" />}
-              {pending ? 'Request submitted for approval' : 'Environment is being created'}
+              {failed ? (
+                <XCircle className="size-5 text-destructive" />
+              ) : pending ? (
+                <Clock className="size-5 text-warning" />
+              ) : (
+                <CheckCircle2 className="size-5 text-success" />
+              )}
+              {failed
+                ? 'Environment wasn’t created'
+                : pending
+                  ? 'Request submitted for approval'
+                  : 'Environment is being created'}
             </CardTitle>
             <CardDescription>
               {pending
