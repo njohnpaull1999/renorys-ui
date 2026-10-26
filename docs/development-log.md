@@ -280,6 +280,16 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Strictly Confidential in Copilot and agents: wider-audience risk, CP-008, tolerant knowledge linking
+
+- **Copilot oversharing:** a Strictly Confidential site is High (CP-001) when **any** outside route exists: Everyone, guests, or SharePoint sharing 1, 2 **or 3 (existing guests only)**. Other labels keep the 1/2 threshold.
+- **CP-008** on Copilot Policy Violations: an agent grounded on Strictly Confidential content beyond its source audience, from the registry's KS-001. The same finding is listed in Agent Findings and the main Policy Violations.
+- **Knowledge linking** (`agent_registry_service._link_workspaces`): matched by the site name in the URL ignoring case and punctuation (so `/sites/FA-AssetManagementDemo-SCONF` matches the workspace's `/sites/faassetmanagementdemosconf`), or by a knowledge label equal to the workspace's governed or friendly name.
+  - The user's "Finance Deal Calculation assitance" (an internal agent with Strictly Confidential knowledge) raised no KS-001: exact URL matching failed to link the source, so its sensitivity was never seen.
+  - Linking runs at read time, so no re-discovery is needed.
+- **Licence names:** Microsoft SKU codes are shown in words ("Microsoft 365 Copilot Business").
+- **Copilot Studio connection:** read-only check. The tenant has only the default environment, with no Dataverse, so there are no Copilot Studio agents to connect yet.
+
 ### 2026-10-26 · Apply workspace policy; internal workspaces created with sharing off; agent violations in Policy Violations; labelled sample data in Copilot Governance
 
 - **Apply workspace policy** (`POST /copilot/sites/apply-policy`; workspace owners or governance admins): for an internal-only RENORYS workspace, sets SharePoint `SharingCapability` 0 through the new `SharePointSiteSharing.restrict`, confirmed by reading it back. The action is audited and the snapshot updated. It's a button on mismatched rows (Access & Sharing) and on CP-007 violations.
@@ -5957,6 +5967,17 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: no Copilot violation for a Strictly Confidential site or for an internal agent with Strictly Confidential knowledge; licence label overflow; why Copilot Studio isn't connected
+
+- **Edited:**
+  - `services/api/app/providers/copilot_live.py`;
+  - `services/api/app/api/routes/copilot.py` (CP-008);
+  - `services/api/app/services/agent_registry_service.py` (linking);
+  - tests in `test_copilot_live.py` (+2) and `test_agent_registry.py` (+1).
+- **Checks:** backend `pytest`: 845 passed, 22 skipped.
+- **Read only:** the BAP environment list shows only the default environment, with no Dataverse instance.
+- **Released:** committed and pushed to `master` (outcome below).
 
 ### 2026-10-26 — Built and released: apply policy, sharing off at creation, agent rows in Policy Violations, labelled samples (user: "you can add"; "policy violation should be applicable for agents also"; "add some dummy data…"; "I would like to produce the violation in the live data")
 
