@@ -6165,6 +6165,14 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User: "hide copilot note books"
+
+- **Edited:**
+  - `components/app-shell/nav-config.ts` (Copilot Notebooks removed from the Copilot Governance menu; the Classic theme has no Copilot menu);
+  - `components/shared/ai/copilot-governance.tsx` (Notebooks tile removed from the overview, grid of 5).
+- **Not removed:** the page and route stay, so the page can be restored by re-adding the menu item.
+- **Released:** committed and pushed to `master` (frontend; Vercel).
+
 ### 2026-10-26 — User: make the rule Status toggleable on AI & Platform (no logic needed)
 
 - **Edited:** `components/shared/ai/ai-platform-admin.tsx`. The rule Status is a shadcn Switch (On/Off). It holds state on the page only; rules are still enforced. This is a UI change only, at the user's explicit request; making rules switchable in the API is a follow-up.

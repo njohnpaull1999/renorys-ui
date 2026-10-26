@@ -289,10 +289,9 @@ export function CopilotOverviewPage({ navigate }: { navigate: Navigate }) {
       ) : (
         <>
           <SyncBar data={data} onSynced={refresh} />
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <Stat value={val(data.licensedUsers)} label="Licensed users" />
             <Stat value={val(data.activeUsers30d)} label="Active (30 days)" sub={data.adoptionPercent === null ? undefined : `${data.adoptionPercent}% adoption`} />
-            <Stat value={val(data.notebooks)} label="Copilot Notebooks" sub={data.notebooks === null ? 'Not exposed to apps' : `${data.sharedNotebooks} shared`} />
             <Stat value={val(data.labelCoveragePercent, '%')} label="Label coverage" sub="of SharePoint sites" />
             <Stat value={val(data.oversharedSites)} label="Overshared sites" danger={(data.oversharedSites ?? 0) > 0} sub={data.oversharedSites ? 'Copilot can reach them' : undefined} />
             <Stat value={data.openViolations} label="Open violations" sub={`${data.highViolations} high`} danger={data.highViolations > 0} />

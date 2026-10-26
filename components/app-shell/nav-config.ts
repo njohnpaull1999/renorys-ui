@@ -133,7 +133,6 @@ export const navGroups: NavGroup[] = [
         children: [
           { id: 'copilot-overview', label: 'Overview' },
           { id: 'copilot-access', label: 'Access & Sharing' },
-          { id: 'copilot-notebooks', label: 'Copilot Notebooks' },
           { id: 'copilot-data-protection', label: 'Data Protection' },
           { id: 'copilot-usage', label: 'Usage & Audit' },
           { id: 'copilot-violations', label: 'Policy Violations' },
