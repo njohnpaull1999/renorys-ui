@@ -128,6 +128,11 @@ function SyncButton({ onDone }: { onDone: () => void }) {
           setError(null)
           try {
             await syncAgentRegistry()
+            // Discovery runs in the background; follow it (up to 10 minutes) and refresh when it ends.
+            for (let i = 0; i < 120; i++) {
+              await new Promise((r) => setTimeout(r, 5000))
+              if (!(await listAgentSources()).running) break
+            }
             onDone()
           } catch (c) {
             setError(message(c, "Discovery couldn't run just now."))

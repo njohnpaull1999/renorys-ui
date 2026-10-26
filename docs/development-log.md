@@ -280,6 +280,17 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Discover now runs in the background; catalogue details read 8 at a time
+
+- **Bug:** Discover now showed "Could not reach the RENORYS API".
+  - At 11:34 the run was cut off by a deploy restart.
+  - Beyond that, discovery took 218 s, close to the 240-second request limit of Container Apps ingress. A dropped request has no CORS headers, so the browser reports it as unreachable.
+- **Fix:**
+  - `POST /ai-governance/sync` starts the run in the background (one at a time; a second request joins it) and returns at once.
+  - `/ai-governance/sources` reports `running`; the button follows it and refreshes when the run ends.
+  - Catalogue package details are fetched 8 at a time (`asyncio.Semaphore`) instead of one after another (about 360 Graph calls).
+- **Rejected alternative:** raising the timeout. The ingress limit is fixed, and the run would still grow with the catalogue.
+
 ### 2026-10-26 · Copilot Governance and Policy Violations no longer wait minutes for the agent registry
 
 - **Bug:** Copilot Governance pages took 100–234 s (Log Analytics, `AppRequests`), so the browser gave up and the pages were empty.
@@ -6106,6 +6117,21 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: Discover now: "Could not reach the RENORYS API …"
+
+- **Diagnosis (Log Analytics):** `/ai-governance/sync` failed at 11:34:24 while the host restarted for deploy `4273983` ("Worker channel is shutting down"). The previous run took 218 s.
+- **Edited:**
+  - `services/api/app/services/agent_registry_service.py`;
+  - `services/api/app/api/routes/ai_governance.py`;
+  - `services/api/app/providers/agent_sources.py`;
+  - `lib/api/ai-governance.ts`;
+  - `components/shared/ai/agent-governance.tsx`;
+  - `services/api/tests/test_agent_registry.py` (+1 test).
+- **Checks:**
+  - backend `pytest`: 867 passed, 22 skipped;
+  - `tsc --noEmit`: clean.
+- **Released:** committed and pushed to `master`.
 
 ### 2026-10-26 — User: "why copilot governance are empty"
 

@@ -156,12 +156,12 @@ export const listAgentFindings = (signal?: AbortSignal) =>
   request<FindingRow[]>(v1('/ai-governance/findings'), { signal })
 
 export const listAgentSources = (signal?: AbortSignal) =>
-  request<{ lastSync: { at: string; by: string } | null; sources: SourceHealth[] }>(v1('/ai-governance/sources'), {
+  request<{ lastSync: { at: string; by: string } | null; sources: SourceHealth[]; running?: boolean }>(v1('/ai-governance/sources'), {
     signal,
   })
 
 export const syncAgentRegistry = () =>
-  request<Record<string, { status: string; agents: number }>>(v1('/ai-governance/sync'), { method: 'POST' })
+  request<{ started: boolean; running: boolean }>(v1('/ai-governance/sync'), { method: 'POST' })
 
 export const getAgentPricing = (signal?: AbortSignal) => request<Pricing>(v1('/ai-governance/pricing'), { signal })
 
