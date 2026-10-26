@@ -6128,6 +6128,12 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User: hide "Test data: this service has no Microsoft 365 connection…"; no sample data in Copilot Governance
+
+- **Checked (Log Analytics):** since 11:58, `/copilot/overview` and `/copilot/access` answer 200 with the sample source after the demo-mode deploy. The empty page was viewed before the deploy finished. Confirmed locally: the sample source returns licences, usage, sites and 5 violations.
+- **Edited:** `components/shared/ai/copilot-governance.tsx`. The sync bar renders nothing for non-live data, so the banner is gone (the frame note was already hidden).
+- **Released:** frontend only, so no API restart before the demo. Committed and pushed to `master`.
+
 ### 2026-10-26 — User: "ok" (demo mode)
 
 - **Azure:** set `AI_GOVERNANCE_DEMO=true` on Function App `func-polapi-perrm346wmhua` (`rg-polaris-api`). The deploy of `0ea0495`, which reads it, was still queued; the earlier code ignores the setting.

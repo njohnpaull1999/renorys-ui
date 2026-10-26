@@ -159,13 +159,8 @@ function SyncBar({
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  if (data.source !== 'live') {
-    return (
-      <p className="rounded-lg border border-warning/30 bg-warning-muted/40 px-3 py-2 text-sm text-foreground">
-        Test data: this service has no Microsoft 365 connection, so nothing here is from your tenant.
-      </p>
-    )
-  }
+  // Sample data (demo mode or no Microsoft 365 connection): nothing to synchronise, no banner.
+  if (data.source !== 'live') return null
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-card px-4 py-3 shadow-xs" data-testid="copilot-sync">
       <div className="flex flex-wrap items-center gap-2 text-sm">
