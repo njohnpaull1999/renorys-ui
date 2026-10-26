@@ -11,7 +11,9 @@
  * platforms and pricing are read live. Editing is a later step.
  */
 
+import { useState } from 'react'
 import { useApi } from '@/hooks/use-api'
+import { Switch } from '@/components/ui/switch'
 import { PLATFORMS } from '@/lib/api/agents'
 import { getAgentPricing, listAgentSources } from '@/lib/api/ai-governance'
 import { Card, Frame, Loading, SEVERITY, Table, date, td } from '@/components/shared/ai/copilot-governance'
@@ -77,6 +79,8 @@ const POLICY: [group: string, tone: 'success' | 'neutral' | 'danger', items: str
 ]
 
 function RuleTable({ rules }: { rules: Rule[] }) {
+  // On/off per rule, on this page only (enforcement isn't switchable yet).
+  const [off, setOff] = useState<Record<string, boolean>>({})
   return (
     <Table head={['Rule', 'What it detects', 'Area', 'Severity', 'Status']} min={640}>
       {rules.map(([id, title, severity, area]) => (
@@ -88,7 +92,14 @@ function RuleTable({ rules }: { rules: Rule[] }) {
             <ToneBadge tone={SEVERITY[severity]}>{severity}</ToneBadge>
           </td>
           <td className={td}>
-            <ToneBadge tone="success">On</ToneBadge>
+            <label className="flex items-center gap-2 text-sm">
+              <Switch
+                checked={!off[id]}
+                onCheckedChange={(on) => setOff((cur) => ({ ...cur, [id]: !on }))}
+                aria-label={`${id} ${off[id] ? 'off' : 'on'}`}
+              />
+              <span className={off[id] ? 'text-muted-foreground' : 'text-foreground'}>{off[id] ? 'Off' : 'On'}</span>
+            </label>
           </td>
         </tr>
       ))}
