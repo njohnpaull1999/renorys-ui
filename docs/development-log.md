@@ -280,6 +280,13 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Copilot Studio discovery includes RENORYS-created environments
+
+- **What:** `CopilotStudioSource` searches `COPILOT_STUDIO_ENVIRONMENTS` plus every active RENORYS-created environment with a Dataverse URL, deduplicated. Billing comes from the environment record.
+  - An environment that refuses access, or can't be reached, is skipped and named in the source health; it no longer stops the others.
+- **Why:** RENORYS's app creates these environments, so it's already their System Administrator (verified in "copilot renorys"). Adding each one to a setting by hand would be needless.
+- **Rejected alternative:** appending to `COPILOT_STUDIO_ENVIRONMENTS` on every creation. It's an Azure setting change and restart per environment.
+
 ### 2026-10-26 · Environments deleted in Power Platform are noticed
 
 - **What:** when an active, real environment is read and Power Platform reports it missing (404 or `Deleted`), RENORYS marks it Failed ("Deleted in Power Platform. Remove it here…") and audits `pp.environment.deleted`. It can then be cleared with Remove failed.
@@ -6073,6 +6080,18 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: "i am able create environment from renorys. can we connect copilot studio"
+
+- **Verified (read-only):** "copilot renorys" (`b6cf2425-…`): Sandbox, created by the ServicePrincipal, group IT-UniquePermission-DemoGroup, Dataverse Ready (`copilotrenorys5271.crm17.dynamics.com`), switzerland.
+  - It has exactly one data policy, "RENORYS - copilot renorys".
+  - The app user "App Polaris Workspace API" already exists, enabled, with System Administrator.
+  - This confirms on a live run: macro region, group resolution, Dataverse for the group, the v1 data policy and deduplication.
+- **Edited:**
+  - `services/api/app/providers/agent_sources.py`;
+  - `services/api/tests/test_copilot_studio_envs.py` (new).
+- **Checks:** backend `pytest`: 864 passed, 22 skipped.
+- **Released:** committed and pushed to `master`.
 
 ### 2026-10-26 — User: created an environment manually in the admin portal
 
