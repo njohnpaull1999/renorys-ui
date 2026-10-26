@@ -6044,6 +6044,15 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User: "Demo from RO sandbox1" failed: tenant needs at least 1 GB of database capacity
+
+- **Answered only; no code, tenant or Azure change.**
+- **Confirmed working:** the `macroRegion` request was accepted. The refusal is a licensing and capacity limit: the tenant has no Dataverse database capacity (E5 and Copilot add-ons don't include it).
+- **Options given:**
+  - a Developer environment created by the user (uses no capacity);
+  - a pay-as-you-go billing policy linked to an Azure subscription;
+  - buying Dataverse capacity or a Power Apps licence that brings it.
+
 ### 2026-10-26 — User: the admin centre sends `macroRegion: "europe-uk"`
 
 - **Azure:** set `POWER_PLATFORM_MACRO_REGION=europe-uk` on Function App `func-polapi-perrm346wmhua` (`rg-polaris-api`). This is not a secret. The app restarts on the change.
