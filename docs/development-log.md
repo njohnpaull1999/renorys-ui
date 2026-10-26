@@ -5962,7 +5962,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - backend `pytest`: 840 passed, 22 skipped;
   - `tsc`: clean;
   - design checker: the 2 known violations.
-- **Released:** committed and pushed to `master` (outcome below).
+- **Released:** `d1579fe` was pushed to `master`; the API workflow and Vercel production deployment succeeded. The user checks after Sync now.
 
 ### 2026-10-26 — Copilot usage report: the permission now works; period and format fixed
 
