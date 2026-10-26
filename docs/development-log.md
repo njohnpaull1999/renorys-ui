@@ -280,6 +280,14 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · No security group on Developer environments
+
+- **What:** Power Platform refuses a security group on Developer (and Default) environments: `CannotSetSecurityGroupIdForEnvironmentType`.
+  - The create form now rejects the combination, with a message suggesting Sandbox.
+  - The admin provider refuses it before calling Microsoft.
+- **Why:** found while limiting "Demo Environment for studio" to the user's group.
+- **Rejected alternative:** silently dropping the group. The user would believe the environment was restricted when it isn't.
+
 ### 2026-10-26 · One data policy per environment, found by its scope
 
 - **Bug:** after the v1 fix, Power Platform held **three** identical "RENORYS – Demo Environment for studio" policies, created within 20 ms of each other.
@@ -6013,6 +6021,28 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User approved A, B, D, E; group "IT-UniquePermission-DemoGroup"; "push to master"
+
+- **A (done):**
+  - deleted the duplicate data policies `36c34137-…` and `828fbd05-…`;
+  - renamed `12e51e1f-…` to "RENORYS - Demo Environment for studio" (PATCH, v1 API);
+  - verified that one policy remains.
+- **Group lookup:** "IT-UniquePermission-DemoGroup" is security-enabled (`4fdc8e92-…`).
+- **B (not done):**
+  - With the group, Microsoft refused: `CannotSetSecurityGroupIdForEnvironmentType` (Developer environment).
+  - Without the group, it refused again: `MissingUserDetails`. The `az` session runs as the RENORYS app's service principal, and Dataverse on a Developer environment must be added by a user.
+  - Handed to the user: Power Platform admin centre → the environment → Add Dataverse.
+- **D and E:** wait for Dataverse.
+- **Pushed** `3a173a6`.
+- **Edited:**
+  - `components/shared/power-platform/create-environment.tsx`;
+  - `services/api/app/providers/power_platform_admin.py`;
+  - `services/api/tests/test_power_platform_real.py`.
+- **Checks:**
+  - backend `pytest`: 858 passed, 22 skipped;
+  - `tsc --noEmit`: clean.
+- **Released:** committed and pushed to `master`.
+
 ### 2026-10-26 — User: "Demo Environment for studio" created; how to fix the Copilot Studio connection
 
 - **Read-only checks (az rest):**
@@ -6023,8 +6053,8 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - `services/api/app/services/power_platform_service.py`;
   - `services/api/tests/test_power_platform_real.py` (+3 tests).
 - **Checks:** backend `pytest`: 857 passed, 22 skipped.
-- **Released:** committed locally; not pushed.
-- **Proposed to the user, awaiting approval (no tenant change made):**
+- **Released:** pushed to `master` (`3a173a6`) after the user said "push to master".
+- **Proposed to the user (approval and outcome below):**
   - delete the 2 duplicate policies and rename the remaining one;
   - add Dataverse to the environment;
   - add the API's app registration as an application user;
