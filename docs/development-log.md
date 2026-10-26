@@ -280,6 +280,17 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Copilot Governance and Policy Violations no longer wait minutes for the agent registry
+
+- **Bug:** Copilot Governance pages took 100–234 s (Log Analytics, `AppRequests`), so the browser gave up and the pages were empty.
+  - **Cause 1:** since `fa66902`, each page reads the agent registry (agent exposure, CP-008/CP-009). That read could start a full discovery when the registry was over 30 minutes old.
+  - **Cause 2:** the read itself listed every workspace and fetched each governance record once **per agent**. There are about 365 agents, mostly Microsoft 365 catalogue packages.
+- **Fix:**
+  - `all_agents`/`with_findings` take `refresh`. Copilot Governance and the main Policy Violations read with `refresh=False`; discovery runs on the timer, on Discover now and from the registry pages.
+  - The workspace index is built once per read.
+  - Governance records come from one query (`records.by_id`, added to the memory and Postgres repositories).
+- **Rejected alternative:** caching pages for a few minutes. It hides fresh changes and leaves the per-agent cost in place.
+
 ### 2026-10-26 · RENORYS data policies classify Copilot Studio's built-in connectors
 
 - **Bug:** agents in "copilot renorys" hit a data policy conflict. Under Business data only the default group is Blocked, which blocked Copilot Studio's built-in ("virtual") connectors, including its channels and SharePoint knowledge.
@@ -6095,6 +6106,17 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: "why copilot governance are empty"
+
+- **Diagnosis:** Log Analytics `AppRequests` showed `/api/v1/copilot/*` returning 200 after 98–234 s, and `/governance/violations` after 108 s.
+- **Edited:**
+  - `services/api/app/services/agent_registry_service.py`;
+  - `services/api/app/store/records.py`;
+  - `services/api/app/api/routes/copilot.py`;
+  - `services/api/app/services/governance_service.py`.
+- **Checks:** backend `pytest`: 866 passed, 22 skipped.
+- **Released:** committed and pushed to `master`.
 
 ### 2026-10-26 — User: created an agent in copilot test; policy conflict in the RENORYS environment; add Copilot Studio to "Where should it run?" only; "why copilot governance are empty"
 
