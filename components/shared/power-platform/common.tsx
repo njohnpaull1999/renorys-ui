@@ -100,8 +100,7 @@ export const envStatusHint: Record<EnvironmentStatus, string> = {
 }
 
 export const envTypeHint: Record<EnvironmentType, string> = {
-  Developer:
-    'A personal environment for building and learning. Only you use it. When connected to Power Platform, create it yourself at make.powerapps.com: one RENORYS creates can’t hold Dataverse or Copilot Studio.',
+  Developer: 'A personal environment for building and learning. Only its creator uses it.',
   Sandbox: 'A non-production environment for a team to build and test solutions. Created without approval.',
   Production: 'For apps and flows the business relies on. Needs approval and must be restricted to a security group.',
 }

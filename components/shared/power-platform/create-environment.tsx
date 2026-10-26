@@ -25,7 +25,9 @@ import {
 } from '@/lib/api/power-platform'
 import { EnvStatusBadge, LoadProblem, PpPage, SimulatedNotice, envTypeHint } from './common'
 
-const TYPES: EnvironmentType[] = ['Developer', 'Sandbox', 'Production']
+// Developer isn't offered: Microsoft makes the creator its owner, so one RENORYS creates can't hold
+// Dataverse or Copilot Studio. People create their own at make.powerapps.com.
+const TYPES: EnvironmentType[] = ['Sandbox', 'Production']
 const REGIONS: { id: Region; hint: string }[] = [
   { id: 'United Kingdom', hint: 'Data stays in UK datacentres. The default for most teams.' },
   { id: 'Europe', hint: 'Data stays in EU datacentres, for teams serving European entities.' },
@@ -87,8 +89,6 @@ function validate(f: FormState): Partial<Record<keyof FormState, string>> {
     p.secondaryOwner = 'Must be a different person from the primary owner.'
   if (f.type === 'Production' && !f.securityGroup.trim())
     p.securityGroup = 'Production environments must be restricted to a security group.'
-  if (f.type === 'Developer' && f.securityGroup.trim())
-    p.securityGroup = 'Power Platform doesn’t allow a security group on Developer environments (they’re for one person). Choose Sandbox, or leave it empty.'
   if (f.classification === 'Strictly Confidential' && f.dataPolicy !== 'Business data only')
     p.dataPolicy = 'Strictly Confidential environments must use “Business data only”.'
   return p

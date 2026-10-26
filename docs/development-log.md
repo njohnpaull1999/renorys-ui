@@ -280,6 +280,12 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Developer removed from the Create environment form
+
+- **What:** the form offers Sandbox and Production only. The API still refuses Developer when Power Platform is connected.
+- **Why:** the user saw Developer still offered after `2d83a79`, which had only changed its hint and the default.
+- **Rejected alternative:** keeping Developer with a warning. It invites a choice that can't work.
+
 ### 2026-10-26 · RENORYS no longer creates Developer environments for real
 
 - **What:** when Power Platform is connected, a Developer request is rejected (422) with an explanation. The form now defaults to Sandbox, and its Developer hint says to create one at make.powerapps.com. Simulated mode is unchanged.
@@ -6028,6 +6034,27 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: deleted the environment; "still developer option shown in renorys"
+
+- **Verified (read-only):** only the default environment remains.
+- **Blocked:** deleting the orphaned data policy `12e51e1f-…` ("RENORYS - Demo Environment for studio") was **blocked by the Claude Code permission classifier**. Not retried. The user will delete it under Admin centre → Policies → Data policies.
+- **Edited:**
+  - `components/shared/power-platform/create-environment.tsx` (Developer removed; its dead validation removed);
+  - `components/shared/power-platform/common.tsx` (hint).
+- **Checks:** `tsc --noEmit`: clean.
+- **Released:** committed and pushed to `master`.
+
+### 2026-10-26 — User: will creating a new environment in RENORYS fix it, or end up in the same state?
+
+- **Answered only; no code or tenant change.**
+- **Root causes, each now fixed:**
+  - Developer type (no group, no Dataverse for an app owner);
+  - group name not resolved to an id;
+  - Dataverse off;
+  - the DLP API version;
+  - parallel retries.
+- **Unverified live:** whether app-created Sandbox environments with Dataverse provision successfully (capacity and service-principal limits).
 
 ### 2026-10-26 — User: Add Dataverse failed in the admin centre (MissingUserDetails); approved deleting the environment and stopping Developer creation ("sure")
 
