@@ -280,6 +280,16 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 · Agent violations and recertification directly under Agents; fast lists
+
+- **What:**
+  - The "Agent Governance" group (Registry, Connected Platforms) is hidden in both themes.
+  - Agent Policy Violations and Agent Recertification are top-level items under Agents.
+  - Each violation has a **Fix** button, and each agent to recertify a **Recertify** button. Both open the agent's management view on its violations or recertify tab.
+  - `/ai-governance/agents` and `/ai-governance/findings` read the stored registry with the 5-minute findings reuse (`refresh=False`). Discovery runs every 10 minutes and on Discover now.
+- **Why:** the user saw these pages as empty (about 10 s loads) and wants agent fixes and recertification reached from the Agents area.
+- **Rejected alternative:** linking to Manage Agents. It lists only agents created in RENORYS, while violations and recertification cover every platform's agents; the agent management view handles all of them.
+
 ### 2026-10-26 · Read-only agent findings reused for 5 minutes; Copilot violations point to the fix
 
 - **Bug:** Copilot Governance Overview and Policy Violations looked empty.
@@ -6181,6 +6191,19 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-26 — User: hide the empty Agent Governance pages; list agent violations under Agents with a way to fix them; recertification pointing to the manage window
+
+- **Edited:**
+  - `services/api/app/api/routes/ai_governance.py`;
+  - `components/app-shell/nav-config.ts`;
+  - `components/classic/app-shell/nav-config.ts`;
+  - `components/shared/ai/agent-governance.tsx`.
+- **Checks:**
+  - backend `pytest`: 867 passed, 22 skipped;
+  - `tsc --noEmit`: clean;
+  - design-system check: only the 2 known violations.
+- **Released:** committed and pushed to `master` (API restart plus Vercel).
 
 ### 2026-10-26 — User: Copilot Governance overview and violations empty; violations should point to the agent or workspace; where is agent recertification and how
 

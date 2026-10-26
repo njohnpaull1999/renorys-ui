@@ -151,9 +151,12 @@ function SyncButton({ onDone }: { onDone: () => void }) {
 
 /* ---------------------------------------------------------------- registry */
 
-function AgentTable({ agents, onOpen }: { agents: AgentSummary[]; onOpen: (id: string) => void }) {
+function AgentTable({ agents, onOpen, action }: { agents: AgentSummary[]; onOpen: (id: string) => void; action?: string }) {
   return (
-    <Table head={['Agent', 'Platform', 'Owners', 'Audience', 'Classification', 'Findings', 'Cost (month)', 'Next review']} min={1000}>
+    <Table
+      head={['Agent', 'Platform', 'Owners', 'Audience', 'Classification', 'Findings', 'Cost (month)', 'Next review', ...(action ? [''] : [])]}
+      min={action ? 1100 : 1000}
+    >
       {agents.map((a) => (
         <tr key={a.id} className="border-b border-border/50 last:border-0">
           <td className={td}>
@@ -199,6 +202,13 @@ function AgentTable({ agents, onOpen }: { agents: AgentSummary[]; onOpen: (id: s
               '—'
             )}
           </td>
+          {action && (
+            <td className={td}>
+              <Button size="sm" variant="outline" onClick={() => onOpen(a.id)}>
+                {action}
+              </Button>
+            </td>
+          )}
         </tr>
       ))}
     </Table>
@@ -830,7 +840,7 @@ export function AgentFindingsPage({ navigate }: { navigate: Navigate }) {
         <Loading />
       ) : (
         <Card title={`${data.length} open finding(s)`}>
-          <Table head={['Severity', 'Rule', 'Agent', 'Detail', 'What to do']} min={900}>
+          <Table head={['Severity', 'Rule', 'Agent', 'Detail', 'What to do', '']} min={1000}>
             {data.map((f) => (
               <tr key={`${f.agentId}:${f.ruleId}`} className="border-b border-border/50 align-top last:border-0">
                 <td className={td}>
@@ -847,6 +857,11 @@ export function AgentFindingsPage({ navigate }: { navigate: Navigate }) {
                 </td>
                 <td className={td}>{f.detail}</td>
                 <td className={td}>{f.remedy}</td>
+                <td className={td}>
+                  <Button size="sm" variant="outline" onClick={() => setSelected(f.agentId)}>
+                    Fix
+                  </Button>
+                </td>
               </tr>
             ))}
           </Table>
@@ -879,7 +894,7 @@ export function AgentRecertificationPage({ navigate }: { navigate: Navigate }) {
             <Stat value={due.length} label="Active agents" />
           </div>
           <Card title="Agents to recertify">
-            <AgentTable agents={due} onOpen={setSelected} />
+            <AgentTable agents={due} onOpen={setSelected} action="Recertify" />
           </Card>
         </>
       )}

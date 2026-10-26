@@ -59,18 +59,9 @@ export const navGroups: NavGroup[] = [
       { id: 'ai-my-agents', label: 'My Agents', icon: I.agent },
       { id: 'ai-create-agent', label: 'Create Agent', icon: I.createAgent },
       { id: 'ai-manage-agents', label: 'Manage Agents', icon: I.manageAgents },
+      { id: 'agent-findings', label: 'Agent Policy Violations', icon: I.violation },
+      { id: 'agent-recertification', label: 'Agent Recertification', icon: I.certification },
       { id: 'ai-document-generator', label: 'AI Document Generator', icon: I.documentGenerator },
-      {
-        id: 'agent-registry',
-        label: 'Agent Governance',
-        icon: I.manageAgents,
-        children: [
-          { id: 'agent-registry', label: 'Agent Registry' },
-          { id: 'agent-findings', label: 'Agent Policy Violations' },
-          { id: 'agent-recertification', label: 'Agent Recertification' },
-          { id: 'agent-platforms', label: 'Connected Platforms' },
-        ],
-      },
     ],
   },
   {
