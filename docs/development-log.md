@@ -6192,6 +6192,17 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-26 — User: "agent governance is working now"
+
+- **Confirmation only; no change.**
+- **Open follow-ups after the demo:**
+  - switch `AI_GOVERNANCE_DEMO` off;
+  - stop `/governance/violations` returning agent rows (API);
+  - editable AI & Platform administration (rule switches in the API, agent templates, approved models and tools);
+  - real Power Platform users, apps, flows and connectors in recertification and access reviews, with saved decisions;
+  - Copilot Studio agent knowledge and tools in discovery;
+  - the contoso production-data fix (still awaiting a decision).
+
 ### 2026-10-26 — User: hide the empty Agent Governance pages; list agent violations under Agents with a way to fix them; recertification pointing to the manage window
 
 - **Edited:**
