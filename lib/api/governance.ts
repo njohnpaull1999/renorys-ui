@@ -44,6 +44,16 @@ export interface ApprovalFinding {
   detail: string
 }
 
+export interface ApprovalStage {
+  key: string
+  label: string
+  approver: string
+  decision: 'approved' | 'rejected' | null
+  decidedBy: string | null
+  decidedAt: string | null
+  current: boolean
+}
+
 export interface Approval {
   id: string
   displayName: string
@@ -74,6 +84,10 @@ export interface Approval {
   isOwnRequest: boolean
   canDecide: boolean
   cannotDecideReason: string | null
+  /** Required approvals in order, with each decision. */
+  approvalStages: ApprovalStage[]
+  /** Who the request is waiting on now: a person, or "governance administrators". */
+  waitingOn: string | null
 }
 
 export interface Approvals {

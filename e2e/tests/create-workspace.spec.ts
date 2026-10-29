@@ -165,13 +165,23 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByRole('button', { name: /^Approve as/ })).toHaveCount(0)
     await page.screenshot({ path: 'screenshots/03-awaiting-approval.png', fullPage: true })
 
-    // The approver (the secondary owner) approves, as Approvals would; the
-    // conversation picks it up on its own.
+    // The designated approver (the secondary owner) approves, as Approvals would.
+    // The approver is whoever is signed in (here the CI header identity); the
+    // body names nobody.
     const approved = await page.request.post(`${API_URL}/api/v1/requests/${requestId}/approve`, {
       headers: { 'X-Polaris-User': 'amara.okafor@cloudaventa.onmicrosoft.com' },
-      data: { decidedBy: 'amara.okafor@cloudaventa.onmicrosoft.com' },
+      data: {},
     })
     expect(approved.ok(), `${approved.status()} ${await approved.text()}`).toBeTruthy()
+    // Deal sites also need governance approval (GOVERNANCE_APPROVAL_TYPES): an
+    // administrator, a different person from the first approver, gives it.
+    if ((await approved.json()).status === 'Awaiting Approval') {
+      const governance = await page.request.post(`${API_URL}/api/v1/requests/${requestId}/approve`, {
+        headers: { 'X-Polaris-User': 'gov.admin@cloudaventa.onmicrosoft.com' },
+        data: {},
+      })
+      expect(governance.ok(), `${governance.status()} ${await governance.text()}`).toBeTruthy()
+    }
 
     await expect(page.getByText('Workspace provisioned')).toBeVisible({
       timeout: 60_000,

@@ -87,6 +87,7 @@ jobs:
             -e CORS_ORIGINS=http://localhost:3000 \
             -e MOCK_STEP_DELAY_SECONDS=0.2 \
             -e ENVIRONMENT=local \
+            -e GOVERNANCE_ADMINS=gov.admin@cloudaventa.onmicrosoft.com \
             -e DATABASE_URL="${DATABASE_URL}" \
             polaris-api:e2e
 

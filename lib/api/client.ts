@@ -264,31 +264,25 @@ export const getRequest = (id: string, signal?: AbortSignal) =>
   request<ProvisioningRequest>(v1(`/requests/${id}`), { signal })
 
 /**
- * Approve a gated request.
+ * Approve a gated request as the signed-in user.
  *
- * `decidedBy` must differ from the requester — the service enforces
- * segregation of duties and returns 409 if it does not.
+ * The service takes the approver from the validated sign-in, never from the
+ * request body, and checks the permission itself: 403 when this person isn't
+ * the designated approver (or an authorised administrator), 409 when the
+ * request was already decided.
  */
-export const approveRequest = (
-  id: string,
-  decidedBy: string,
-  signal?: AbortSignal,
-) =>
+export const approveRequest = (id: string, signal?: AbortSignal) =>
   request<ProvisioningRequest>(v1(`/requests/${id}/approve`), {
     method: 'POST',
-    body: { decidedBy },
+    body: {},
     signal,
   })
 
-export const rejectRequest = (
-  id: string,
-  decidedBy: string,
-  comment?: string,
-  signal?: AbortSignal,
-) =>
+/** Reject a gated request as the signed-in user; the same permission rules as approval. */
+export const rejectRequest = (id: string, comment?: string, signal?: AbortSignal) =>
   request<ProvisioningRequest>(v1(`/requests/${id}/reject`), {
     method: 'POST',
-    body: { decidedBy, comment },
+    body: { comment },
     signal,
   })
 

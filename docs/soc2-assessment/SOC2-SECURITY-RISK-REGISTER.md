@@ -33,6 +33,8 @@ Each risk is set out as: description, then score and ownership, then treatment.
 
 **Treatment:** Reduce. Use the signed-in identity only, remove `decidedBy`, add approver app roles and the secondary-owner rule, apply segregation of duties to reject, record `actor_id`, and add regression tests.
 
+**Status (2026-10-29):** code fix complete on branch `feature/workspace-approval` (892 tests pass). It is not merged or deployed, so the risk stays open until it is deployed and operating evidence exists. See `SOC2-FINDING-01-REASSESSMENT.md` → Remediation.
+
 ### R-02 · Insecure authentication default
 
 **Description:** `AUTH_MODE` defaults to `header`, which trusts a caller-supplied user name. Any value other than `required` behaves as `header`.

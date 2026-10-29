@@ -116,9 +116,20 @@ test('provisions an External Collaboration workspace end to end', async ({ page 
   // The secondary owner approves (as Approvals would); the conversation follows on its own.
   const approved = await page.request.post(`${API}/api/v1/requests/${requestId}/approve`, {
     headers: { 'X-Polaris-User': SECONDARY },
-    data: { decidedBy: SECONDARY },
+    data: {},
   })
   expect(approved.ok()).toBeTruthy()
+  // External Collaboration also needs governance approval: a governance
+  // administrator (LIVE_GOVERNANCE_ADMIN) gives it as a different person.
+  if ((await approved.json()).status === 'Awaiting Approval') {
+    const admin = process.env.LIVE_GOVERNANCE_ADMIN
+    expect(admin, 'Set LIVE_GOVERNANCE_ADMIN to a governance administrator').toBeTruthy()
+    const governance = await page.request.post(`${API}/api/v1/requests/${requestId}/approve`, {
+      headers: { 'X-Polaris-User': admin as string },
+      data: {},
+    })
+    expect(governance.ok()).toBeTruthy()
+  }
 
   await expect(page.getByText(/^(Workspace provisioned|Provisioning failed)$/)).toBeVisible({
     timeout: 28 * 60_000,

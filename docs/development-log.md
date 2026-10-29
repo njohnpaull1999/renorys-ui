@@ -280,6 +280,27 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-29 · Production-ready workspace approval (SOC 2 Finding 01), branch `feature/workspace-approval`
+
+- **What:** approval stages are fixed at submission and stored in a new `approval jsonb` column (migration 0022).
+  - **Owner stage:** goes to the secondary owner. It falls to the primary owner, then to governance administrators, when the requester is that owner.
+  - **Governance stage:** added for `GOVERNANCE_APPROVAL_TYPES`. The default is the four sensitive templates.
+  - **Who may decide:** decisions come only from the server-validated caller (`current_caller`: UPN, `oid`, `tid`). They are checked server-side against the stage (`approval.may_decide`): requester excluded, one person per approval, governance administrators fail closed, admin override configurable.
+  - **`decidedBy`:** refused with 400 when it differs from the caller. The frontend no longer sends it.
+  - **Provisioning:** starts only when every stage is approved, through an atomic `requests.transition` compare-and-set (memory and Postgres).
+  - **Audit:** verified identity (object id, tenant, verification source), stage, decision and request id; refused attempts are audited too.
+  - **Notifications:** the designated approver or administrators by email; owners are informed.
+  - **Approvals list:** scoped to involved people; administrators see all.
+- **Why:** SOC 2 Finding 01. The approver came from the browser, and there was no approver authorisation.
+- **Rejected alternatives:**
+  - **Entra app roles for approvers:** these need tenant changes per customer. The configured admin list plus the per-request designated approver meets the requirement without them, and app roles remain a later option.
+  - **A separate approvals table:** one JSON column on the existing row keeps the change additive and reversible.
+  - **Requiring every admin to be a different person from the owner approver:** this is enforced per person across stages instead.
+- **Follow-ups:**
+  - scope `GET /requests` and `GET /requests/{id}`;
+  - fix fail-closed `can_change` elsewhere (R-03);
+  - a cross-replica decision lock if the API is ever scaled out.
+
 ### 2026-10-26 · Agent violations and recertification directly under Agents; fast lists
 
 - **What:**
@@ -6191,6 +6212,33 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-10-29 — User: implement production-ready workspace approval to close SOC 2 Finding 01 (separate branch; no push to master, no deploy)
+
+- **Branch:** `feature/workspace-approval` (local).
+- **Added:**
+  - `services/api/app/domain/approval.py`;
+  - `services/api/alembic/versions/0022_request_approval.py`;
+  - `services/api/tests/test_workspace_approval.py` (25 tests).
+- **Edited:**
+  - **API:** `app/api/deps.py` (`current_caller`); `app/api/routes/requests.py`, `workspaces.py`, `governance.py`; `app/api/schemas.py`; `app/config.py`.
+  - **Domain and services:** `app/domain/models.py`; `app/services/workspace_service.py`, `governance_service.py`.
+  - **Storage:** `app/store/memory.py`; `app/db/repositories.py`.
+  - **Tests:** `tests/test_api.py`, `test_governance.py`, `test_provisioning.py`, `test_request_notifications.py` (updated to the new rules).
+  - **Frontend:** `lib/api/client.ts`, `lib/api/governance.ts`, `components/shared/governance/approvals-page.tsx`.
+  - **End-to-end:** `e2e/tests/create-workspace.spec.ts`, `e2e/tests/live-external-collaboration.spec.ts` (two-stage approval).
+  - **CI:** `.github/workflows/e2e.yml` (`GOVERNANCE_ADMINS` for the test container only). This is a file on the branch, not a GitHub setting.
+- **Checks:**
+  - backend `pytest`: 892 passed, 22 skipped. Postgres tests weren't run locally (Docker isn't running).
+  - `tsc --noEmit`: clean.
+  - Design check: only the 2 known violations.
+  - ruff: no new findings beyond the existing B008 FastAPI pattern. Also removed a duplicate `NotPermitted` class that the first draft introduced.
+  - The original Finding 1 reproduction now returns 400/403 for every attack case.
+- **Docs:** `SOC2-FINDING-01-REASSESSMENT.md`, Remediation section: control description, evidence, test results and matrix, sample audit, limitations, customer Conditional Access checklist, rollback. R-01 status updated.
+- **Not done:**
+  - no push, merge or deploy;
+  - no Azure, Entra or GitHub settings changes;
+  - no live Microsoft 365 provisioning (mock provisioner and mock mailer only).
 
 ### 2026-10-29 — User: reassess SOC 2 Finding 1 (approval) for the customer-dedicated model; read-only review and non-production testing only
 

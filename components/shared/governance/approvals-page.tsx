@@ -10,7 +10,7 @@
 import { useState } from 'react'
 import { Check, ShieldAlert, X } from 'lucide-react'
 
-import { ACTING_USER, approveRequest, rejectRequest } from '@/lib/api/client'
+import { approveRequest, rejectRequest } from '@/lib/api/client'
 import { getApprovals, type Approval } from '@/lib/api/governance'
 import { Button } from '@/components/ui/button'
 import {
@@ -76,7 +76,7 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
     setBusy('approve')
     setError(null)
     try {
-      await approveRequest(item.id, ACTING_USER)
+      await approveRequest(item.id)
       onDone()
     } catch (cause) {
       setError(errorText(cause, "Couldn't approve the request."))
@@ -89,7 +89,7 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
     setBusy('reject')
     setError(null)
     try {
-      await rejectRequest(item.id, ACTING_USER, reason.trim())
+      await rejectRequest(item.id, reason.trim())
       setRejecting(false)
       setReason('')
       onDone()
@@ -155,6 +155,19 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
             ))}
           </ul>
         </div>
+      )}
+
+      {item.approvalStages.length > 0 && (
+        <ol className="flex flex-wrap gap-2" aria-label="Required approvals">
+          {item.approvalStages.map((s) => (
+            <li key={s.key}>
+              <ToneBadge tone={s.decision === 'approved' ? 'success' : s.decision === 'rejected' ? 'danger' : s.current ? 'warning' : 'neutral'}>
+                {s.label}:{' '}
+                {s.decision ? `${s.decision} by ${shortUpn(s.decidedBy)}` : s.current ? `waiting on ${s.approver === 'governance administrators' ? s.approver : shortUpn(s.approver)}` : 'next'}
+              </ToneBadge>
+            </li>
+          ))}
+        </ol>
       )}
 
       <ActionError message={error} />

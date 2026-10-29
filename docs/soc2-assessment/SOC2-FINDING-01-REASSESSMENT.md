@@ -175,3 +175,160 @@ Identity was verified by overriding the signed-in-user dependency, matching what
 | 8 | Look back: review existing approval audit entries for approvals where the approver could not have acted. This means correlating with API request logs, which only cover the Log Analytics retention period (30 days). | 0.5 d |
 
 **Total engineering:** about 4–5 days. Items 1, 3 and 6 (about 1.25 d) close the forgery itself, and item 2 closes the missing authorisation.
+
+---
+
+# Remediation: production-ready workspace approval
+
+**Status:**
+
+| Item | Status |
+|---|---|
+| Code implementation | **Complete.** All automated tests pass |
+| Merge | Not merged. On branch `feature/workspace-approval` |
+| Deployment | Not deployed |
+| SOC 2 control | **Not yet operationally effective.** It needs a production deployment, plus operating evidence collected over the observation period |
+
+## Control description
+
+**CC6.3 / CC8.1 — Workspace request approval.**
+
+1. **Stages are fixed at submission.** When a workspace request needs approval, RENORYS records who raised it and which approvals are required:
+   - **Requester:** the Entra UPN and object id from the validated token.
+   - **Owner stage:** goes to the secondary owner by default.
+     - If the requester is the secondary owner, it goes to the primary owner.
+     - If the requester is every named owner, it goes to governance administrators.
+   - **Governance stage:** added for the templates listed in `GOVERNANCE_APPROVAL_TYPES`. By default these are External Collaboration, GADD Deal Site, Five Arrows Deal Site and DMS Workspace.
+2. **Only the right person may decide.** A stage can be approved or rejected only by its designated approver, or by an explicitly listed governance administrator:
+   - administrators always decide governance stages;
+   - administrators decide owner stages only when `APPROVAL_ADMIN_OVERRIDE` allows it.
+3. **Approvals must be independent.** The requester can't decide any stage, and one person can't give two required approvals.
+4. **The server decides who is acting.** The acting identity comes only from the server-validated Entra token (UPN, object id, tenant id). The API refuses any browser-supplied `decidedBy` that differs from the signed-in user (HTTP 400), and the server checks permission (HTTP 403 when refused).
+5. **Provisioning starts once.** Microsoft 365 provisioning starts only when every required approval is recorded. An atomic status transition guarantees a single start per request.
+6. **Every decision is audited**, including refused attempts. Each audit record carries the verified approver identity, decision, stage, timestamp and request id, and the provisioning outcome is audited against the same request.
+7. **Approvers are told by email.**
+   - The designated approver, or the governance administrators for a governance stage, receives an email.
+   - The named owners are informed.
+   - The email link opens the RENORYS Approvals page and needs normal Entra sign-in. The link carries no token or approval right.
+
+## Implementation evidence (branch `feature/workspace-approval`)
+
+| Requirement | Implementation |
+|---|---|
+| 1. Requester, primary and secondary owners from Entra | Requester UPN and object id from the token (`app/api/routes/workspaces.py`, `current_caller`). Owner object ids are resolved through the directory (`workspace_service._owner_ids`; Microsoft Graph when configured). Without a resolved id, matching is by the UPN from the approver's own validated token |
+| 2. Secondary owner as the default approver; template policy | `app/domain/approval.py` `build()`; `GOVERNANCE_APPROVAL_TYPES` (`app/config.py`) |
+| 3. Email to the approver and owners | `workspace_service._ask_for_decision`, `_tell_owners_pending`; the existing notification service and mailer |
+| 4. Email link needs normal authentication | The link is `APP_URL/?view=approvals` (`notification_service._email`), with no token. Approve and reject require sign-in (`AUTH_MODE=required`) |
+| 5. Only the designated approver or an authorised admin | `approval.may_decide()`, enforced in `workspace_service._decide()`. An empty admin list grants nobody (fail closed) |
+| 6. Additional governance approval for sensitive templates | Governance stage (`approval.GOVERNANCE`), configurable by `GOVERNANCE_APPROVAL_TYPES` |
+| 7. Requester can't satisfy their own approval | `_is_requester` (object id or UPN). Owner-stage fallback. `_decided_earlier` stops one person giving two approvals |
+| 8. Identity from the validated token (tenant and object id) | `app/api/deps.py` `current_caller()` returns the `Actor` (UPN, `oid`, `tid`, `verified=True`) from `app/auth.py` |
+| 9. Browser `decidedBy` ignored for security decisions | `DecisionBody.decided_by` is optional. `routes/requests.py` `_refuse_other_identity()` returns 400 on any mismatch. The frontend no longer sends it (`lib/api/client.ts`) |
+| 10. Permission checked by the API | `routes/requests.py` maps `NotPermitted` to 403. The UI shows the API's `canDecide` only |
+| 11. Pending approvals shown only to relevant users | `governance_service.approvals()` and `_involved()`: requester, owners, designated approvers and deciders. Administrators see all |
+| 12. Provisioning only after all approvals | `_decide()` starts it only when `state.complete` |
+| 13. No duplicate decisions or provisioning | Per-request lock, plus `requests.transition(AWAITING → PROVISIONING)` compare-and-set (memory, and Postgres `update … where status = … returning`) |
+| 14. Verified audit trail | Audit `actor` is the verified UPN. Detail carries the object id, tenant, verification source, stage, decision and request id. Refused attempts are audited. Provisioning outcome is audited (`_execute`) |
+| Storage | Migration `alembic/versions/0022_request_approval.py`: one nullable `approval jsonb` column, additive and idempotent |
+| Frontend | `components/shared/governance/approvals-page.tsx`: approval stages shown, no `decidedBy` |
+
+## Automated test results
+
+- **Backend suite:** `services/api` `pytest`: **892 passed, 22 skipped** (2026-10-29, branch `feature/workspace-approval`).
+  - 25 of those are new tests in `tests/test_workspace_approval.py`.
+  - 4 existing tests were updated to the new rules: self-approval now returns 403; approvals are visible only to involved people; the owner stage notifies only its designated approver.
+  - The 22 skipped tests need a Postgres database. They were not run locally because Docker isn't running. The CI end-to-end job runs migrations and the approval flow on Postgres.
+- **Frontend:** `tsc --noEmit` clean. The design-system check shows only the 2 known `restore-jobs.tsx` violations. The end-to-end specs are updated for the two-stage approval.
+- **Lint:** ruff on the changed files adds no new findings other than FastAPI's standard `Depends(...)` pattern (B008), which the codebase already uses throughout.
+- **Original reproduction** (cases A–E from the reassessment), re-run against the fix:
+  - forged approver: **400**;
+  - self-approval: **403**;
+  - self-rejection: **403**.
+
+## Approval and authorisation test matrix (`tests/test_workspace_approval.py`)
+
+| Scenario | Expected | Test | Result |
+|---|---|---|---|
+| Designated approver (secondary owner) approves | Provisioning starts once; workspace completed | `test_designated_approver_approves_and_provisioning_runs` | Pass |
+| Ordinary user approves | Refused (403); still awaiting | `test_ordinary_user_cannot_approve`, `ApiContract.test_ordinary_user_gets_403` | Pass |
+| Requester approves own request | Refused (403) | `test_requester_cannot_approve_own_request`, `ApiContract.test_requester_gets_403` | Pass |
+| Requester is the secondary owner | Approval falls to the primary owner; requester refused | `test_requester_who_is_the_secondary_owner_cannot_be_the_approver` | Pass |
+| Requester under another UPN, same object id | Refused | `test_requester_matched_by_object_id_even_with_another_upn` | Pass |
+| Browser identity spoofing (`decidedBy` ≠ caller) | 400 | `ApiContract.test_browser_identity_spoofing_is_rejected` | Pass |
+| Unauthorised reject (ordinary user, requester) | Refused | `test_unauthorised_user_cannot_reject` | Pass |
+| Designated approver rejects | Rejected | `test_designated_approver_can_reject` | Pass |
+| Governance admin decides owner stage (override on) | Allowed | `test_governance_admin_may_decide_when_policy_permits` | Pass |
+| Governance admin, override off | Refused | `test_governance_admin_cannot_decide_owner_stage_when_policy_forbids` | Pass |
+| Empty admin list | Nobody is admin | `test_empty_admin_list_grants_nobody` | Pass |
+| Sensitive template needs governance approval | Waits after the owner; the owner can't give the second approval; an admin completes it | `test_additional_governance_approval_is_required` | Pass |
+| One admin can't give both approvals | Refused; a second admin completes it | `test_one_admin_cannot_give_both_approvals` | Pass |
+| Admins asked only when the governance stage is reached | Notified after the owner approves | `test_governance_administrators_are_asked_once_the_owner_has_approved` | Pass |
+| Email to the intended corporate address, plain link | Approver emailed; link has no token | `test_email_goes_to_the_designated_approver_with_a_plain_link` | Pass |
+| Email link doesn't bypass authentication | 401 without a token (`AUTH_MODE=required`) | `ApiContract.test_email_link_does_not_bypass_authentication` | Pass |
+| Provisioning only after valid approval | No start while waiting | `test_designated_approver_approves…`, `test_additional_governance_approval…` | Pass |
+| Concurrent decisions | One succeeds, the others get 409; one provisioning | `test_concurrent_decisions_provision_once` | Pass |
+| Repeat decision after approval | 409; no second provisioning | `test_repeat_decision_after_approval_is_refused` | Pass |
+| Atomic transition | Second claim fails | `test_status_transition_is_atomic` | Pass |
+| Audit has the authenticated actor | UPN, object id, tenant, "Entra token", stage, request id; outcome audited | `test_audit_records_the_authenticated_actor` | Pass |
+| Refused attempts audited | Actor and object id recorded | `test_refused_attempts_are_audited` | Pass |
+| Requests saved before this change | Get stages on first decision; rules apply | `test_request_saved_before_approvals_gets_stages_on_decision` | Pass |
+| Approvals list shows only involved people | Ordinary user sees none; requester can't decide | `ApiContract.test_pending_approvals_are_shown_only_to_involved_people` | Pass |
+
+## Sample audit evidence
+
+Local run: in-memory store, mock Microsoft 365 provisioning, illustrative identities and object ids.
+
+| Time (UTC) | Actor | Action | Detail |
+|---|---|---|---|
+| 2026-10-29 13:05:22 | eleanor.vance@… | submitted a request to create | GADD Deal Site · Awaiting Approval |
+| 2026-10-29 13:05:22 | any.staff.member@… | was refused a decision on | Only amara.okafor@… can decide the secondary owner approval. (… · object id 3333… · tenant 0000…aa · Entra token) |
+| 2026-10-29 13:05:22 | amara.okafor@… | approved the request to create | Secondary owner approval · approved by amara.okafor@… · object id 2222… · tenant 0000…aa · Entra token · request req-17c1e3a90a64 · waiting for the next approval |
+| 2026-10-29 13:05:22 | gov.admin@… | approved the request to create | Governance approval · approved by gov.admin@… · object id 4444… · tenant 0000…aa · Entra token · request req-17c1e3a90a64 · all required approvals complete; provisioning started |
+| 2026-10-29 13:05:22 | gov.admin@… | created workspace | GADD Deal Site · Confidential · access group provisioned |
+
+**Emails sent** (mock mailer):
+- amara.okafor: approval needed;
+- gov.admin: governance approval needed;
+- eleanor.vance: decision.
+
+## Remaining limitations
+
+1. **Not deployed.** Production still runs the old code until the branch is merged and deployed. The control can be called operationally effective only after deployment and evidence collected over the observation period.
+2. **Postgres not tested locally.** The new column, the read path and the atomic transition were reviewed by hand, and will be exercised by CI (migrations plus end-to-end flow on Postgres) when the branch runs there.
+3. **Multiple replicas.** The per-request lock is in-process. With more than one API replica, two *different-stage* decisions racing at the same instant could lose one decision record (last write wins), which then has to be decided again. Duplicate provisioning is still prevented by the database compare-and-set. The API runs as one replica today.
+4. **Owner object ids.** These are resolved best-effort through the directory. When unresolved (seed directory, Graph lookup failure), the approver is matched by the UPN from their own validated token.
+5. **Other request endpoints.** `GET /requests` and `GET /requests/{id}` still return any request to any signed-in user (metadata only). Only the Approvals view is scoped. This is a follow-up (R-06).
+6. **The general fail-open admin check is unchanged** for other features (`app_settings_service.can_change`, R-03). Approval uses its own fail-closed check.
+7. **Old requests and stale audit data.** Requests already awaiting approval in production get their stages at their first decision after deployment, under the new rules. Past approvals keep their old (unverified) audit records. The look-back (remediation item 8) still applies.
+8. **Development tenant has no Conditional Access.** Its Conditional Access policy count is 0, so MFA, device and Conditional Access enforcement is **not** demonstrated in this environment. No simulated test is offered as proof of Conditional Access.
+9. **A refused user learns the approver's name.** The refusal message names the designated approver. This is minor; the requester and owners already see it.
+
+## Customer Conditional Access and identity responsibilities (deployment checklist)
+
+RENORYS uses Microsoft Entra ID for all sign-in and does not implement its own MFA or Conditional Access. It works with customer-enforced MFA, Conditional Access and compliant or hybrid-joined device requirements, because the policies apply at Entra sign-in, before RENORYS receives a token.
+
+| # | Customer action | Evidence to keep |
+|---|---|---|
+| 1 | Set `AUTH_MODE=required` on the RENORYS API | App setting export |
+| 2 | Set `GOVERNANCE_ADMINS` to named governance administrators; review it quarterly | Setting export; review record |
+| 3 | Set `GOVERNANCE_APPROVAL_TYPES` to the templates needing governance approval (default: the sensitive four) | Setting export |
+| 4 | Enterprise app "RENORYS API": set **Assignment required = Yes** and assign the approved users or groups | Entra enterprise app export |
+| 5 | Conditional Access policy targeting the RENORYS app(s): require MFA | CA policy export; sign-in logs showing MFA |
+| 6 | Conditional Access: require a compliant or hybrid-joined device, as the customer standard requires | CA policy export; sign-in logs |
+| 7 | Decide on guests: block guest sign-in to RENORYS, or explicitly allow named guests | CA policy or assignment export |
+| 8 | Set `APP_URL` to the RENORYS URL so approval emails link to the sign-in-protected page; configure the notification mailbox, with Mail.Send restricted by an Exchange application access policy | Settings; access policy export |
+| 9 | Retain Entra sign-in logs and the RENORYS audit trail for the observation period | Log retention settings |
+
+## Rollback
+
+The change is additive and reversible.
+
+1. **Code.** Redeploy the previous release, i.e. the `master` commit before the merge. The API then ignores the `approval` column.
+2. **Database (optional).** Leave column 0022 in place; it's harmless to the old code. To remove it, run `alembic downgrade 0021`, which drops only `provisioning_requests.approval`.
+3. **Configuration.** No production settings are required by this change.
+   - `GOVERNANCE_APPROVAL_TYPES` and `APPROVAL_ADMIN_OVERRIDE` have defaults.
+   - To disable the governance stage without a rollback, set `GOVERNANCE_APPROVAL_TYPES=none`.
+4. **In-flight requests.**
+   - Requests approved under the new code continue provisioning normally after a rollback.
+   - Requests awaiting a second (governance) approval at rollback time revert to single-approval handling under the old code. Review them manually.
+5. **CI.** The `e2e.yml` change only adds `GOVERNANCE_ADMINS` to the test container. Revert it together with the code.
