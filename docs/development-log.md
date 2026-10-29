@@ -6192,6 +6192,22 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-29 — User: internal SOC 2 Type II readiness assessment (read-only)
+
+- **Method:**
+  - Read-only review of the repository by four parallel evidence searches: auth/RBAC/API; secrets/deploy/CI; data/audit/migration/DR; Entra/Graph/AI.
+  - The key findings were confirmed directly in code: the forgeable approver (`requests.py:45,65`), fail-open admin (`app_settings_service.py:30-32`), audit read access and append-only migration, and migration routes.
+- **Live read-only check:** non-secret production settings on the Function App: `AUTH_MODE=required`, `ENVIRONMENT=staging`, `GRAPH_ENABLED=True`, `AI_GOVERNANCE_DEMO=true`, HTTPS only. For `GOVERNANCE_ADMINS`, `ADMIN_TOKEN` and `CORS_ORIGINS`, only their presence was checked. No secret values were read or copied.
+- **Written:** `docs/soc2-assessment/`:
+  - `SOC2-EXECUTIVE-SUMMARY.md`
+  - `SOC2-CONTROL-GAP-ANALYSIS.md`
+  - `SOC2-SECURITY-RISK-REGISTER.md` (30 risks: 1 Critical, 13 High, 15 Medium, 1 Low)
+  - `SOC2-REMEDIATION-ROADMAP.md`
+  - `SOC2-EVIDENCE-REQUIREMENTS.md`
+  - `SOC2-CUSTOMER-RESPONSIBILITY-MATRIX.md`
+- **Not done, per the brief:** no source, schema, data, Azure, Entra or GitHub changes; no deploys; no intrusive tests. Committed locally and **not pushed**, because pushing to `master` triggers deploy workflows. The reports make no claim of SOC 2 compliance.
+- **Awaiting approval:** the remediation roadmap (Phase 0 first: fix the forgeable approver R-01).
+
 ### 2026-10-26 — User: "agent governance is working now"
 
 - **Confirmation only; no change.**
