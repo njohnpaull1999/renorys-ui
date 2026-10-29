@@ -22,16 +22,16 @@ Internal readiness assessment, 29 October 2026. This is a starting register for 
 
 Each risk is set out as: description, then score and ownership, then treatment.
 
-### R-01 · Approver identity can be forged on workspace requests
+### R-01 · Approver identity can be forged; no approver authorisation
 
-**Description:** the approve and reject endpoints take the approver from the request body (`decidedBy`), so the segregation-of-duties check and the audit record can be forged. Rejection has no segregation-of-duties check at all.
+**Description:** the approve and reject endpoints take the approver from the request body (`decidedBy`), so the segregation-of-duties check and the audit record can be forged. In addition, **no approver role or per-request approver is enforced**, so any signed-in user can approve, even through the normal UI. Rejection has no segregation-of-duties check at all. Reproduced locally, cases A–E.
 **Evidence:** `services/api/app/api/routes/requests.py:45,65`; `app/api/schemas.py:104-108`; `app/services/workspace_service.py:158,184-212`.
 
 | L | I | Score | Rating | Owner | Category |
 |---|---|---|---|---|---|
-| 5 | 5 | 25 | Critical | Eng | Access / SoD |
+| 4 | 4 | 16 | **High** (reassessed from Critical, see `SOC2-FINDING-01-REASSESSMENT.md`) | Eng | Access / SoD |
 
-**Treatment:** Reduce. Use the signed-in identity only, remove `decidedBy`, add an approver role, and add a regression test.
+**Treatment:** Reduce. Use the signed-in identity only, remove `decidedBy`, add approver app roles and the secondary-owner rule, apply segregation of duties to reject, record `actor_id`, and add regression tests.
 
 ### R-02 · Insecure authentication default
 
@@ -333,8 +333,8 @@ Each risk is set out as: description, then score and ownership, then treatment.
 
 | Rating | Count | Risks |
 |---|---|---|
-| Critical | 1 | R-01 |
-| High | 13 | R-04, R-05, R-06, R-07, R-08, R-09, R-10, R-12, R-13, R-14, R-19, R-28, R-29 |
+| Critical | 0 | — (R-01 reassessed to High) |
+| High | 14 | R-01, R-04, R-05, R-06, R-07, R-08, R-09, R-10, R-12, R-13, R-14, R-19, R-28, R-29 |
 | Medium | 15 | R-02, R-03, R-11, R-15, R-16, R-17, R-18, R-20, R-21, R-22, R-23, R-24, R-25, R-27, R-30 |
 | Low | 1 | R-26 |
 | **Total** | **30** | |

@@ -241,7 +241,7 @@ These are mainly organisational. See `SOC2-EVIDENCE-REQUIREMENTS.md`.
 |---|---|
 | **Existing** | The approver comes from the request body (`decidedBy`), so it can be forged. Rejection has no segregation-of-duties check at all. |
 | **Evidence** | `api/app/api/routes/requests.py:45,65`; `api/app/api/schemas.py:104-108`; `api/app/services/workspace_service.py:158,184-212` |
-| **Status · Risk · Owner** | **Missing (defect)** · **Critical** · Eng |
+| **Status · Risk · Owner** | **Missing (defect)** · **High** (reassessed; see `SOC2-FINDING-01-REASSESSMENT.md`) · Eng |
 
 - **Remediation:**
   - always use the signed-in identity;

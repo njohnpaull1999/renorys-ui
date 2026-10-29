@@ -6192,6 +6192,29 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-29 — User: reassess SOC 2 Finding 1 (approval) for the customer-dedicated model; read-only review and non-production testing only
+
+- **Code review:**
+  - `requests.py` approve and reject;
+  - `workspace_service.approve`/`reject`/`_spawn`;
+  - `runner.py` provisioning steps;
+  - `policy.py` approver rule;
+  - `specs.py` gated types;
+  - frontend `approvals-page.tsx` and `lib/api/client.ts`.
+- **Local reproduction:** a scratch script outside the repository, using an in-process API with an in-memory store, the mock provisioner, `GRAPH_ENABLED=false`, and a verified identity simulated through the `current_user_upn` override.
+  - Case A: forged self-approval, 200.
+  - Case B: honest self-approval, 409.
+  - Case C: approval by a user with no role, 200.
+  - Case D: forged attribution, 200.
+  - Case E: self-rejection, 200.
+- **Read-only tenant reads (Graph):**
+  - Conditional Access policies: **0**.
+  - Security Defaults: **unreadable** (missing scope).
+  - API enterprise app: `appRoleAssignmentRequired=False`, `signInAudience=AzureADMyOrg`, `appRoles=[]`.
+- **Written:** `docs/soc2-assessment/SOC2-FINDING-01-REASSESSMENT.md`.
+- **Updated:** R-01 to **High** (from Critical) in the register, executive summary and gap analysis. The rating does not rely on SSO, MFA or Conditional Access (CA is not evidenced; these controls don't address insider misuse).
+- **Not done:** no code, configuration or tenant change; no deploy. Committed locally, not pushed.
+
 ### 2026-10-29 — User: internal SOC 2 Type II readiness assessment (read-only)
 
 - **Method:**
