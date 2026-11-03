@@ -280,6 +280,13 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-11-03 · Demo mode switched off in production (real agent discovery)
+
+- **What:** `AI_GOVERNANCE_DEMO=false` on `func-polapi-perrm346wmhua` (it was `true`).
+- **Effect:** agent and Copilot governance pages show the cloudaventa tenant's real agents again, from Foundry, Copilot Studio, Entra agent identities and Microsoft 365 Copilot. The sample agents are hidden.
+- **Why:** the user no longer needs demo data and wants real tenant sync.
+- **Rollback:** set `AI_GOVERNANCE_DEMO=true`. Sample data was never written to the database, so switching back is clean.
+
 ### 2026-11-03 · Workspace approval released to production (cloudaventa tenant)
 
 - **What:** `feature/workspace-approval` merged into `master` and pushed, which deploys:
@@ -6226,6 +6233,58 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-11-03 — User: "no need demo data" / "now" / "we can turn it on and test"
+
+- **Azure change:** `az functionapp config appsettings set … AI_GOVERNANCE_DEMO=false` at 22:47 UTC, then read back as `False`.
+- **Health:** `/health` ok at 22:47:43 (`storage: postgres`, `provisioner: microsoft-graph`, `authMode: required`).
+- **Monitoring:** a Log Analytics watch on AI governance, Copilot and agent request timings from 22:47:30 UTC while the user runs Discover now and opens the pages. Results are recorded below.
+- **Results, 22:47–23:20 UTC** (`AppRequests`, `AppTraces`), all requests succeeded:
+  - **Agent created** (`POST /agents`): 201 in 8.2 s.
+  - **Agent list and activity:** up to 0.35 s.
+  - **Copilot pages:** Access, Usage, Violations and Data protection about 0.7 s; Overview about 9.9 s, the same as in demo mode.
+  - **Agents page:** `ai-governance/sources` and `pricing` up to 0.3 s.
+  - **Logs:** no warnings or errors.
+- **Not yet observed:** a Discover now run (`POST /ai-governance/sync`) or the registry and violations reads (`/ai-governance/agents`, `/findings`).
+- **Decision:** demo mode stays off.
+
+### 2026-11-03 — User: "we had issues when it was turned on before; will they be resolved if we turn it on?" (real agent discovery, i.e. `AI_GOVERNANCE_DEMO` off)
+
+- **Read-only analysis, no changes.** Queried production Log Analytics (`log-polapi-…`, `AppRequests`, AI governance and Copilot paths) and compared against commit times.
+- **Before the fixes (10-26, 00:00–11:00 UTC):**
+  - Copilot and agent pages took 100–236 s, with failures;
+  - Discover now (`/ai-governance/sync`) took 218 s.
+- **Fixes** (all on 10-26):
+  - `95d7519` (11:28): pages read the registry without starting discovery;
+  - `89933ad` (11:39): Discover now runs in the background.
+- **Demo mode** was switched on at 11:43, four minutes after the fixes, so the fixes have never run live against real tenant data.
+- **After 12:00 (demo mode):** pages take about 9–12 s with no failures; 11-03 `copilot/overview` took 10.3 s. That is still slow for about 10 sample agents.
+- **Answer to the user:**
+  - the two known causes are fixed in code, but not proven with real data (about 365 agents);
+  - recommend a supervised switch-off with timing checks and an immediate switch-back if slow.
+
+### 2026-11-03 — User: "agent creation, environment creation: will it sync with the tenant; if we create in RENORYS will it create in the tenant too?"
+
+- **Read-only code review, no changes:**
+  - `agents_service.create` / `_publish_real`;
+  - `agent_publish.build_publishers`;
+  - `power_platform_service.create` / `_start_real`;
+  - `power_platform_admin`;
+  - `agent_sources.build_sources`;
+  - `agent_registry_service`.
+- **Findings for production** (Graph configured, `FOUNDRY_PROJECT_ENDPOINT` set, `AI_GOVERNANCE_DEMO=true`):
+  - **Microsoft 365 Copilot and Foundry agents:** created in the tenant.
+  - **RENORYS and Copilot Studio agents:** RENORYS records only (`COPILOT_STUDIO_CONNECTED = False`).
+  - **Trial and Sandbox environments:** created in Power Platform straight away.
+  - **Production environments:** created in Power Platform after approval.
+  - **Developer environments:** refused.
+  - **Tenant to RENORYS:** demo mode replaces tenant agent discovery with sample agents. There is no listing of environments created outside RENORYS.
+
+### 2026-11-03 — User: "I logged in to the Neon DB portal; is it possible to deploy now?"
+
+- **Read-only check:** confirmed that the production API's `DATABASE_URL` points at a Neon host (`ep-tiny-resonance-…eu-central-1.aws.neon.tech`). Only the host name was printed; no credentials were read out.
+- **Answer:** nothing more to deploy. The workspace approval release already applied migration 0022 to this Neon database through the API workflow (run 41720191344), and `/health` reports `databaseReady: true`.
+- **Changes:** none.
 
 ### 2026-11-03 — User: "park whatever you have done so far" + SOC 2 operating-model update (pasted) + "deploy to production with API connected to cloudaventa tenant; if the API has issues, don't enable the feature and hide the option"
 
