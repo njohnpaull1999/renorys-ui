@@ -6231,6 +6231,36 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 
 - **Parked:** committed the outstanding log entry on `feature/workspace-approval` (`76e5459`).
 - **Read-only production checks:**
+  - Function App `func-polapi-perrm346wmhua` (rg-polaris-api), tenant `d28b88dd-…`;
+  - `AUTH_MODE=required`, `GOVERNANCE_ADMINS` set (1 admin), `APP_URL` set, `AI_GOVERNANCE_DEMO=true`;
+  - the last API deploy ran `alembic upgrade` (the `DATABASE_URL` secret exists).
+  - App setting names were listed; no secret values were read.
+- **Local validation:**
+  - started Docker Desktop and a throwaway `postgres:16` container (`polaris-pgtest`, port 55432);
+  - `alembic upgrade head`, downgrade to 0021, upgrade again;
+  - `pytest tests/test_repositories.py`: 24 passed;
+  - a full suite with `DATABASE_URL` set showed the same 18 pre-existing harness failures as `master`, in the same files.
+- **Commits:**
+  - `2afea47`: tests;
+  - `dedb768`: log.
+- **Release:** fast-forward merged `feature/workspace-approval` into `master` and pushed (`05a96c4..dedb768`). This also published the local SOC 2 report commits `6ceee8a` and `d1b341c`.
+- **CI:**
+  - **API run 41720191344:** success. Migration 0021 -> 0022 applied to the production database; `/health` ok (`storage: postgres`, `provisioner: microsoft-graph`, `authMode: required`).
+  - **E2E run 41720191366:** success (Postgres, two-stage approval).
+  - **Web run 41720191809:** failure on the design check (the 2 known `restore-jobs.tsx` violations; it has failed on every recent `master` push).
+  - **Vercel:** production deployment of `dedb768` READY.
+- **Smoke test:**
+  - `GET /api/v1/governance/approvals` and `POST /api/v1/requests/{id}/approve` without a token return 401;
+  - web returns 200.
+  - No API issues found, so the feature stays enabled and no option was hidden.
+- **Not done:**
+  - the pasted SOC 2 operating-model and shared-responsibility update has not been started;
+  - no Azure or Entra settings were changed.
+
+### 2026-11-03 — User: "park whatever you have done so far" + SOC 2 operating-model update (pasted) + "deploy to production with API connected to cloudaventa tenant; if the API has issues, don't enable the feature and hide the option"
+
+- **Parked:** committed the outstanding log entry on `feature/workspace-approval` (`76e5459`).
+- **Read-only production checks:**
   - Function App `func-polapi-perrm346wmhua` (rg-polaris-api) in tenant `d28b88dd-…`;
   - `AUTH_MODE=required`, `GOVERNANCE_ADMINS` set (1 admin), `APP_URL` set, `AI_GOVERNANCE_DEMO=true`;
   - the last API deploy ran `alembic upgrade` (the `DATABASE_URL` secret exists).
