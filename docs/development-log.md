@@ -6213,6 +6213,21 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-10-29 — User: the table is `clientconnectmigrationrecord`, column `sessionid`
+
+- **Read-only search, no code changes:** searched for `clientconnectmigrationrecord`, `migrationrecord`, `sessionid` and `client.?connect`, case-insensitive, first in `polaris` and then in every repository under `C:\Work\git`:
+  - `barnet-doc-generator`;
+  - `hello-git-test`;
+  - `microsoft-teams-apps-requestateam`;
+  - `polaris`;
+  - `polaris-tenant-sync`;
+  - `sharepoint-dms`.
+- **Result:** no code matches. The only hit is the earlier entry in this log. A slower full-tree `grep` that also covered ignored files was stopped part-way, before it returned any result.
+
+### 2026-10-29 — User: "am I updating sessionid in clientconnect table in my process"
+
+- **Read-only search, no code changes:** searched the whole repository, excluding `node_modules`, for `clientconnect` / `client_connect`, `sessionid` / `session_id`, and any client, connect or session tables in the Alembic migrations. None were found, so this codebase has no `clientconnect` table and nothing updates a session id.
+
 ### 2026-10-29 — User: implement production-ready workspace approval to close SOC 2 Finding 01 (separate branch; no push to master, no deploy)
 
 - **Branch:** `feature/workspace-approval` (local).
