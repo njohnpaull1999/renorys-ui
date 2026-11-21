@@ -6274,6 +6274,14 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - the new API fields are additive, so the old web app keeps working during the rollout.
 - **Release:** fast-forward merged into `master` and pushed. The API deploys through `deploy-service-container-api.yaml` and the web through Vercel. Results are recorded below.
 - **Rollback:** redeploy the previous `master` commit (`6679b45`). No data or schema changed.
+- **Results:**
+  - pushed `6679b45..5140b06`;
+  - API run 44906025020: tests and deploy succeeded; `/health` ok (Graph, Postgres, `authMode: required`);
+  - E2E run 44906025074: success;
+  - Web run 44906025144: failed on the design check (the 2 known `restore-jobs.tsx` violations);
+  - Vercel production deployment of `5140b06` READY;
+  - smoke test: group detail without sign-in returns 401; web returns 200.
+- **Not yet verified:** the Owners tab with real cloudaventa groups. It needs a signed-in user to open a group.
 
 ### 2026-11-21 — User: enhance Unique Permissions with Entra security group owners (pasted spec; local only, no deploy)
 
