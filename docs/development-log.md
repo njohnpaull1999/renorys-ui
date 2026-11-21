@@ -6265,6 +6265,16 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-11-21 — User: "can you deploy this safely in prod" (group owners)
+
+- **Pre-checks:**
+  - `feature/group-owners` contains `origin/master` (`6679b45`), so the merge is a fast-forward;
+  - no Alembic migration;
+  - no new Graph permission (the owners call already ran in production for the editing rule);
+  - the new API fields are additive, so the old web app keeps working during the rollout.
+- **Release:** fast-forward merged into `master` and pushed. The API deploys through `deploy-service-container-api.yaml` and the web through Vercel. Results are recorded below.
+- **Rollback:** redeploy the previous `master` commit (`6679b45`). No data or schema changed.
+
 ### 2026-11-21 — User: enhance Unique Permissions with Entra security group owners (pasted spec; local only, no deploy)
 
 - **Branch:** `feature/group-owners` from `master` (`6679b45`).
