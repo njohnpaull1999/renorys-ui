@@ -23,6 +23,7 @@ import {
   type TenantSyncRun,
   type TenantSyncStatus,
 } from '@/lib/api/governance'
+import { forgetGroupViewSwitch } from '@/components/shared/group-name-button'
 import { Button } from '@/components/ui/button'
 import { RefreshCw } from 'lucide-react'
 import type { Health, Principal } from '@/lib/api/types'
@@ -254,14 +255,18 @@ function WorkspaceRequestSwitches() {
     return () => controller.abort()
   }, [])
 
-  const setAskPartnerDomains = (on: boolean) => {
+  const save = (changes: Parameters<typeof updateFeatureSettings>[0]) => {
     setSaving(true)
     setError(null)
-    updateFeatureSettings({ askPartnerDomains: on })
-      .then(setFeatures)
+    updateFeatureSettings(changes)
+      .then((f) => {
+        setFeatures(f)
+        forgetGroupViewSwitch()
+      })
       .catch((e) => setError(errorText(e, "Couldn't save the setting.")))
       .finally(() => setSaving(false))
   }
+  const setAskPartnerDomains = (on: boolean) => save({ askPartnerDomains: on })
 
   return (
     <Section
@@ -283,6 +288,23 @@ function WorkspaceRequestSwitches() {
               onCheckedChange={(on: boolean) => setAskPartnerDomains(on)}
               aria-label="Ask for partner domains"
               data-testid="setting-ask-partner-domains"
+            />
+          </>
+        )}
+      </Row>
+      <Row
+        label="Enhanced group view"
+        tip="Group names in Manage Workspaces open the group's members and owners; the group dialog shows when Microsoft 365 was read and has Refresh; reopening a group within 30 s reuses the last read. Off: group names and the dialog work as before and every read goes to Microsoft 365."
+      >
+        {features && (
+          <>
+            <span className="text-xs">{features.enhancedGroupView ? 'On' : 'Off'}</span>
+            <Switch
+              checked={features.enhancedGroupView === true}
+              disabled={saving || !features.canChange}
+              onCheckedChange={(on: boolean) => save({ enhancedGroupView: on })}
+              aria-label="Enhanced group view"
+              data-testid="setting-enhanced-group-view"
             />
           </>
         )}

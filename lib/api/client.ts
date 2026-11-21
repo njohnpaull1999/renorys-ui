@@ -498,12 +498,21 @@ const ws = (id: string) => `/workspaces/${encodeURIComponent(id)}`
 const viaQuery = (via?: readonly string[]) =>
   via && via.length ? `?via=${encodeURIComponent(via.join(','))}` : ''
 
+/** `via`, plus `refresh=true` to read Microsoft 365 now rather than the API's short display cache. */
+export const groupQuery = (via?: readonly string[], refresh?: boolean) =>
+  `${viaQuery(via)}${refresh ? `${via && via.length ? '&' : '?'}refresh=true` : ''}`
+
 /**
  * A group that grants access to the workspace (`sitegroup:<id>` or an Entra
  * object ID), or a group nested inside one, opened through `via`.
  */
-export const getGroup = (workspaceId: string, ref: string, signal?: AbortSignal, via?: readonly string[]) =>
-  request<GroupDetail>(v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}${viaQuery(via)}`), { signal })
+export const getGroup = (
+  workspaceId: string,
+  ref: string,
+  signal?: AbortSignal,
+  via?: readonly string[],
+  refresh?: boolean,
+) => request<GroupDetail>(v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}${groupQuery(via, refresh)}`), { signal })
 
 /** Read-only: every user in an Entra group, through its nested groups too. */
 export const getEffectiveMembers = (

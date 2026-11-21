@@ -611,6 +611,8 @@ export interface GroupDetail {
   ownersStatus?: GroupOwnersStatus | null
   /** Whether the signed-in person is one of `owners`. */
   callerIsOwner?: boolean
+  /** When Microsoft 365 was read for this (ISO). Reopening may reuse a read up to about 30 s old; Refresh reads now. */
+  retrievedAt?: string | null
 }
 
 /**

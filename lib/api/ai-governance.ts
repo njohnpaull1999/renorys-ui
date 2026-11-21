@@ -4,7 +4,7 @@
  * platforms, and agent recertification with audience-group drill-down.
  */
 
-import { request, v1 } from '@/lib/api/client'
+import { groupQuery, request, v1 } from '@/lib/api/client'
 import type { EffectiveMembers, GroupDetail, PrincipalKind } from '@/lib/api/types'
 
 export type AudienceScope = 'owner-only' | 'selected' | 'organisation'
@@ -176,8 +176,8 @@ export function agentGroupApi(agentId: string) {
   const base = (ref: string) => `${agentPath(agentId)}/groups/${encodeURIComponent(ref)}`
   return {
     scope: `agent:${agentId}`,
-    get: (ref: string, signal?: AbortSignal, via?: readonly string[]) =>
-      request<GroupDetail>(v1(`${base(ref)}${viaQuery(via)}`), { signal }),
+    get: (ref: string, signal?: AbortSignal, via?: readonly string[], refresh?: boolean) =>
+      request<GroupDetail>(v1(`${base(ref)}${groupQuery(via, refresh)}`), { signal }),
     effective: (ref: string, via?: readonly string[], signal?: AbortSignal) =>
       request<EffectiveMembers>(v1(`${base(ref)}/effective-members${viaQuery(via)}`), { signal }),
     add: (ref: string, principalId: string, kind: PrincipalKind, signal?: AbortSignal, via?: readonly string[]) =>

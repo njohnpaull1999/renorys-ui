@@ -8,8 +8,9 @@
  * - Groups get Edit or Read on the document library. Microsoft 365 groups
  *   can't contain groups, so this is the only way a group gets in.
  *
- * Any group opens `GroupMembersDialog`, which shows who is in it and, where
- * the rules allow, edits its members.
+ * Clicking a group's name (or "View members" in its ⋯ menu) opens
+ * `GroupMembersDialog`, which shows who is in it (and, for an Entra group, who
+ * owns it) and, where the rules allow, edits its members.
  *
  * Changes take effect immediately; nothing is staged. The service enforces
  * owner-only changes, POL-003 minimum owners and the sharing policy. The
@@ -39,6 +40,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { GroupNameButton, useEnhancedGroupView } from '@/components/shared/group-name-button'
 import { GroupMembersDialog } from '@/components/workspace/group-members-dialog'
 import { PrincipalIcon, PrincipalPicker } from '@/components/workspace/principal-picker'
 import { displayText } from '@/lib/branding'
@@ -74,6 +76,8 @@ export function WorkspaceAccessPanel({
   const [busy, setBusy] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [openGroup, setOpenGroup] = useState<{ ref: string; name: string } | null>(null)
+  /** Clickable group names (the "Enhanced group view" setting). */
+  const enhanced = useEnhancedGroupView()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -187,7 +191,15 @@ export function WorkspaceAccessPanel({
                     <PrincipalIcon kind={p.kind} name={p.displayName} />
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="flex items-center gap-2 truncate text-sm font-medium text-foreground">
-                        {p.displayName}
+                        {enhanced && p.kind === 'group' ? (
+                          <GroupNameButton
+                            name={p.displayName}
+                            sharePoint={p.id.startsWith('sitegroup:')}
+                            onOpen={() => setOpenGroup({ ref: p.id, name: p.displayName })}
+                          />
+                        ) : (
+                          p.displayName
+                        )}
                         {p.guest && <Badge variant="outline">Guest</Badge>}
                       </span>
                       <span className="truncate text-xs text-muted-foreground">

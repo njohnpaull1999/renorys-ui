@@ -191,6 +191,8 @@ export const getGovernanceSettings = (signal?: AbortSignal) =>
 export interface FeatureSettings {
   /** Ask "Which partner domains should be allowed?" when a workspace has guests. */
   askPartnerDomains: boolean
+  /** Clickable group names, Refresh in the group dialog, and the API's short display cache (staged rollout). */
+  enhancedGroupView?: boolean
   /** Whether the signed-in user may change them. */
   canChange: boolean
 }
@@ -240,5 +242,7 @@ export const setPolicySwitch = (code: string, enabled: boolean) =>
 export const getFeatureSettings = (signal?: AbortSignal) =>
   request<FeatureSettings>(v1('/governance/features'), { signal })
 
-export const updateFeatureSettings = (changes: Partial<Pick<FeatureSettings, 'askPartnerDomains'>>) =>
+export const updateFeatureSettings = (
+  changes: Partial<Pick<FeatureSettings, 'askPartnerDomains' | 'enhancedGroupView'>>,
+) =>
   request<FeatureSettings>(v1('/governance/features'), { method: 'PUT', body: changes })

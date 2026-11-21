@@ -20,6 +20,11 @@
  * removing apply to the group being viewed, never to a parent.
  *
  * Changes apply straight away and are audited.
+ *
+ * Reading: the dialog opens at once with a skeleton. A group read in the last
+ * minute is shown from this session's cache, and the API may reuse its own
+ * read for up to about 30 s; the dialog says when Microsoft 365 was read, and
+ * Refresh reads it now. Two opens of one group at once share one request.
  */
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
@@ -52,13 +57,16 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { GroupOwners, hasOwners, ownerCount } from '@/components/shared/group-owners'
+import { useEnhancedGroupView } from '@/components/shared/group-name-button'
 import { PrincipalIcon, PrincipalPicker } from '@/components/workspace/principal-picker'
 import { displayText } from '@/lib/branding'
 
 /** The service refuses paths deeper than this. */
 const MAX_DEPTH = 10
 /** How long a loaded group is reused within the session before it's fetched again. */
-const CACHE_MS = 2 * 60_000
+const CACHE_MS = 60_000
+/** Rows shown per list before "Show all", so a very large group stays quick to open. */
+const PAGE = 200
 
 /** Shows this many effective members at most; beyond that, the Entra admin center lists them. */
 const EFFECTIVE_CAP = 2000
@@ -76,6 +84,24 @@ const cached = (key: string | null) => {
   const hit = key ? cache.get(key) : undefined
   return hit && Date.now() - hit.at < CACHE_MS ? hit.group : null
 }
+/** Reads under way, so opening one group twice at once makes one request. */
+const inflight = new Map<string, Promise<GroupDetail>>()
+function load(key: string, read: () => Promise<GroupDetail>) {
+  let pending = inflight.get(key)
+  if (!pending) {
+    pending = read().finally(() => inflight.delete(key))
+    inflight.set(key, pending)
+  }
+  return pending
+}
+
+/** When Microsoft 365 was read ("14:05:32"), or null from an API that doesn't say. */
+function retrievedTime(at: string | null | undefined) {
+  const when = at ? new Date(at) : null
+  return when && !Number.isNaN(when.getTime())
+    ? when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : null
+}
 
 function message(cause: unknown, fallback: string) {
   return cause instanceof ApiError ? cause.message : fallback
@@ -87,7 +113,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 function workspaceGroupApi(workspaceId: string): GroupApi {
   return {
     scope: workspaceId,
-    get: (ref, signal, via) => getGroup(workspaceId, ref, signal, via),
+    get: (ref, signal, via, refresh) => getGroup(workspaceId, ref, signal, via, refresh),
     effective: (ref, via, signal) => getEffectiveMembers(workspaceId, ref, via, signal),
     add: (ref, principalId, kind, signal, via) => addGroupMember(workspaceId, ref, principalId, kind, signal, via),
     remove: (ref, memberId, signal, via) => removeGroupMember(workspaceId, ref, memberId, signal, via),
@@ -114,11 +140,6 @@ export function GroupMembersDialog({
   const rootLevel = (ref: string | null): Level[] => (ref ? [{ ref, name: fallbackName ?? 'Group', via: [] }] : [])
   const [root, setRoot] = useState(groupRef)
   const [stack, setStack] = useState<Level[]>(() => rootLevel(groupRef))
-  // A different group was opened: start a new path.
-  if (root !== groupRef) {
-    setRoot(groupRef)
-    setStack(rootLevel(groupRef))
-  }
   const level = stack.at(-1) ?? null
   const key = level ? keyOf(scope, level) : null
 
@@ -134,25 +155,59 @@ export function GroupMembersDialog({
   const [effective, setEffective] = useState<{ key: string; data?: EffectiveMembers; error?: string } | null>(
     null,
   )
+  /** Refresh and "retrieved at" (the "Enhanced group view" setting). */
+  const enhanced = useEnhancedGroupView()
+  const [refreshing, setRefreshing] = useState(false)
+  /** A Refresh that failed: what's shown is from the earlier read, and says so. */
+  const [refreshError, setRefreshError] = useState<{ key: string; message: string } | null>(null)
+  /** Lists showing every row rather than the first PAGE. */
+  const [showAll, setShowAll] = useState<ReadonlySet<string>>(new Set())
+  // A different group was opened: start a new path, on its Members tab.
+  if (root !== groupRef) {
+    setRoot(groupRef)
+    setStack(rootLevel(groupRef))
+    setTab('members')
+    setShowAll(new Set())
+  }
 
   const group = cached(key)
   const loadError = failure?.key === key ? failure.message : null
+  const staleError = refreshError?.key === key ? refreshError.message : null
   const showEffective = effective?.key === key
 
-  // Load the level being viewed, unless the session already has it.
+  // Load the level being viewed, unless the session already has it. The read is
+  // shared and left to finish if the dialog closes, so reopening finds it cached.
   useEffect(() => {
     if (!key || !level || cached(key)) return
-    const controller = new AbortController()
-    api.get(level.ref, controller.signal, level.via)
+    let live = true
+    load(key, () => api.get(level.ref, undefined, level.via))
       .then((g) => {
         cache.set(key, { group: g, at: Date.now() })
-        rerender()
+        if (live) rerender()
       })
       .catch((cause) => {
-        if (!controller.signal.aborted) setFailure({ key, message: message(cause, 'Could not load this group.') })
+        if (live) setFailure({ key, message: message(cause, 'Could not load this group.') })
       })
-    return () => controller.abort()
+    return () => {
+      live = false
+    }
   }, [api, key, level, attempt])
+
+  /** Read Microsoft 365 now (owners and members), bypassing this session's and the API's caches. */
+  const refresh = async () => {
+    if (!level || !key) return
+    setRefreshing(true)
+    setRefreshError(null)
+    try {
+      const g = await api.get(level.ref, undefined, level.via, true)
+      cache.set(key, { group: g, at: Date.now() })
+      setEffective(null)
+    } catch (cause) {
+      setRefreshError({ key, message: message(cause, 'Could not refresh this group.') })
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   // Each level keeps its scroll position, so going back lands where you were.
   const listRef = useRef<HTMLDivElement>(null)
@@ -167,6 +222,7 @@ export function GroupMembersDialog({
     setConfirming(null)
     setActionError(null)
     setTab('members')
+    setShowAll(new Set())
   }
 
   const open = (member: GroupMember) => {
@@ -194,6 +250,7 @@ export function GroupMembersDialog({
       for (const k of cache.keys()) if (k.startsWith(`${scope}>`)) cache.delete(k)
       cache.set(key, { group: g, at: Date.now() })
       setEffective(null)
+      setRefreshError(null)
       rerender()
     },
     [scope, key],
@@ -259,6 +316,22 @@ export function GroupMembersDialog({
   const nested = stack.length > 1
   const inPath = new Set(stack.map((l) => l.ref.toLowerCase()))
   const crumbName = (l: Level) => cached(keyOf(scope, l))?.displayName ?? l.name
+
+  const listId = (name: string) => `${key}:${name}`
+  const visible = <T,>(items: T[], name: string) => (showAll.has(listId(name)) ? items : items.slice(0, PAGE))
+  const showAllButton = (count: number, name: string) =>
+    count > PAGE && !showAll.has(listId(name)) ? (
+      <Button
+        size="sm"
+        variant="ghost"
+        className="self-start"
+        onClick={() => setShowAll((s) => new Set(s).add(listId(name)))}
+        data-testid="group-show-all"
+      >
+        Show all {count.toLocaleString()} ({(count - PAGE).toLocaleString()} more)
+      </Button>
+    ) : null
+  const retrieved = retrievedTime(group?.retrievedAt)
 
   const row = (m: GroupMember) => {
     const isGroup = m.kind === 'group'
@@ -419,7 +492,7 @@ export function GroupMembersDialog({
             )}
             {effective?.data && effective.data.members.length > 0 && (
               <ul className="divide-y divide-border rounded-lg border border-border">
-                {effective.data.members.map((m) => (
+                {visible(effective.data.members, 'effective').map((m) => (
                   <li key={m.id} className="flex items-center gap-3 px-3 py-2">
                     <PrincipalIcon kind={m.kind} />
                     <span className="flex min-w-0 flex-1 flex-col">
@@ -433,6 +506,7 @@ export function GroupMembersDialog({
                 ))}
               </ul>
             )}
+            {effective?.data && showAllButton(effective.data.members.length, 'effective')}
           </section>
         )}
 
@@ -450,7 +524,10 @@ export function GroupMembersDialog({
                 <h4 className="text-xs font-medium text-muted-foreground">
                   {title} · {members.length}
                 </h4>
-                <ul className="divide-y divide-border rounded-lg border border-border">{members.map(row)}</ul>
+                <ul className="divide-y divide-border rounded-lg border border-border">
+                  {visible(members, title).map(row)}
+                </ul>
+                {showAllButton(members.length, title)}
               </section>
             ),
           )}
@@ -529,6 +606,40 @@ export function GroupMembersDialog({
                 : 'Loading members…'}
           </DialogDescription>
         </DialogHeader>
+
+        {enhanced && group && (
+          <div
+            className="-mt-2 flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted-foreground"
+            data-testid="group-freshness"
+          >
+            <span aria-live="polite">
+              {refreshing ? 'Reading Microsoft 365…' : retrieved && `Retrieved from Microsoft 365 at ${retrieved}`}
+            </span>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="-mr-2"
+              onClick={refresh}
+              disabled={refreshing || busy !== null}
+              aria-label={`Refresh ${group.displayName} from Microsoft 365`}
+              title="Read owners and members from Microsoft 365 now"
+              data-testid="group-refresh"
+            >
+              <RefreshCw className={refreshing ? 'animate-spin' : undefined} aria-hidden />
+              Refresh
+            </Button>
+          </div>
+        )}
+
+        {staleError && group && (
+          <Alert data-testid="group-refresh-error">
+            <ShieldAlert aria-hidden />
+            <AlertDescription>
+              Couldn’t refresh from Microsoft 365: {staleError.trim().replace(/[.\s]*$/, '.')} What’s shown below is from the earlier read
+              {retrieved ? ` at ${retrieved}` : ''} and may be out of date.
+            </AlertDescription>
+          </Alert>
+        )}
 
         {loadError && (
           <Alert variant="destructive" data-testid="group-load-error">

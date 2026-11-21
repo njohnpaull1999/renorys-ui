@@ -280,6 +280,94 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-11-21 · "Enhanced group view" run-time switch, for a staged rollout of the group-view changes
+
+- **What:** a new admin setting, `enhancedGroupView`, sits in the existing run-time switches (`app_settings_service`, Settings page → Workspace requests; same store, same rule that only governance admins may change it, audited as "changed setting"). **Default off.**
+  - **Off:**
+    - group names in Manage Workspaces are plain text, as in production today, and groups open from the ⋯ menu or the Members button;
+    - the group dialog has no Refresh or "retrieved at" row;
+    - every group read goes to Microsoft 365 (`cached=False`).
+  - **On:**
+    - clickable names;
+    - Refresh and the retrieval time;
+    - display reads may reuse the 30 s view.
+- **Not behind the switch:**
+  - **Internals with the same results:** the faster parallel reads, the lighter access check, fresh reads for decisions, the timing log line and `Server-Timing`.
+  - **Unique Permissions' group names:** they were already clickable before this work, and only their styling changed.
+  - **"Show all" paging:** applies only above 200 rows.
+  - Rolling these back means redeploying the previous version (no schema change).
+- **How it is read:**
+  - **API:** `enabled(container, key)` reads the setting at most every 15 s per process, and a change made through the API applies at once in that process.
+  - **Web:** `useEnhancedGroupView()` reads `GET /governance/features` once a minute at most, shared by the page. It is false until known or if unreadable, so a failure leaves today's behaviour.
+- **Why:** the user asked for a limited rollout or a flag so the new group view can be switched off independently. Deploying with the switch off changes nothing users see. An admin switches it on to validate against cloudaventa, and off again without a redeploy.
+- **Rejected:**
+  - **A build-time `NEXT_PUBLIC_…` flag:** every change needs a Vercel rebuild.
+  - **An environment variable on the API only:** the web would need its own switch, and the two could disagree.
+  - **Per-user rollout:** there is no targeting mechanism, and there is only one production governance admin.
+  - **Keeping the old sequential read path behind the flag:** it duplicates code for no difference in results.
+- **Follow-up:** once the full rollout is approved, change the default to on (or leave the stored setting on) and keep the switch as a kill switch.
+
+### 2026-11-21 · Group names open the group dialog; faster, fresher group reads (branch `feature/group-navigation-perf`, local only)
+
+- **What (navigation):** in Manage Workspaces → People and groups, every group name is now a button that opens the existing group dialog.
+  - This covers SharePoint Owners, Members and Visitors, Entra security groups and Microsoft 365 groups.
+  - Unique Permissions uses the same button, `components/shared/group-name-button.tsx`, in both themes.
+  - It is keyboard-operable (native button, focus ring), has a pointer cursor and an accessible label: "View members of …" for SharePoint groups, "View owners and members of …" for Entra groups.
+  - The ⋯ menu (modern theme) and the Members/Revoke buttons (classic theme) are unchanged. No new dialog.
+- **Root cause of the delay (measured, not assumed):**
+  - **Production timings** (Log Analytics `AppRequests`, last 30 days):
+    - Entra group dialog: median 0.87 s, p90 1.8 s, max 2.4 s;
+    - SharePoint group dialog: median 0.27 s;
+    - add or remove a member: median 1.3 s.
+  - **Microsoft's own latency is low:** replaying the same read-only Graph calls with the CLI user's token on the same group (`4fdc8e92…`) took 70–140 ms each, warm.
+  - **The cause was RENORYS's call pattern:** about 8 Graph calls one after another for each open:
+    - checking the group grants access read the whole workspace snapshot (M365 group owners, members, drive ID, library permissions);
+    - then group info, then owners, then members, then the nested `$count`.
+  - SharePoint groups: group info, then users, one after the other.
+  - Production records no dependency telemetry, so the outliers (up to 2.4 s) can't be split further. They are most likely token acquisition or cold instances.
+- **Changes (API):**
+  - **Access check:** asks the latest scan first (RENORYS's own record). Only otherwise does it read the library's permissions (`grants_access`: drive ID, which is now kept, plus `root/permissions`), not the whole snapshot. Same answer, fewer calls; an outage now returns 503 instead of a misleading 404.
+  - **Parallel reads:** the access check runs alongside the group read, and nothing read is returned unless the check passes. Group info, owners and members are read at once. A nested path's parent links are read at once. A SharePoint group's info and users are read at once.
+  - **Display cache:** `group_view(cached=True)` reuses a group's info, owners and members for `GROUP_DISPLAY_CACHE_SECONDS` (default 30, 0 = off, max 300).
+    - It lives in the provider, so it is per process and per tenant credential, and never mixes tenants.
+    - Simultaneous display reads share one load.
+    - Add and remove drop the view, and a read that started before the change is never cached (generation counter).
+    - Failed owner lookups are not cached. At most 500 views are kept.
+  - **Freshness for decisions:** access checks, add, remove and path verification always read now. The 60-second owner cache that fed the editing rule is gone. It closes the follow-up from the owners release (a removed owner could keep editing rights for up to a minute).
+  - **Refresh:** `?refresh=true` on `GET /workspaces/{id}/groups/{ref}` and the agent-audience route reads now and replaces the cached view. Responses carry `retrievedAt`.
+  - **Instrumentation:** `app/timing.py` records every Graph and SharePoint call and token fetch made during a group read. It logs one line per read (`Group read …: total=…ms graph=Nx/…ms token=… slowest=…`) and returns a `Server-Timing` header.
+- **Changes (web):**
+  - **Opening:** the dialog opens at once with a skeleton, as before, and shows "Retrieved from Microsoft 365 at hh:mm:ss".
+  - **Refresh:** reads owners and members now. If it fails, the earlier data stays, with a notice that it is from the earlier read and may be out of date.
+  - **Caching:** simultaneous opens share one request, and the session cache drops from 2 minutes to 60 s.
+  - **Large lists:** show 200 rows, then "Show all N".
+  - **Tab reset:** opening a different group now starts on Members. It used to keep the previous group's tab.
+- **Measured before and after** (same service code, Graph and SharePoint doubles using the latencies measured on the tenant):
+
+  | Case | Before | After |
+  |---|---|---|
+  | Entra group, cold (incl. token) | 1.02 s, 8 Graph calls | 0.51 s, 6 |
+  | Entra group, reopened | 0.71 s, 7 | 0.16 s, 1 (access check only) |
+  | Entra group, after the cache expires | 0.76 s, 8 | 0.22 s, 5 |
+  | Refresh | — | 0.22 s, 5 |
+  | Nested group | 0.84 s, 9 | 0.20 s, 6 |
+  | SharePoint group | 0.23 s, 2 sequential | 0.13 s, 2 parallel |
+  | From Unique Permissions (in the scan), cold | 1.03 s, 8 | 0.46 s, 4 |
+  | Add a member | 1.50 s, 16 | 0.58 s, 12 |
+
+  The "before" model matches production (0.9 s, 0.27 s and 1.3 s). Production "after" figures will come from the new log line once deployed.
+- **Rejected or not done:**
+  - **Separate owners and members requests:** the server now reads both at once, so a second request would only add a second access check and round trip.
+  - **Caching the access check, or using cached membership for add/remove:** these are access decisions, and the spec forbids stale data there.
+  - **Graph delta queries (`/groups/delta`):** they suit tenant-wide background sync, which RENORYS doesn't have. They would need per-tenant delta-token state and a sync service, and wouldn't make one on-demand dialog fresher than a direct read.
+  - **Caching SharePoint groups:** their two calls now run in parallel (about 0.13 s), and the SharePoint-specific mechanism is unchanged.
+- **Permissions:** none added; the same Graph and SharePoint calls (fewer of them).
+- **Follow-ups:**
+  - after deploying, compare the `Group read` log lines with the figures above;
+  - the per-process cache means another instance may show a group up to 30 s old after a change made elsewhere (shown by "Retrieved at"; Refresh reads now);
+  - Graph is eventually consistent, so even Refresh can briefly miss a change made seconds earlier in Entra;
+  - a throttled read (429) still waits for Retry-After, capped at 30 s per retry.
+
 ### 2026-11-21 · Unique Permissions: Entra security group owners in the group dialog (branch `feature/group-owners`, local only)
 
 - **What:** the group dialog now shows an Entra group's owners, so a site owner can contact them.
@@ -6264,6 +6352,94 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-11-21 — User: release plan for the group view (prepare release; deploy after approval; validate with CloudAventa; confirm performance; approve full rollout)
+
+- **Step 1, prepare release:** done in this session.
+- **Steps 2–5:** wait for the user's approval to deploy.
+- **Code:** the `enhancedGroupView` switch (see Decisions).
+  - **API:**
+    - `app_settings_service.py`: default, `enabled`, `forget_switches`;
+    - `routes/governance.py`: field in/out;
+    - `routes/permissions.py`: `display_cache`;
+    - `routes/ai_governance.py`.
+  - **Tests:** `tests/test_app_settings.py` and `tests/test_group_read_performance.py`, covering off, on and the default.
+  - **Web:**
+    - `lib/api/governance.ts`;
+    - `components/shared/group-name-button.tsx`: `useEnhancedGroupView`;
+    - both access panels and both group dialogs;
+    - `components/shared/governance/settings-page.tsx`: the "Enhanced group view" switch.
+- **Checks:**
+  - API tests: 938 passed, 24 skipped;
+  - `tsc`: clean;
+  - `check:design`: only the 2 known violations;
+  - `next build`: succeeded;
+  - E2E (create-workspace, manage-workspace, migration): 7 passed, 1 skipped, with the API started with CI's `GOVERNANCE_ADMINS`. Without it, the create test fails locally at the governance-approval step (403), which is local configuration, not this change.
+- **Localhost validation:**
+  - **Switch off:** no clickable names and no Refresh row; the ⋯ menu (modern theme) and the Members button (classic theme) still open the dialog with Owners and Members.
+  - **Switch on:** 15 of 15 checks passed in both themes, plus Unique Permissions in both themes.
+  - **Settings page:** the switch shows and saves, audited as "changed setting enhancedGroupView → off".
+- **Local only:** restarted the local API several times (in-memory data), re-granted the demo groups on `ws-atlas`, and toggled the local setting. The web dev server was stopped and restarted for `next build`.
+- **Commit:** local commit on `feature/group-navigation-perf`. Not pushed, not merged, not deployed.
+- **Rollback plan:**
+  - **Turn the switch off** (Settings → Enhanced group view). This takes effect within about 15 s on the API and on the next page load in the web app.
+  - **Full rollback:** redeploy `master` at `e80f732`, the current production commit: API through `deploy-service-container-api.yaml`, web through Vercel "promote" of the previous deployment.
+  - No migration. The setting lives in the existing app-settings record, and an older build simply ignores it.
+
+### 2026-11-21 — User: direct group navigation and membership performance (pasted spec; localhost only, no deploy)
+
+- **Branch:** `feature/group-navigation-perf` from `master` (`e80f732`).
+- **Investigation (read-only):**
+  - Log Analytics `log-polapi-perrm346wmhua`: `AppRequests` timings for `/groups/` over 30 days. There are no `AppDependencies` (no outbound telemetry).
+  - Microsoft Graph, read-only GETs with the Azure CLI user's token on the cloudaventa tenant: group, owners, members, nested `$count`, transitive members, and the workspace group's owners, members, drive and root permissions. Five runs each, timings only.
+  - Read the code path: dialog → `getGroup` → route → `group_service.detail` → `GraphWorkspaceAccess` / `SharePointSiteGroups` → Graph and SharePoint REST.
+- **Backend changes:**
+  - **New files:** `app/timing.py`; `tests/test_group_read_performance.py`.
+  - **Changed:**
+    - `app/providers/workspace_access.py`: parallel reads, `grants_access`, drive ID kept, `group_view` display cache, single flight, `forget`, timing;
+    - `app/providers/sharepoint_rest.py`: timing only;
+    - `app/services/group_service.py`;
+    - `app/services/agent_registry_service.py`;
+    - `app/api/routes/permissions.py` and `ai_governance.py`: `refresh`, `Server-Timing`, log line;
+    - `app/api/schemas.py`: `retrievedAt`;
+    - `app/domain/group_members.py`: `GroupView`, `retrieved_at`;
+    - `app/config.py`: `GROUP_DISPLAY_CACHE_SECONDS`;
+    - `app/api/deps.py`;
+    - `.env.example`;
+    - `tests/test_group_owners.py`: two cache tests moved to the display view.
+- **Frontend changes:**
+  - new `components/shared/group-name-button.tsx`;
+  - `components/{,classic/}workspace/workspace-access-panel.tsx`;
+  - `components/{,classic/}workspace/unique-permissions.tsx`;
+  - `components/{,classic/}workspace/group-members-dialog.tsx`;
+  - `lib/api/client.ts` (`groupQuery`, `refresh`);
+  - `lib/api/ai-governance.ts`;
+  - `lib/api/types.ts`.
+- **Checks:**
+  - API tests: 935 passed, 24 skipped (without `DATABASE_URL`);
+  - Ruff: no new findings in changed files;
+  - `tsc`: clean;
+  - `check:design`: only the 2 known `restore-jobs.tsx` violations;
+  - E2E `manage-workspace.spec.ts`: 3 passed.
+- **Localhost validation:**
+  - **Setup:** restarted uvicorn :8000 and used Playwright on `next dev` :3000 as Eleanor, in both themes.
+  - **Local in-memory data:** granted DemoGroup and Finance Analysts Read on `ws-atlas` again (lost on restart). The browser test added the site's Owners, Members and Visitors groups to the access list, because the in-memory API doesn't list them; production gets them from Graph.
+  - **Results:** 15 of 15 checks passed in classic and in modern:
+    - clicking the Owners, Members and Visitors names opens the dialog;
+    - an Entra group name opens Owners and Members tabs;
+    - the retrieved time is shown;
+    - reopening makes no request;
+    - Refresh shows an out-of-band change;
+    - a failed Refresh keeps the earlier data, labelled;
+    - an expired sign-in shows an error with Retry;
+    - the ⋯ menu and the Members/Revoke buttons still work;
+    - a group with no owners and no members;
+    - keyboard Enter on a name;
+    - 1,500 members show 200, then all;
+    - opening groups sent only GETs.
+  - **Unique Permissions:** a demo scan, then a group name in an item's sheet opened the dialog (both themes).
+  - The out-of-band member add on the local DemoGroup was removed again.
+- **Not done:** no commit, push or deploy. No Microsoft 365, permission or app-registration change.
 
 ### 2026-11-21 — User: "can you deploy this safely in prod" (group owners)
 

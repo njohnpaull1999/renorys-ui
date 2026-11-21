@@ -40,6 +40,7 @@ import {
 } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { GroupMembersDialog } from '@/components/classic/workspace/group-members-dialog'
+import { GroupNameButton } from '@/components/shared/group-name-button'
 import { displayText } from '@/lib/branding'
 
 const POLL_MS = 3000
@@ -206,14 +207,11 @@ const CHANGE_VIEW: Record<GrantChange['change'], { tone: Tone; label: string }> 
 function GrantName({ grant, onOpenGroup }: { grant: PermissionGrant; onOpenGroup: (g: PermissionGrant) => void }) {
   if (grant.groupRef) {
     return (
-      <button
-        type="button"
-        onClick={() => onOpenGroup(grant)}
-        className="truncate text-left font-medium text-primary hover:underline"
-        title="Show members"
-      >
-        {grant.displayName}
-      </button>
+      <GroupNameButton
+        name={grant.displayName}
+        sharePoint={grant.kind === 'SharePoint group'}
+        onOpen={() => onOpenGroup(grant)}
+      />
     )
   }
   return <span className="truncate font-medium text-foreground">{grant.displayName}</span>
