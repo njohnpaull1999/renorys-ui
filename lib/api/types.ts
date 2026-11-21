@@ -605,6 +605,31 @@ export interface GroupDetail {
   /** Why it can't be edited, when it can't. */
   reason: string | null
   accepts: PrincipalKind[]
+  /** Entra groups: who owns it, so people can contact them. Empty for SharePoint groups. */
+  owners?: GroupOwner[]
+  /** Entra groups only; null for SharePoint groups (and from older APIs). */
+  ownersStatus?: GroupOwnersStatus | null
+  /** Whether the signed-in person is one of `owners`. */
+  callerIsOwner?: boolean
+}
+
+/**
+ * `listed`, or why there are none: `none` (no owners in Entra ID), `not-exposed`
+ * (owned in on-premises AD or Exchange), `forbidden` (RENORYS may not read them),
+ * `unavailable` (Microsoft 365 didn't answer).
+ */
+export type GroupOwnersStatus = 'listed' | 'none' | 'not-exposed' | 'forbidden' | 'unavailable'
+
+export interface GroupOwner {
+  id: string
+  displayName: string
+  /** 'user' or 'service principal' (an app can own a group). */
+  kind: string
+  upn: string | null
+  /** Mail address; users without a mailbox have none. */
+  email: string | null
+  /** The signed-in person is this owner. */
+  isCaller?: boolean
 }
 
 // --- unique-permission scans -------------------------------------------------

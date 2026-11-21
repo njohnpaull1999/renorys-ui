@@ -280,6 +280,37 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-11-21 · Unique Permissions: Entra security group owners in the group dialog (branch `feature/group-owners`, local only)
+
+- **What:** the group dialog now shows an Entra group's owners, so a site owner can contact them.
+  - **Tabs:** Owners and Members. Members is the default and is exactly the dialog as it was.
+  - **Owner details:** each owner shows name, email or UPN, a Contact (mailto) link, and a "You are an owner" badge.
+  - **Notice:** "You do not own this security group…" when the viewer isn't an owner.
+  - **When there are no owners, the reason is shown:**
+    - no owners assigned;
+    - owner information unavailable (on-premises-synced or Exchange-managed groups);
+    - no permission to read owners;
+    - Microsoft 365 didn't answer.
+- **API:** `GET /workspaces/{id}/groups/{ref}` and the agent-audience equivalent gain `owners[]` (`id`, `displayName`, `kind`, `upn`, `email`, `isCaller`), `ownersStatus` and `callerIsOwner`. These are new fields only; SharePoint groups return `[]`, `null` and `false`.
+- **Provider:** `GraphWorkspaceAccess.directory_group` already called `GET /groups/{id}/owners` for the editing rule. It now:
+  - reads users and app owners with every page;
+  - keeps successful reads for 60 s (`OWNER_CACHE_SECONDS`), so the dialog and a following add or remove don't ask Graph twice;
+  - returns a status instead of raising on 401/403 or after the existing 429/5xx retries.
+  - A failed owner read used to fail the whole dialog; now the members still show.
+- **No new privilege:**
+  - the editing rule still compares user UPNs only;
+  - with owners unknown, nobody counts as an owner;
+  - owning the SharePoint site still grants nothing over the group;
+  - owner reads are GET-only and write no audit or scan records.
+- **Permissions:** none added. The existing calls to `/groups/{id}/owners` run under the app's current Graph permissions (`Group.ReadWrite.All`, `Directory.Read.All`).
+- **Rejected alternatives:**
+  - **A separate owners endpoint:** a second round trip per dialog, and the owners are already fetched for the editing rule.
+  - **Matching "you" in the browser:** the server knows the verified caller, so it sets `isCaller`.
+  - **Caching failures:** a refusal is not kept, so a fixed permission shows at once.
+- **Follow-ups:**
+  - the 60-second cache means a removed owner may keep editing rights for up to a minute;
+  - degraded states (forbidden, unavailable, not exposed) are verified with mocked Graph only, because local mode has no Graph credentials.
+
 ### 2026-11-03 · Demo mode switched off in production (real agent discovery)
 
 - **What:** `AI_GOVERNANCE_DEMO=false` on `func-polapi-perrm346wmhua` (it was `true`).
@@ -6233,6 +6264,46 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-11-21 — User: enhance Unique Permissions with Entra security group owners (pasted spec; local only, no deploy)
+
+- **Branch:** `feature/group-owners` from `master` (`6679b45`).
+- **Backend changes:**
+  - `app/domain/group_members.py`: `OwnersStatus`, `GroupOwner`, owner fields, `owner_fields`, `managed_by`;
+  - `app/domain/agent_registry.py`: shared refusal wording;
+  - `app/providers/workspace_access.py`: `_owners`, the cache, and in-memory owner details;
+  - `app/services/group_service.py` and `agent_registry_service.py`;
+  - `app/api/schemas.py`: `GroupOwnerOut` and new fields;
+  - `app/api/deps.py`: local seed only. DemoGroup has two owners, including Eleanor; FranceUsers is owned by Sofia and James; Paris-Team has none.
+- **Frontend changes:**
+  - `lib/api/types.ts`;
+  - new `components/shared/group-owners.tsx`;
+  - `components/workspace/group-members-dialog.tsx` and `components/classic/workspace/group-members-dialog.tsx`: Owners and Members tabs.
+- **Tests:** new `services/api/tests/test_group_owners.py` (18 tests) covering:
+  - multiple owners across pages, including an app owner;
+  - an owner with no mailbox;
+  - no owners;
+  - synced and Exchange groups (not exposed) and Microsoft 365 groups;
+  - 403 returns forbidden while the members still load;
+  - 429 retried; persistent 503 returns unavailable;
+  - the cache, and refusals not cached;
+  - GET-only;
+  - owned by you, owned by others (add still refused), nested drill-down, add and remove still working;
+  - no change to access, scans or audit;
+  - unreadable owners still refuse editing;
+  - the API contract, including SharePoint groups.
+- **Checks:**
+  - backend `pytest`: 910 passed, 24 skipped;
+  - ruff: no new findings (11 already existed in the touched files);
+  - `tsc --noEmit`: clean;
+  - `check:design`: only the 2 known `restore-jobs.tsx` violations.
+- **Localhost:**
+  - started uvicorn (:8000, in-memory directory) and `next dev` (:3000, dev user Eleanor);
+  - granted IT-UniquePermission-DemoGroup Read on `ws-atlas` in the local in-memory store;
+  - captured the Classic dialog with Playwright: Members tab, Owners (you own it), nested FranceUsers Owners (owned by others) and Members (read-only), Paris-Team Owners (no owners).
+- **Not done:**
+  - no push, deploy, or Azure, Entra or app-registration change;
+  - the Modern theme dialog is type-checked but not screenshotted.
 
 ### 2026-11-03 — User: "no need demo data" / "now" / "we can turn it on and test"
 

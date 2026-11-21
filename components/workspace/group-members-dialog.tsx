@@ -50,6 +50,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { GroupOwners, hasOwners, ownerCount } from '@/components/shared/group-owners'
 import { PrincipalIcon, PrincipalPicker } from '@/components/workspace/principal-picker'
 import { displayText } from '@/lib/branding'
 
@@ -127,6 +129,8 @@ export function GroupMembersDialog({
   const [selected, setSelected] = useState<DirectoryPrincipal | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
+  /** Entra groups open on Members, as before; Owners says who to contact. */
+  const [tab, setTab] = useState<'owners' | 'members'>('members')
   const [effective, setEffective] = useState<{ key: string; data?: EffectiveMembers; error?: string } | null>(
     null,
   )
@@ -162,6 +166,7 @@ export function GroupMembersDialog({
     setSelected(null)
     setConfirming(null)
     setActionError(null)
+    setTab('members')
   }
 
   const open = (member: GroupMember) => {
@@ -343,6 +348,136 @@ export function GroupMembersDialog({
     )
   }
 
+  /** The direct members, add and remove, and the effective view: the dialog as it was before owners. */
+  const membersView = (
+    <>
+      {group && !group.editable && group.reason && (
+        <p className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
+          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {displayText(group.reason)}
+        </p>
+      )}
+
+      {group?.editable && !showEffective && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+          <PrincipalPicker
+            value={selected}
+            onChange={(p) => {
+              setSelected(p)
+              setActionError(null)
+            }}
+            existing={existing}
+            existingLabel="In group"
+            kinds={group.accepts}
+            placeholder={group.accepts.includes('group') ? 'Add a person or group…' : 'Add a person…'}
+            label={`Person or group to add to ${group.displayName}`}
+          />
+          <Button size="sm" onClick={add} disabled={!selected || busy !== null}>
+            {busy === 'add' ? <Loader2 className="animate-spin" aria-hidden /> : <UserPlus aria-hidden />}
+            Add
+          </Button>
+        </div>
+      )}
+
+      <div ref={listRef} className="-mx-1 flex max-h-[50dvh] min-h-0 flex-col gap-3 overflow-y-auto px-1">
+        {!group && !loadError && <Skeleton className="h-32 w-full" />}
+
+        {group && showEffective && (
+          <section className="flex flex-col gap-1.5" data-testid="group-effective">
+            <h4 className="text-xs font-medium text-muted-foreground">
+              Everyone with access through {group.displayName}, including nested groups (read-only)
+              {effective?.data && ` · ${effective.data.members.length}${effective.data.truncated ? '+' : ''}`}
+            </h4>
+            {!effective?.data && !effective?.error && <Skeleton className="h-24 w-full" />}
+            {effective?.error && <p className="text-sm text-destructive">{effective.error}</p>}
+            {effective?.data?.truncated && (
+              <p
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground"
+                data-testid="group-effective-truncated"
+              >
+                <span>
+                  More than {EFFECTIVE_CAP.toLocaleString()} people have access through this group, so only the first{' '}
+                  {EFFECTIVE_CAP.toLocaleString()} are shown here.
+                </span>
+                <a
+                  href={entraMembersUrl(group.ref)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline"
+                  data-testid="group-entra-link"
+                >
+                  View the full list in Microsoft Entra
+                  <ExternalLink className="size-3.5" aria-hidden />
+                </a>
+                <span className="text-xs">
+                  Opens the Entra admin center in a new tab; what you can see or change there depends on your Entra role.
+                </span>
+              </p>
+            )}
+            {effective?.data && effective.data.members.length === 0 && (
+              <p className="py-4 text-center text-sm text-muted-foreground">Nobody, even through nested groups.</p>
+            )}
+            {effective?.data && effective.data.members.length > 0 && (
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {effective.data.members.map((m) => (
+                  <li key={m.id} className="flex items-center gap-3 px-3 py-2">
+                    <PrincipalIcon kind={m.kind} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="flex items-center gap-2 truncate text-sm font-medium text-foreground">
+                        {m.displayName}
+                        {m.guest && <Badge variant="outline">Guest</Badge>}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">{m.email ?? ''}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {group && !showEffective && group.members.length === 0 && (
+          <p className="py-4 text-center text-sm text-muted-foreground">Nobody is in this group.</p>
+        )}
+        {group &&
+          !showEffective &&
+          [
+            { title: 'People', members: people },
+            { title: 'Groups', members: groups },
+          ].map(({ title, members }) =>
+            members.length === 0 ? null : (
+              <section key={title} className="flex flex-col gap-1.5">
+                <h4 className="text-xs font-medium text-muted-foreground">
+                  {title} · {members.length}
+                </h4>
+                <ul className="divide-y divide-border rounded-lg border border-border">{members.map(row)}</ul>
+              </section>
+            ),
+          )}
+      </div>
+
+      {group && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {!group.editable
+              ? null
+              : group.source === 'SharePoint group'
+                ? 'This group belongs to this site only. Changes apply straight away and are audited.'
+                : nested
+                  ? `Changes apply to ${group.displayName} only, everywhere it’s used, straight away, and are audited.`
+                  : 'This directory group may be used elsewhere. Changes apply everywhere it’s used, straight away, and are audited.'}
+          </p>
+          {group.source !== 'SharePoint group' && groups.length > 0 && (
+            <Button size="sm" variant="outline" onClick={toggleEffective} data-testid="group-effective-toggle">
+              <Users aria-hidden />
+              {showEffective ? 'Direct members' : 'View all effective members'}
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  )
+
   return (
     <Dialog open={groupRef !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl" data-testid="group-members-dialog">
@@ -386,7 +521,9 @@ export function GroupMembersDialog({
           </div>
           <DialogDescription>
             {group
-              ? `${group.source} · ${plural(group.members.length, 'direct member')}${nested ? ' · nested group' : ''}`
+              ? `${group.source} · ${plural(group.members.length, 'direct member')}${
+                  hasOwners(group) ? ` · ${plural(ownerCount(group), 'owner')}` : ''
+                }${nested ? ' · nested group' : ''}`
               : loadError
                 ? 'Members couldn’t be loaded.'
                 : 'Loading members…'}
@@ -413,129 +550,27 @@ export function GroupMembersDialog({
           </Alert>
         )}
 
-        {group && !group.editable && group.reason && (
-          <p className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
-            <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {displayText(group.reason)}
-          </p>
-        )}
-
-        {group?.editable && !showEffective && (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-            <PrincipalPicker
-              value={selected}
-              onChange={(p) => {
-                setSelected(p)
-                setActionError(null)
-              }}
-              existing={existing}
-              existingLabel="In group"
-              kinds={group.accepts}
-              placeholder={group.accepts.includes('group') ? 'Add a person or group…' : 'Add a person…'}
-              label={`Person or group to add to ${group.displayName}`}
-            />
-            <Button size="sm" onClick={add} disabled={!selected || busy !== null}>
-              {busy === 'add' ? <Loader2 className="animate-spin" aria-hidden /> : <UserPlus aria-hidden />}
-              Add
-            </Button>
-          </div>
-        )}
-
-        <div ref={listRef} className="-mx-1 flex max-h-[50dvh] min-h-0 flex-col gap-3 overflow-y-auto px-1">
-          {!group && !loadError && <Skeleton className="h-32 w-full" />}
-
-          {group && showEffective && (
-            <section className="flex flex-col gap-1.5" data-testid="group-effective">
-              <h4 className="text-xs font-medium text-muted-foreground">
-                Everyone with access through {group.displayName}, including nested groups (read-only)
-                {effective?.data && ` · ${effective.data.members.length}${effective.data.truncated ? '+' : ''}`}
-              </h4>
-              {!effective?.data && !effective?.error && <Skeleton className="h-24 w-full" />}
-              {effective?.error && <p className="text-sm text-destructive">{effective.error}</p>}
-              {effective?.data?.truncated && (
-                <p
-                  className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground"
-                  data-testid="group-effective-truncated"
-                >
-                  <span>
-                    More than {EFFECTIVE_CAP.toLocaleString()} people have access through this group, so only the first{' '}
-                    {EFFECTIVE_CAP.toLocaleString()} are shown here.
-                  </span>
-                  <a
-                    href={entraMembersUrl(group.ref)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline"
-                    data-testid="group-entra-link"
-                  >
-                    View the full list in Microsoft Entra
-                    <ExternalLink className="size-3.5" aria-hidden />
-                  </a>
-                  <span className="text-xs">
-                    Opens the Entra admin center in a new tab; what you can see or change there depends on your Entra role.
-                  </span>
-                </p>
-              )}
-              {effective?.data && effective.data.members.length === 0 && (
-                <p className="py-4 text-center text-sm text-muted-foreground">Nobody, even through nested groups.</p>
-              )}
-              {effective?.data && effective.data.members.length > 0 && (
-                <ul className="divide-y divide-border rounded-lg border border-border">
-                  {effective.data.members.map((m) => (
-                    <li key={m.id} className="flex items-center gap-3 px-3 py-2">
-                      <PrincipalIcon kind={m.kind} />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="flex items-center gap-2 truncate text-sm font-medium text-foreground">
-                          {m.displayName}
-                          {m.guest && <Badge variant="outline">Guest</Badge>}
-                        </span>
-                        <span className="truncate text-xs text-muted-foreground">{m.email ?? ''}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-
-          {group && !showEffective && group.members.length === 0 && (
-            <p className="py-4 text-center text-sm text-muted-foreground">Nobody is in this group.</p>
-          )}
-          {group &&
-            !showEffective &&
-            [
-              { title: 'People', members: people },
-              { title: 'Groups', members: groups },
-            ].map(({ title, members }) =>
-              members.length === 0 ? null : (
-                <section key={title} className="flex flex-col gap-1.5">
-                  <h4 className="text-xs font-medium text-muted-foreground">
-                    {title} · {members.length}
-                  </h4>
-                  <ul className="divide-y divide-border rounded-lg border border-border">{members.map(row)}</ul>
-                </section>
-              ),
-            )}
-        </div>
-
-        {group && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-              {!group.editable
-                ? null
-                : group.source === 'SharePoint group'
-                  ? 'This group belongs to this site only. Changes apply straight away and are audited.'
-                  : nested
-                    ? `Changes apply to ${group.displayName} only, everywhere it’s used, straight away, and are audited.`
-                    : 'This directory group may be used elsewhere. Changes apply everywhere it’s used, straight away, and are audited.'}
-            </p>
-            {group.source !== 'SharePoint group' && groups.length > 0 && (
-              <Button size="sm" variant="outline" onClick={toggleEffective} data-testid="group-effective-toggle">
-                <Users aria-hidden />
-                {showEffective ? 'Direct members' : 'View all effective members'}
-              </Button>
-            )}
-          </div>
+        {group && hasOwners(group) ? (
+          <Tabs value={tab} onValueChange={(v) => setTab(v as 'owners' | 'members')} className="min-h-0 gap-3">
+            <TabsList aria-label="Group details">
+              <TabsTrigger value="owners" data-testid="group-tab-owners">
+                Owners
+                <span className="text-xs text-muted-foreground tabular-nums">{ownerCount(group)}</span>
+              </TabsTrigger>
+              <TabsTrigger value="members" data-testid="group-tab-members">
+                Members
+                <span className="text-xs text-muted-foreground tabular-nums">{group.members.length}</span>
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="owners">
+              <GroupOwners group={group} />
+            </TabsContent>
+            <TabsContent value="members" className="flex min-h-0 flex-col gap-4">
+              {membersView}
+            </TabsContent>
+          </Tabs>
+        ) : (
+          membersView
         )}
       </DialogContent>
     </Dialog>
