@@ -6353,6 +6353,26 @@ does not guarantee order). Schema migration `0007`.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-11-21 — User: "ok" (approval to deploy the group view, switch off)
+
+- **Pre-checks:** `origin/master` was `e80f732`, and `feature/group-navigation-perf` (`249c1d7`) contains it, so the merge is a fast-forward. No migration, no new Graph permission.
+- **Release:** fast-forward merged into `master` and pushed (`e80f732..249c1d7`).
+- **Results:**
+  - API run 44938424157: tests and deploy succeeded;
+  - E2E run 44938424143: success;
+  - Web run 44938424145: failed only on the design check (the 2 known `restore-jobs.tsx` violations);
+  - Vercel production deployment `dpl_6ysEU77fttVZYCFMYG16b5mcwy5C` (`249c1d7`) READY.
+- **Smoke test (production):**
+  - `/health` ok (Graph configured, database ready, `authMode: required`);
+  - signed out: group detail with `?refresh=true` returns 401, `GET /governance/features` returns 401, `PUT /governance/features` returns 401;
+  - https://polaris.renit.co.uk returns 200;
+  - Log Analytics, last 30 min: 35 requests, 0 5xx, 0 exceptions.
+- **State:** the "Enhanced group view" setting is off (the default), so users see no change. The faster group reads and fresh reads for decisions are live.
+- **Rollback:**
+  - turn the setting off (it is off now);
+  - or redeploy the API from `e80f732` and promote Vercel deployment `dpl_AfoznL666cgQPNb3VfHVfB2qEPzR` (`e80f732`).
+- **Next:** the user (production governance admin) turns the setting on and validates with real cloudaventa groups. Then the `Group read` log lines are compared with the localhost benchmark.
+
 ### 2026-11-21 — User: release plan for the group view (prepare release; deploy after approval; validate with CloudAventa; confirm performance; approve full rollout)
 
 - **Step 1, prepare release:** done in this session.
