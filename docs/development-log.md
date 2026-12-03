@@ -279,6 +279,86 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-03 · Phase 3: Find & Request Access with owner approval and verified provisioning
+
+**What changed**
+
+- **Domain** (`app/domain/access_request.py`, new):
+  - statuses Awaiting Approval, More Information Requested, Approved, Provisioning, Completed, Failed, Rejected, Cancelled and Expired, keeping the decision, the change and its verified outcome apart;
+  - access options (`AccessOption`: Team membership, Microsoft 365 group membership, or a SharePoint group, with the levels SharePoint reports);
+  - `is_requestable` leaves out anything owner-level, Limited Access and sharing-link groups;
+  - durations, and a justification of 10–2000 characters;
+  - one active request per person and site.
+- **Approval engine reused** (`app/domain/approval.py`): `ApprovalStage.alternates` lets every live owner decide an owner stage, never the requester. It is backward compatible: older records load with none. Workspace requests are unchanged.
+- **Options read live** (`app/providers/site_discovery.py`):
+  - `access_options` reads the site's role assignments and each SharePoint group's members, and the Microsoft 365 group behind a Team or group site;
+  - `options_from` folds groups holding the group's members or owners claim into the Microsoft 365 option, so they aren't offered twice;
+  - a Team's other SharePoint groups appear as "SharePoint only" when `ACCESS_REQUEST_TEAMS_SHAREPOINT_ONLY` allows (default on);
+  - the demo provider uses the same rules on the in-memory site groups, and remembers access it granted so a re-read shows it.
+- **Service** (`app/services/access_request_service.py`, new):
+  - search: at least 2 characters, against the inventory, security-trimmed. Deleted, archived, channel and excluded sites are left out. Sites labelled with `ACCESS_REQUEST_HIDDEN_SENSITIVITIES` (default "Strictly Confidential") are found only by people who already have access. No URL is returned for a site the person can't open.
+  - submit:
+    - re-reads the site live;
+    - refuses existing access and duplicates;
+    - routes to the workspace's primary and secondary owners, or the verified owners of a site RENORYS doesn't manage;
+    - falls back to governance administrators when no owner is independent;
+    - adds a governance stage for the configured types and hidden sensitivities.
+  - decisions:
+    - an owner's authority is re-read live before their decision counts;
+    - approve may grant another eligible option;
+    - reject needs a reason;
+    - also ask for more information, respond, cancel and retry;
+    - a per-request lock plus compare-and-set saves (`RecordRepository.save_if`, Postgres `update … where version`) stop double approval or provisioning across replicas.
+  - provisioning:
+    - re-validates the requester (account enabled, still entitled to Workspace Governance), the site (still active) and the option (still offered);
+    - adds the person through the existing providers: workspace `access.grant`, Graph `add_group_member`, or SharePoint `site_groups.add`;
+    - writes only when `GRAPH_ENABLED` is on;
+    - is idempotent: an existing membership isn't added again;
+    - reads the membership back, with short retries, before it is Completed. Otherwise the request is Failed with the reason, and the approver or an administrator can retry; after 5 attempts only an administrator can.
+  - afterwards:
+    - the inventory row is re-read and the person's cached groups dropped;
+    - the requester is notified and everything audited;
+    - access granted for a period is removed by the tenant sync when it ends (`expire_due`). Access the person already held is never removed.
+- **Notifications:** six `access_*` kinds. Emails for decisions link to Approvals; the requester's link to Find & Request Access. Each step notifies once.
+- **API** (`app/api/routes/access_requests.py`, Workspace module):
+  - search, options, raise, mine, approvals, one request;
+  - decision options;
+  - approve, reject, more-info, respond, cancel, retry.
+  - A request you're not part of is 404. The decider is always the signed-in caller.
+- **Web, both themes:**
+  - a new "Find & Request Access" page (`components/shared/access/find-access.tsx`): autocomplete combobox with keyboard support, the request form (options with their real levels, duration, requested-for, justification), and My access requests with answer and cancel;
+  - an "Access requests" section on the existing Approvals page: approve (choose a group) / reject / ask for information, with Retry on failures;
+  - a nav item in both themes (Workspace module);
+  - notification bell routing.
+- **Tests:**
+  - `tests/test_access_requests.py` (18): routing, alternates, trimming, live options, the whole approve-and-verify flow, self-approval, uninvolved users, other-group approval, managed workspaces, more information, reject, cancel, Failed when writes are off then retried, disabled requester, lost ownership, compare-and-set, expiry, lists;
+  - `e2e/tests/find-access.spec.ts` (3).
+
+**Why**
+
+The Phase 3 specification:
+
+- autocomplete against the inventory, security-trimmed;
+- owners decide;
+- the real groups and levels, read dynamically;
+- no self-approval or duplicates;
+- revalidation before provisioning;
+- verified membership before Completed;
+- notifications, audit and expiry;
+- idempotent, controlled retries.
+
+**Alternatives rejected**
+
+- A new approval engine: the workspace one already enforces segregation of duties and administrator override; it only needed alternates.
+- Hard-coded "Members = Edit, Visitors = Read": levels are read from the site.
+- Provisioning in the background with polling: inline with a short read-back is simpler at this scale, and the request records every step if it fails.
+- A new table: requests are JSON records in `app_records`, with compare-and-set added.
+
+**Follow-ups**
+
+- Phase 4: show completed access requests in Access Reviews and Certifications (the grant is in the inventory and the request record; the review engines don't read them yet).
+- The read-back can lag in a real tenant. Three tries over about 7 seconds, then Failed and retryable. A background re-check could make that automatic.
+- Live test against CloudAventa needs `GRAPH_ENABLED` on and a test site. The phase 6 report records whether it was run.
 ### 2026-12-03 · Phase 2: My Workspaces on one central tenant inventory
 
 **What changed**
@@ -6699,6 +6779,45 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-03 · Phase 3: Find & Request Access (auto-proceed after Phase 2)
+
+- **Committed Phase 2** locally (`363dcce`). The stash's two older bench scripts, which measured the closure-table design, were left untracked; they are also still in `stash@{0}`.
+- **Backend, new:**
+  - `app/domain/access_request.py`, `app/services/access_request_service.py`, `app/api/routes/access_requests.py`;
+  - `tests/test_access_requests.py`.
+- **Backend, changed:**
+  - `app/domain/approval.py` (stage alternates);
+  - `app/domain/notifications.py` (access kinds);
+  - `app/services/notification_service.py` (email links);
+  - `app/store/records.py` (`save_if`);
+  - `app/providers/site_discovery.py` (live access options; the demo provider remembers grants);
+  - `app/services/inventory_service.py` (demo provider gets the site groups);
+  - `app/config.py` (`ACCESS_REQUEST_TEAMS_SHAREPOINT_ONLY`, `ACCESS_REQUEST_HIDDEN_SENSITIVITIES`);
+  - `app/main.py` (router, Workspace module);
+  - `app/services/tenant_sync.py` (expiry).
+- **Web, new:**
+  - `lib/api/access-requests.ts`;
+  - `components/shared/access/find-access.tsx`;
+  - `e2e/tests/find-access.spec.ts`.
+- **Web, changed:**
+  - both `nav-config.ts`;
+  - `components/shared/views.tsx`;
+  - `hooks/use-entitlements.ts`;
+  - `components/shared/governance/approvals-page.tsx`;
+  - `components/shared/notification-bell.tsx`.
+- **Local only:**
+  - restarted the local API (in-memory, `GRAPH_ENABLED=false`, so in-memory writes only);
+  - ran a browser walkthrough in both themes: Tom (modern) and James (classic) requested Finance Legacy 2015 Members, and Sofia approved. Both ended Completed after the read-back, with no API errors. Screenshots are in the session scratchpad (`shots4`).
+- **Checks:**
+  - API suite: 1,040 passed, 25 skipped;
+  - `tsc`: clean;
+  - `check:design`: only the two existing `restore-jobs.tsx` findings;
+  - e2e: `find-access` (3), `manage-workspace` (3) and `my-workspaces` (2) pass.
+- **Fixed during the work:**
+  - a whitespace-only rejection reason is a 400 from the service; the test expectation was corrected;
+  - `errorText` needs a fallback message.
+- **A stray `python -` invocation opened a REPL that exited by itself:** no effect.
+- **Not done:** no Azure, Microsoft 365, permission or deployment changes; no new Graph permissions needed. Nothing pushed.
 ### 2026-12-03 · Phase 2: My Workspaces (prompt: "continue with all remaining phases", auto-proceed)
 
 - **Memory:** saved the standing instruction to commit each phase locally and continue without asking (`auto-proceed-phases`).

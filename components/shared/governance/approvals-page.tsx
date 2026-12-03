@@ -26,6 +26,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { StatusIndicator, ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
+import { AccessApprovals } from '@/components/shared/access/find-access'
 import {
   ActionError,
   EmptyNote,
@@ -259,6 +260,8 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
       {pending.map((item) => (
         <ApprovalCard key={item.id} item={item} onDone={reload} />
       ))}
+
+      <AccessApprovals />
 
       {recent.length > 0 && (
         <section className="flex flex-col gap-2" aria-label="Recent decisions">

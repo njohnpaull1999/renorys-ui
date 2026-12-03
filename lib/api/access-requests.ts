@@ -1,0 +1,149 @@
+import { request, v1 } from '@/lib/api/client'
+
+/**
+ * Find & Request Access (`services/api/app/api/routes/access_requests.py`):
+ * search the central inventory, read a site's access options live, raise a
+ * request, and decide one as an owner. The server decides who may see and do
+ * what; these are thin calls.
+ */
+
+export type AccessStatus =
+  | 'Awaiting Approval'
+  | 'More Information Requested'
+  | 'Approved'
+  | 'Provisioning'
+  | 'Completed'
+  | 'Failed'
+  | 'Rejected'
+  | 'Cancelled'
+  | 'Expired'
+
+export interface AccessSearchItem {
+  siteId: string
+  name: string
+  product: 'sharepoint' | 'teams'
+  kind: string
+  managed: boolean
+  division: string | null
+  /** Only for sites the person can already open. */
+  url: string | null
+  currentRole: string | null
+  accessState: 'has-access' | 'pending' | 'can-request'
+  pendingRequestId: string | null
+}
+
+export interface AccessOption {
+  id: string
+  kind: 'team-member' | 'group-member' | 'sharepoint-group'
+  /** The group's own name, as Microsoft 365 has it. */
+  label: string
+  /** SharePoint permission levels, as read from the site. */
+  levels: string[]
+  role: 'Member' | 'Visitor' | string
+  /** A Team's SharePoint group: the files, without joining the Team. */
+  sharepointOnly: boolean
+}
+
+export interface AccessStage {
+  key: string
+  label: string
+  approver: string
+  alternates: string[]
+  decision: string | null
+  decidedBy: string | null
+  decidedAt: string | null
+  current: boolean
+}
+
+export interface AccessRequest {
+  id: string
+  siteId: string
+  siteName: string
+  product: 'sharepoint' | 'teams'
+  workspaceId: string | null
+  requester: string
+  requesterName: string | null
+  requestedOption: AccessOption
+  grantedOption: AccessOption | null
+  justification: string
+  durationDays: number | null
+  status: AccessStatus
+  createdAt: string
+  updatedAt: string
+  completedAt: string | null
+  expiresAt: string | null
+  attempts: number
+  lastError: string | null
+  stages: AccessStage[]
+  events: { at: string; actor: string; action: string; detail: string | null }[]
+  canDecide: boolean
+  cannotDecideReason: string | null
+  canCancel: boolean
+  canRespond: boolean
+  canRetry: boolean
+}
+
+export interface SiteAccessOptions {
+  site: AccessSearchItem
+  currentAccess: string | null
+  pendingRequest: AccessRequest | null
+  options: AccessOption[]
+  durations: (number | null)[]
+  requester: { upn: string }
+  requestable: boolean
+}
+
+const one = (id: string) => v1(`/access-requests/${encodeURIComponent(id)}`)
+
+export const searchAccess = (q: string, signal?: AbortSignal) =>
+  request<{ items: AccessSearchItem[]; minLength: number }>(v1(`/access/search?q=${encodeURIComponent(q)}`), {
+    signal,
+  })
+
+export const getAccessOptions = (siteId: string, signal?: AbortSignal) =>
+  request<SiteAccessOptions>(v1(`/access/sites/${encodeURIComponent(siteId)}/options`), { signal })
+
+export const raiseAccessRequest = (body: {
+  siteId: string
+  optionId: string
+  justification: string
+  durationDays: number | null
+}) => request<AccessRequest>(v1('/access-requests'), { method: 'POST', body })
+
+export const listMyAccessRequests = (signal?: AbortSignal) =>
+  request<{ items: AccessRequest[] }>(v1('/access-requests/mine'), { signal })
+
+export const listAccessApprovals = (signal?: AbortSignal) =>
+  request<{ pending: AccessRequest[]; recent: AccessRequest[] }>(v1('/access-requests/approvals'), { signal })
+
+export const getDecisionOptions = (id: string, signal?: AbortSignal) =>
+  request<{ options: AccessOption[] }>(`${one(id)}/options`, { signal })
+
+export const approveAccess = (id: string, optionId?: string | null, comment?: string | null) =>
+  request<AccessRequest>(`${one(id)}/approve`, {
+    method: 'POST',
+    body: { optionId: optionId ?? null, comment: comment ?? null },
+  })
+
+export const rejectAccess = (id: string, reason: string) =>
+  request<AccessRequest>(`${one(id)}/reject`, { method: 'POST', body: { text: reason } })
+
+export const askMoreInfo = (id: string, question: string) =>
+  request<AccessRequest>(`${one(id)}/more-info`, { method: 'POST', body: { text: question } })
+
+export const respondMoreInfo = (id: string, answer: string) =>
+  request<AccessRequest>(`${one(id)}/respond`, { method: 'POST', body: { text: answer } })
+
+export const cancelAccessRequest = (id: string) => request<AccessRequest>(`${one(id)}/cancel`, { method: 'POST' })
+
+export const retryAccessRequest = (id: string) => request<AccessRequest>(`${one(id)}/retry`, { method: 'POST' })
+
+export function durationLabel(days: number | null): string {
+  if (days == null) return 'Until removed (reviewed in access reviews)'
+  if (days % 365 === 0) return days === 365 ? '1 year' : `${days / 365} years`
+  return `${days} days`
+}
+
+export function optionText(o: AccessOption): string {
+  return `${o.label} · ${o.levels.join(', ')}`
+}

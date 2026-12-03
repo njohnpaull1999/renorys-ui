@@ -1,0 +1,797 @@
+'use client'
+
+/**
+ * Find & Request Access (both themes): search the tenant's sites and Teams,
+ * ask for one of the access options the site really uses, follow your
+ * requests; and, on Approvals, the owner's side: approve (optionally another
+ * eligible group), reject, ask for more information, retry a failed change.
+ *
+ * Everything that matters is decided by the API: who can find a site, which
+ * options exist (read live from Microsoft 365), who may decide, and whether
+ * the change was verified. The UI explains the outcome; it never decides it.
+ */
+
+import { useEffect, useId, useRef, useState } from 'react'
+import { Check, Loader2, MessageCircleQuestion, RotateCcw, Search, X } from 'lucide-react'
+
+import {
+  approveAccess,
+  askMoreInfo,
+  cancelAccessRequest,
+  durationLabel,
+  getAccessOptions,
+  getDecisionOptions,
+  listAccessApprovals,
+  listMyAccessRequests,
+  optionText,
+  raiseAccessRequest,
+  rejectAccess,
+  respondMoreInfo,
+  retryAccessRequest,
+  searchAccess,
+  type AccessOption,
+  type AccessRequest,
+  type AccessSearchItem,
+  type AccessStatus,
+  type SiteAccessOptions,
+} from '@/lib/api/access-requests'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Textarea } from '@/components/ui/textarea'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { StatusIndicator, ToneBadge, type Tone } from '@/components/shared/status'
+import { ProductChip } from '@/components/shared/my-workspaces/inventory'
+import type { Navigate } from '@/components/shared/views'
+import {
+  ActionError,
+  EmptyNote,
+  GovernancePage,
+  LoadingRows,
+  RefreshButton,
+  WithTip,
+  errorText,
+  formatWhen,
+  shortUpn,
+  useLoad,
+} from '@/components/shared/governance/kit-page'
+
+const selectClass =
+  'h-9 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60'
+
+export const accessTone: Record<AccessStatus, Tone> = {
+  'Awaiting Approval': 'warning',
+  'More Information Requested': 'warning',
+  Approved: 'info',
+  Provisioning: 'info',
+  Completed: 'success',
+  Failed: 'danger',
+  Rejected: 'danger',
+  Cancelled: 'neutral',
+  Expired: 'neutral',
+}
+
+const MIN_JUSTIFICATION = 10
+
+function approverText(r: AccessRequest): string {
+  const stage = r.stages.find((s) => s.current) ?? r.stages[r.stages.length - 1]
+  if (!stage) return '—'
+  return [stage.approver, ...stage.alternates].map(shortUpn).join(', ')
+}
+
+function lastQuestion(r: AccessRequest): string | null {
+  const asked = [...r.events].reverse().find((e) => e.action === 'asked for more information')
+  return asked?.detail ?? null
+}
+
+// --- search -----------------------------------------------------------------------------
+
+function useAccessSearch(q: string) {
+  const [items, setItems] = useState<AccessSearchItem[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    const text = q.trim()
+    if (text.length < 2) {
+      setItems([])
+      setError(null)
+      return
+    }
+    const ctrl = new AbortController()
+    const t = setTimeout(() => {
+      setLoading(true)
+      searchAccess(text, ctrl.signal)
+        .then((r) => {
+          setItems(r.items)
+          setError(null)
+        })
+        .catch((e) => !ctrl.signal.aborted && setError(errorText(e, 'That didn’t work. Try again.')))
+        .finally(() => !ctrl.signal.aborted && setLoading(false))
+    }, 250)
+    return () => {
+      clearTimeout(t)
+      ctrl.abort()
+    }
+  }, [q])
+  return { items, loading, error }
+}
+
+function stateText(item: AccessSearchItem): { text: string; tone: Tone } {
+  if (item.accessState === 'has-access') return { text: `You have ${item.currentRole?.toLowerCase()} access`, tone: 'success' }
+  if (item.accessState === 'pending') return { text: 'Request open', tone: 'warning' }
+  return { text: 'Request access', tone: 'neutral' }
+}
+
+function SiteSearch({ onPick }: { onPick: (item: AccessSearchItem) => void }) {
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const { items, loading, error } = useAccessSearch(q)
+  const listId = useId()
+  const show = open && q.trim().length >= 2
+
+  const pick = (item: AccessSearchItem) => {
+    onPick(item)
+    setOpen(false)
+    setQ(item.name)
+  }
+
+  return (
+    <div className="relative max-w-2xl">
+      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+      <Input
+        role="combobox"
+        aria-expanded={show}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={show && items[active] ? `${listId}-${active}` : undefined}
+        aria-label="Search sites and Teams"
+        placeholder="Search sites and Teams by name (2 letters or more)"
+        className="h-10 pl-9"
+        value={q}
+        data-testid="access-search"
+        onChange={(e) => {
+          setQ(e.target.value)
+          setOpen(true)
+          setActive(0)
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => {
+          if (!show) return
+          if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            setActive((i) => Math.min(items.length - 1, i + 1))
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            setActive((i) => Math.max(0, i - 1))
+          } else if (e.key === 'Enter' && items[active]) {
+            e.preventDefault()
+            pick(items[active])
+          } else if (e.key === 'Escape') {
+            setOpen(false)
+          }
+        }}
+      />
+      {loading && (
+        <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
+      )}
+      {show && (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label="Matching sites and Teams"
+          className="absolute z-20 mt-1 max-h-80 w-full overflow-auto rounded-lg border border-border bg-popover p-1 shadow-lg"
+          data-testid="access-results"
+        >
+          {error && <li className="px-3 py-2 text-sm text-destructive">{error}</li>}
+          {!error && !loading && items.length === 0 && (
+            <li className="px-3 py-2 text-sm text-muted-foreground">No site or Team you can request matches “{q.trim()}”.</li>
+          )}
+          {items.map((item, i) => {
+            const s = stateText(item)
+            return (
+              <li
+                key={item.siteId}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === active}
+                className={`flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm ${i === active ? 'bg-muted' : ''}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => pick(item)}
+              >
+                <ProductChip item={item} size="sm" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-foreground">{item.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {item.product === 'teams' ? 'Microsoft Team' : 'SharePoint site'}
+                    {item.division ? ` · ${item.division}` : ''}
+                    {item.managed ? '' : ' · Not Managed by RENORYS'}
+                  </span>
+                </span>
+                <StatusIndicator tone={s.tone}>{s.text}</StatusIndicator>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+// --- the request form ----------------------------------------------------------------------
+
+function OptionChoice({ options, value, onChange }: { options: AccessOption[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <RadioGroup value={value} onValueChange={(v) => onChange(v as string)} aria-label="Access you need">
+      {options.map((o) => (
+        <label key={o.id} className="flex cursor-pointer items-start gap-2.5 rounded-md border border-border/70 px-3 py-2">
+          <RadioGroupItem value={o.id} className="mt-0.5" />
+          <span className="flex min-w-0 flex-col">
+            <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
+              {o.label}
+              {o.sharepointOnly && <ToneBadge tone="neutral">SharePoint only</ToneBadge>}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {o.role} · permission levels: {o.levels.join(', ')}
+              {o.kind === 'team-member' ? ' · joins the Team and its channels' : ''}
+              {o.sharepointOnly ? ' · the files, without joining the Team' : ''}
+            </span>
+          </span>
+        </label>
+      ))}
+    </RadioGroup>
+  )
+}
+
+function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDone: () => void; onClose: () => void }) {
+  const [data, setData] = useState<SiteAccessOptions | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [option, setOption] = useState('')
+  const [duration, setDuration] = useState<string>('')
+  const [why, setWhy] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [sent, setSent] = useState<AccessRequest | null>(null)
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    setData(null)
+    setLoadError(null)
+    setSent(null)
+    getAccessOptions(item.siteId, ctrl.signal)
+      .then((d) => {
+        setData(d)
+        setOption(d.options[0]?.id ?? '')
+      })
+      .catch((e) => !ctrl.signal.aborted && setLoadError(errorText(e, 'That didn’t work. Try again.')))
+    return () => ctrl.abort()
+  }, [item.siteId])
+
+  const submit = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await raiseAccessRequest({
+        siteId: item.siteId,
+        optionId: option,
+        justification: why.trim(),
+        durationDays: duration ? Number(duration) : null,
+      })
+      setSent(r)
+      onDone()
+    } catch (e) {
+      setError(errorText(e, 'That didn’t work. Try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-4 rounded-lg border border-border/70 bg-card p-4" aria-label={`Request access to ${item.name}`} data-testid="access-request-panel">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <ProductChip item={item} />
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-semibold text-foreground">{item.name}</h2>
+            <p className="text-xs text-muted-foreground">
+              {item.managed ? 'Managed by RENORYS' : 'Not Managed by RENORYS'}
+              {item.division ? ` · ${item.division}` : ''}
+            </p>
+          </div>
+        </div>
+        <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close">
+          <X className="size-4" />
+        </Button>
+      </div>
+
+      {loadError && <ActionError message={loadError} />}
+      {!data && !loadError && <LoadingRows rows={2} />}
+
+      {data && sent && (
+        <p className="rounded-md border border-success/30 bg-success/5 px-3 py-2 text-sm text-foreground" role="status">
+          Request sent to {approverText(sent)}. You’ll be notified when it’s decided; follow it below.
+        </p>
+      )}
+
+      {data && !sent && data.pendingRequest && (
+        <p className="rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-foreground">
+          You already have a request open for this {item.product === 'teams' ? 'Team' : 'site'} ({data.pendingRequest.status.toLowerCase()}).
+        </p>
+      )}
+
+      {data && !sent && !data.pendingRequest && data.currentAccess && data.options.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          You already have {data.currentAccess.toLowerCase()} access.{' '}
+          {item.url && (
+            <a className="text-primary underline-offset-2 hover:underline" href={item.url} target="_blank" rel="noreferrer">
+              Open it
+            </a>
+          )}
+        </p>
+      )}
+
+      {data && !sent && !data.pendingRequest && data.options.length === 0 && !data.currentAccess && (
+        <p className="text-sm text-muted-foreground">This {item.product === 'teams' ? 'Team' : 'site'} doesn’t offer access that can be requested here.</p>
+      )}
+
+      {data && !sent && data.requestable && (
+        <div className="flex flex-col gap-4">
+          {data.currentAccess && (
+            <p className="text-sm text-muted-foreground">You have {data.currentAccess.toLowerCase()} access now; you can ask for more.</p>
+          )}
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-foreground">Access you need</span>
+            <OptionChoice options={data.options} value={option} onChange={setOption} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-foreground">How long</span>
+              <select className={selectClass} value={duration} onChange={(e) => setDuration(e.target.value)} aria-label="How long">
+                {data.durations.map((d) => (
+                  <option key={d ?? 'none'} value={d ?? ''}>
+                    {durationLabel(d)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-foreground">Requested for</span>
+              <span className="flex h-9 items-center truncate rounded-lg border border-border/70 bg-muted/40 px-3 text-sm text-muted-foreground">
+                {data.requester.upn}
+              </span>
+            </div>
+          </div>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-foreground">Why you need it</span>
+            <Textarea
+              value={why}
+              onChange={(e) => setWhy(e.target.value)}
+              placeholder="What you’ll be working on, and for how long. The owners see this."
+              rows={3}
+              maxLength={2000}
+              aria-label="Justification"
+            />
+            <span className="text-xs text-muted-foreground">At least {MIN_JUSTIFICATION} characters.</span>
+          </label>
+          <ActionError message={error} />
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button onClick={submit} disabled={busy || !option || why.trim().length < MIN_JUSTIFICATION} data-testid="submit-access-request">
+              {busy ? 'Sending…' : 'Submit request'}
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+// --- my requests ---------------------------------------------------------------------------
+
+function TextDialog({
+  open,
+  title,
+  description,
+  label,
+  submitLabel,
+  destructive,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean
+  title: string
+  description: string
+  label: string
+  submitLabel: string
+  destructive?: boolean
+  onClose: () => void
+  onSubmit: (text: string) => Promise<void>
+}) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const go = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await onSubmit(text.trim())
+      setText('')
+      onClose()
+    } catch (e) {
+      setError(errorText(e, 'That didn’t work. Try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <Textarea value={text} onChange={(e) => setText(e.target.value)} aria-label={label} placeholder={label} rows={4} maxLength={2000} />
+        <ActionError message={error} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant={destructive ? 'destructive' : 'default'} onClick={go} disabled={busy || !text.trim()}>
+            {busy ? 'Sending…' : submitLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function MyAccessRequests({ reloadKey }: { reloadKey: number }) {
+  const { data, error, loading, reload } = useLoad(listMyAccessRequests)
+  const [answering, setAnswering] = useState<AccessRequest | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    reload()
+  }, [reloadKey, reload])
+
+  const items = data?.items ?? []
+  const cancel = async (r: AccessRequest) => {
+    setActionError(null)
+    try {
+      await cancelAccessRequest(r.id)
+      reload()
+    } catch (e) {
+      setActionError(errorText(e, 'That didn’t work. Try again.'))
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-2" aria-label="My access requests" data-testid="my-access-requests">
+      <div className="flex items-center justify-between">
+        <h2 className="text-base font-semibold text-foreground">My access requests</h2>
+        <RefreshButton onClick={reload} loading={loading} />
+      </div>
+      <ActionError message={error ?? actionError} />
+      {loading && !data && <LoadingRows rows={2} />}
+      {data && items.length === 0 && <EmptyNote>You haven’t requested access to anything yet.</EmptyNote>}
+      {items.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Site or Team</TableHead>
+                <TableHead>Access</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden md:table-cell">With</TableHead>
+                <TableHead className="hidden md:table-cell">Updated</TableHead>
+                <TableHead className="text-right">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((r) => {
+                const question = r.canRespond ? lastQuestion(r) : null
+                const shown = r.grantedOption ?? r.requestedOption
+                return (
+                  <TableRow key={r.id}>
+                    <TableCell className="max-w-xs">
+                      <span className="block truncate font-medium">{r.siteName}</span>
+                      {question && <span className="block text-xs text-warning-foreground">Question: {question}</span>}
+                      {r.status === 'Failed' && r.lastError && (
+                        <span className="block text-xs text-destructive">{r.lastError}</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="max-w-56">
+                      <span className="block truncate">{shown.label}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {r.expiresAt ? `until ${formatWhen(r.expiresAt, false)}` : durationLabel(r.durationDays)}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <StatusIndicator tone={accessTone[r.status] ?? 'neutral'}>{r.status}</StatusIndicator>
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">{approverText(r)}</TableCell>
+                    <TableCell className="hidden tabular-nums md:table-cell">{formatWhen(r.updatedAt)}</TableCell>
+                    <TableCell className="text-right whitespace-nowrap">
+                      {r.canRespond && (
+                        <Button variant="outline" size="sm" onClick={() => setAnswering(r)}>
+                          Answer
+                        </Button>
+                      )}
+                      {r.canCancel && (
+                        <Button variant="ghost" size="sm" onClick={() => cancel(r)}>
+                          Cancel request
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      <TextDialog
+        open={answering !== null}
+        title={`Answer the owner’s question`}
+        description={answering ? lastQuestion(answering) ?? '' : ''}
+        label="Your answer"
+        submitLabel="Send answer"
+        onClose={() => setAnswering(null)}
+        onSubmit={async (text) => {
+          if (answering) await respondMoreInfo(answering.id, text)
+          reload()
+        }}
+      />
+    </section>
+  )
+}
+
+export function FindAccessPage(_: { navigate: Navigate }) {
+  const [picked, setPicked] = useState<AccessSearchItem | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  return (
+    <GovernancePage
+      title="Find & Request Access"
+      description="Find a SharePoint site or Team and ask its owners for access. They decide; RENORYS adds you and confirms it in Microsoft 365."
+      testId="find-access-page"
+    >
+      <SiteSearch onPick={setPicked} />
+      {picked && (
+        <RequestPanel item={picked} onClose={() => setPicked(null)} onDone={() => setReloadKey((k) => k + 1)} />
+      )}
+      <MyAccessRequests reloadKey={reloadKey} />
+    </GovernancePage>
+  )
+}
+
+// --- the owner's side (Approvals) -------------------------------------------------------------
+
+function ApproveDialog({ item, open, onClose, onDone }: { item: AccessRequest; open: boolean; onClose: () => void; onDone: () => void }) {
+  const [options, setOptions] = useState<AccessOption[] | null>(null)
+  const [option, setOption] = useState(item.requestedOption.id)
+  const [comment, setComment] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const ctrl = new AbortController()
+    setError(null)
+    getDecisionOptions(item.id, ctrl.signal)
+      .then((r) => setOptions(r.options))
+      .catch((e) => !ctrl.signal.aborted && setError(errorText(e, 'That didn’t work. Try again.')))
+    return () => ctrl.abort()
+  }, [open, item.id])
+
+  const go = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await approveAccess(item.id, option === item.requestedOption.id ? null : option, comment.trim() || null)
+      onDone()
+      if (r.status === 'Failed') setError(`Approved, but adding the access failed: ${r.lastError ?? 'unknown error'}`)
+      else onClose()
+    } catch (e) {
+      setError(errorText(e, 'That didn’t work. Try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Approve access to {item.siteName}?</DialogTitle>
+          <DialogDescription>
+            {shortUpn(item.requester)} is added to the group you choose, and RENORYS confirms the membership in Microsoft 365
+            before it’s marked Completed.
+          </DialogDescription>
+        </DialogHeader>
+        {!options && !error && <LoadingRows rows={2} />}
+        {options && <OptionChoice options={options} value={option} onChange={setOption} />}
+        <Textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Comment (optional)" aria-label="Comment" rows={2} maxLength={2000} />
+        <ActionError message={error} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={go} disabled={busy || !options} data-testid="confirm-approve-access">
+            {busy ? 'Approving and adding…' : 'Approve and add'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDone: () => void }) {
+  const [dialog, setDialog] = useState<'approve' | 'reject' | 'info' | null>(null)
+  const waitingForAnswer = item.status === 'More Information Requested'
+  return (
+    <article className="flex flex-col gap-3 rounded-lg border border-border/70 bg-card p-4" data-testid="access-approval-card">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="truncate text-sm font-semibold text-foreground">
+            {item.requesterName || shortUpn(item.requester)} asks for access to {item.siteName}
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            {optionText(item.requestedOption)} · {durationLabel(item.durationDays)} · {formatWhen(item.createdAt)}
+          </p>
+        </div>
+        <StatusIndicator tone={accessTone[item.status]}>{item.status}</StatusIndicator>
+      </div>
+      <blockquote className="border-l-2 border-border pl-3 text-sm text-foreground">{item.justification}</blockquote>
+      {item.events
+        .filter((e) => e.action === 'asked for more information' || e.action === 'answered')
+        .map((e) => (
+          <p key={e.at} className="text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">{shortUpn(e.actor)}</span> {e.action}: {e.detail}
+          </p>
+        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          {item.stages.find((s) => s.current)?.label ?? ''} · {approverText(item)}
+        </p>
+        {item.canDecide ? (
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setDialog('info')}>
+              <MessageCircleQuestion className="size-4" /> Ask for information
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setDialog('reject')}>
+              <X className="size-4" /> Reject
+            </Button>
+            <Button size="sm" onClick={() => setDialog('approve')} data-testid="approve-access">
+              <Check className="size-4" /> Approve
+            </Button>
+          </div>
+        ) : (
+          <WithTip tip={item.cannotDecideReason ?? ''}>
+            <span className="text-xs text-muted-foreground">
+              {waitingForAnswer ? 'Waiting for the requester’s answer' : 'You can’t decide this one'}
+            </span>
+          </WithTip>
+        )}
+      </div>
+      <ApproveDialog item={item} open={dialog === 'approve'} onClose={() => setDialog(null)} onDone={onDone} />
+      <TextDialog
+        open={dialog === 'reject'}
+        title={`Reject ${shortUpn(item.requester)}’s request?`}
+        description="Nothing changes on the site. The requester sees your reason."
+        label="Reason"
+        submitLabel="Reject request"
+        destructive
+        onClose={() => setDialog(null)}
+        onSubmit={async (text) => {
+          await rejectAccess(item.id, text)
+          onDone()
+        }}
+      />
+      <TextDialog
+        open={dialog === 'info'}
+        title="Ask for more information"
+        description="The request waits for the requester’s answer, then comes back to you."
+        label="Your question"
+        submitLabel="Send question"
+        onClose={() => setDialog(null)}
+        onSubmit={async (text) => {
+          await askMoreInfo(item.id, text)
+          onDone()
+        }}
+      />
+    </article>
+  )
+}
+
+/** Access requests on the Approvals page: waiting on you, and recent outcomes. */
+export function AccessApprovals() {
+  const { data, error, loading, reload } = useLoad(listAccessApprovals)
+  const [retryError, setRetryError] = useState<string | null>(null)
+  const pending = data?.pending ?? []
+  const recent = data?.recent ?? []
+
+  const retry = async (r: AccessRequest) => {
+    setRetryError(null)
+    try {
+      const out = await retryAccessRequest(r.id)
+      if (out.status === 'Failed') setRetryError(out.lastError ?? 'The retry failed.')
+      reload()
+    } catch (e) {
+      setRetryError(errorText(e, 'That didn’t work. Try again.'))
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-3" aria-label="Access requests" data-testid="access-approvals">
+      <div className="flex items-center justify-between">
+        <h2 className="text-base font-semibold text-foreground">Access requests</h2>
+        <RefreshButton onClick={reload} loading={loading} />
+      </div>
+      <ActionError message={error ?? retryError} />
+      {loading && !data && <LoadingRows rows={2} />}
+      {data && pending.length === 0 && <EmptyNote>No access request is waiting for you.</EmptyNote>}
+      {pending.map((item) => (
+        <AccessApprovalCard key={item.id} item={item} onDone={reload} />
+      ))}
+      {recent.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Request</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden md:table-cell">Requested by</TableHead>
+                <TableHead>When</TableHead>
+                <TableHead className="text-right">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {recent.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell className="max-w-xs">
+                    <span className="block truncate font-medium">{r.siteName}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{(r.grantedOption ?? r.requestedOption).label}</span>
+                  </TableCell>
+                  <TableCell>
+                    <WithTip tip={r.lastError ?? ''}>
+                      <StatusIndicator tone={accessTone[r.status] ?? 'neutral'}>{r.status}</StatusIndicator>
+                    </WithTip>
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell">{shortUpn(r.requester)}</TableCell>
+                  <TableCell className="tabular-nums">{formatWhen(r.updatedAt)}</TableCell>
+                  <TableCell className="text-right">
+                    {r.canRetry && (
+                      <Button size="sm" variant="outline" onClick={() => retry(r)}>
+                        <RotateCcw className="size-4" /> Retry
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </section>
+  )
+}

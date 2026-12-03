@@ -82,7 +82,7 @@ export function moduleOfPage(id: string): ModuleId | 'admin' | 'licensing' | nul
   if (id.startsWith('ai-') || id.startsWith('agent-') || id.startsWith('foundry-')) return 'agents'
   if (id.startsWith('migration') || id === 'rot-detection') return 'migration'
   if (id === 'archive-restore' || id.startsWith('blob-')) return 'archive'
-  if (['my-workspaces', 'create-workspace', 'manage-workspace', 'access-reviews', 'certifications',
+  if (['my-workspaces', 'create-workspace', 'manage-workspace', 'find-access', 'access-reviews', 'certifications',
        'policy-violations', 'approvals', 'taxonomy', 'recertify-renew'].includes(id)) return 'workspace'
   return null
 }

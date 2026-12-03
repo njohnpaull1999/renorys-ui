@@ -65,7 +65,10 @@ export function NotificationBell() {
       setUnread((u) => Math.max(0, u - 1))
       markNotificationRead(n.id).then((r) => setUnread(r.unread)).catch(() => undefined)
     }
-    if (n.workspaceId) openWorkspace(n.workspaceId)
+    // Access requests: the approver decides in Approvals; the requester follows it in Find & Request Access.
+    if (n.kind === 'access_awaiting_approval') window.location.assign('/?view=approvals')
+    else if (n.kind.startsWith('access_')) window.location.assign('/?view=find-access')
+    else if (n.workspaceId) openWorkspace(n.workspaceId)
     // A workspace request has no workspace yet: the approver decides in Approvals.
     else if (n.kind === 'request_awaiting_approval') window.location.assign('/?view=approvals')
   }

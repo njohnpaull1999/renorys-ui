@@ -10,6 +10,7 @@ import type { ReactNode } from 'react'
 
 import { AiOverviewPage, CreateAgentPage, ManageAgentsPage, MyAgentsPage } from '@/components/shared/ai/agents'
 import { TrainingVideoPage } from '@/components/shared/training-page'
+import { FindAccessPage } from '@/components/shared/access/find-access'
 import {
   AgentFindingsPage,
   AgentRecertificationPage,
@@ -112,6 +113,8 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <AccessReviewsPage navigate={navigate} />
     case 'policy-violations':
       return <PolicyViolationsPage navigate={navigate} />
+    case 'find-access':
+      return <FindAccessPage navigate={navigate} />
     case 'approvals':
       return <ApprovalsPage navigate={navigate} />
     // Training Materials

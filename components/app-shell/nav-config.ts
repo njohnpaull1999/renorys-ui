@@ -9,6 +9,7 @@ import {
   KeyRound,
   LayoutDashboard,
   PackagePlus,
+  Search,
   ShieldAlert,
   UserCheck,
 } from 'lucide-react'
@@ -80,6 +81,7 @@ export const navGroups: NavGroup[] = [
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: FolderPlus },
       { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage },
+      { id: 'find-access', label: 'Find & Request Access', icon: Search },
       {
         id: 'migrations',
         label: 'Migrations',
