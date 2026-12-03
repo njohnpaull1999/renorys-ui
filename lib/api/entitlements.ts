@@ -19,7 +19,12 @@ export interface ModuleInfo {
 export interface MyEntitlements {
   modules: ModuleId[]
   adminModules: ModuleId[]
+  /** Module administrator of at least one module: only those modules' administration. */
   administrator: boolean
+  /** Platform administrator: all of Administration. */
+  platformAdmin: boolean
+  /** Enforcement suspended by break-glass recovery. */
+  breakGlass: boolean
   /** May open Licensing & Entitlements. */
   licensingAdmin: boolean
   /** Off: everyone keeps every licensed module (the rollout default). */
@@ -50,13 +55,25 @@ export interface TenantLicence {
   modules: ModuleLicence[]
   enforced: boolean
   cacheSeconds: number
+  /** `commercial` or `development`. */
+  mode: string
+  /** `signed` (verified REN-IT licence) or `settings` (development, unsigned). */
+  origin: string
+  licenceError: string | null
+  licenceId: string
+  customer: string
+  fingerprint: string
+  breakGlass: boolean
   source: string
 }
+
+export const getActivationCheck = (signal?: AbortSignal) =>
+  request<{ ready: boolean; problems: string[] }>(v1('/entitlements/activation-check'), { signal })
 
 export const getTenantLicence = (consumption = false, signal?: AbortSignal) =>
   request<TenantLicence>(v1(`/entitlements/licence${consumption ? '?consumption=true' : ''}`), { signal })
 
-export type AssignmentRole = 'user' | 'administrator'
+export type AssignmentRole = 'user' | 'administrator' | 'licensing-administrator'
 
 export interface Assignment {
   id: string

@@ -280,6 +280,55 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-12-03 · Licensing Phase 1 additions: signed licences, commercial mode, licensing administrators, activation checks, break-glass
+
+**What changed**
+
+- **Signed licences** (`app/domain/licence_signing.py`, `scripts/renorys_licence.py`):
+  - REN-IT issues an Ed25519-signed token bound to the customer's Entra tenant id;
+  - RENORYS verifies it offline against `TRUSTED_KEYS` compiled into the code (empty until REN-IT generates its production key);
+  - the CLI has `keygen`, `sign` and `show`.
+- **Licence modes** (`RENORYS_LICENCE_MODE`):
+  - `development` keeps the old unsigned settings, including the all-modules default, as a fallback;
+  - any other value is commercial, where a missing or invalid signed licence licenses **nothing**.
+  - The Licensing page shows the licence type, id, customer, fingerprint and any verification error.
+- **Roles:**
+  - new assignment role `licensing-administrator`, which carries no modules;
+  - deployment licensing administrators (`RENORYS_LICENSING_ADMINS`, defaulting to `GOVERNANCE_ADMINS`) are the only ones who can grant, change or remove that role;
+  - "Administrator" is now "Module administrator": only their modules' administration pages, never platform pages such as Audit and Settings, and not licensing (`hooks/use-entitlements.ts` `ADMIN_PAGES`);
+  - `/me/entitlements` now reports `platformAdmin` and `breakGlass`.
+- **Activation checks** (`GET /entitlements/activation-check`, also enforced by `PUT /entitlements/config`):
+  - the licence is valid;
+  - a usable module exists;
+  - an enabled assignment grants a licensed module;
+  - break-glass is off;
+  - licensing administrators are configured;
+  - the actor keeps access;
+  - at least one deployment licensing administrator is an **active** Entra account (`accountEnabled`).
+  - The page lists the problems and disables the switch until there are none.
+- **Break-glass** (`RENORYS_ENTITLEMENTS_BREAK_GLASS`): an Azure-level setting that forces enforcement off without losing the stored setting. It writes a `break-glass` audit event once per process and shows a banner.
+- **Runbook:** `docs/design/licensing-operations.md`.
+- **Roles & Permissions tab:** lists the eight roles the specification names.
+
+**Why**
+
+- Deployment settings alone are not tamper-resistant: a customer administrator with Azure access could raise seats or add modules. A signature over the licence prevents that.
+- Offline verification sends nothing to REN-IT.
+- The activation checks stop an administrator from enforcing a configuration that locks everyone out.
+- Break-glass gives an auditable way back that doesn't depend on RENORYS access.
+
+**Alternatives rejected**
+
+- An online licence server: sends tenant metadata to REN-IT, and becomes a runtime dependency.
+- HMAC-signed licences: the verification secret would have to ship with the product.
+- A break-glass switch inside RENORYS: useless if the people locked out are the ones who would use it.
+
+**Follow-ups**
+
+- REN-IT to generate the production signing key and add its public key to `TRUSTED_KEYS`.
+- Switch customer deployments to `RENORYS_LICENCE_MODE=commercial` with a signed token.
+- Enforcement stays off everywhere until security and regression testing is done.
+
 ### 2026-12-03 · Group-based licensing and module entitlements (Phase 1), behind an enforcement switch (off)
 
 - **What:**
@@ -6444,6 +6493,31 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-12-03 · Licensing Phase 1 additions (user approved Phase 1 as a checkpoint and set additional requirements)
+
+- **Phase 1 commit:** committed locally on `feature/licensing-entitlements` as `85aab6e`. Not pushed, merged or deployed.
+- **Backend:**
+  - added `services/api/app/domain/licence_signing.py` and `services/api/scripts/renorys_licence.py`;
+  - edited `app/config.py`, `app/domain/entitlements.py`, `app/services/entitlement_service.py`, `app/providers/workspace_access.py` and `app/api/routes/entitlements.py`;
+  - extended `tests/test_entitlements.py` (signed licences, administrator roles, activation).
+- **Web:** edited `lib/api/entitlements.ts`, `hooks/use-entitlements.ts` and `components/shared/governance/licensing-page.tsx`.
+- **Docs:** added `docs/design/licensing-operations.md`.
+- **Checks:**
+  - API suite: 977 passed, 24 skipped;
+  - `tsc --noEmit`: clean;
+  - `check-design`: only the two existing `restore-jobs.tsx` findings.
+- **Local browser check** (in-memory API with Graph off, header identity as `gov.admin`, development mode):
+  - the licence panel shows the "Development licence" badge;
+  - the enforce switch is disabled, with two activation problems listed;
+  - the assignment dialog offers "Licensing administrator", with modules hidden;
+  - the Roles tab lists eight roles.
+  - Screenshots stayed in the session scratchpad and were not committed.
+- **Not done:**
+  - no Azure, Entra or Microsoft 365 changes;
+  - no signing key generated (REN-IT's to create and hold);
+  - no settings changed in any deployed environment.
+- **Site-inventory stash:** `stash@{0}` was left untouched.
 
 ### 2026-12-03 — User: "Group-Based Licensing and Self-Service User Portal" specification (Phase 1 implemented)
 

@@ -42,13 +42,24 @@ export function useEntitlements(): MyEntitlements | null {
   return value
 }
 
-/** Administration pages. Licensing has its own, stricter rule. */
-const ADMIN_PAGES = new Set(['templates', 'policies', 'access-governance', 'audit', 'settings', 'ai-platform-admin'])
+/**
+ * Administration pages and whose administration each is. A module
+ * administrator sees only their modules' pages; `platform` pages are for
+ * platform administrators. Licensing has its own rule.
+ */
+const ADMIN_PAGES: Record<string, ModuleId | 'platform'> = {
+  templates: 'workspace',
+  policies: 'workspace',
+  'access-governance': 'workspace',
+  'ai-platform-admin': 'agents',
+  audit: 'platform',
+  settings: 'platform',
+}
 
 /** The RENORYS module a page belongs to; `admin` for Administration; none for shared pages. */
 export function moduleOfPage(id: string): ModuleId | 'admin' | 'licensing' | null {
   if (id === 'licensing') return 'licensing'
-  if (ADMIN_PAGES.has(id)) return 'admin'
+  if (id in ADMIN_PAGES) return 'admin'
   if (id.startsWith('pp-')) return 'environments'
   if (id.startsWith('copilot-')) return 'copilot'
   if (id.startsWith('ai-') || id.startsWith('agent-') || id.startsWith('foundry-')) return 'agents'
@@ -61,15 +72,19 @@ export function moduleOfPage(id: string): ModuleId | 'admin' | 'licensing' | nul
 
 /**
  * Whether the navigation offers a page. Unknown entitlements (loading, older
- * API) show it, as before. Administration is hidden from non-administrators
- * only once entitlements are enforced, so switching this release on changes
+ * API) show it, as before. Administration pages are limited to their
+ * administrators only once entitlements are enforced, so switching this release on changes
  * nothing until an administrator does.
  */
 export function canSeePage(id: string, e: MyEntitlements | null): boolean {
   if (!e) return true
   const m = moduleOfPage(id)
   if (m === 'licensing') return e.licensingAdmin
-  if (m === 'admin') return !e.enforced || e.administrator || e.licensingAdmin
+  if (m === 'admin') {
+    if (!e.enforced || e.platformAdmin) return true
+    const scope = ADMIN_PAGES[id]
+    return scope !== 'platform' && e.adminModules.includes(scope)
+  }
   if (m) return e.modules.includes(m)
   return true
 }

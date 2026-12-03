@@ -17,6 +17,7 @@ import { searchPrincipals } from '@/lib/api/client'
 import type { DirectoryPrincipal } from '@/lib/api/types'
 import {
   checkUserEntitlement,
+  getActivationCheck,
   createAssignment,
   deleteAssignment,
   getEntitlementAudit,
@@ -188,12 +189,42 @@ function TenantLicensingTab({ licence, loading, busy, onConfig }: {
   onConfig: (body: { enforced?: boolean; cacheSeconds?: number }) => void
 }) {
   const [cache, setCache] = useState<string>('')
+  const [check, setCheck] = useState<{ ready: boolean; problems: string[] } | null>(null)
   useEffect(() => setCache(licence ? String(licence.cacheSeconds) : ''), [licence])
+  useEffect(() => {
+    if (!licence || licence.enforced) return
+    const controller = new AbortController()
+    getActivationCheck(controller.signal).then(setCheck).catch(() => setCheck(null))
+    return () => controller.abort()
+  }, [licence])
   if (loading && !licence) return <LoadingRows rows={6} />
   if (!licence) return null
   return (
     <>
-      <Panel title="Licensed modules" description={licence.source}>
+      {licence.breakGlass && (
+        <p className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm" role="alert">
+          <span className="font-semibold">Break-glass recovery is on.</span> Module entitlements are not being enforced
+          because RENORYS_ENTITLEMENTS_BREAK_GLASS is set in the deployment. Fix the assignments, then remove that setting.
+        </p>
+      )}
+      <Panel title="Licence" description={licence.source}>
+        <div className="grid grid-cols-1 gap-x-6 gap-y-1 px-4 py-3 text-sm sm:grid-cols-2">
+          <span>
+            Type:{' '}
+            {licence.origin === 'signed' && !licence.licenceError ? (
+              <ToneBadge tone="success">Signed by REN-IT</ToneBadge>
+            ) : licence.mode === 'development' ? (
+              <ToneBadge tone="warning">Development licence — not for commercial use</ToneBadge>
+            ) : (
+              <ToneBadge tone="danger">No valid licence</ToneBadge>
+            )}
+          </span>
+          {licence.licenceId && <span>Licence: {licence.licenceId}{licence.customer && ` · ${licence.customer}`}</span>}
+          {licence.fingerprint && <span className="font-mono text-xs text-muted-foreground">Fingerprint {licence.fingerprint}</span>}
+          {licence.licenceError && <span className="text-destructive sm:col-span-2">{licence.licenceError}</span>}
+        </div>
+      </Panel>
+      <Panel title="Licensed modules" description="Seats and end dates come from the licence. Customer administrators allocate them to groups; they can't add modules or seats.">
         <Table head={['Module', 'Licence', 'Seats', 'Ends', 'Grace period']}>
           {licence.modules.map((m) => (
             <tr key={m.id} data-testid={`licence-${m.id}`}>
@@ -207,7 +238,7 @@ function TenantLicensingTab({ licence, loading, busy, onConfig }: {
         </Table>
       </Panel>
       <Panel title="Enforcement"
-             description="Off: everyone keeps every licensed module, as before. On: people see and can use only the modules their groups are assigned. Configured RENORYS administrators always keep every licensed module.">
+             description="Off: everyone keeps every licensed module, as before. On: people see and can use only the modules their groups are assigned. Platform administrators always keep every licensed module, and deployment licensing administrators always keep this page.">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <span className="flex items-center gap-1.5 text-sm">
             Enforce module entitlements
@@ -216,9 +247,18 @@ function TenantLicensingTab({ licence, loading, busy, onConfig }: {
               locked out by accident. Every change is recorded in the Entitlement Audit.
             </InfoTip>
           </span>
-          <Switch checked={licence.enforced} disabled={busy} aria-label="Enforce module entitlements"
+          <Switch checked={licence.enforced} disabled={busy || (!licence.enforced && check?.ready === false)}
+                  aria-label="Enforce module entitlements"
                   onCheckedChange={(on) => onConfig({ enforced: on })} data-testid="enforce-switch" />
         </div>
+        {!licence.enforced && check && !check.ready && (
+          <div className="border-t border-border/70 px-4 py-3 text-sm" data-testid="activation-problems">
+            <p className="font-medium">Not ready to enforce:</p>
+            <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+              {check.problems.map((p) => <li key={p}>{p}</li>)}
+            </ul>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 py-3">
           <span className="flex items-center gap-1.5 text-sm">
             Membership cache (seconds)
@@ -295,8 +335,12 @@ function GroupsTab({ licence, assignments, loading, error, busy, act }: {
                 <span className="font-medium">{a.groupName}</span>
                 <span className="block font-mono text-[11px] text-muted-foreground">{a.groupId}</span>
               </td>
-              <td className={td}>{a.modules.map(label).join(', ')}</td>
-              <td className={td}>{a.role === 'administrator' ? <ToneBadge tone="info">Administrator</ToneBadge> : 'User'}</td>
+              <td className={td}>{a.modules.length ? a.modules.map(label).join(', ') : '—'}</td>
+              <td className={td}>
+                {a.role === 'administrator' ? <ToneBadge tone="info">Module administrator</ToneBadge>
+                  : a.role === 'licensing-administrator' ? <ToneBadge tone="governance">Licensing administrator</ToneBadge>
+                  : 'User'}
+              </td>
               <td className={td}><ToneBadge tone={a.enabled ? 'success' : 'neutral'}>{a.enabled ? 'Enabled' : 'Disabled'}</ToneBadge></td>
               <td className={td}>{a.expiresAt ? formatWhen(a.expiresAt, false) : '—'}</td>
               <td className={td}>{formatWhen(a.updatedAt)}<span className="block text-xs text-muted-foreground">{shortUpn(a.createdBy)}</span></td>
@@ -361,7 +405,8 @@ function AssignmentDialog({ initial, licensed, onClose, onSave }: {
     }
   }, [query, initial])
 
-  const canSave = !!group && modules.size > 0 && !saving
+  const licensingRole = role === 'licensing-administrator'
+  const canSave = !!group && (licensingRole || modules.size > 0) && !saving
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-lg">
@@ -404,9 +449,10 @@ function AssignmentDialog({ initial, licensed, onClose, onSave }: {
               )}
             </div>
           )}
-          <fieldset className="flex flex-col gap-1.5">
+          <fieldset className="flex flex-col gap-1.5" disabled={licensingRole}>
             <legend className="mb-1 text-sm font-medium">Modules</legend>
-            {MODULES.map((m) => {
+            {licensingRole && <p className="text-xs text-muted-foreground">A licensing administrator gets no modules from this assignment.</p>}
+            {!licensingRole && MODULES.map((m) => {
               const allowed = licensed.has(m.id)
               return (
                 <label key={m.id} className={`flex items-center gap-2 text-sm ${allowed ? '' : 'text-muted-foreground'}`}>
@@ -432,7 +478,11 @@ function AssignmentDialog({ initial, licensed, onClose, onSave }: {
               </label>
               <label className="flex items-start gap-2 text-sm">
                 <RadioGroupItem value="administrator" className="mt-0.5" />
-                <span>Administrator<span className="block text-xs text-muted-foreground">RENORYS administration of these modules. Licensing stays with the configured RENORYS administrators.</span></span>
+                <span>Module administrator<span className="block text-xs text-muted-foreground">Administration of these modules only: not the rest of Administration, and not licensing.</span></span>
+              </label>
+              <label className="flex items-start gap-2 text-sm">
+                <RadioGroupItem value="licensing-administrator" className="mt-0.5" />
+                <span>Licensing administrator<span className="block text-xs text-muted-foreground">May allocate licensed modules to groups on this page. Only a licensing administrator named in the deployment can grant this.</span></span>
               </label>
             </RadioGroup>
           </fieldset>
@@ -450,7 +500,8 @@ function AssignmentDialog({ initial, licensed, onClose, onSave }: {
             if (!group) return
             setSaving(true)
             await onSave({
-              groupId: group.id, groupName: group.name, modules: MODULES.map((m) => m.id).filter((m) => modules.has(m)),
+              groupId: group.id, groupName: group.name,
+              modules: licensingRole ? [] : MODULES.map((m) => m.id).filter((m) => modules.has(m)),
               role, enabled, expiresAt: expires ? new Date(`${expires}T23:59:59Z`).toISOString() : null,
             })
             setSaving(false)
@@ -582,14 +633,19 @@ function RolesTab() {
   return (
     <Panel title="Roles & permissions" description="How licensing, entitlements and resource permissions combine. Every layer must allow an operation, and the service checks each on every request.">
       <Table head={['Layer', 'Decides', 'Set by']} min={640}>
-        <tr><td className={td}>1. Tenant licence</td><td className={td}>Which modules the organisation can use at all</td><td className={td}>REN-IT, in the RENORYS deployment</td></tr>
-        <tr><td className={td}>2. Module entitlement</td><td className={td}>Which licensed modules a person may use (User) or administer (Administrator)</td><td className={td}>RENORYS administrators, on this page, by Entra ID group</td></tr>
+        <tr><td className={td}>1. Tenant licence</td><td className={td}>Which modules the organisation can use at all</td><td className={td}>REN-IT, as a signed licence installed in the deployment</td></tr>
+        <tr><td className={td}>2. Module entitlement</td><td className={td}>Which licensed modules a person may use (User) or administer (Module administrator)</td><td className={td}>Licensing administrators, on this page, by Entra ID group</td></tr>
         <tr><td className={td}>3. Resource permission</td><td className={td}>Which workspaces, jobs, agents or environments within a module</td><td className={td}>Ownership and permissions in Microsoft 365 and RENORYS</td></tr>
       </Table>
       <Table head={['Role', 'May', 'May not']} min={640}>
-        <tr><td className={td}>User</td><td className={td}>Use the module&apos;s self-service pages, within their own resource permissions</td><td className={td}>Administer the module; reach content they have no Microsoft 365 permission for</td></tr>
-        <tr><td className={td}>Administrator</td><td className={td}>Use the module&apos;s administration within RENORYS</td><td className={td}>Change licensing or entitlements; act outside the modules assigned</td></tr>
-        <tr><td className={td}>RENORYS administrator</td><td className={td}>Everything licensed, including this page</td><td className={td}>Add modules the organisation hasn&apos;t licensed</td></tr>
+        <tr><td className={td}>Platform administrator</td><td className={td}>All of Administration and every licensed module (named in the deployment)</td><td className={td}>Add modules or seats the organisation hasn&apos;t licensed</td></tr>
+        <tr><td className={td}>Licensing administrator</td><td className={td}>Allocate licensed modules to groups on this page; turn enforcement on or off</td><td className={td}>Add modules or seats; grant licensing administration unless named in the deployment</td></tr>
+        <tr><td className={td}>Module administrator</td><td className={td}>The administration pages of the modules assigned</td><td className={td}>The rest of Administration; licensing; other modules</td></tr>
+        <tr><td className={td}>Module user</td><td className={td}>The module&apos;s self-service pages, within their own resource permissions</td><td className={td}>Administer the module; reach content they have no Microsoft 365 permission for</td></tr>
+        <tr><td className={td}>Workspace owner</td><td className={td}>Manage their workspace&apos;s members, settings and reviews (from Microsoft 365 ownership)</td><td className={td}>Change groups shared with other workspaces; act on workspaces they don&apos;t own</td></tr>
+        <tr><td className={td}>Workspace member</td><td className={td}>See and work in workspaces they belong to</td><td className={td}>See owner-only detail such as permissions and reviews</td></tr>
+        <tr><td className={td}>Workspace visitor</td><td className={td}>Read workspaces shared with them</td><td className={td}>Change content or membership</td></tr>
+        <tr><td className={td}>Delegated resource manager</td><td className={td}>Act on the specific resources delegated to them (a migration project, an archive, an environment)</td><td className={td}>Act on resources outside the delegation</td></tr>
       </Table>
     </Panel>
   )
