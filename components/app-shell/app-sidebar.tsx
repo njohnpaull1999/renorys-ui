@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { ThemeMenuGroup } from '@/components/ui-theme'
 import { getMetrics } from '@/lib/api/client'
 import { useApi } from '@/hooks/use-api'
+import { canSeePage, useEntitlements } from '@/hooks/use-entitlements'
 import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
 import {
   DropdownMenu,
@@ -55,6 +56,11 @@ export function AppSidebar({
   // service doesn't answer.
   const { data: metrics } = useApi(getMetrics)
   const counts = new Map((metrics ?? []).map((m) => [m.id, m.value]))
+  // Only what the person's licence and entitlements allow (the API enforces the same).
+  const entitlements = useEntitlements()
+  const groups = navGroups
+    .map((g) => ({ ...g, items: g.items.filter((i) => canSeePage(i.id, entitlements)) }))
+    .filter((g) => g.items.length > 0)
   // One group open at a time; the one holding the current page opens itself.
   // On Home (no group), Workspace Governance starts open.
   const [openGroup, setOpenGroup] = useState<string | null>(() => {
@@ -86,7 +92,7 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent className="gap-0 px-2 pb-2">
-        {navGroups.map((group) => {
+        {groups.map((group) => {
           const open = !group.collapsible || state === 'collapsed' || openGroup === group.id
           return (
             <SidebarGroup key={group.id} className="px-0 py-0.5">

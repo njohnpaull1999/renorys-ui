@@ -10,6 +10,7 @@ import { AppSidebar } from '@/components/app-shell/app-sidebar'
 import { TopBar } from '@/components/app-shell/top-bar'
 import { allNavPages, sectionLabelOf } from '@/components/app-shell/nav-config'
 import { renderSharedView } from '@/components/shared/views'
+import { EntitlementGate } from '@/components/shared/entitlement-gate'
 import { NewMigrationPage } from '@/components/operations/new-migration-page'
 import { MigrationHistoryPage } from '@/components/operations/migration-history-page'
 import { ArchiveRestorePage } from '@/components/operations/archive-restore-page'
@@ -177,7 +178,7 @@ export function AppShell({
             the whole page sideways under the sidebar. */}
         <SidebarInset className="min-w-0 bg-canvas">
           <TopBar title={titleFor(activeItem)} section={sectionLabelOf(activeItem)} />
-          {content}
+          <EntitlementGate pageId={activeItem}>{content}</EntitlementGate>
         </SidebarInset>
         {flow && (
           <CreateFlow

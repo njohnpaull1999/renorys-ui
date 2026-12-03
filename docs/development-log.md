@@ -280,6 +280,98 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-12-03 · Group-based licensing and module entitlements (Phase 1), behind an enforcement switch (off)
+
+- **What:**
+  - **Licence and entitlement model:** three layers.
+    1. **Tenant licence:** set from the deployment settings `RENORYS_LICENSED_MODULES` (default `*`), `RENORYS_LICENCE_SEATS`, `RENORYS_LICENCE_EXPIRES` and `RENORYS_LICENCE_GRACE_DAYS`.
+    2. **Module entitlements:** assignments of Entra groups to modules, as user or administrator, stored by the group's object id in `app_records` (kind `entitlement-assignment`).
+    3. **Resource permissions:** each module's own existing checks.
+  - **Code:**
+    - `app/domain/entitlements.py` holds the rules;
+    - `app/services/entitlement_service.py` handles storage, caching and audit;
+    - `app/api/routes/entitlements.py` serves `/me/entitlements` and `/entitlements/*`;
+    - `require_module` guards each module's routers in `app/main.py` (`ROUTER_MODULES`).
+  - **Group membership:** read through Graph `checkMemberGroups`, which is transitive and takes 20 ids per call; it is `member_groups` on both access providers.
+  - **Web app:**
+    - `hooks/use-entitlements.ts` maps each page to its module and filters the menu in both themes;
+    - `EntitlementGate` shows a "no services assigned" message or "not part of your services";
+    - Administration → **Licensing & Entitlements** (`components/shared/governance/licensing-page.tsx`) has six tabs.
+  - **Local testing:** the in-memory directory has demo licensing groups (`LICENSING_GROUPS` in `deps.py`), local only.
+- **Why:**
+  - **Backend authority:** enforcement is on the server, by module router, so hiding a menu is never the only control.
+  - **Stable ids:** groups are kept by object id, so a rename changes nothing.
+  - **Nested groups count:** `checkMemberGroups` is transitive, and it avoids the token group-overage problem.
+- **Safety and rollout:**
+  - **Off by default:** enforcement is off (`entitlement-config`). While it's off:
+    - only the tenant licence applies, which defaults to every module;
+    - no directory call is made;
+    - the Administration menu isn't hidden;
+    - so deploying changes nothing.
+  - **Lock-out guard:** switching enforcement on with no assignments is refused.
+  - **Fail closed:** a failed membership check denies access while enforced, and is retried after 15 s.
+  - **Licensing administration:** limited to the configured `GOVERNANCE_ADMINS`. An administrator assignment never extends to licensing, so a module administrator can't widen their own access.
+  - **Unlicensed modules:** customer administrators can't assign a module the licence doesn't include.
+- **Alternatives rejected:**
+  - **New tables:** the record store is enough, with no migration.
+  - **Group claims in the token:** subject to overage, and stale until sign-in.
+  - **Licensing in the UI:** customer administrators would be able to buy modules.
+  - **Hiding menus only:** not enforcement.
+  - **Administrator assignments administering licensing:** would allow privilege escalation.
+- **Limitations and follow-ups:**
+  - **Phases 2–6 are not built:**
+    - personalised Home: a migration-only user still sees every product tile, and the workspace panels now return 403 for them;
+    - My Workspaces filters, Find & Request Access, access-request approvals and provisioning, My Requests and My Approvals across modules;
+    - module-level resource authorisation in Migration, Archive, Copilot, Agents and Environments.
+  - **Router granularity:** the guard works per router. `restores` (site restores plus notifications), `governance`, `dashboard`, `home` and `catalog` remain shared.
+  - **Licence integrity:** the licence is deployment configuration, not a signed key.
+  - **Licensed Users report:** reads up to 5,000 members per group.
+- **Site inventory:** the paused work was moved to `git stash` ("site-inventory WIP (paused 2026-11-22)").
+
+### 2026-11-22 · Site inventory: design approved with conditions; migration 0023 drafted (uncommitted, paused)
+
+- **What:**
+  - **Design:** the site-inventory design now records the user's conditional approval in section 19 (`docs/design/site-discovery-inventory.md`).
+  - **New migration (uncommitted):** `services/api/alembic/versions/0023_site_inventory.py`:
+    - additive columns on the reused `principals`, `entra_groups` and `sync_runs`;
+    - the `pg_trgm` extension;
+    - the tables `inventory_sites`, `sp_groups`, `sp_group_members`, `site_grants`, `user_group_closure`, `discovery_checkpoints` and `site_scan_queue`;
+    - a partial unique index that allows one running discovery job per tenant.
+  - **Benchmark scripts:** `services/api/scripts/bench/` (a synthetic seed and the role-query benchmark).
+- **Why:**
+  - **D1:** a column-by-column check showed the dormant tables need only additive columns.
+  - **D2:** nested membership is flattened at sync time. The closure stores grantee keys (`g:`, `m:`, `m:<oid>_o`), so the page query is a plain join, and it must be benchmarked before the UI is built.
+  - **Freshness:** the default becomes a 7-day re-verification cycle (worst case about 8 days), replacing 1,000 sites a day (worst case 31 days at 30k sites and 51 days at 50k). Admins can re-verify a single site.
+  - **D5:** Everyone counts only at site level, never through Limited Access or `SharingLinks` groups.
+  - **D7:** hard limits from the start: a database lease, a cap on each slice, a kill switch and a latency guard. A Container Apps Job is the alternative, sized in vCPU-seconds because unit prices weren't readable.
+  - **Also added:** retention rules, the visibility rule and a definition of "managed".
+- **Alternatives rejected:**
+  - storing a user × site table (D2);
+  - prefix-only search (D8; `pg_trgm` is confirmed locally);
+  - a separate worker from day one: it needs Azure changes, and the entry point makes it a later deployment change.
+- **Found:**
+  - `principals` isn't empty: `app/db/bootstrap.py` seeds demo users with CloudAventa UPNs. Discovery will adopt rows by UPN when the object id is missing.
+  - Production runs on Azure Container Apps; `fly.toml` is a legacy path.
+- **Follow-ups:**
+  - finish the benchmark at 30k and 50k sites, then report the D2 gate;
+  - a read-only check of `pg_trgm` on Neon and of Cost Management, each only with approval.
+
+### 2026-11-22 · `b37d82d` (read-only "Not managed by RENORYS" list) withdrawn; enterprise site-inventory design proposed
+
+- **What:** the local, unpushed commit `b37d82d` was removed from `master` (`git reset --keep ecbaae8`) and kept on branch `reference/b37d82d-other-sites-readonly`. `master` again equals production (`ecbaae8`).
+- **Why it was withdrawn:**
+  - it listed the tenant's sites live through Graph on every request, returned them all in one response, and was admin-only;
+  - it wouldn't scale to 30–50k sites;
+  - it isn't the agreed feature: per-user visibility, one central inventory, scheduled discovery and Scan Now, a separate Manage Other Sites page.
+- **Proposal:** `docs/design/site-discovery-inventory.md`, awaiting the user's approval. Its main points:
+  - reuse the dormant `principals`, `entra_groups`, `group_memberships` and `sync_runs` tables;
+  - add the inventory, SharePoint groups, site grants, user-group closure, checkpoints and queue tables;
+  - effective roles at query time from a materialised closure, with no user × site table;
+  - a time-sliced job runner on the existing timer with a database lease;
+  - Graph `sites/delta`, `groups/delta` and `users/delta`, audit-log hints, and rolling reconciliation;
+  - no new permissions.
+- **Not done:** no implementation. Decisions D1–D8 in the design wait for approval.
+
 ### 2026-11-21 · "Enhanced group view" run-time switch, for a staged rollout of the group-view changes
 
 - **What:** a new admin setting, `enhancedGroupView`, sits in the existing run-time switches (`app_settings_service`, Settings page → Workspace requests; same store, same rule that only governance admins may change it, audited as "changed setting"). **Default off.**
@@ -6352,6 +6444,89 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-12-03 — User: "Group-Based Licensing and Self-Service User Portal" specification (Phase 1 implemented)
+
+- **Repository:**
+  - stashed the paused site-inventory files (`git stash push -u`, message "site-inventory WIP (paused 2026-11-22)");
+  - created local branch `feature/licensing-entitlements` from `master`.
+- **Reviewed (read-only):**
+  - auth (`Caller`, `current_caller`, `GOVERNANCE_ADMINS`);
+  - router mounting;
+  - the record store and audit;
+  - navigation configuration (both themes);
+  - shell routing and the Settings page.
+  - **Finding:** no RENORYS licensing system existed. The licence code found covers Microsoft Copilot licences only.
+- **Code:**
+  - **API:** domain, service and routes for entitlements; the module guard; the licence settings in `config.py`; `member_groups` on the Graph and in-memory access providers; demo licensing groups for local runs.
+  - **Web:** the API client, the hook and visibility rules, the menu filter, `EntitlementGate`, and the Licensing & Entitlements page.
+- **Tests:**
+  - `tests/test_entitlements.py`: 25 passed, covering users A–F, the unlicensed module, the duplicate count, removal followed by refresh, fail-closed checks, the API guard and admin-only routes;
+  - full API suite: 963 passed, 24 skipped;
+  - `tsc --noEmit`: clean;
+  - `check-design`: two existing violations in `restore-jobs.tsx`, none new.
+- **Local browser check (in-memory API, nothing in the tenant):**
+  - stopped my stale local API from the earlier session (PID 2488) and restarted it with `GOVERNANCE_ADMINS` set to a test UPN;
+  - reused the running Next.js dev server on port 3000;
+  - played each demo user with Playwright (script kept in the scratchpad, not the repo);
+  - the menus and the API's 403s matched each scenario.
+- **Housekeeping:** `tsconfig.tsbuildinfo` was restored with `git checkout` after `tsc` rewrote it (a build artefact).
+- **Failures:**
+  - two background server starts failed: the scratchpad folder was missing, then the ports were already in use;
+  - one stray shell command opened an interactive Python prompt and was stopped.
+- **Not done:**
+  - Phases 2–6;
+  - no test users or groups created in CloudAventa (needs approval);
+  - nothing committed, pushed or deployed;
+  - no Azure, Microsoft 365 or permission changes.
+
+### 2026-11-22 — User: conditional approval of the site-inventory design; then "pause for now"
+
+- **Read-only checks:**
+  - dormant table columns and indexes, from the migrations;
+  - the principals seed (`app/db/bootstrap.py`);
+  - the Azure Container Apps pricing page and billing documentation, through a fetch agent. The free grant and job billing rules were read; the unit prices weren't displayed.
+- **Design document:**
+  - updated the status;
+  - updated the `principals` row;
+  - updated the deleted-sites wording;
+  - added section 19 (conditions and resolutions, revised implementation order).
+- **Created local branch `feature/site-inventory`** from `master` (`ecbaae8`).
+- **Created migration `0023_site_inventory.py`** and applied it, then reverted and reapplied it, on a local Postgres 16 container (`polaris-bench`, port 5433). `pg_trgm` 1.6 is installed there.
+- **Created** `scripts/bench/site_inventory_seed.sql` and `site_inventory_bench.py`.
+- **Failures:**
+  - the first seed run failed on array literals; fixed;
+  - the second seed run (30k sites) was still running when the user said "pause for now", so it was stopped (aborted transaction, no partial data committed).
+- **Container:** `polaris-bench` stopped (`docker stop`); not removed.
+- **Not done:**
+  - no benchmark results yet;
+  - nothing committed, pushed or deployed;
+  - no Neon, Azure, tenant or permission change.
+
+### 2026-11-22 — User: enterprise testing plan; then "Manage Other Sites" specification (design only, no implementation)
+
+- **Prompt 1 (testing approach for 30–50k sites):** asked two questions.
+  - **CloudAventa functional testing:** the user chose the local API with the app's credentials in memory, read-only. Not started.
+  - **"Three tabs":** the user explained these are new navigation tabs, not existing ones, and asked whether they had been implemented.
+- **Answer given:** not implemented. `b37d82d` differs on every point (admin-only, live Graph, no inventory, no per-user roles).
+- **Actions so far:**
+  - started Docker Desktop locally, for a future throwaway test database; nothing was created in it;
+  - a search of all branches for the tabs was declined by the user and not run.
+- **Prompt 2 ("pause all … undo"; consolidated specification):**
+  - created branch `reference/b37d82d-other-sites-readonly` at `b37d82d`;
+  - ran `git reset --keep ecbaae8` on local `master` (never pushed);
+  - restarted the local API on the reverted code.
+- **Phase 1 review (read-only):**
+  - migrations (dormant tables found);
+  - Functions timers and uvicorn loops;
+  - tenant sync run records and its overlap lock;
+  - permission scanner calls;
+  - auth claims (`oid`, `tid`);
+  - navigation and Settings sections;
+  - hosting (`az functionapp show`, `az containerapp env show`): Consumption profile, 1 vCPU / 2 GiB, min and max 1 replica, UK South;
+  - Microsoft documentation for `getAllSites`, `sites/delta`, `groups/delta`, `users/delta`, audit log queries and SharePoint throttling, checked through a fetch agent.
+- **Deliverable:** `docs/design/site-discovery-inventory.md`.
+- **Not done:** no code, schema, setting, tenant or production change. Nothing committed, pushed or deployed.
 
 ### 2026-11-21 — User: "ok" (approval to deploy the group view, switch off)
 

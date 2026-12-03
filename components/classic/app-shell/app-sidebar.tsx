@@ -7,6 +7,7 @@ import { RenorysLettering, RenorysMark } from '@/components/shared/polaris-mark'
 import { cn } from '@/lib/utils'
 import { ThemeMenuGroup } from '@/components/ui-theme'
 import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
+import { canSeePage, useEntitlements } from '@/hooks/use-entitlements'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   DropdownMenu,
@@ -44,6 +45,8 @@ export function AppSidebar({
 }) {
   const { user } = useCurrentUser()
   const { state } = useSidebar()
+  // Only what the person's licence and entitlements allow (the API enforces the same).
+  const entitlements = useEntitlements()
   const name = user?.displayName ?? 'Not signed in'
   const subtitle = user
     ? [user.division, user.jobTitle].filter(Boolean).join(' · ')
@@ -66,7 +69,10 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent className="px-1.5">
-        {navGroups.map((group) => (
+        {navGroups
+          .map((g) => ({ ...g, items: g.items.filter((i) => canSeePage(i.id, entitlements)) }))
+          .filter((g) => g.items.length > 0)
+          .map((group) => (
           <SidebarGroup key={group.id}>
             {group.label && (
               <SidebarGroupLabel className="text-xs font-medium text-sidebar-foreground/55">

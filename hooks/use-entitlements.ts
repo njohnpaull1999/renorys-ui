@@ -1,0 +1,80 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+
+import { isApiConfigured } from '@/lib/api/client'
+import { getMyEntitlements, type ModuleId, type MyEntitlements } from '@/lib/api/entitlements'
+
+/**
+ * The signed-in person's RENORYS entitlements, read once per page load and
+ * shared by the navigation and the pages (both themes).
+ *
+ * `null` while loading, without an API, or when an older API has no
+ * `/me/entitlements`: the navigation then shows everything it showed before,
+ * and the API still refuses what isn't allowed.
+ */
+let shared: Promise<MyEntitlements | null> | null = null
+const listeners = new Set<(e: MyEntitlements | null) => void>()
+
+function load(): Promise<MyEntitlements | null> {
+  if (!isApiConfigured) return Promise.resolve(null)
+  shared ??= getMyEntitlements().catch(() => null)
+  return shared
+}
+
+/** Read entitlements again (after an administrator changes assignments). */
+export function forgetEntitlements() {
+  shared = null
+  void load().then((e) => listeners.forEach((fn) => fn(e)))
+}
+
+export function useEntitlements(): MyEntitlements | null {
+  const [value, setValue] = useState<MyEntitlements | null>(null)
+  useEffect(() => {
+    let live = true
+    listeners.add(setValue)
+    void load().then((e) => live && setValue(e))
+    return () => {
+      live = false
+      listeners.delete(setValue)
+    }
+  }, [])
+  return value
+}
+
+/** Administration pages. Licensing has its own, stricter rule. */
+const ADMIN_PAGES = new Set(['templates', 'policies', 'access-governance', 'audit', 'settings', 'ai-platform-admin'])
+
+/** The RENORYS module a page belongs to; `admin` for Administration; none for shared pages. */
+export function moduleOfPage(id: string): ModuleId | 'admin' | 'licensing' | null {
+  if (id === 'licensing') return 'licensing'
+  if (ADMIN_PAGES.has(id)) return 'admin'
+  if (id.startsWith('pp-')) return 'environments'
+  if (id.startsWith('copilot-')) return 'copilot'
+  if (id.startsWith('ai-') || id.startsWith('agent-') || id.startsWith('foundry-')) return 'agents'
+  if (id.startsWith('migration') || id === 'rot-detection') return 'migration'
+  if (id === 'archive-restore' || id.startsWith('blob-')) return 'archive'
+  if (['my-workspaces', 'create-workspace', 'manage-workspace', 'access-reviews', 'certifications',
+       'policy-violations', 'approvals', 'taxonomy', 'recertify-renew'].includes(id)) return 'workspace'
+  return null
+}
+
+/**
+ * Whether the navigation offers a page. Unknown entitlements (loading, older
+ * API) show it, as before. Administration is hidden from non-administrators
+ * only once entitlements are enforced, so switching this release on changes
+ * nothing until an administrator does.
+ */
+export function canSeePage(id: string, e: MyEntitlements | null): boolean {
+  if (!e) return true
+  const m = moduleOfPage(id)
+  if (m === 'licensing') return e.licensingAdmin
+  if (m === 'admin') return !e.enforced || e.administrator || e.licensingAdmin
+  if (m) return e.modules.includes(m)
+  return true
+}
+
+/** Enforced and nothing assigned: the person sees the "no services" message instead of pages. */
+export function hasNoServices(e: MyEntitlements | null): boolean {
+  return !!e && e.enforced && e.modules.length === 0 && !e.administrator && !e.licensingAdmin
+}

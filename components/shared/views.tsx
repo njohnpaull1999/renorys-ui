@@ -29,6 +29,7 @@ import {
 import { PpAccessReviewsPage, PpCertificationsPage, PpRecertifyRenewPage } from '@/components/shared/power-platform/governance'
 import { MigrationAssessmentPage, RotDetectionPage } from '@/components/shared/operations/assessment'
 import { TaxonomyPage } from '@/components/shared/governance/taxonomy-page'
+import { LicensingPage } from '@/components/shared/governance/licensing-page'
 import {
   AccessGovernancePage,
   AccessReviewsPage,
@@ -123,6 +124,8 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <AuditPage navigate={navigate} />
     case 'settings':
       return <SettingsPage navigate={navigate} />
+    case 'licensing':
+      return <LicensingPage navigate={navigate} />
     case 'ai-platform-admin':
       return <AiPlatformAdminPage navigate={navigate} />
     // Sectioned navigation

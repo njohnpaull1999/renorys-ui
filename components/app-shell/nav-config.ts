@@ -6,6 +6,7 @@ import {
   PlayCircle,
   CalendarClock,
   FolderPlus,
+  KeyRound,
   LayoutDashboard,
   PackagePlus,
   ShieldAlert,
@@ -167,6 +168,7 @@ export const navGroups: NavGroup[] = [
       { id: 'audit', label: 'Audit', icon: I.audit },
       { id: 'settings', label: 'Settings', icon: I.settings },
       { id: 'ai-platform-admin', label: 'AI & Platform', icon: I.createAgent },
+      { id: 'licensing', label: 'Licensing & Entitlements', icon: KeyRound },
     ],
   },
   {

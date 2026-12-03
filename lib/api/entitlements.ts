@@ -1,0 +1,133 @@
+/**
+ * RENORYS licensing and module entitlements (services/api/app/api/routes/entitlements.py).
+ *
+ * `getMyEntitlements` drives the navigation; the rest is Administration →
+ * Licensing & Entitlements. The server enforces every rule: what the
+ * navigation hides is also refused by the API.
+ */
+
+import { request, v1 } from '@/lib/api/client'
+import type { AuditEvent } from '@/lib/api/types'
+
+export type ModuleId = 'workspace' | 'migration' | 'archive' | 'copilot' | 'agents' | 'environments'
+
+export interface ModuleInfo {
+  id: ModuleId
+  label: string
+}
+
+export interface MyEntitlements {
+  modules: ModuleId[]
+  adminModules: ModuleId[]
+  administrator: boolean
+  /** May open Licensing & Entitlements. */
+  licensingAdmin: boolean
+  /** Off: everyone keeps every licensed module (the rollout default). */
+  enforced: boolean
+  sources: Partial<Record<ModuleId, string[]>>
+  /** Set when group membership couldn't be checked. */
+  unverified: string | null
+  graceModules: ModuleId[]
+  allModules: ModuleInfo[]
+}
+
+export const getMyEntitlements = (signal?: AbortSignal) =>
+  request<MyEntitlements>(v1('/me/entitlements'), { signal })
+
+export type LicenceState = 'active' | 'grace' | 'expired' | 'unlicensed'
+
+export interface ModuleLicence {
+  id: ModuleId
+  label: string
+  state: LicenceState
+  seats: number | null
+  consumed: number | null
+  expires: string | null
+  graceDays: number
+}
+
+export interface TenantLicence {
+  modules: ModuleLicence[]
+  enforced: boolean
+  cacheSeconds: number
+  source: string
+}
+
+export const getTenantLicence = (consumption = false, signal?: AbortSignal) =>
+  request<TenantLicence>(v1(`/entitlements/licence${consumption ? '?consumption=true' : ''}`), { signal })
+
+export type AssignmentRole = 'user' | 'administrator'
+
+export interface Assignment {
+  id: string
+  groupId: string
+  groupName: string
+  modules: ModuleId[]
+  role: AssignmentRole
+  enabled: boolean
+  expiresAt: string | null
+  createdBy: string
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export interface AssignmentInput {
+  groupId: string
+  groupName: string
+  modules: ModuleId[]
+  role: AssignmentRole
+  enabled: boolean
+  expiresAt: string | null
+}
+
+export const listAssignments = (signal?: AbortSignal) =>
+  request<Assignment[]>(v1('/entitlements/assignments'), { signal })
+
+export const createAssignment = (body: AssignmentInput) =>
+  request<Assignment>(v1('/entitlements/assignments'), { method: 'POST', body })
+
+export const updateAssignment = (id: string, body: AssignmentInput) =>
+  request<Assignment>(v1(`/entitlements/assignments/${encodeURIComponent(id)}`), { method: 'PUT', body })
+
+export const deleteAssignment = (id: string) =>
+  request<void>(v1(`/entitlements/assignments/${encodeURIComponent(id)}`), { method: 'DELETE' })
+
+export const updateEntitlementConfig = (body: { enforced?: boolean; cacheSeconds?: number }) =>
+  request<{ enforced: boolean; cacheSeconds: number }>(v1('/entitlements/config'), { method: 'PUT', body })
+
+export const refreshEntitlements = () => request<void>(v1('/entitlements/refresh'), { method: 'POST' })
+
+export interface LicensedUser {
+  id: string
+  displayName: string
+  email: string | null
+  modules: ModuleId[]
+  via: Partial<Record<ModuleId, string[]>>
+  administratorOf: ModuleId[]
+  overlapping: ModuleId[]
+}
+
+export interface LicensedUsers {
+  users: LicensedUser[]
+  consumed: Record<ModuleId, number>
+  /** Groups whose membership couldn't be read in full. */
+  incomplete: string[]
+}
+
+export const getLicensedUsers = (signal?: AbortSignal) =>
+  request<LicensedUsers>(v1('/entitlements/users'), { signal })
+
+export interface UserCheck {
+  upn: string
+  modules: ModuleId[]
+  adminModules: ModuleId[]
+  sources: Partial<Record<ModuleId, string[]>>
+  enforced: boolean
+  unverified: string | null
+}
+
+export const checkUserEntitlement = (upn: string) =>
+  request<UserCheck>(v1(`/entitlements/check?upn=${encodeURIComponent(upn)}`))
+
+export const getEntitlementAudit = (signal?: AbortSignal) =>
+  request<AuditEvent[]>(v1('/entitlements/audit'), { signal })
