@@ -1,0 +1,553 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Check, ChevronDown, ChevronRight, ExternalLink, Loader2, RefreshCw, Star } from 'lucide-react'
+
+import { cn } from '@/lib/utils'
+import {
+  ApiError,
+} from '@/lib/api/client'
+import {
+  INVENTORY_VIEWS,
+  getMyInventoryCounts,
+  getMySite,
+  listMyInventory,
+  requestEnrolment,
+  setSiteFavourite,
+  verifyMySite,
+  type InventoryDetail,
+  type InventoryFilters,
+  type InventoryItem,
+  type InventoryView,
+  type PermissionStatus,
+} from '@/lib/api/my-workspaces'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { ToneBadge, type Tone } from '@/components/shared/status'
+import { WorkspaceTypeChip } from '@/components/shared/product-marks'
+
+/**
+ * My Workspaces views inside Manage Workspaces (both themes): which list the
+ * left pane shows, its rows from `/me/workspaces` (one page at a time), and
+ * the detail of a site RENORYS doesn't manage. A RENORYS workspace opens in
+ * the existing workspace detail instead, so its tabs, group dialogs and
+ * unique-permission views stay the one place it is managed.
+ */
+
+/** `renorys`: the RENORYS workspace list the page always had. */
+export type ManageSource = 'renorys' | InventoryView
+
+export const isInventoryView = (s: string | null | undefined): s is InventoryView =>
+  !!s && INVENTORY_VIEWS.some((v) => v.id === s)
+
+export function useInventoryCounts() {
+  const [counts, setCounts] = useState<Partial<Record<InventoryView, number>>>({})
+  const [discoveredAt, setDiscoveredAt] = useState<string | null>(null)
+  const refresh = useCallback(() => {
+    const controller = new AbortController()
+    getMyInventoryCounts(controller.signal)
+      .then((r) => {
+        setCounts(r.counts)
+        setDiscoveredAt(r.discoveredAt)
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
+  useEffect(() => refresh(), [refresh])
+  return { counts, discoveredAt, refresh }
+}
+
+/** One view's rows, a page at a time; refetched when the view or filters change (search debounced). */
+export function useInventoryList(view: InventoryView | null, filters: InventoryFilters) {
+  const [items, setItems] = useState<InventoryItem[]>([])
+  const [cursor, setCursor] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [membershipResolved, setMembershipResolved] = useState(true)
+  const [q, setQ] = useState(filters.q ?? '')
+  const generation = useRef(0)
+
+  useEffect(() => {
+    const t = setTimeout(() => setQ(filters.q ?? ''), 250)
+    return () => clearTimeout(t)
+  }, [filters.q])
+
+  const key = JSON.stringify({ ...filters, q })
+  useEffect(() => {
+    if (!view) return
+    const controller = new AbortController()
+    const gen = ++generation.current
+    setLoading(true)
+    setError(null)
+    listMyInventory(view, { ...JSON.parse(key) }, null, controller.signal)
+      .then((page) => {
+        if (gen !== generation.current) return
+        setItems(page.items)
+        setCursor(page.nextCursor)
+        setMembershipResolved(page.membershipResolved)
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        setItems([])
+        setError(err instanceof ApiError ? err.message : 'Your sites and Teams could not be loaded.')
+      })
+      .finally(() => gen === generation.current && setLoading(false))
+    return () => controller.abort()
+  }, [view, key])
+
+  const more = useCallback(async () => {
+    if (!view || !cursor) return
+    const gen = generation.current
+    setLoading(true)
+    try {
+      const page = await listMyInventory(view, JSON.parse(key), cursor)
+      if (gen !== generation.current) return
+      setItems((prev) => [...prev, ...page.items])
+      setCursor(page.nextCursor)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'More could not be loaded.')
+    } finally {
+      setLoading(false)
+    }
+  }, [view, cursor, key])
+
+  const replace = useCallback((item: InventoryItem) => {
+    setItems((prev) => prev.map((i) => (i.siteId === item.siteId ? { ...i, ...item } : i)))
+  }, [])
+
+  return { items, loading, error, hasMore: !!cursor, more, replace, membershipResolved }
+}
+
+export function ManageSourcePicker({
+  value,
+  onChange,
+  counts,
+  workspaceCount,
+}: {
+  value: ManageSource
+  onChange: (source: ManageSource) => void
+  counts: Partial<Record<InventoryView, number>>
+  workspaceCount: number
+}) {
+  const label =
+    value === 'renorys' ? 'RENORYS workspaces' : (INVENTORY_VIEWS.find((v) => v.id === value)?.label ?? value)
+  const count = value === 'renorys' ? workspaceCount : counts[value]
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="outline" className="w-full justify-between" data-testid="manage-source" />}
+      >
+        <span className="truncate">
+          {label}
+          {count !== undefined && <span className="text-muted-foreground"> ({count})</span>}
+        </span>
+        <ChevronDown aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-72">
+        <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as ManageSource)}>
+          <DropdownMenuRadioItem value="renorys" closeOnClick>
+            RENORYS workspaces <span className="ml-auto text-muted-foreground">{workspaceCount}</span>
+          </DropdownMenuRadioItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">My sites and Teams</DropdownMenuLabel>
+          {INVENTORY_VIEWS.map((v) => (
+            <DropdownMenuRadioItem key={v.id} value={v.id} title={v.hint} closeOnClick>
+              {v.label}
+              <span className="ml-auto text-muted-foreground">{counts[v.id] ?? ''}</span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+const freshness: Record<PermissionStatus, { tone: Tone; label: string }> = {
+  verified: { tone: 'success', label: 'Verified' },
+  stale: { tone: 'warning', label: 'Needs re-verifying' },
+  unresolved: { tone: 'neutral', label: 'Not verified yet' },
+  failed: { tone: 'danger', label: 'Couldn’t verify' },
+}
+
+export function ProductChip({ item, size = 'md' }: { item: Pick<InventoryItem, 'product'>; size?: 'sm' | 'md' }) {
+  return <WorkspaceTypeChip type={item.product === 'teams' ? 'Microsoft Team' : 'SharePoint Site'} size={size} />
+}
+
+export function NotManagedBadge({ item }: { item: Pick<InventoryItem, 'managedLabel' | 'governance'> }) {
+  if (!item.managedLabel) return null
+  return (
+    <ToneBadge tone={item.governance === 'onboarding' ? 'info' : 'neutral'}>
+      {item.governance === 'onboarding' ? 'Enrolment approved' : item.managedLabel}
+    </ToneBadge>
+  )
+}
+
+export function InventoryRows({
+  items,
+  selectedId,
+  onSelect,
+  loading,
+  hasMore,
+  onMore,
+  emptyText,
+}: {
+  items: InventoryItem[]
+  selectedId: string | null
+  onSelect: (item: InventoryItem) => void
+  loading: boolean
+  hasMore: boolean
+  onMore: () => void
+  emptyText: string
+}) {
+  return (
+    <ul className="-mx-4 flex flex-col border-t border-border/70" data-testid="inventory-rows">
+      {loading && items.length === 0 &&
+        [0, 1, 2, 3].map((i) => (
+          <li key={`skeleton-${i}`} className="px-4 py-2">
+            <Skeleton className="h-10 w-full" />
+          </li>
+        ))}
+      {!loading && items.length === 0 && (
+        <li className="px-4 py-8 text-center text-sm text-muted-foreground">{emptyText}</li>
+      )}
+      {items.map((item) => {
+        const isSelected = selectedId === item.siteId
+        return (
+          <li key={item.siteId} className="border-b border-border/60 last:border-b-0">
+            <button
+              type="button"
+              aria-current={isSelected ? 'true' : undefined}
+              onClick={() => onSelect(item)}
+              className={cn(
+                'relative flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150',
+                isSelected ? 'bg-brand-muted/70' : 'hover:bg-muted/40',
+              )}
+            >
+              {isSelected && <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden />}
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className={cn('truncate text-sm font-semibold', isSelected ? 'text-primary' : 'text-foreground')}>
+                  {item.isFavourite && <Star className="mr-1 inline size-3.5 fill-current text-warning" aria-label="Favourite" />}
+                  {item.name}
+                </span>
+                <span className="truncate text-xs text-muted-foreground">
+                  {[item.role, item.managedLabel ?? item.division].filter(Boolean).join(' · ')}
+                </span>
+              </span>
+              <ProductChip item={item} size="sm" />
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
+            </button>
+          </li>
+        )
+      })}
+      {hasMore && (
+        <li className="px-4 py-2">
+          <Button variant="ghost" size="sm" className="w-full text-primary" onClick={onMore} disabled={loading}>
+            {loading && <Loader2 className="animate-spin" aria-hidden />}
+            Load more
+          </Button>
+        </li>
+      )}
+    </ul>
+  )
+}
+
+const SOURCES: Record<string, string> = {
+  'site-admin': 'Site collection administrator',
+  'sp-owners': 'Site Owners group',
+  'sp-members': 'Site Members group',
+  'sp-visitors': 'Site Visitors group',
+  direct: 'Direct permission',
+  'm365-owner': 'Microsoft 365 group owner',
+  'm365-member': 'Microsoft 365 group member',
+  'renorys-reviewer': 'RENORYS reviewer',
+  delegated: 'Delegated by RENORYS',
+}
+
+const sourceLabel = (s: string) => SOURCES[s] ?? (s.startsWith('sp-group:') ? `SharePoint group “${s.slice(9)}”` : s)
+
+function when(iso: string | null): string {
+  if (!iso) return 'never'
+  const d = new Date(iso)
+  return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+/** A site from the inventory: who you are on it, how fresh that is, and what you can do. */
+export function InventorySiteDetail({
+  item,
+  onChanged,
+  onOpenWorkspace,
+}: {
+  item: InventoryItem
+  onChanged: (item: InventoryItem) => void
+  /** Opens a RENORYS-managed workspace in the workspace detail. */
+  onOpenWorkspace?: (workspaceId: string) => void
+}) {
+  const [detail, setDetail] = useState<InventoryDetail | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'verify' | 'favourite' | null>(null)
+  const [enrolOpen, setEnrolOpen] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setDetail(null)
+    setError(null)
+    getMySite(item.siteId, controller.signal)
+      .then(setDetail)
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setError(err instanceof ApiError ? err.message : 'The site could not be loaded.')
+      })
+    return () => controller.abort()
+  }, [item.siteId])
+
+  const shown = detail ?? item
+  const fresh = freshness[shown.permissionStatus]
+
+  async function verify() {
+    setBusy('verify')
+    setError(null)
+    try {
+      const d = await verifyMySite(item.siteId)
+      setDetail(d)
+      onChanged(d)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'The site could not be verified.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function toggleFavourite() {
+    setBusy('favourite')
+    try {
+      await setSiteFavourite(item.siteId, !shown.isFavourite)
+      const next = { ...shown, isFavourite: !shown.isFavourite }
+      setDetail((d) => (d ? { ...d, isFavourite: next.isFavourite } : d))
+      onChanged(next)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'The favourite could not be changed.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <section
+      aria-label={shown.name}
+      data-testid="inventory-site-detail"
+      className="flex flex-col gap-5 rounded-xl border border-border/70 bg-card p-5 shadow-xs"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="truncate text-xl font-semibold text-foreground">{shown.name}</h2>
+            <ProductChip item={shown} />
+            <NotManagedBadge item={shown} />
+          </div>
+          <a
+            href={shown.url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 truncate text-sm text-primary hover:underline"
+          >
+            {shown.url}
+            <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={toggleFavourite} disabled={busy !== null}>
+            <Star className={cn(shown.isFavourite && 'fill-current text-warning')} aria-hidden />
+            {shown.isFavourite ? 'Favourite' : 'Add to favourites'}
+          </Button>
+          <Button variant="outline" size="sm" onClick={verify} disabled={busy !== null} data-testid="verify-site">
+            {busy === 'verify' ? <Loader2 className="animate-spin" aria-hidden /> : <RefreshCw aria-hidden />}
+            Verify now
+          </Button>
+          {shown.workspaceId && onOpenWorkspace && (
+            <Button size="sm" onClick={() => onOpenWorkspace(shown.workspaceId!)}>
+              Open workspace
+            </Button>
+          )}
+        </div>
+      </header>
+
+      {error && <p className="text-sm text-destructive">{error}</p>}
+
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+        <Field label="Your role">{shown.role ?? '—'}</Field>
+        <Field label="Type">{kindLabel(shown.kind)}</Field>
+        <Field label="Permissions">
+          <ToneBadge tone={fresh.tone}>{fresh.label}</ToneBadge>
+        </Field>
+        <Field label="Last verified">{when(shown.verifiedAt)}</Field>
+        {shown.division && <Field label="Division">{shown.division}</Field>}
+        {shown.sensitivity && <Field label="Sensitivity">{shown.sensitivity}</Field>}
+        {shown.uniquePermissions !== null && (
+          <Field label="Unique permissions">
+            {shown.uniquePermissions > 0 ? `${shown.uniquePermissions} item(s) break inheritance` : 'None found'}
+          </Field>
+        )}
+        <Field label="Managed by RENORYS">{shown.governance === 'managed' ? 'Yes' : 'No'}</Field>
+      </dl>
+
+      {detail && detail.myGrants.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold text-foreground">Why you have access</h3>
+          <ul className="flex flex-col divide-y divide-border/60 rounded-lg border border-border/70">
+            {detail.myGrants.map((g, i) => (
+              <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                <span>
+                  {sourceLabel(g.source)}
+                  {g.viaGroup && <span className="text-muted-foreground"> · through a group you belong to</span>}
+                </span>
+                <span className="text-muted-foreground">{g.levels.join(', ')}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {!shown.canManage && shown.manageBlockedReason && (
+        <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">{shown.manageBlockedReason}</p>
+      )}
+
+      {detail?.enrolmentRequest && (
+        <p className="rounded-lg bg-brand-muted px-3 py-2 text-sm text-primary">
+          Enrolment requested {when(detail.enrolmentRequest.createdAt)}; a RENORYS administrator will decide.
+        </p>
+      )}
+      {detail?.canRequestEnrolment && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 px-4 py-3">
+          <p className="text-sm text-muted-foreground">
+            RENORYS doesn’t manage this site. Enrolling it applies RENORYS policies; nothing changes until an
+            administrator approves.
+          </p>
+          <Button size="sm" onClick={() => setEnrolOpen(true)}>
+            Request enrolment
+          </Button>
+        </div>
+      )}
+      <EnrolDialog
+        open={enrolOpen}
+        onOpenChange={setEnrolOpen}
+        siteId={item.siteId}
+        siteName={shown.name}
+        onDone={(req) => setDetail((d) => (d ? { ...d, enrolmentRequest: req, canRequestEnrolment: false } : d))}
+      />
+    </section>
+  )
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-foreground">{children}</dd>
+    </div>
+  )
+}
+
+const KINDS: Record<string, string> = {
+  team: 'Team (Microsoft 365 group)',
+  'group-site': 'Microsoft 365 group site',
+  communication: 'Communication site',
+  'team-site': 'Team site (no Microsoft 365 group)',
+  classic: 'Classic site',
+  channel: 'Channel site (private or shared channel)',
+}
+const kindLabel = (k: string) => KINDS[k] ?? k
+
+function EnrolDialog({
+  open,
+  onOpenChange,
+  siteId,
+  siteName,
+  onDone,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  siteId: string
+  siteName: string
+  onDone: (req: NonNullable<InventoryDetail['enrolmentRequest']>) => void
+}) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function submit() {
+    setBusy(true)
+    setError(null)
+    try {
+      onDone(await requestEnrolment(siteId, text))
+      onOpenChange(false)
+      setText('')
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'The request could not be sent.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Request enrolment</DialogTitle>
+          <DialogDescription>
+            Ask for {siteName} to be managed by RENORYS. Your ownership is checked with Microsoft 365 first.
+          </DialogDescription>
+        </DialogHeader>
+        <Textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Why should RENORYS manage this site?"
+          aria-label="Justification"
+          rows={4}
+        />
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={busy || text.trim().length < 3}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Check aria-hidden />}
+            Submit
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * The person's site and Team views with their counts, each opening Manage
+ * Workspaces on that view (My Workspaces pages, both themes).
+ */
+export function InventoryViewLinks({ onOpen }: { onOpen: (view: InventoryView) => void }) {
+  const { counts } = useInventoryCounts()
+  return (
+    <nav aria-label="My sites and Teams" className="flex flex-wrap gap-2" data-testid="inventory-view-links">
+      {INVENTORY_VIEWS.filter((v) => v.id !== 'all').map((v) => (
+        <Button key={v.id} variant="outline" size="sm" title={v.hint} onClick={() => onOpen(v.id)}>
+          {v.label}
+          <span className="text-muted-foreground">{counts[v.id] ?? '…'}</span>
+        </Button>
+      ))}
+    </nav>
+  )
+}

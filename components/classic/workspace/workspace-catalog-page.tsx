@@ -1,6 +1,8 @@
 'use client'
 // Polaris Classic: the origin/master version of components/workspace/workspace-catalog-page.tsx, kept for the Classic theme.
 
+import { InventoryViewLinks } from '@/components/shared/my-workspaces/inventory'
+import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 
@@ -21,6 +23,7 @@ export function WorkspaceCatalogPage({
   onManage: (intent: string) => void
 }) {
   const [error, setError] = useState<string | null>(null)
+  const openWorkspace = useOpenWorkspace()
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8">
@@ -34,6 +37,7 @@ export function WorkspaceCatalogPage({
           </span>
         }
       />
+      <InventoryViewLinks onOpen={(view) => openWorkspace(null, view)} />
       <DataSourceBanner error={error} />
       <MyWorkspacesTable onManage={onManage} onError={setError} />
     </div>

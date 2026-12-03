@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useRef } from 'react'
  * provide it, so a row, a menu or an attention item anywhere can link to the
  * one place a workspace is managed. A no-op outside a shell.
  */
-const OpenWorkspace = createContext<(workspaceId?: string | null) => void>(() => undefined)
+const OpenWorkspace = createContext<(workspaceId?: string | null, view?: string | null) => void>(() => undefined)
 
 export const OpenWorkspaceProvider = OpenWorkspace.Provider
 export const useOpenWorkspace = () => useContext(OpenWorkspace)
@@ -16,6 +16,8 @@ export const useOpenWorkspace = () => useContext(OpenWorkspace)
 /** Where the shell last asked the Manage Workspace page to open. */
 export interface ManageTarget {
   workspaceId: string | null
+  /** One of the person's site and Team views (`/me/workspaces`) to open on, instead of the RENORYS list. */
+  view?: string | null
   /** Bumped on every request, so asking for the same workspace again reselects it. */
   key: number
 }

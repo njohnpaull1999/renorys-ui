@@ -279,6 +279,76 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-03 · Phase 2: My Workspaces on one central tenant inventory
+
+**What changed**
+
+- **One inventory for the tenant** (`app/domain/inventory.py`, `app/store/inventory.py`, migration `0023`, now finished from the 2026-11-22 stash):
+  - one row per site collection, covering RENORYS-managed and discovered sites; standalone, group-connected, Teams, communication, classic and channel sites;
+  - a Team and its site are one row (`team_id`);
+  - lifecycle (active, archived, deleted), governance (managed, not-managed, onboarding, excluded) and permission status (verified, stale, unresolved, failed, with `permissions_verified_at`);
+  - access stored as grants flattened to principal keys (`u:<upn>`, `g:<group id>`, `everyone`) with the real SharePoint permission level names;
+  - `InMemoryInventory` (local, demo, tests) and `PgInventory` (one indexed query per page, keyset-paged on `(lower(name), site_id)`) behind one interface. `Container.inventory` uses the Postgres store whenever a database is available.
+- **Discovery** (`app/providers/site_discovery.py`, `app/services/inventory_service.py`):
+  - lists the tenant's sites (Graph `getAllSites`, falling back to `search=*`) once every 24 hours from the existing tenant sync, and merges RENORYS workspaces into the same rows;
+  - re-reads the permissions of 300 sites per 10-minute run, oldest first: site collection admins, role assignments, each SharePoint group's members, and the Microsoft 365 group's owners and Team flag;
+  - Scan now for Workspace Governance and platform administrators (`POST /inventory/scan`), plus `GET /inventory/status`;
+  - live verification of one site (`POST /me/workspaces/sites/{id}/verify`).
+  - It never runs at sign-in, on Home or on search. Locally and in the demo, it runs once on first use.
+- **Effective role** (`effective`, `rank_of`):
+  - the highest grant across site admin, Owners/Members/Visitors and other SharePoint groups, direct permissions, Microsoft 365 owners and members, and nested Entra groups;
+  - nested groups are resolved on demand with Graph `transitiveMemberOf` (one paged call, cached for 5 minutes), never from a request parameter;
+  - Limited Access alone is not access;
+  - only built-in level names are ranked, and an unknown custom level never counts as more than read.
+- **Authority is not access** (`inventory_service.authority`):
+  - a RENORYS workspace is managed by its owners and secondary owners;
+  - a site RENORYS doesn't manage, only by someone whose verified role is Owner;
+  - an unresolved or failed permission read blocks management, with the reason shown;
+  - enrolment re-reads Microsoft 365 before accepting.
+- **API** (`app/api/routes/my_workspaces.py`, Workspace module):
+  - `GET /me/workspaces` (views sites-owned, teams-owned, sites-access, teams-member, other-sites, favourites and all; filters for product, unique permissions, not scanned, division, sensitivity, governance and text; cursor paging, at most 100 a page);
+  - `GET /me/workspaces/counts`;
+  - site detail showing only the caller's own grants;
+  - verify, favourite, and enrolment request;
+  - administrators decide enrolment requests: no self-approval, approval moves the site to `onboarding`, and nothing on the site changes.
+  - A site the person has no grant on returns 404.
+- **Web, both themes:**
+  - Manage Workspaces stays the one component. A source picker in its left pane switches between "RENORYS workspaces" (unchanged, the default) and the six views. The search and the All / Unique perms / Not scanned filters apply server-side in the views.
+  - A RENORYS workspace opens in the existing workspace detail (tabs, group dialogs, unique permissions). Anything else opens a read-only site detail with:
+    - your role and "Why you have access";
+    - the "Not Managed by RENORYS" label;
+    - verification status and last-verified time, with Verify now;
+    - favourite and Request enrolment.
+  - My Workspaces pages get a row of view links with counts.
+  - Home's site and Team KPIs come from the inventory and open the matching view.
+- **Tests:**
+  - `tests/test_my_workspaces.py` (17);
+  - `tests/test_inventory_pg.py`: Postgres and in-memory stores give identical answers across every view and filter; runs only with `INVENTORY_PG_URL`, against a local container;
+  - `e2e/tests/my-workspaces.spec.ts` (2).
+- **Benchmark:** `scripts/bench/inventory_pg_bench.py`, with 30,000 sites, 451,350 grants, 5,000 users and 2,000 groups:
+  - typical person: 9–22 ms a page;
+  - person in 400 groups: 16–57 ms;
+  - search: 3–11 ms;
+  - heaviest first page: 21 ms on the server (bitmap index scan on `site_grants_grantee`).
+
+**Why**
+
+- Section 12 requires one authoritative inventory for the tenant, no per-user inventories, effective roles from every access mechanism, and management that never follows from access alone.
+- Section 11 requires server-side filtering, pagination, on-demand membership, entitlement-style caching and no tenant-wide work on sign-in.
+
+**Alternatives rejected**
+
+- A separate Manage Other Sites page, from the November design: the specification keeps Manage Workspaces as the primary component.
+- A `user_group_closure` table maintained by a group delta sync: a tenant-wide job to build and run, where `transitiveMemberOf` per person is one call and is Entra's own answer to nesting. The table stays in `0023`, unused.
+- Treating every member of the "Members" group as Contribute: levels are read, not assumed.
+- Auto-enrolling discovered sites: forbidden by 12.4.
+
+**Follow-ups**
+
+- Discovery uses an in-process single flight. With more than one API replica, it needs the database lease from the design (`sync_runs_one_discovery`).
+- Enrolment approval marks the site `onboarding`. Bringing it under a template's policies is an administrator action still to be built (Phase 4 governance integration).
+- Discovery batch sizes are constants (24-hour listing, 300 a run); a Settings section can follow.
+- Locally, every statement costs about 45 ms extra on a Windows-to-Docker loopback when `statement_cache_size=0` (TCP delayed ACK). That setting is required behind Neon's pooler, and the benchmark measures with and without it.
 ### 2026-12-03 · Section 10: shared API security, with Phase 2 badges and metrics scoped to the caller
 
 **What changed**
@@ -6629,6 +6699,49 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-03 · Phase 2: My Workspaces (prompt: "continue with all remaining phases", auto-proceed)
+
+- **Memory:** saved the standing instruction to commit each phase locally and continue without asking (`auto-proceed-phases`).
+- **Stash review:** `stash@{0}` ("site-inventory WIP") holds only four untracked files and no tracked changes: the design doc, migration `0023` and two bench scripts. All four were already in the working tree, extended. The stash is kept.
+- **Research:** used a read-only Explore subagent to map Manage Workspaces and My Workspaces in both themes (components, data hooks, e2e spec).
+- **Backend, new files:**
+  - `app/providers/site_discovery.py`, `app/services/inventory_service.py`, `app/api/routes/my_workspaces.py`;
+  - `tests/test_my_workspaces.py`, `tests/test_inventory_pg.py`;
+  - `scripts/bench/inventory_pg_bench.py`.
+- **Backend, finished from the stash:**
+  - `app/domain/inventory.py`, `app/store/inventory.py` (`all_sites` added);
+  - `alembic/versions/0023_site_inventory.py`.
+- **Backend, changed:**
+  - `app/api/deps.py` (`Container.inventory`);
+  - `app/main.py` (router, Workspace module);
+  - `app/providers/workspace_access.py` (`read`, `read_all`, `transitive_groups`);
+  - `app/services/tenant_sync.py` (inventory hook);
+  - `app/services/home_service.py` (site and Team KPIs from the inventory).
+- **Web, new:**
+  - `lib/api/my-workspaces.ts`;
+  - `components/shared/my-workspaces/inventory.tsx`;
+  - `e2e/tests/my-workspaces.spec.ts`.
+- **Web, changed:**
+  - both themes' `manage-workspace-page.tsx`, `workspace-catalog-page.tsx` and `app-shell.tsx`;
+  - `components/shared/workspace-navigation.tsx`;
+  - `components/shared/home/personal-home.tsx`.
+- **Docs:** `docs/design/site-discovery-inventory.md` gained an "Implementation" table of the differences from the design.
+- **Local database (the `polaris-bench` Docker container only, port 5433):**
+  - started it;
+  - downgraded `0023` and upgraded again to apply the finished migration;
+  - ran the parity test (it creates and deletes its own tenant);
+  - seeded and benchmarked tenant `bench30k`.
+  - A first benchmark run stalled with the whole seed in one transaction. I stopped it and cancelled its backend (`pg_cancel_backend`), then re-ran it with one transaction per step: 11 seconds.
+- **Checks:**
+  - API suite: 1,022 passed, 25 skipped;
+  - `tsc`: clean;
+  - `check:design`: only the two existing `restore-jobs.tsx` findings;
+  - e2e: `manage-workspace.spec.ts` (3) and `my-workspaces.spec.ts` (2) pass.
+  - A local browser check in both themes as Amara and Eleanor was clean: views, counts, the "Not Managed by RENORYS" label, Verify now, and managed workspaces opening the existing detail. The only 404s were "no permission scan yet".
+- **Fixed during the work:**
+  - the view picker stayed open after a choice; menu items now close it (`closeOnClick`);
+  - a placeholder lock line in `ensure_ready` was replaced with a real lock.
+- **Not done:** no Azure, Microsoft 365, permission or deployment changes. Nothing pushed.
 ### 2026-12-03 · Section 10: shared API security / Phase 2 badges
 
 - **Review:** a read-only Explore subagent audited every route for tenant-wide reads, missing resource checks and ID substitution. Every finding was fixed except `GET /blob-archive/config`, which is recorded as a follow-up.

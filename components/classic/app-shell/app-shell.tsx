@@ -67,10 +67,10 @@ export function AppShell({
     setActiveItem(id)
   }
 
-  function openWorkspace(workspaceId?: string | null) {
+  function openWorkspace(workspaceId?: string | null, view?: string | null) {
     announceNavigation()
     setStartedMigrationId(null)
-    setManageTarget((t) => ({ workspaceId: workspaceId ?? null, key: t.key + 1 }))
+    setManageTarget((t) => ({ workspaceId: workspaceId ?? null, view: view ?? null, key: t.key + 1 }))
     setActiveItem('manage-workspace')
   }
 
@@ -132,6 +132,7 @@ export function AppShell({
       <ManageWorkspacePage
         key={`${refreshKey}:${manageTarget.key}`}
         initialWorkspaceId={manageTarget.workspaceId}
+        initialView={manageTarget.view}
       />
     )
   } else if (activeItem === 'templates') {

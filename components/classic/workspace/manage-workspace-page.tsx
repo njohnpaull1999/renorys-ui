@@ -50,6 +50,15 @@ import {
 import { PersonalDataBadge, PersonalDataField } from '@/components/shared/personal-data-field'
 import { FileArchivingField } from '@/components/shared/file-archiving-field'
 import { DocumentsPanel } from '@/components/workspace/dms/documents-panel'
+import {
+  InventoryRows,
+  InventorySiteDetail,
+  ManageSourcePicker,
+  isInventoryView,
+  useInventoryCounts,
+  useInventoryList,
+  type ManageSource,
+} from '@/components/shared/my-workspaces/inventory'
 
 /**
  * Per-workspace management: a catalog to pick from, a detail pane for the
@@ -74,9 +83,12 @@ const identity = <T,>(x: T) => x
 
 export function ManageWorkspacePage({
   initialWorkspaceId = null,
+  initialView = null,
 }: {
   /** Open on this workspace (from a My Workspaces row); otherwise the first. */
   initialWorkspaceId?: string | null
+  /** Open on one of the person's site and Team views (`/me/workspaces`) instead of the RENORYS list. */
+  initialView?: string | null
 } = {}) {
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(initialWorkspaceId)
@@ -85,6 +97,14 @@ export function ManageWorkspacePage({
   const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
   const [filter, setFilter] = useState<Filter>('all')
   const { scans, setScan, scanAll, scanningAll, scanError } = usePermissionScans()
+  const [source, setSource] = useState<ManageSource>(isInventoryView(initialView) ? initialView : 'renorys')
+  const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null)
+  const { counts: inventoryCounts, discoveredAt } = useInventoryCounts()
+  const inventory = useInventoryList(source === 'renorys' ? null : source, {
+    q: query,
+    unique: filter === 'unique',
+    notScanned: filter === 'unscanned',
+  })
 
   const { items: workspaces, loading } = useSectionData<ApiWorkspace, ApiWorkspace>(
     listWorkspaces,
@@ -120,7 +140,14 @@ export function ManageWorkspacePage({
     .sort()
     .pop()
 
-  const selected = filtered.find((w) => w.id === selectedId) ?? filtered[0] ?? null
+  const inInventory = source !== 'renorys'
+  const selectedSite = inInventory
+    ? (inventory.items.find((i) => i.siteId === selectedSiteId) ?? inventory.items[0] ?? null)
+    : null
+  const siteWorkspace = selectedSite?.workspaceId ? merged.find((w) => w.id === selectedSite.workspaceId) : undefined
+  const selected = inInventory
+    ? (siteWorkspace ?? null)
+    : (filtered.find((w) => w.id === selectedId) ?? filtered[0] ?? null)
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8">
@@ -142,6 +169,16 @@ export function ManageWorkspacePage({
             />
           </div>
 
+          <ManageSourcePicker
+            value={source}
+            onChange={(next) => {
+              setSource(next)
+              setSelectedSiteId(null)
+            }}
+            counts={inventoryCounts}
+            workspaceCount={merged.length}
+          />
+
           <ToggleGroup
             variant="outline"
             size="sm"
@@ -156,6 +193,14 @@ export function ManageWorkspacePage({
             </ToggleGroupItem>
             <ToggleGroupItem value="unscanned" className="flex-1">Not scanned</ToggleGroupItem>
           </ToggleGroup>
+          {inInventory ? (
+            <p className="px-1 text-xs text-muted-foreground">
+              {discoveredAt
+                ? `Sites discovered ${formatScanTime(discoveredAt)}`
+                : 'Your sites and Teams from the tenant inventory'}
+              {!inventory.membershipResolved && ' · group memberships couldn’t be read, so only direct access is shown'}
+            </p>
+          ) : (
           <div className="flex items-center justify-between gap-2 px-1">
             <span className="text-xs text-muted-foreground">
               {running > 0
@@ -169,8 +214,23 @@ export function ManageWorkspacePage({
               Scan all
             </Button>
           </div>
-          {scanError && <p className="px-1 text-xs text-destructive">{scanError}</p>}
+          )}
+          {scanError && !inInventory && <p className="px-1 text-xs text-destructive">{scanError}</p>}
+          {inInventory && inventory.error && <p className="px-1 text-xs text-destructive">{inventory.error}</p>}
 
+          {inInventory ? (
+            <div className="px-1">
+              <InventoryRows
+                items={inventory.items}
+                selectedId={selectedSite?.siteId ?? null}
+                onSelect={(item) => setSelectedSiteId(item.siteId)}
+                loading={inventory.loading}
+                hasMore={inventory.hasMore}
+                onMore={inventory.more}
+                emptyText={query.trim() || filter !== 'all' ? 'Nothing matches.' : 'Nothing here yet.'}
+              />
+            </div>
+          ) : (
           <div className="flex flex-col gap-1">
             {loading &&
               [0, 1, 2, 3].map((i) => (
@@ -211,12 +271,28 @@ export function ManageWorkspacePage({
               </button>
             ))}
           </div>
+          )}
         </div>
 
+        {inInventory && selectedSite && !selected ? (
+          <InventorySiteDetail
+            key={selectedSite.siteId}
+            item={selectedSite}
+            onChanged={inventory.replace}
+            onOpenWorkspace={(id) => {
+              setSource('renorys')
+              setSelectedId(id)
+            }}
+          />
+        ) : (
         <div className="rounded-xl border border-border bg-card p-6">
           {!selected ? (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-              {loading ? 'Loading workspaces…' : 'Select a workspace to see its details.'}
+              {loading || (inInventory && inventory.loading)
+                ? 'Loading workspaces…'
+                : inInventory
+                  ? 'Nothing to show in this view.'
+                  : 'Select a workspace to see its details.'}
             </div>
           ) : (
             <WorkspaceDetail
@@ -229,6 +305,7 @@ export function ManageWorkspacePage({
             />
           )}
         </div>
+        )}
       </div>
     </div>
   )

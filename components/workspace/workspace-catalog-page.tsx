@@ -1,5 +1,7 @@
 'use client'
 
+import { InventoryViewLinks } from '@/components/shared/my-workspaces/inventory'
+import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { useState } from 'react'
 import { LayoutGrid, Plus } from 'lucide-react'
 
@@ -19,6 +21,7 @@ export function WorkspaceCatalogPage({
   onManage: (intent: string) => void
 }) {
   const [error, setError] = useState<string | null>(null)
+  const openWorkspace = useOpenWorkspace()
   const navigate = useShellNavigation()
 
   return (
@@ -34,6 +37,7 @@ export function WorkspaceCatalogPage({
           </Button>
         }
       />
+      <InventoryViewLinks onOpen={(view) => openWorkspace(null, view)} />
       <DataSourceBanner error={error} />
       <MyWorkspacesTable onManage={onManage} onError={setError} />
     </div>

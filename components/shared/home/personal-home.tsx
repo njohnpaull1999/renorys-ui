@@ -22,6 +22,8 @@ interface Kpi {
   icon: LucideIcon
   tone: Tone
   view: string
+  /** Opens Manage Workspaces on this site and Team view instead of `view`. */
+  inventoryView?: string
 }
 
 interface Action {
@@ -51,9 +53,9 @@ const MODULE_HOME: Record<ModuleId, ModuleHome> = {
     view: 'my-workspaces',
     icon: I.workspaces,
     kpis: [
-      { key: 'sitesOwned', label: 'Sites I own or manage', icon: I.workspaces, tone: 'info', view: 'my-workspaces' },
-      { key: 'teamsOwned', label: 'Teams I own or manage', icon: I.people, tone: 'info', view: 'my-workspaces' },
-      { key: 'accessible', label: 'Workspaces I can access', icon: I.workspaces, tone: 'neutral', view: 'my-workspaces' },
+      { key: 'sitesOwned', label: 'Sites I own or manage', icon: I.workspaces, tone: 'info', view: 'my-workspaces', inventoryView: 'sites-owned' },
+      { key: 'teamsOwned', label: 'Teams I own or manage', icon: I.people, tone: 'info', view: 'my-workspaces', inventoryView: 'teams-owned' },
+      { key: 'accessible', label: 'Workspaces I can access', icon: I.workspaces, tone: 'neutral', view: 'my-workspaces', inventoryView: 'all' },
       { key: 'pendingApprovals', label: 'Pending approvals', icon: I.approval, tone: 'warning', view: 'approvals' },
       { key: 'myRequests', label: 'My requests', icon: I.approval, tone: 'neutral', view: 'approvals' },
       { key: 'certificationsDue', label: 'Certifications due', icon: I.certification, tone: 'governance', view: 'certifications' },
@@ -236,6 +238,7 @@ function LicensedServices({ home }: { home: Home }) {
 
 function ModuleSection({ section }: { section: HomeSection }) {
   const navigate = useShellNavigation()
+  const openWorkspace = useOpenWorkspace()
   const m = MODULE_HOME[section.module]
   const kpis = m.kpis.filter((k) => k.key in section.kpis)
   return (
@@ -259,7 +262,7 @@ function ModuleSection({ section }: { section: HomeSection }) {
               tone={k.tone}
               label={k.label}
               value={section.kpis[k.key] ?? null}
-              onSelect={() => navigate(k.view)}
+              onSelect={() => (k.inventoryView ? openWorkspace(null, k.inventoryView) : navigate(k.view))}
               testId={`kpi-${section.module}-${k.key}`}
             />
           ))}
