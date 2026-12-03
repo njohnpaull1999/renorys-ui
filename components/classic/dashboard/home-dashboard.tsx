@@ -16,6 +16,7 @@ import {
 import { AICommandPanel } from '@/components/classic/dashboard/ai-command-panel'
 import { GovernanceOverview } from '@/components/classic/dashboard/governance-overview'
 import { HomeKpis } from '@/components/shared/home-kpis'
+import { PersonalHomeOr } from '@/components/shared/home/personal-home'
 import { PendingActions } from '@/components/classic/dashboard/pending-actions'
 import { MyWorkspacesTable } from '@/components/classic/dashboard/my-workspaces-table'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
@@ -73,6 +74,7 @@ export function HomeDashboard() {
   return (
     <>
       <div className="flex-1 overflow-auto">
+        <PersonalHomeOr fallback={
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 md:p-6 lg:p-8">
           <AICommandPanel onStart={start} />
 
@@ -145,6 +147,7 @@ export function HomeDashboard() {
             </div>
           </div>
         </div>
+        } />
 
         <VersionFooter />
       </div>

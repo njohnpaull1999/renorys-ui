@@ -29,17 +29,29 @@ export function forgetEntitlements() {
 }
 
 export function useEntitlements(): MyEntitlements | null {
-  const [value, setValue] = useState<MyEntitlements | null>(null)
+  return useEntitlementsState().value
+}
+
+/**
+ * Entitlements and whether they've been read yet, for pages that must not
+ * start loading anything (Home) until they know what the person may use.
+ */
+export function useEntitlementsState(): { value: MyEntitlements | null; loaded: boolean } {
+  const [state, setState] = useState<{ value: MyEntitlements | null; loaded: boolean }>({
+    value: null,
+    loaded: !isApiConfigured,
+  })
   useEffect(() => {
     let live = true
-    listeners.add(setValue)
-    void load().then((e) => live && setValue(e))
+    const set = (value: MyEntitlements | null) => setState({ value, loaded: true })
+    listeners.add(set)
+    void load().then((e) => live && set(e))
     return () => {
       live = false
-      listeners.delete(setValue)
+      listeners.delete(set)
     }
   }, [])
-  return value
+  return state
 }
 
 /**

@@ -280,6 +280,48 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-12-03 · Phase 2a: personalised Home built from the caller's entitlements
+
+**What changed**
+
+- **New `GET /api/v1/me/home`** (`app/api/routes/home.py`, `app/services/home_service.py`). It returns:
+  - "My licensed services" (module and role);
+  - one section per **entitled** module, with KPIs and a short list;
+  - a combined "My approvals" list.
+- **Module sections:**
+  - **Workspace:** sites and teams owned, workspaces accessible, pending approvals the person can decide, their open requests, certifications due (within 30 days), access reviews due, and violations on owned workspaces.
+  - **Migration:** their own jobs (active, completed, failed, with progress). Pending approvals count only for migration administrators.
+  - **Archive:** eligible, archived, the person's own archive and restore requests.
+  - **Copilot:** findings on content the person owns, plus a note that Microsoft Graph has no per-person list of Copilot notebooks or pages.
+  - **Agents:** their agents, recertification due, registry findings.
+  - **Environments:** their environments, apps and flows, DLP problems, and environment requests awaiting them.
+- **Shared component** `components/shared/home/personal-home.tsx`, used by both themes' Home through `PersonalHomeOr`:
+  - people whose entitlements are enforced (except platform administrators) get the personalised Home;
+  - everyone else keeps the existing command-centre Home unchanged;
+  - nothing renders until entitlements are known (`useEntitlementsState`), so the full Home never starts its module calls for someone who isn't entitled.
+
+**Why**
+
+- The specification calls for a Home driven by entitlements, with no calls to unlicensed module APIs and no irrelevant cards.
+- Building the Home on the server, in one call, from the resolved entitlement means an unlicensed module's data is never read. A test proves the migration store isn't touched for a workspace-only user.
+
+**Alternatives rejected**
+
+- Having the browser call each module's existing endpoint and hide failures: that calls unlicensed APIs, makes six or more round trips, and moves the scoping into the browser.
+- Personalising Home while enforcement is off: it would change every existing deployment's Home before regression testing.
+
+**Resource-level scope applied now**
+
+- Migration users see only their own jobs.
+- Archive restores and requests are limited to those the person started.
+- Violations are limited to owned workspaces.
+
+**Follow-ups**
+
+- The sidebar badges (Certifications, Policy Violations) still come from tenant-wide counters. Scope them in Phase 4 or 5.
+- "Find & Request Access" and central My Requests and My Approvals arrive in Phase 3 and section 8; Home's "My requests" counts the person's open provisioning requests for now.
+- The modern shell still calls `/dashboard/metrics` for everyone; review it with the shared-API security section.
+
 ### 2026-12-03 · RENORYS-TEST identities in CloudAventa for entitlement testing
 
 **What changed**
@@ -6519,6 +6561,33 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-12-03 · Phase 2a: personalised Home
+
+- **Backend:**
+  - added `services/api/app/services/home_service.py` and `tests/test_personal_home.py` (8 tests);
+  - extended `app/api/routes/home.py` with `GET /me/home`.
+- **Web:**
+  - added `components/shared/home/personal-home.tsx`;
+  - extended `lib/api/home.ts` and `hooks/use-entitlements.ts` (`useEntitlementsState`);
+  - wrapped both `components/dashboard/home-dashboard.tsx` and `components/classic/dashboard/home-dashboard.tsx` in `PersonalHomeOr`.
+- **Research:** used a read-only Explore subagent to map the per-user data sources by module.
+- **Checks:**
+  - API suite: 985 passed, 24 skipped;
+  - `tsc`: clean;
+  - `check-design`: only the two existing findings.
+- **Local browser check** (in-memory API, Graph off, header identities, enforcement on, both themes):
+  - Amara sees Workspace and Archive;
+  - James sees Migration and Archive;
+  - Priya sees Workspace and Copilot;
+  - Sofia sees Workspace and Migration, as administrator;
+  - Tom sees the "no services" page;
+  - gov.admin sees the full Home.
+- **Problem found and fixed:**
+  - the full Home had rendered while entitlements loaded, calling `/workspaces`, `/migrations` and others for every user;
+  - Home now waits for entitlements, and non-administrators' browsers call only `/me/home` plus the shell's shared endpoints.
+- **Process:** an accidental inline `python -` command opened an interactive Python session twice; I stopped it both times.
+- **Not done:** no Azure, Microsoft 365 or deployment changes.
 
 ### 2026-12-03 · CloudAventa test identities (Microsoft 365 / Entra changes, approved by the user)
 

@@ -24,6 +24,7 @@ import {
   WelcomeBanner,
 } from '@/components/dashboard/renorisx-home'
 import { HomeKpis } from '@/components/shared/home-kpis'
+import { PersonalHomeOr } from '@/components/shared/home/personal-home'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { RecentActivity } from '@/components/dashboard/recent-activity'
 import { CreateFlow } from '@/components/workspace/create-flow'
@@ -71,7 +72,7 @@ export function HomeDashboard() {
   return (
     <>
       <div className="flex-1 overflow-auto">
-        <HomeBody key={refreshKey} onStart={start} />
+        <PersonalHomeOr banner={<WelcomeBanner />} fallback={<HomeBody key={refreshKey} onStart={start} />} />
         <VersionFooter />
       </div>
 
