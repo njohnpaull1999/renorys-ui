@@ -280,6 +280,32 @@ turn out to be fixable.
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
 
+### 2026-12-03 · RENORYS-TEST identities in CloudAventa for entitlement testing
+
+**What changed**
+
+- Created 9 dedicated `renorys.test.*` users and 9 `RENORYS-TEST-*` security groups in CloudAventa.
+- Recorded every object id, purpose and membership in `docs/design/renorys-test-identities.md`, together with removal steps and results.
+
+**Why**
+
+- The user approved creating test identities.
+- Dedicated users avoid changing any existing business user's access.
+
+**Design choices**
+
+- Users are disabled and unlicensed, with random passwords that were never stored, so they add no sign-in surface and cost nothing.
+- Nesting (MultiModule-Users inside Workspace-Users and Migration-Users) and an overlap (test.all in two groups that both grant Workspace) cover the transitive and overlapping cases.
+
+**Alternatives rejected**
+
+- Reusing the existing demo users (aisha.rahman and others): they are the tenant's business demo identities, and the instruction was not to modify existing users' permissions.
+
+**Follow-ups**
+
+- To test sign-in as a test user, enable the account and reset its password, then disable it again.
+- Remove all of these identities once licensing testing is finished.
+
 ### 2026-12-03 · Licensing Phase 1 additions: signed licences, commercial mode, licensing administrators, activation checks, break-glass
 
 **What changed**
@@ -6493,6 +6519,27 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+
+### 2026-12-03 · CloudAventa test identities (Microsoft 365 / Entra changes, approved by the user)
+
+- **Identity used:**
+  - signed in to the az CLI as `CloudAventa@CloudAventa.onmicrosoft.com`;
+  - checked its directory roles (read only).
+- **Users created** with Graph `POST /users`: `renorys.test.{workspace, migration, archive, ai, environment, multi, wsadmin, all, none}@CloudAventa.onmicrosoft.com`, all disabled and with no licences. Object ids are in `docs/design/renorys-test-identities.md`.
+- **Groups created** with `POST /groups`: `RENORYS-TEST-{Workspace-Users, Migration-Users, Archive-Users, Copilot-Users, Agent-Users, Environment-Users, MultiModule-Users, Workspace-Admins, AllServices-Users}`, all cloud-only security groups.
+- **Members added:**
+  - as listed in the document, including MultiModule-Users nested in Workspace-Users and in Migration-Users;
+  - test.all added to Workspace-Users afterwards, to test overlap.
+- **Failure and fix:**
+  - the first run hit a replication-delay 404 when nesting MultiModule-Users into Migration-Users;
+  - a rerun failed because the lookup sent the eventual-consistency header and so didn't see the new user (no duplicate was created);
+  - removed that header and reran: all memberships added, no duplicates (9 users and 9 groups confirmed).
+- **Verification** (real Graph, read only):
+  - ran a scratch script calling the API's `GraphWorkspaceAccess.member_groups` and `account_enabled`, on the az CLI's delegated token held in memory;
+  - all 12 checks passed: per-user modules, nested, overlap, removal, and `accountEnabled`.
+- **Denied:** reading the app's client secret from an earlier step was refused by the permission classifier, and no secret was used.
+- **Not changed:** existing users and groups, Conditional Access, MFA, roles, tenant settings, application permissions and consent.
+- **Commit:** no RENORYS assignments were saved in any deployed environment; committed the document and this log entry locally.
 
 ### 2026-12-03 · Licensing Phase 1 additions (user approved Phase 1 as a checkpoint and set additional requirements)
 
