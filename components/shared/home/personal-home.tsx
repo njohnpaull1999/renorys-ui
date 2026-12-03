@@ -166,7 +166,9 @@ export function PersonalHomeOr({ fallback, banner }: { fallback: ReactNode; bann
       </div>
     )
   }
-  const personal = !!e && e.enforced && !e.platformAdmin
+  // Everyone but a platform administrator gets their own Home, enforced or not: the
+  // tenant Home's figures (`/dashboard/metrics`) are an administrator's view (Section 10.1).
+  const personal = !!e && !e.platformAdmin
   if (!personal) return <>{fallback}</>
   return <PersonalHome banner={banner} />
 }

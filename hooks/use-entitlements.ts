@@ -68,6 +68,11 @@ const ADMIN_PAGES: Record<string, ModuleId | 'platform'> = {
   settings: 'platform',
 }
 
+/** Copilot and AI Foundry governance: tenant-wide figures for Copilot Governance administrators. */
+function isTenantWidePage(id: string): boolean {
+  return id.startsWith('copilot-') || id.startsWith('foundry-')
+}
+
 /** The RENORYS module a page belongs to; `admin` for Administration; none for shared pages. */
 export function moduleOfPage(id: string): ModuleId | 'admin' | 'licensing' | null {
   if (id === 'licensing') return 'licensing'
@@ -92,10 +97,12 @@ export function canSeePage(id: string, e: MyEntitlements | null): boolean {
   if (!e) return true
   const m = moduleOfPage(id)
   if (m === 'licensing') return e.licensingAdmin
+  // Tenant-wide pages: the API serves them to administrators only, enforced or not.
+  if (ADMIN_PAGES[id] === 'platform') return e.platformAdmin
+  if (isTenantWidePage(id)) return e.platformAdmin || e.adminModules.includes('copilot')
   if (m === 'admin') {
     if (!e.enforced || e.platformAdmin) return true
-    const scope = ADMIN_PAGES[id]
-    return scope !== 'platform' && e.adminModules.includes(scope)
+    return e.adminModules.includes(ADMIN_PAGES[id] as ModuleId)
   }
   if (m) return e.modules.includes(m)
   return true

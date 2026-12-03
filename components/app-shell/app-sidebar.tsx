@@ -5,8 +5,7 @@ import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, UserCog } from 'luci
 
 import { cn } from '@/lib/utils'
 import { ThemeMenuGroup } from '@/components/ui-theme'
-import { getMetrics } from '@/lib/api/client'
-import { useApi } from '@/hooks/use-api'
+import { useMyCounters } from '@/hooks/use-counters'
 import { canSeePage, useEntitlements } from '@/hooks/use-entitlements'
 import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
 import {
@@ -52,10 +51,10 @@ export function AppSidebar({
   onNavigate: (id: string) => void
 }) {
   const { state } = useSidebar()
-  // Real counts only: the same numbers as Home's metrics. Nothing when the
-  // service doesn't answer.
-  const { data: metrics } = useApi(getMetrics)
-  const counts = new Map((metrics ?? []).map((m) => [m.id, m.value]))
+  // The person's own counts (`/me/counters`), never the tenant's totals. Nothing
+  // when the service doesn't answer.
+  const counters = useMyCounters()
+  const counts = new Map(Object.entries(counters ?? {}))
   // Only what the person's licence and entitlements allow (the API enforces the same).
   const entitlements = useEntitlements()
   const groups = navGroups

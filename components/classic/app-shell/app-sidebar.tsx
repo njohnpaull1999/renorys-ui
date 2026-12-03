@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { ThemeMenuGroup } from '@/components/ui-theme'
 import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
 import { canSeePage, useEntitlements } from '@/hooks/use-entitlements'
+import { useMyCounters } from '@/hooks/use-counters'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   DropdownMenu,
@@ -47,6 +48,8 @@ export function AppSidebar({
   const { state } = useSidebar()
   // Only what the person's licence and entitlements allow (the API enforces the same).
   const entitlements = useEntitlements()
+  // The person's own counts (never tenant totals); no badge while unknown.
+  const counters = useMyCounters()
   const name = user?.displayName ?? 'Not signed in'
   const subtitle = user
     ? [user.division, user.jobTitle].filter(Boolean).join(' · ')
@@ -109,7 +112,7 @@ export function AppSidebar({
                       >
                         <Icon />
                         <span>{item.label}</span>
-                        {item.badge != null && (
+                        {!!item.metricId && !!counters?.[item.metricId] && (
                           <span
                             className={cn(
                               'ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-xs font-semibold tabular-nums group-data-[collapsible=icon]:hidden',
@@ -118,7 +121,7 @@ export function AppSidebar({
                                 : 'bg-sidebar-accent text-sidebar-foreground/70',
                             )}
                           >
-                            {item.badge}
+                            {counters?.[item.metricId ?? '']}
                           </span>
                         )}
                         {children.length > 0 && (

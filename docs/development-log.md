@@ -279,6 +279,74 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-03 · Section 10: shared API security, with Phase 2 badges and metrics scoped to the caller
+
+**What changed**
+
+- **New `app/api/authz.py`.** It holds the resource-level rules that every shared or module route now uses:
+  - `is_platform_admin`, `may_view_workspace`, `may_manage_workspace`, `may_govern_workspace`;
+  - `visible_workspace`: 404 when the person has no role in the workspace, whether or not it exists; 403 when management is needed and they aren't an owner;
+  - `module_admin`: a platform administrator, or an administrator of that module through a licensing assignment;
+  - `workspace_for_site`, `may_use_source_site`, `migration_access`, `require_platform_admin`.
+- **Badges and metrics (section 10.1):**
+  - new `GET /me/counters` (`home_service.counters`): Certifications, Policy Violations, Approvals and Access Reviews count only items the person may review, remediate or decide. Someone who owns nothing gets zeros, and someone without Workspace Governance gets `{}`. Platform administrators get tenant-wide counts.
+  - Both themes' sidebars now read `/me/counters` (`hooks/use-counters.ts`). The classic theme's hard-coded badges (5, 2, 1, 3) are gone.
+  - `/dashboard/metrics` is tenant-wide only for platform administrators. Anyone else gets their own scoped figures, or `[]` without Workspace Governance.
+  - The browser no longer calls `/dashboard/metrics` for anyone but a platform administrator: everyone else gets the personalised Home (`/me/home`) whether or not enforcement is on. This reverses the Phase 2a choice of personalising only under enforcement, because section 10.1 forbids tenant-wide figures and unnecessary calls for ordinary users.
+  - `/dashboard/pending-actions` and `/audit` are scoped:
+    - pending actions: accountable workspaces, and decisions the person may make;
+    - audit: the person's own actions, or events about their workspaces, requests, migrations or agents; never licensing events.
+- **Workspaces and their resources (ID substitution):**
+  - for anyone without a role, these return 404 instead of data: workspace get, access, groups, effective members, taxonomy tags, archive eligibility, DMS (including `get_item`), permission scan, favourite;
+  - workspace lists, requests, migrations, permission scans, violations, access reviews, review history and archived blob files are trimmed to what the person is involved in;
+  - site presence returns "unknown" for URLs outside the person's workspaces.
+- **Administrator-only actions (403 for anyone else):**
+  - platform administrators: scan-all (`POST /permission-scans`), `/governance/audit` and `/governance/settings`;
+  - Workspace Governance administrators: term-store changes;
+  - Migration administrators: file-share migrations and exception groups;
+  - Environment Governance administrators: Power Platform approval decisions (others see an empty approvals queue);
+  - Agent Governance administrators: AI-governance sources and Discover now;
+  - Copilot Governance administrators: the Copilot governance pages and AI Foundry governance.
+- **Migrations and assessments:**
+  - creating a migration needs management of the destination, and either an administrator role or a role on the source site's workspace;
+  - library and item browsing check the source the same way;
+  - an assessment needs the workspace's owners, or a Migration administrator for a site RENORYS doesn't manage or a file share;
+  - get, cancel, decide and the loss report return 404 without access, and requesters can't approve their own migration.
+- **Agents:**
+  - `GET /agents`, `/agents/{id}` and `/agents/{id}/activity` show only agents the person owns or created (404 otherwise), unless they administer agents;
+  - the AI-governance registry, its findings and agent detail are trimmed to agents the person owns or sponsors.
+- **Fail closed:** `app_settings_service.can_change` and `is_deployment_licensing_admin` no longer treat an empty `GOVERNANCE_ADMINS` as "everyone is an administrator".
+- **Navigation (both themes, `canSeePage`):**
+  - Audit and Settings are offered only to platform administrators;
+  - Copilot Governance and AI Foundry Governance are offered only to platform or Copilot Governance administrators;
+  - this holds whether or not enforcement is on, matching the API.
+- **Tests:**
+  - new `tests/test_api_authorisation.py` (11 tests: ID substitution, unknown and forbidden looking the same, administrator-only actions, assessments, agents, trimmed lists);
+  - new `tests/test_shared_api_scope.py` (9 tests);
+  - tests that encoded the old open behaviour now act as an administrator, or assert the refusal.
+
+**Why**
+
+- Section 10 forbids unrestricted access to shared endpoints, and requires enforcement on API methods and background operations, not only on menu routes.
+- An audit of every route by a read-only subagent found tenant-wide reads and ID-substitution gaps that the module guard doesn't cover. The guard checks the module, not the resource.
+- Returning 404 rather than 403 for resources the person can't see stops ID probing from revealing which workspaces, agents or migrations exist.
+
+**Alternatives rejected**
+
+- Filtering in the browser: an API call bypasses it.
+- 403 for invisible resources: it confirms the resource exists.
+- A per-route copy of each rule: one `authz` module keeps the rules consistent and testable.
+
+**Behaviour changes to note before deploying**
+
+- `GOVERNANCE_ADMINS` must be set in every deployment. Without it, nobody is a platform administrator, because the checks now fail closed.
+- Ordinary users no longer list the tenant's workspaces; they find others through Find & Request Access (Phase 3).
+- Copilot governance pages need a Copilot Governance administrator assignment or platform administration.
+
+**Follow-ups**
+
+- `GET /blob-archive/config` still answers any signed-in user; it returns configuration, not content. Low risk; revisit with the Archive module in Phase 5.
+- Section 11's performance work and the central inventory follow in Phase 2 (My Workspaces).
 
 ### 2026-12-03 · Phase 2a: personalised Home built from the caller's entitlements
 
@@ -6561,6 +6629,34 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-03 · Section 10: shared API security / Phase 2 badges
+
+- **Review:** a read-only Explore subagent audited every route for tenant-wide reads, missing resource checks and ID substitution. Every finding was fixed except `GET /blob-archive/config`, which is recorded as a follow-up.
+- **Backend:**
+  - **new files:** `app/api/authz.py`, `tests/test_api_authorisation.py`, `tests/test_shared_api_scope.py`;
+  - **routes changed:** `dashboard.py`, `governance.py`, `access.py`, `permissions.py`, `requests.py`, `migrations.py`, `power_platform.py`, `taxonomy.py`, `workspaces.py`, `dms.py`, `agents.py`, `ai_governance.py`, `copilot.py`, `archive.py`, `assessment.py`;
+  - **services changed:** `home_service.py` (`counters`, `visible_scope`), `governance_service.py`, `dms_service.py`, `ai_service.py`, `blob_archive_service.py`, `taxonomy_service.py` (docstring), `app_settings_service.py` and `entitlement_service.py` (fail closed);
+  - **tests updated:** `test_agent_registry.py`, `test_app_settings.py`, `test_assessment.py`, `test_copilot_governance.py`, `test_dms.py`, `test_governance.py`, `test_migrations.py`, `test_migration_picker.py`, `test_permissions.py`, `test_power_platform.py`, `test_taxonomy.py`, `test_workspace_access.py`.
+- **Web:**
+  - **new:** `hooks/use-counters.ts`;
+  - **changed:**
+    - both themes' `app-sidebar.tsx` and `nav-config.ts` (badges from `/me/counters`; the classic theme's hard-coded counts removed);
+    - `hooks/use-entitlements.ts` (`canSeePage`: Audit and Settings for platform administrators, Copilot and Foundry pages for Copilot administrators);
+    - `components/shared/home/personal-home.tsx` (personal Home for every non-platform-administrator).
+- **Checks:**
+  - API suite: 1,005 passed, 24 skipped;
+  - `tsc`: clean;
+  - `check:design`: only the two existing `restore-jobs.tsx` findings.
+- **Local browser check:**
+  - setup: in-memory API, Graph off, header identities, enforcement off, both themes;
+  - Amara: zero badges, no `/dashboard/metrics` call;
+  - Eleanor: only her own counts (16 violations, 2 certifications);
+  - gov.admin: tenant-wide badges (19 violations, matching the Home);
+  - Audit and Settings only for gov.admin;
+  - no 4xx or 5xx responses.
+- **Process:** an accidental inline `python -` command opened an interactive Python session twice more. I stopped it both times, and its pending edits were then applied with Edit.
+- **Restarted** the local API twice to load the changes.
+- **Not done:** no Azure, Microsoft 365, permission or deployment changes; nothing pushed.
 
 ### 2026-12-03 · Phase 2a: personalised Home
 

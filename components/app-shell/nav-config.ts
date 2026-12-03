@@ -93,7 +93,7 @@ export const navGroups: NavGroup[] = [
         ],
       },
       { id: 'archive-restore', label: 'Archive & Restore', icon: AzureStorageArt },
-      { id: 'access-reviews', label: 'Access Reviews', icon: UserCheck, heading: 'SharePoint & Teams Governance' },
+      { id: 'access-reviews', label: 'Access Reviews', icon: UserCheck, heading: 'SharePoint & Teams Governance', metricId: 'm-reviews' },
       { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
       { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true },
       { id: 'approvals', label: 'Approvals', icon: I.approval, metricId: 'm-approvals' },
