@@ -349,6 +349,10 @@ The 4 December brief asked for an unattended review against the Phase 1–7 requ
   - B7: no job recovery after a restart.
   - B8: the restores route guard was added in the first batch (D1).
   - All are recorded in the traceability matrix.
+- **W4. The administrator's dashboard disagreed with the sidebar.** `/dashboard/metrics` counted Certification Due and Policy Violation *statuses* and every awaiting request. The sidebar counts certification dates within 30 days, open violations and requests the person may decide, now including access and enrolment requests. Both now use `home_service.counters`.
+- **AI4. An agent's owner could approve their own agent's audience or tools,** which cleared its findings. Classification, approved audience, approved tools, review interval and expiry are now governance administrator decisions. Owners and sponsors may still change owners and sponsor. A field counts as changed only if its value changes, because the form sends every field.
+- **AI8. Home's Copilot findings linked to Policy Violations,** a page that needs `copilot.reports.view`, so ordinary users got a 403 page. They are now taken to My Workspaces. This has no dedicated automated test, because the demo data has no Copilot finding owned by an ordinary user.
+- **D7. Permissive defaults.** At startup in staging or production, the API now warns for `AUTH_MODE=header` and `RENORYS_LICENCE_MODE=development`. Behaviour is unchanged, and the release checklist covers both.
 
 ### 2026-12-04 · UAT finding: My Workspaces showed a new site as "Owned by me" but not in Sites I Own
 
@@ -7287,6 +7291,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **UAT deploy of `4c2814c`** (security batches 1–2, AI, workspace): both images `4c2814c`, API `/health` ok on Postgres, web 200. Production image `249c1d7` unchanged, both domains 200.
 - **Migration batch:** M2 (requested migrations wait for an engineer; Start and Cancel in both themes), with 1 new test. API suite 1,143 passed, 26 skipped. tsc clean.
 - **Blob batch:** B5 (fail closed) and B3 (former archiver). The blob test fixture now approves its test account explicitly, because an empty list is no longer accepted. There are 2 new tests. Checked by setting names only: neither UAT nor production defines `BLOB_ARCHIVE_ACCOUNTS`.
+- **Smaller batch:** W4 (dashboard uses the sidebar counters), AI4 (agent governance decisions), AI8 (Home Copilot link) and D7 (startup warnings), with 2 new tests. The M1 test class lost its header in an earlier edit (its test still ran, under the W3 class); the header is restored. API suite 1,146 passed, 26 skipped.
 - **Commits:** listed per fix in the Decisions entry above.
 
 ### 2026-12-04 · UAT finding: My Workspaces inventory, ownership and counters
