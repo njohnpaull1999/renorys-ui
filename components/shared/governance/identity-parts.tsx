@@ -15,20 +15,20 @@ import { getDivisions } from '@/lib/api/client'
 import type { Division } from '@/lib/api/types'
 import type { ModuleId } from '@/lib/api/entitlements'
 import {
-  assignRole,
+  assignRoles,
   explainAccess,
   getGroup,
   getUser,
   listGroups,
   listUsers,
-  previewAssignment,
+  previewAssignments,
   refreshUser,
   removeAssignment,
   type Catalogue,
   type Explanation,
   type GrantOut,
+  type BatchPreview,
   type PrincipalRef,
-  type Preview,
   type Role,
   type RoleInput,
 } from '@/lib/api/identity'
@@ -148,7 +148,25 @@ const SCOPE_HELP: Record<string, string> = {
   environment: 'One Power Platform environment.',
 }
 
-/** Assign a role to one or more users or groups, with the licence impact shown before it's applied. */
+/** A role chosen in the dialog, with its own scope. */
+interface ChosenRole {
+  roleId: string
+  scopeKind: string
+  scopeValue: string
+}
+
+function scopeOf(c: ChosenRole): string {
+  if (!c.scopeKind) return ''
+  if (c.scopeKind === 'tenant' || c.scopeKind === 'own') return c.scopeKind
+  return c.scopeValue.trim() ? `${c.scopeKind}:${c.scopeValue.trim()}` : ''
+}
+
+/**
+ * Assign one or more roles, each at its own scope, to one or more users or
+ * groups. The licence impact across every chosen role, duplicates, roles
+ * already held and approval needs are shown before anything is applied, and
+ * the service checks every role before saving any.
+ */
 export function AssignDialog({ roles, catalogue, initial, onClose, onDone }: {
   roles: Role[]
   catalogue: Catalogue | null
@@ -156,31 +174,26 @@ export function AssignDialog({ roles, catalogue, initial, onClose, onDone }: {
   onClose: () => void
   onDone: (message: string) => void
 }) {
-  const assignable = roles.filter((r) => !r.systemOnly && r.status === 'active')
-  const [roleId, setRoleId] = useState(initial?.roleId ?? '')
-  const role = assignable.find((r) => r.id === roleId) ?? null
+  const assignable = useMemo(() => roles.filter((r) => !r.systemOnly && r.status === 'active'), [roles])
+  const byId = useMemo(() => new Map(assignable.map((r) => [r.id, r])), [assignable])
+  const [chosen, setChosen] = useState<ChosenRole[]>(() => {
+    const r = initial?.roleId ? assignable.find((x) => x.id === initial.roleId) : undefined
+    return r ? [{ roleId: r.id, scopeKind: r.scopes[0] ?? '', scopeValue: '' }] : []
+  })
+  const [roleQuery, setRoleQuery] = useState('')
   const [principals, setPrincipals] = useState<ChosenPrincipal[]>(initial?.principals ?? [])
   const [kind, setKind] = useState<'user' | 'group'>('user')
   const [query, setQuery] = useState('')
   const debounced = useDebounced(query)
   const [results, setResults] = useState<ChosenPrincipal[]>([])
-  const [scopeKind, setScopeKind] = useState('')
-  const [scopeValue, setScopeValue] = useState('')
   const [starts, setStarts] = useState('')
   const [ends, setEnds] = useState('')
   const [justification, setJustification] = useState('')
-  const [preview, setPreview] = useState<Preview | null>(null)
+  const [preview, setPreview] = useState<BatchPreview | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const divisions = useLoad((s) => getDivisions(s).catch(() => [] as Division[]))
-
-  useEffect(() => {
-    if (role && !role.scopes.includes(scopeKind)) {
-      setScopeKind(role.scopes[0] ?? '')
-      setScopeValue('')
-    }
-  }, [role, scopeKind])
 
   useEffect(() => {
     if (debounced.trim().length < 2) {
@@ -200,81 +213,165 @@ export function AssignDialog({ roles, catalogue, initial, onClose, onDone }: {
     return () => c.abort()
   }, [debounced, kind])
 
-  const scope = !scopeKind ? '' : scopeKind === 'tenant' || scopeKind === 'own' ? scopeKind : scopeValue.trim() ? `${scopeKind}:${scopeValue.trim()}` : ''
-  const key = JSON.stringify([roleId, principals.map((p) => [p.type, p.id]), scope])
+  const items = chosen.map((c) => ({ roleId: c.roleId, scope: scopeOf(c) }))
+  const allScoped = chosen.length > 0 && items.every((i) => i.scope)
+  const key = JSON.stringify([items, principals.map((p) => [p.type, p.id])])
   const debouncedKey = useDebounced(key, 300)
   useEffect(() => {
     setPreview(null)
     setPreviewError(null)
-    if (!roleId || !principals.length || !scope) return
+    if (!allScoped || !principals.length) return
     const c = new AbortController()
-    previewAssignment({ roleId, principals: principals.map(({ type, id }) => ({ type, id })), scope, justification: '' }, c.signal)
+    previewAssignments({ roles: items, principals: principals.map(({ type, id }) => ({ type, id })), justification: '' }, c.signal)
       .then(setPreview).catch((e) => !c.signal.aborted && setPreviewError(errorText(e, "Couldn't work out the licence impact.")))
     return () => c.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedKey])
 
-  const canSave = !!role && principals.length > 0 && !!scope && justification.trim().length >= 5 && !saving && !preview?.refusal
+  /** Roles any chosen user or group already holds (for the indicators in the role list). */
+  const held = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const p of preview?.principals ?? []) for (const r of new Set(p.roles.map((x) => x.roleId))) m.set(r, (m.get(r) ?? 0) + 1)
+    return m
+  }, [preview])
+
+  const canSave = allScoped && principals.length > 0 && justification.trim().length >= 5 && !saving && !preview?.blocked
   const permissionLabels = useMemo(() => new Map(catalogue?.permissions.map((p) => [p.id, p.label]) ?? []), [catalogue])
+  const scopeLabel = (k: string) => catalogue?.scopes.find((s) => s.id === k)?.label ?? k
+
+  function toggle(r: Role, on: boolean) {
+    setChosen((s) => on
+      ? [...s, { roleId: r.id, scopeKind: r.scopes[0] ?? '', scopeValue: '' }]
+      : s.filter((c) => c.roleId !== r.id))
+  }
+  function update(index: number, patch: Partial<ChosenRole>) {
+    setChosen((s) => s.map((c, i) => (i === index ? { ...c, ...patch } : c)))
+  }
 
   async function save() {
     setSaving(true)
     setError(null)
     try {
-      const made = await assignRole({
-        roleId, principals: principals.map(({ type, id }) => ({ type, id })), scope,
+      const made = await assignRoles({
+        roles: items, principals: principals.map(({ type, id }) => ({ type, id })),
         startsAt: starts ? new Date(`${starts}T00:00:00Z`).toISOString() : null,
         endsAt: ends ? new Date(`${ends}T23:59:59Z`).toISOString() : null,
         justification: justification.trim(),
       })
       const pending = made.filter((a) => a.status === 'pending').length
+      const names = chosen.map((c) => byId.get(c.roleId)?.name ?? c.roleId)
+      const what = names.length === 1 ? names[0] : `${names.length} roles`
       onDone(pending
-        ? `${role!.name}: ${pending} assignment(s) await a second administrator's approval.`
-        : `${role!.name} assigned to ${made.length} ${made.length === 1 ? 'user or group' : 'users or groups'}.`)
+        ? `${what}: ${made.length - pending} assigned; ${pending} await a second administrator's approval.`
+        : `${what} assigned (${made.length} ${made.length === 1 ? 'assignment' : 'assignments'}).`)
     } catch (cause) {
-      setError(errorText(cause, "The role wasn't assigned."))
+      setError(errorText(cause, 'Nothing was assigned.'))
     } finally {
       setSaving(false)
     }
   }
 
+  const q = roleQuery.trim().toLowerCase()
   const byCategory = useMemo(() => {
     const m = new Map<string, Role[]>()
-    for (const r of assignable) m.set(r.category || 'Custom roles', [...(m.get(r.category || 'Custom roles') ?? []), r])
+    for (const r of assignable) {
+      const text = `${r.name} ${r.description} ${r.modules.map((x) => MODULE_LABEL[x]).join(' ')}`.toLowerCase()
+      if (q && !text.includes(q)) continue
+      m.set(r.category || 'Custom roles', [...(m.get(r.category || 'Custom roles') ?? []), r])
+    }
     return [...m.entries()]
-  }, [assignable])
+  }, [assignable, q])
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl" data-testid="assign-role-dialog">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl" data-testid="assign-role-dialog">
         <DialogHeader>
-          <DialogTitle>Assign a role</DialogTitle>
+          <DialogTitle>Assign roles</DialogTitle>
           <DialogDescription>
-            Roles grant RENORYS permissions within a scope. They never change Entra ID groups, Microsoft 365
-            permissions or the licence, and every assignment is audited.
+            Choose one or more roles, each at its own scope, for one or more users or groups. Roles grant RENORYS
+            permissions only: they never change Entra ID groups, Microsoft 365 permissions or the licence, and every
+            assignment is audited.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Role
-            <Select value={roleId} onChange={setRoleId} label="Role" className="h-9 w-full font-normal">
-              <option value="">Choose a role…</option>
-              {byCategory.map(([cat, rs]) => (
-                <optgroup key={cat} label={cat}>
-                  {rs.map((r) => <option key={r.id} value={r.id}>{r.name}{r.builtin ? '' : ' (custom)'}</option>)}
-                </optgroup>
-              ))}
-            </Select>
-          </label>
-          {role && (
-            <div className="rounded-md border px-3 py-2 text-xs text-muted-foreground" data-testid="assign-role-summary">
-              <p className="text-foreground">{role.description}</p>
-              <p className="mt-1">
-                {role.platformOnly ? 'Platform permissions only: takes no licence seat. ' : `Modules: ${role.modules.map((m) => MODULE_LABEL[m]).join(', ')}. `}
-                {role.privileged && <span className="font-medium text-warning-foreground">Privileged. </span>}
-                Permissions: {role.permissions.map((p) => permissionLabels.get(p) ?? p).join('; ')}.
-              </p>
+          <fieldset className="flex flex-col gap-1.5" data-testid="role-picker">
+            <legend className="mb-1 text-sm font-medium">Roles</legend>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
+              <Input className="h-8 pl-8" placeholder="Search roles by name, module or purpose" value={roleQuery}
+                     onChange={(e) => setRoleQuery(e.target.value)} aria-label="Search roles" />
             </div>
+            <div className="max-h-56 overflow-y-auto rounded-md border" role="group" aria-label="Roles to assign">
+              {byCategory.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">No role matches “{roleQuery}”.</p>}
+              {byCategory.map(([cat, rs]) => (
+                <div key={cat}>
+                  <p className="sticky top-0 bg-muted/80 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur">{cat}</p>
+                  {rs.map((r) => {
+                    const on = chosen.some((c) => c.roleId === r.id)
+                    const n = held.get(r.id)
+                    return (
+                      <label key={r.id} className="flex cursor-pointer items-start gap-2 px-3 py-1.5 text-sm hover:bg-muted/60">
+                        <Checkbox checked={on} onCheckedChange={(v) => toggle(r, v === true)} aria-label={r.name} className="mt-0.5" />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            {r.name}{r.builtin ? '' : ' (custom)'}
+                            {r.privileged && <ToneBadge tone="warning">Privileged</ToneBadge>}
+                            {n ? <ToneBadge tone="info">{principals.length === 1 ? 'Already held' : `Held by ${n} chosen`}</ToneBadge> : null}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {r.platformOnly ? 'Platform permissions only (no licence seat)' : r.modules.map((m) => MODULE_LABEL[m]).join(', ')}
+                          </span>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+          </fieldset>
+
+          {chosen.length > 0 && (
+            <fieldset className="flex flex-col gap-2" data-testid="chosen-roles">
+              <legend className="mb-1 text-sm font-medium">Scope for each role</legend>
+              {chosen.map((c, index) => {
+                const r = byId.get(c.roleId)
+                if (!r) return null
+                const status = preview?.items[index]
+                return (
+                  <div key={c.roleId} className="flex flex-col gap-1.5 rounded-md border px-3 py-2" data-testid={`chosen-role-${c.roleId}`}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-40 text-sm font-medium" title={r.permissions.map((p) => permissionLabels.get(p) ?? p).join('; ')}>{r.name}</span>
+                      <Select value={c.scopeKind} onChange={(v) => update(index, { scopeKind: v, scopeValue: '' })} label={`Scope for ${r.name}`}>
+                        {r.scopes.map((k) => <option key={k} value={k}>{scopeLabel(k)}</option>)}
+                      </Select>
+                      {c.scopeKind === 'division' && (
+                        <Select value={c.scopeValue} onChange={(v) => update(index, { scopeValue: v })} label={`Division for ${r.name}`}>
+                          <option value="">Choose a division…</option>
+                          {(divisions.data ?? []).map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
+                        </Select>
+                      )}
+                      {c.scopeKind && !['tenant', 'own', 'division'].includes(c.scopeKind) && (
+                        <Input className="h-8 w-60" value={c.scopeValue} onChange={(e) => update(index, { scopeValue: e.target.value })}
+                               placeholder={c.scopeKind === 'storage' ? 'account or account/container' : `${c.scopeKind} id`}
+                               aria-label={`Scope value for ${r.name}`} />
+                      )}
+                      <button type="button" aria-label={`Remove ${r.name}`} className="ml-auto rounded-full p-1 hover:bg-muted"
+                              onClick={() => toggle(r, false)}>
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{SCOPE_HELP[c.scopeKind] ?? ''}</p>
+                    {status?.refusal && <p className="flex gap-1.5 text-xs text-destructive"><ShieldAlert className="mt-0.5 size-3.5 shrink-0" />{status.refusal}</p>}
+                    {!!status?.alreadyHeldBy?.length && (
+                      <p className="text-xs text-destructive">Already held at this scope by {status.alreadyHeldBy.join(', ')}. Remove them or this role to continue.</p>
+                    )}
+                    {status?.requiresApproval && !status.refusal && (
+                      <p className="text-xs text-warning-foreground">High-privilege: takes effect once another RBAC administrator approves it.</p>
+                    )}
+                  </div>
+                )
+              })}
+            </fieldset>
           )}
 
           <fieldset className="flex flex-col gap-1.5">
@@ -286,7 +383,7 @@ export function AssignDialog({ roles, catalogue, initial, onClose, onDone }: {
                     {p.type === 'group' ? 'Group: ' : ''}{p.name}
                     <button type="button" aria-label={`Remove ${p.name}`} className="rounded-full p-0.5 hover:bg-muted"
                             onClick={() => setPrincipals((s) => s.filter((x) => !(x.type === p.type && x.id === p.id)))}>
-                      <X className="size-3" />
+                      <X className="size-3.5" />
                     </button>
                   </li>
                 ))}
@@ -306,10 +403,10 @@ export function AssignDialog({ roles, catalogue, initial, onClose, onDone }: {
             {results.length > 0 && (
               <ul className="max-h-44 overflow-y-auto rounded-md border text-sm" role="listbox" aria-label="Directory results">
                 {results.map((r) => {
-                  const chosen = principals.some((p) => p.type === r.type && p.id === r.id)
+                  const picked = principals.some((p) => p.type === r.type && p.id === r.id)
                   return (
                     <li key={r.id}>
-                      <button type="button" disabled={chosen} className="w-full px-3 py-1.5 text-left hover:bg-muted disabled:opacity-50"
+                      <button type="button" disabled={picked} className="w-full px-3 py-1.5 text-left hover:bg-muted disabled:opacity-50"
                               onClick={() => setPrincipals((s) => [...s, r])}>
                         {r.name} <span className="text-xs text-muted-foreground">{r.detail}</span>
                       </button>
@@ -318,32 +415,20 @@ export function AssignDialog({ roles, catalogue, initial, onClose, onDone }: {
                 })}
               </ul>
             )}
-          </fieldset>
-
-          {role && (
-            <fieldset className="flex flex-col gap-1.5">
-              <legend className="mb-1 text-sm font-medium">Scope</legend>
-              <div className="flex flex-wrap items-center gap-2">
-                <Select value={scopeKind} onChange={(v) => { setScopeKind(v); setScopeValue('') }} label="Scope">
-                  {role.scopes.map((k) => (
-                    <option key={k} value={k}>{catalogue?.scopes.find((s) => s.id === k)?.label ?? k}</option>
+            {preview && preview.principals.some((p) => p.roles.length > 0) && (
+              <div className="rounded-md bg-muted/40 px-3 py-2 text-xs" data-testid="current-roles">
+                <p className="mb-1 font-medium text-foreground">Roles they hold now</p>
+                <ul className="flex flex-col gap-0.5 text-muted-foreground">
+                  {preview.principals.filter((p) => p.roles.length > 0).map((p) => (
+                    <li key={p.id}>
+                      <span className="text-foreground">{p.name}:</span>{' '}
+                      {p.roles.map((r) => `${r.roleName} (${r.scope}${r.state !== 'active' ? `, ${STATE_TEXT[r.state] ?? r.state}` : ''})`).join('; ')}
+                    </li>
                   ))}
-                </Select>
-                {scopeKind === 'division' && (
-                  <Select value={scopeValue} onChange={setScopeValue} label="Division">
-                    <option value="">Choose a division…</option>
-                    {(divisions.data ?? []).map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
-                  </Select>
-                )}
-                {scopeKind && !['tenant', 'own', 'division'].includes(scopeKind) && (
-                  <Input className="h-8 w-72" value={scopeValue} onChange={(e) => setScopeValue(e.target.value)}
-                         placeholder={scopeKind === 'storage' ? 'account or account/container' : `${scopeKind} id`}
-                         aria-label="Scope value" />
-                )}
+                </ul>
               </div>
-              <p className="text-xs text-muted-foreground">{SCOPE_HELP[scopeKind] ?? ''}</p>
-            </fieldset>
-          )}
+            )}
+          </fieldset>
 
           <div className="flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2 text-sm">
@@ -354,7 +439,7 @@ export function AssignDialog({ roles, catalogue, initial, onClose, onDone }: {
               Ends
               <Input type="date" className="h-8 w-40" value={ends} onChange={(e) => setEnds(e.target.value)} aria-label="Ends" />
             </label>
-            <span className="text-xs text-muted-foreground">Leave empty for now / no end date.</span>
+            <span className="text-xs text-muted-foreground">Applies to every chosen role. Leave empty for now / no end date.</span>
           </div>
 
           <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -363,13 +448,13 @@ export function AssignDialog({ roles, catalogue, initial, onClose, onDone }: {
                       placeholder="Why this access is needed (recorded in the audit)" aria-label="Business justification" className="font-normal" />
           </label>
 
-          <LicenceImpact preview={preview} error={previewError} waiting={!!roleId && principals.length > 0 && !!scope && !preview && !previewError} />
+          <LicenceImpact preview={preview} error={previewError} waiting={allScoped && principals.length > 0 && !preview && !previewError} />
           <ActionError message={error} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={!canSave} onClick={save} data-testid="assign-role-submit">
-            {preview?.requiresApproval ? 'Request assignment' : 'Assign'}
+            {preview?.requiresApproval ? 'Assign and request approval' : chosen.length > 1 ? `Assign ${chosen.length} roles` : 'Assign'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -377,31 +462,31 @@ export function AssignDialog({ roles, catalogue, initial, onClose, onDone }: {
   )
 }
 
-function LicenceImpact({ preview, error, waiting }: { preview: Preview | null; error: string | null; waiting: boolean }) {
+function LicenceImpact({ preview, error, waiting }: { preview: BatchPreview | null; error: string | null; waiting: boolean }) {
   if (error) return <p className="text-sm text-destructive">{error}</p>
   if (waiting) return <p className="text-xs text-muted-foreground">Working out the licence impact…</p>
   if (!preview) return null
+  const platformOnly = preview.items.length > 0 && preview.items.every((i) => i.platformOnly)
   return (
     <div className="flex flex-col gap-2 rounded-md border px-3 py-2 text-sm" data-testid="licence-impact">
-      <p className="font-medium">Licence impact</p>
-      {preview.refusal && (
-        <p className="flex gap-1.5 text-destructive"><ShieldAlert className="mt-0.5 size-4 shrink-0" />{preview.refusal}</p>
-      )}
-      {preview.requiresApproval && !preview.refusal && (
-        <p className="text-warning-foreground">High-privilege assignment: it takes effect once another RBAC administrator approves it.</p>
+      <p className="font-medium">Licence impact{preview.items.length > 1 ? ` of ${preview.items.length} roles` : ''}</p>
+      {preview.requiresApproval && (
+        <p className="text-warning-foreground">Some of these are high-privilege: they take effect once another RBAC administrator approves them. The others apply at once.</p>
       )}
       <p className="text-xs text-muted-foreground">
-        {preview.people} enabled {preview.people === 1 ? 'person' : 'people'} would hold this role.
-        {preview.platformOnly && ' Platform roles take no licence seat.'}
+        {preview.people} enabled {preview.people === 1 ? 'person' : 'people'} reached. Each person counts once per module,
+        however many of the chosen roles fall in it.
+        {platformOnly && ' Platform roles take no licence seat.'}
         {preview.incomplete.length > 0 && ' Some group memberships couldn’t be read in full, so the counts may be low.'}
       </p>
       {preview.modules.length > 0 && (
         <table className="w-full text-xs">
-          <thead><tr className="text-left text-muted-foreground"><th className="py-1">Module</th><th>Eligible now</th><th>Newly eligible</th><th>Seats</th><th /></tr></thead>
+          <thead><tr className="text-left text-muted-foreground"><th className="py-1">Module</th><th>Chosen roles</th><th>Eligible now</th><th>Newly eligible</th><th>Seats</th><th /></tr></thead>
           <tbody>
             {preview.modules.map((m) => (
               <tr key={m.module}>
                 <td className="py-1">{m.label}</td>
+                <td>{m.roles.join(', ')}</td>
                 <td>{m.eligibleNow}</td>
                 <td>+{m.additionalEligible}</td>
                 <td>{m.seats == null ? 'Unlimited' : `${m.held ?? 0} held of ${m.seats}${m.available != null ? ` (${m.available} free)` : ''}`}</td>

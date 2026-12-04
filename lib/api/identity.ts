@@ -292,6 +292,42 @@ export interface Preview {
   platformOnly: boolean
 }
 
+/** Several roles, each at its own scope, for the same users and groups. */
+export interface AssignManyInput {
+  roles: { roleId: string; scope: string }[]
+  principals: PrincipalRef[]
+  startsAt?: string | null
+  endsAt?: string | null
+  justification: string
+}
+
+/** What a multi-role assignment would do, before it's applied. */
+export interface BatchPreview {
+  items: {
+    roleId: string
+    roleName?: string
+    scope: string
+    scopeLabel?: string
+    privileged?: boolean
+    platformOnly?: boolean
+    requiresApproval?: boolean
+    refusal: string | null
+    /** Chosen people or groups who already hold this role at this scope. */
+    alreadyHeldBy?: string[]
+  }[]
+  /** Enabled people reached, each counted once. */
+  people: number
+  /** Per module, across every chosen role: a person counts once however many roles. */
+  modules: (Preview['modules'][number] & { roles: string[] })[]
+  /** The roles each chosen user or group holds now. */
+  principals: { id: string; name: string; roles: { roleId: string; roleName: string; scope: string; state: string }[] }[]
+  seatPolicy: string
+  seatsEnforced: boolean
+  incomplete: string[]
+  requiresApproval: boolean
+  blocked: boolean
+}
+
 export interface Explanation {
   allowed: boolean
   permission: string
@@ -361,6 +397,11 @@ export const previewAssignment = (body: AssignInput, signal?: AbortSignal) =>
   request<Preview>(base('/assignments/preview'), { method: 'POST', body, signal })
 export const assignRole = (body: AssignInput) =>
   request<RoleAssignment[]>(base('/assignments'), { method: 'POST', body })
+export const previewAssignments = (body: AssignManyInput, signal?: AbortSignal) =>
+  request<BatchPreview>(base('/assignments/batch/preview'), { method: 'POST', body, signal })
+/** Every role is checked before any is saved: one refusal leaves nothing applied. */
+export const assignRoles = (body: AssignManyInput) =>
+  request<RoleAssignment[]>(base('/assignments/batch'), { method: 'POST', body })
 export const decideAssignment = (id: string, approve: boolean, note?: string) =>
   request<RoleAssignment>(base(`/assignments/${enc(id)}/${approve ? 'approve' : 'reject'}`),
     { method: 'POST', body: { note: note || null } })

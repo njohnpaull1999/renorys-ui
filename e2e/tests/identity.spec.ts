@@ -21,13 +21,15 @@ test.describe('identity, roles and licensing', () => {
   test.skip(!!process.env.PRODUCTION, 'local demo identities only')
 
   test.afterEach(async ({ request }) => {
-    const list = await request.get(`${API}/api/v1/identity/assignments?role=builtin:migration-engineer`, { headers: { 'x-polaris-user': GOV } })
-    for (const a of (await list.json()) as { id: string; origin: string }[]) {
-      if (a.origin === 'direct') await request.delete(`${API}/api/v1/identity/assignments/${a.id}?reason=e2e`, { headers: { 'x-polaris-user': GOV } })
+    for (const role of ['builtin:migration-engineer', 'builtin:migration-reviewer']) {
+      const list = await request.get(`${API}/api/v1/identity/assignments?role=${role}`, { headers: { 'x-polaris-user': GOV } })
+      for (const a of (await list.json()) as { id: string; origin: string }[]) {
+        if (a.origin === 'direct') await request.delete(`${API}/api/v1/identity/assignments/${a.id}?reason=e2e`, { headers: { 'x-polaris-user': GOV } })
+      }
     }
   })
 
-  test('an administrator assigns a scoped role and explains access', async ({ page }) => {
+  test('an administrator assigns two roles at different scopes and explains access', async ({ page }) => {
     await as(page, GOV)
     await page.goto('/?view=licensing')
     const root = page.getByTestId('identity-page')
@@ -49,13 +51,21 @@ test.describe('identity, roles and licensing', () => {
     await sheet.getByRole('button', { name: 'Assign role' }).click()
 
     const dialog = page.getByTestId('assign-role-dialog')
-    await dialog.getByLabel('Role', { exact: true }).selectOption('builtin:migration-engineer')
-    await dialog.getByRole('combobox', { name: 'Scope' }).selectOption('division')
-    await dialog.getByRole('combobox', { name: 'Division' }).selectOption('FIN')
+    // Two roles in one request, each at its own scope: engineer for Finance, reviewer for IT.
+    await dialog.getByLabel('Search roles').fill('migration')
+    await dialog.getByRole('checkbox', { name: 'Migration Engineer' }).check()
+    await dialog.getByRole('checkbox', { name: 'Migration Reviewer' }).check()
+    await dialog.getByRole('combobox', { name: 'Scope for Migration Engineer' }).selectOption('division')
+    await dialog.getByRole('combobox', { name: 'Division for Migration Engineer' }).selectOption('FIN')
+    await dialog.getByRole('combobox', { name: 'Scope for Migration Reviewer' }).selectOption('division')
+    await dialog.getByRole('combobox', { name: 'Division for Migration Reviewer' }).selectOption('IT')
     await dialog.getByLabel('Business justification').fill('Runs the Finance file share migration.')
-    await expect(dialog.getByTestId('licence-impact')).toBeVisible()
+    const impact = dialog.getByTestId('licence-impact')
+    await expect(impact).toContainText('Migration Engineer, Migration Reviewer')
+    // One person, one Migration seat, however many roles.
+    await expect(impact.getByRole('row', { name: /Migration/ })).toContainText('+1')
     await dialog.getByTestId('assign-role-submit').click()
-    await expect(page.getByRole('status')).toContainText('Migration Engineer assigned')
+    await expect(page.getByRole('status')).toContainText('2 roles assigned')
 
     await root.getByRole('tab', { name: 'Effective Permissions' }).click()
     const eff = root.getByTestId('identity-effective')

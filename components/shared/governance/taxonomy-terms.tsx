@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Panel } from '@/components/shared/panel'
 import { StatusIndicator, ToneBadge } from '@/components/shared/status'
+import { can, useEntitlements } from '@/hooks/use-entitlements'
 import { ApiError } from '@/lib/api/client'
 import { addTerm, updateTerm, type Term, type TermSet } from '@/lib/api/taxonomy'
 
@@ -50,7 +51,9 @@ function TermSetEditor({ termSet, onChanged }: { termSet: TermSet; onChanged: (t
   const [description, setDescription] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const readOnly = termSet.source !== 'polaris'
+  // Terms are edited only in the RENORYS store, and only by people holding the permission the API checks.
+  const mayManage = can(useEntitlements(), 'workspace.taxonomy.manage')
+  const readOnly = termSet.source !== 'polaris' || !mayManage
 
   const run = async (fn: () => Promise<TermSet>) => {
     setBusy(true)
@@ -79,9 +82,10 @@ function TermSetEditor({ termSet, onChanged }: { termSet: TermSet; onChanged: (t
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <span>{termSet.description}</span>
         <ToneBadge tone="neutral">{termSet.multiValue ? 'Several terms per workspace' : 'One term per workspace'}</ToneBadge>
-        <ToneBadge tone={readOnly ? 'governance' : 'info'}>
-          {readOnly ? 'SharePoint Term Store' : 'RENORYS term store'}
+        <ToneBadge tone={termSet.source !== 'polaris' ? 'governance' : 'info'}>
+          {termSet.source !== 'polaris' ? 'SharePoint Term Store' : 'RENORYS term store'}
         </ToneBadge>
+        {termSet.source === 'polaris' && !mayManage && <ToneBadge tone="neutral">View only</ToneBadge>}
         <span>
           {active} active · {termSet.terms.length - active} deprecated
         </span>
