@@ -293,6 +293,22 @@ The 4 December brief asked for an unattended review against the Phase 1–7 requ
   - The operation-map test now also checks route-level guards, and it caught eight unmapped DMS routes.
   - Shared administration (audit, settings, features, tenant sync, policies) and notifications are unchanged.
 - **M1, high. A Migration Engineer could switch off plan approval.** `requireApproval: false` was passed through to the engine. Waiving it now needs `migration.approve` tenant-wide, because waiving approval is an approval decision.
+- **D2, high. Viewing a user took a licence seat for them.**
+  - What was wrong: the user details sheet, Explain Access and `GET /entitlements/check` resolved the viewed person's entitlement as if they had signed in. With seats enforced, that claimed a seat in their name (or freed one).
+  - Fix: `entitlement_service.resolve(..., claim_seats=False)` for administrative views. Seats are only read: `licence_seats.would_hold` reports a seat they hold, or one that is free. Nothing is taken or released, and the result isn't cached. The person's own next sign-in takes the seat as before.
+  - Test: `test_licence_seats.py::test_an_administrator_looking_at_someone_takes_no_seat`.
+- **D4, medium. A role manager could widen a role that is already assigned, including their own.**
+  - What was wrong: only *privileged* additions to an assigned custom role were refused. Ordinary permissions could be added to a role held anywhere in the tenant, or held by the editor.
+  - Fix: below deployment level, adding permissions to an assigned role needs every assignment to be within the editor's assigning authority, and the editor (directly or through a group) must not hold it.
+- **D5, medium. Division administrators could grant "Own resources" roles to anyone.**
+  - What was wrong: `Scope.within` treated Own resources as inside every scope. An own-scope role reaches whatever the assignee owns anywhere, so a Finance division administrator could give it to anyone in the tenant (and it takes seats).
+  - Fix: Own resources is now within tenant scope only. Divisions belong to resources, not people, so there is nothing to bound it by. A division administrator assigns at their division; own-scope roles need a tenant-wide administrator.
+  - Also: a delegated administrator can no longer assign *any* role to themselves (previously only privileged or tenant-wide roles were refused).
+  - Three tests in `test_rbac.py` asserted the old behaviour. They were updated to the new rule, with comments, because the behaviour was deliberately changed (this is not hiding a failure).
+- **D6, medium. Division-scoped identity viewers read tenant-wide reports.**
+  - Fix: the directory export, licence consumption, identity audit and directory refresh need `platform.identity.view` tenant-wide. The assignments list shows a division viewer only assignments within their scopes.
+  - Looking people and groups up stays open at division scope, because assigning a role needs it and Entra ID has no division boundary on people.
+  - Rejected: hiding the whole directory from division administrators, which would make delegated assignment unusable.
 
 ### 2026-12-04 · UAT finding: My Workspaces showed a new site as "Owned by me" but not in Sites I Own
 
@@ -7223,6 +7239,8 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - `alembic upgrade` went from `0022` to `0024`. Every existing table kept its row count; 8 new tables were added, all empty.
   - An isolated API on port 8001 (mock providers, Graph off, email off) read the data: 16 live of 76 workspaces (60 Deleted). The top owner's Owned by me 16 equals Sites I Own 15 plus Teams I Own 1, which equals Home. There were no errors.
   - The production database was not touched.
+- **Security batch 1 (`56efe6b`):** D3, D1 and M1, with 3 regression tests and the operation-map test extended. API suite 1,127 passed, 26 skipped.
+- **Security batch 2:** D2 (seats taken by viewing a user), D4 (widening an assigned role), D5 (own-scope delegation, delegated self-assignment) and D6 (division viewers and tenant-wide reports). There are 4 new regression tests, and 3 `test_rbac.py` tests were updated to the deliberately changed rule. API suite 1,132 passed, 26 skipped.
 - **Commits:** listed per fix in the Decisions entry above.
 
 ### 2026-12-04 · UAT finding: My Workspaces inventory, ownership and counters
