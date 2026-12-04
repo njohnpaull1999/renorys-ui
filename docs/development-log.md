@@ -303,6 +303,10 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - A Vercel preview: it would use production's env, and it can't be configured without Vercel access in this session.
   - A Neon branch of production: UAT would be seeded with production data.
   - A new app registration: it would need fresh consent. One SPA redirect URI on the existing registration grants nothing.
+- **FastAPI capped at `<0.142`** (`services/api/requirements.txt`):
+  - The first UAT build resolved FastAPI 0.165.1, which fails every request in `fastapi/telemetry/_asgi.py`.
+  - 0.141.1 is the tested version.
+  - Production's image predates the break, but the next `master` build would hit it.
 - **Follow-ups:**
   - Test users have no Microsoft 365 licences, and the tenant has no spare SharePoint or Teams seats. Opening a site after "access granted" needs a licence, which needs the owner's approval to buy.
   - Remove UAT with the README's teardown when testing ends.
@@ -7076,6 +7080,59 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · UAT deployment of Phases 1–7
+
+Authorised by the user ("Deploy Phases 1–7 for Live User Acceptance Testing"). Every action:
+
+- **Reviewed (read-only):**
+  - workflows: API and engine deploys run only on `master`, and Web/e2e only on `master` and `claude/**`;
+  - Azure resources in `rg-polaris-api`;
+  - production app setting names, with non-secret values only;
+  - app registrations, test accounts and tenant licence SKUs.
+- **Backed up production** to `C:\Users\renjp\RENORYS-UAT-backups\`, outside Git:
+  - app settings with secrets redacted;
+  - the image reference (`polaris-api-func:249c1d7…`);
+  - a `pg_dump -Fc` of `neondb` (Alembic `0022`, 30 tables) using a `postgres:18` container;
+  - the SPA redirect URIs.
+- **Database:**
+  - created `renorys_uat` on the same Neon server;
+  - ran `alembic upgrade head` (0001→0024) against it only. Production's database was not migrated.
+- **Commits (local, not pushed):**
+  - `7218d3f`, `764bd7e`, `748375b`, `1a12a37`, `3e0bb7b`: `deploy/uat/`;
+  - `d2549ba`: FastAPI cap;
+  - this entry and the handover report.
+- **Images in ACR:**
+  - `renorys-uat-api` and `renorys-uat-web`, built with `az acr build` from `git archive`;
+  - the web image was re-tagged with `az acr import` for commits that changed only deployment scripts.
+- **Failed and fixed:**
+  - the `az acr build` log stream crashed on the Windows code page;
+  - intermittent local DNS failures to `management.azure.com`;
+  - the web build's pnpm overrides mismatch;
+  - Git Bash path conversion of resource ids and of the build-context path;
+  - FastAPI 0.165 returning 500 on every request.
+- **Created Container Apps** `ca-renorys-uat-api` and `ca-renorys-uat-web`:
+  - existing environment, registry and pull identity;
+  - 0.5 vCPU and 1 GiB each, scaling from 0 to 1 replica;
+  - secrets copied from the production Function App as Container App secrets, never printed.
+- **Tenant changes:**
+  - Added one SPA redirect URI (the UAT web address) to "Polaris Workspace API" (`5247dfcc-…`). No permission or consent changed.
+  - Enabled the nine `renorys.test.*` accounts. No passwords were set or seen.
+  - Created Microsoft 365 groups with the API's existing app-only Graph permission, each owned by the user and private:
+    - "RENORYS UAT Team" (`ab8807c1-…`), with a Team;
+    - "RENORYS UAT SharePoint" (`8e2202a4-…`).
+- **Validation:**
+  - ran one directory sync into `renorys_uat` from the committed code (actor `uat-deployment-validation`): 36 users and 170 groups;
+  - read-only licence, RBAC and activation check;
+  - smoke tests for health, 401 without a token, a header-only or forged token refused, CORS, and the web bundle configuration.
+- **Break-glass drill** on `ca-renorys-uat-api`: set, healthy, removed, healthy.
+- **Not done, by instruction or for lack of approval:**
+  - no role assignments;
+  - enforcement not switched on, because activation needs the user's first assignment;
+  - no licences bought or assigned;
+  - no push or merge;
+  - no change to production, Conditional Access, MFA, business users, groups or workspaces.
+- **Production after the deploy:** image unchanged, `/health` ok, both web domains 200.
+
 ### 2026-12-04 · Phase 7 stage 2: UI, e2e, screenshots, report
 
 - **Committed stage 1** locally (`c54df7b`).
