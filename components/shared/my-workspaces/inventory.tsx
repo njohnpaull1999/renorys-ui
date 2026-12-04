@@ -9,9 +9,11 @@ import {
 } from '@/lib/api/client'
 import {
   INVENTORY_VIEWS,
+  WORKSPACES_REFRESHED,
   getMyInventoryCounts,
   getMySite,
   listMyInventory,
+  refreshMyWorkspaces,
   requestEnrolment,
   setSiteFavourite,
   verifyMySite,
@@ -58,10 +60,25 @@ export type ManageSource = 'renorys' | InventoryView
 export const isInventoryView = (s: string | null | undefined): s is InventoryView =>
   !!s && INVENTORY_VIEWS.some((v) => v.id === s)
 
+/** Runs `onRefresh` whenever the person presses Refresh anywhere on the page. */
+export function useOnWorkspacesRefreshed(onRefresh: () => void) {
+  const latest = useRef(onRefresh)
+  useEffect(() => {
+    latest.current = onRefresh
+  })
+  useEffect(() => {
+    const handler = () => latest.current()
+    window.addEventListener(WORKSPACES_REFRESHED, handler)
+    return () => window.removeEventListener(WORKSPACES_REFRESHED, handler)
+  }, [])
+}
+
 export function useInventoryCounts() {
   const [counts, setCounts] = useState<Partial<Record<InventoryView, number>>>({})
   const [discoveredAt, setDiscoveredAt] = useState<string | null>(null)
-  const refresh = useCallback(() => {
+  const [tick, setTick] = useState(0)
+  useOnWorkspacesRefreshed(() => setTick((t) => t + 1))
+  useEffect(() => {
     const controller = new AbortController()
     getMyInventoryCounts(controller.signal)
       .then((r) => {
@@ -70,8 +87,8 @@ export function useInventoryCounts() {
       })
       .catch(() => undefined)
     return () => controller.abort()
-  }, [])
-  useEffect(() => refresh(), [refresh])
+  }, [tick])
+  const refresh = useCallback(() => setTick((t) => t + 1), [])
   return { counts, discoveredAt, refresh }
 }
 
@@ -84,6 +101,8 @@ export function useInventoryList(view: InventoryView | null, filters: InventoryF
   const [membershipResolved, setMembershipResolved] = useState(true)
   const [q, setQ] = useState(filters.q ?? '')
   const generation = useRef(0)
+  const [tick, setTick] = useState(0)
+  useOnWorkspacesRefreshed(() => setTick((t) => t + 1))
 
   useEffect(() => {
     const t = setTimeout(() => setQ(filters.q ?? ''), 250)
@@ -111,7 +130,7 @@ export function useInventoryList(view: InventoryView | null, filters: InventoryF
       })
       .finally(() => gen === generation.current && setLoading(false))
     return () => controller.abort()
-  }, [view, key])
+  }, [view, key, tick])
 
   const more = useCallback(async () => {
     if (!view || !cursor) return
@@ -250,6 +269,15 @@ export function InventoryRows({
                 <span className="truncate text-xs text-muted-foreground">
                   {[item.role, item.managedLabel ?? item.division].filter(Boolean).join(' · ')}
                 </span>
+                {(item.permissionStatus === 'unresolved' || item.permissionStatus === 'failed') && (
+                  <span className="flex">
+                    <ToneBadge tone={freshness[item.permissionStatus].tone}>
+                      {item.permissionStatus === 'unresolved'
+                        ? 'Verifying with Microsoft 365'
+                        : freshness.failed.label}
+                    </ToneBadge>
+                  </span>
+                )}
               </span>
               <ProductChip item={item} size="sm" />
               <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
@@ -278,6 +306,8 @@ const SOURCES: Record<string, string> = {
   'm365-owner': 'Microsoft 365 group owner',
   'm365-member': 'Microsoft 365 group member',
   'renorys-reviewer': 'RENORYS reviewer',
+  'renorys-owner': 'Owner recorded by RENORYS (Microsoft 365 hasn’t confirmed it yet)',
+  'renorys-member': 'Member recorded by RENORYS (Microsoft 365 hasn’t confirmed it yet)',
   delegated: 'Delegated by RENORYS',
 }
 
@@ -539,15 +569,67 @@ function EnrolDialog({
  * Workspaces on that view (My Workspaces pages, both themes).
  */
 export function InventoryViewLinks({ onOpen }: { onOpen: (view: InventoryView) => void }) {
-  const { counts } = useInventoryCounts()
+  const { counts, discoveredAt } = useInventoryCounts()
   return (
-    <nav aria-label="My sites and Teams" className="flex flex-wrap gap-2" data-testid="inventory-view-links">
-      {INVENTORY_VIEWS.filter((v) => v.id !== 'all').map((v) => (
-        <Button key={v.id} variant="outline" size="sm" title={v.hint} onClick={() => onOpen(v.id)}>
-          {v.label}
-          <span className="text-muted-foreground">{counts[v.id] ?? '…'}</span>
-        </Button>
-      ))}
-    </nav>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <nav aria-label="My sites and Teams" className="flex flex-wrap gap-2" data-testid="inventory-view-links">
+        {INVENTORY_VIEWS.filter((v) => v.id !== 'all').map((v) => (
+          <Button key={v.id} variant="outline" size="sm" title={v.hint} onClick={() => onOpen(v.id)}>
+            {v.label}
+            <span className="text-muted-foreground" data-testid={`inventory-count-${v.id}`}>
+              {counts[v.id] ?? '…'}
+            </span>
+          </Button>
+        ))}
+      </nav>
+      <WorkspacesRefresh discoveredAt={discoveredAt} />
+    </div>
+  )
+}
+
+/**
+ * Refresh for the person's own workspace views and counts: their group
+ * memberships are re-read and their RENORYS workspaces that aren't verified
+ * yet are checked with Microsoft 365. Every list and count on the page reloads.
+ */
+export function WorkspacesRefresh({ discoveredAt, className }: { discoveredAt: string | null; className?: string }) {
+  const [busy, setBusy] = useState(false)
+  const [refreshedAt, setRefreshedAt] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+
+  async function run() {
+    setBusy(true)
+    setNote(null)
+    try {
+      const r = await refreshMyWorkspaces()
+      setRefreshedAt(r.refreshedAt)
+      if (r.throttled) setNote('Refreshed moments ago')
+    } catch (err) {
+      setNote(err instanceof ApiError ? err.message : 'Couldn’t refresh. Try again.')
+    } finally {
+      setBusy(false)
+      window.dispatchEvent(new Event(WORKSPACES_REFRESHED))
+    }
+  }
+
+  const stamp = refreshedAt ? `Refreshed ${when(refreshedAt)}` : discoveredAt ? `Synchronised ${when(discoveredAt)}` : null
+  return (
+    <span className={cn('flex items-center gap-1.5 text-xs text-muted-foreground', className)}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 px-2 text-primary"
+        onClick={run}
+        disabled={busy}
+        title="Check your sites, Teams and counts with Microsoft 365 again"
+        data-testid="workspaces-refresh"
+      >
+        {busy ? <Loader2 className="animate-spin" aria-hidden /> : <RefreshCw aria-hidden />}
+        Refresh
+      </Button>
+      <span role="status" aria-live="polite" data-testid="workspaces-refreshed">
+        {[stamp, note].filter(Boolean).join(' · ')}
+      </span>
+    </span>
   )
 }

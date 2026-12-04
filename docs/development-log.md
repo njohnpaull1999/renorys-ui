@@ -279,6 +279,55 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · UAT finding: My Workspaces showed a new site as "Owned by me" but not in Sites I Own
+
+- **Root cause (established before changing anything):**
+  - It was a missing inventory update after provisioning: two views read two sources, and nothing linked them at creation time.
+  - In UAT, `IT-MyTestSite-CONF` (`ws-12bc66a48c5b`) was created at 21:32. The last full listing ran at 18:52, and the site had no inventory row.
+  - The RENORYS table (All, Owned by me, Needs attention) reads RENORYS's own workspace records, so it showed the site at once.
+  - Sites I Own, the other tabs, their counts and Home's KPIs read the central inventory. A new workspace reached the inventory only at the next daily full listing, and its permissions were read by a later verification slice.
+- **Ruled out:**
+  - The list and the count use the same predicate (memory and Postgres).
+  - Type classification is right: a group-connected site is a SharePoint site.
+  - Identity matching is right: UPN and object id keys, nesting through Entra.
+  - Home's KPIs already read the inventory counts.
+  - Platform administrators already see only their own relationships.
+- **Fix (one inventory, targeted updates, no new lists):**
+  - `inventory_service.track_workspace` brings one workspace's row up to date:
+    1. finds the site in Microsoft 365 by URL (new `find` on the Graph and demo discovery providers);
+    2. writes the managed row, using the row builder now shared with discovery;
+    3. re-reads its permissions;
+    4. forgets its people's cached group memberships.
+  - It is called after:
+    - provisioning completes (`workspace_service._execute`);
+    - an owner or member is added or removed through RENORYS (`access_service._record`, which also forgets the removed person's cache);
+    - deletion and restore in Microsoft 365 (`tenant_sync`);
+    - archive transitions (`archive_service._apply`).
+  - Access requests and enrolment already re-read or update the site.
+  - **Microsoft 365 propagation:**
+    - While Microsoft 365 doesn't yet show the site or a recorded owner or member, those people are kept as provisional grants (`renorys-owner`, `renorys-member`). The stores' `replace_grants(provisional=True)` keeps the site unverified.
+    - The person sees the site, marked "Verifying with Microsoft 365", and management stays blocked.
+    - Retries run at 20 seconds, 1, 3 and 10 minutes. The last attempt accepts what Microsoft 365 shows.
+  - **Refresh:** new `POST /me/workspaces/refresh` (`workspace.view`). It re-reads the caller's memberships and updates their own RENORYS workspaces that are missing or unverified: at most 10, at most once every 20 seconds.
+  - **UI (both themes):**
+    - a compact Refresh with "Synchronised" or "Refreshed" time, on My Workspaces and in Manage Workspaces' site views;
+    - every list and count reloads on Refresh;
+    - a "Verifying with Microsoft 365" badge on rows;
+    - a caption above the RENORYS table saying what "Owned by me" is.
+  - **Views, overlap and administrator behaviour** are defined in `docs/design/site-discovery-inventory.md` §20:
+    - ownership and membership don't overlap (the highest role decides);
+    - All is their sum;
+    - Manage My Other Sites is a subset of I Own;
+    - administrators stay personal.
+- **Rejected:**
+  - Counting Sites I Own from RENORYS's records: two truths again, and it would miss sites RENORYS doesn't manage.
+  - A full discovery after every creation: tenant-wide cost for one site.
+  - Showing the site only after Microsoft 365 confirms it: the owner would see nothing, the reported defect.
+  - Granting anything from provisional grants: never, as management checks freshness.
+- **Follow-ups:**
+  - Ownership changed directly in Microsoft 365, outside RENORYS, still arrives through the rolling verification (every 10 minutes, oldest first) or the site's Verify now. There is no change feed.
+  - UAT's `IT-MyTestSite-CONF` enters the inventory on the first Refresh by one of its owners, or at the next daily listing.
+
 ### 2026-12-04 · UAT defect: access request text overflowed its table column
 
 - **Root cause:** the shadcn `TableCell` sets `whitespace-nowrap`, and a `max-w-*` on a `<td>` is ignored by table layout. The approver's question was printed inside the Site or Team cell, so long text ran across the Access column. Long unbroken text widened the whole table.
@@ -7145,6 +7194,30 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · UAT finding: My Workspaces inventory, ownership and counters
+
+- **Investigated, read-only in UAT:**
+  - workspace `ws-12bc66a48c5b` exists with owners `jp.krish@renit.co.uk` and Fiona MacLeod, and has no inventory row;
+  - last discovery 18:52, workspace created 21:32;
+  - a Graph lookup of its URL from this machine finds the site. Its permission read needs the SharePoint certificate, which only the UAT container has.
+- **Code:**
+  - API: `inventory_service`, `site_discovery` (`find`), `store/inventory` (`provisional`), hooks in `workspace_service`, `access_service`, `tenant_sync` and `archive_service`, the refresh route, and its `operation_permissions` entry.
+  - UI: `lib/api/my-workspaces.ts`, `inventory.tsx`, both themes' catalog, table and manage pages.
+  - Docs: design doc §20.
+- **Tests:**
+  - New `tests/test_inventory_tracking.py` (9 tests), covering:
+    - a new site in Sites I Own for both owners, and a Team in Teams I Own;
+    - no view for other people or the administrator;
+    - verifying while Microsoft 365 lags, and the final attempt;
+    - a site found late;
+    - added and removed members and owners;
+    - deletion;
+    - refresh scope and throttle.
+  - One new API test: every count equals its tab, All is the sum of the four, and Home's KPIs agree.
+  - API suite: 1,125 passed, 26 skipped. The type check is clean. The design check shows only the 2 existing `restore-jobs.tsx` findings.
+  - e2e: new My Workspaces test in both themes (a created site is counted at once; Refresh). The full suite gave 26 passed, 2 skipped, and the known `diagnostics.spec.ts` failure (needs Postgres).
+- **Local API:** stopping the task again left uvicorn on port 8000. I ended that local python process and restarted the API on the new code (in memory).
+
 ### 2026-12-04 · UAT defect: access request UI formatting
 
 - **Code:** `find-access.tsx`, `my-requests-page.tsx`, `notification-bell.tsx` and `e2e/tests/find-access.spec.ts`. No backend change.

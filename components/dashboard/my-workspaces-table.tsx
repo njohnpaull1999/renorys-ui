@@ -8,6 +8,7 @@ import type { Sensitivity, Workspace, WorkspaceStatus } from '@/lib/view-models'
 import { listMyWorkspaces, resolveControlGap } from '@/lib/api/client'
 import { toWorkspace } from '@/lib/api/adapters'
 import { useSectionData } from '@/hooks/use-section-data'
+import { useOnWorkspacesRefreshed } from '@/components/shared/my-workspaces/inventory'
 import { useCurrentUser } from '@/hooks/use-current-user'
 import { Button } from '@/components/ui/button'
 import { ToneBadge } from '@/components/shared/status'
@@ -70,7 +71,8 @@ export function MyWorkspacesTable({
   const [query, setQuery] = useState('')
   const [statuses, setStatuses] = useState<Set<WorkspaceStatus>>(new Set())
   const [sensitivities, setSensitivities] = useState<Set<Sensitivity>>(new Set())
-  const { items, loading } = useSectionData(listMyWorkspaces, toWorkspace, onError)
+  const { items, loading, refresh } = useSectionData(listMyWorkspaces, toWorkspace, onError)
+  useOnWorkspacesRefreshed(refresh)
   const { user } = useCurrentUser()
   const [overrides, setOverrides] = useState<Record<string, Workspace>>({})
   const [resolving, setResolving] = useState<string | null>(null)

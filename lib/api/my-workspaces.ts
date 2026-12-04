@@ -105,11 +105,29 @@ export function listMyInventory(
   return request<InventoryPage>(v1(`/me/workspaces?${params}`), { signal })
 }
 
+export interface InventoryCounts {
+  counts: Record<InventoryView, number>
+  membershipResolved: boolean
+  /** When the tenant's sites were last listed in full (the daily discovery). */
+  discoveredAt: string | null
+}
+
 export const getMyInventoryCounts = (signal?: AbortSignal) =>
-  request<{ counts: Record<InventoryView, number>; membershipResolved: boolean; discoveredAt: string | null }>(
-    v1('/me/workspaces/counts'),
-    { signal },
+  request<InventoryCounts>(v1('/me/workspaces/counts'), { signal })
+
+/**
+ * Refresh: re-reads the person's group memberships and brings their RENORYS
+ * workspaces that aren't verified yet up to date from Microsoft 365 (targeted,
+ * never a tenant scan), then returns the counts.
+ */
+export const refreshMyWorkspaces = () =>
+  request<InventoryCounts & { refreshedAt: string; checked: number; throttled: boolean }>(
+    v1('/me/workspaces/refresh'),
+    { method: 'POST' },
   )
+
+/** Dispatched on `window` after a refresh, so every list and count on the page reloads. */
+export const WORKSPACES_REFRESHED = 'renorys:workspaces-refreshed'
 
 const site = (id: string) => v1(`/me/workspaces/sites/${encodeURIComponent(id)}`)
 

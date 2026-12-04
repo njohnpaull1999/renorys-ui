@@ -88,8 +88,10 @@ import {
   InventorySiteDetail,
   ManageSourcePicker,
   isInventoryView,
+  WorkspacesRefresh,
   useInventoryCounts,
   useInventoryList,
+  useOnWorkspacesRefreshed,
   type ManageSource,
 } from '@/components/shared/my-workspaces/inventory'
 
@@ -143,11 +145,12 @@ export function ManageWorkspacePage({
     notScanned: filter === 'unscanned',
   })
 
-  const { items: workspaces, loading } = useSectionData<ApiWorkspace, ApiWorkspace>(
+  const { items: workspaces, loading, refresh: refreshWorkspaces } = useSectionData<ApiWorkspace, ApiWorkspace>(
     listWorkspaces,
     identity,
     setError,
   )
+  useOnWorkspacesRefreshed(refreshWorkspaces)
 
   const merged = useMemo(
     () => workspaces.map((w) => overrides[w.id] ?? w),
@@ -290,12 +293,15 @@ export function ManageWorkspacePage({
           </div>
 
           {inInventory ? (
-            <p className="text-xs text-muted-foreground">
-              {discoveredAt
-                ? `Sites discovered ${formatScanTime(discoveredAt)}`
-                : 'Your sites and Teams from the tenant inventory'}
-              {!inventory.membershipResolved && ' · group memberships couldn’t be read, so only direct access is shown'}
-            </p>
+            <div className="flex flex-col gap-1">
+              <p className="text-xs text-muted-foreground">
+                {discoveredAt
+                  ? `Sites discovered ${formatScanTime(discoveredAt)}`
+                  : 'Your sites and Teams from the tenant inventory'}
+                {!inventory.membershipResolved && ' · group memberships couldn’t be read, so only direct access is shown'}
+              </p>
+              <WorkspacesRefresh discoveredAt={null} className="-ml-2" />
+            </div>
           ) : (
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">

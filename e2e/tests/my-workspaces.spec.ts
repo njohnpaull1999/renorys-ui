@@ -28,8 +28,56 @@ async function openView(page: Page, label: string) {
   await expect(page.getByRole('heading', { level: 1, name: 'Manage workspaces' })).toBeVisible()
 }
 
+const ELEANOR = 'eleanor.vance@cloudaventa.onmicrosoft.com'
+const API_URL = process.env.API_URL ?? 'http://localhost:8000'
+
+async function sitesOwned(page: Page, upn: string): Promise<number> {
+  const r = await page.request.get(`${API_URL}/api/v1/me/workspaces/counts`, { headers: { 'x-polaris-user': upn } })
+  return ((await r.json()) as { counts: Record<string, number> }).counts['sites-owned']
+}
+
 test.describe('my workspaces', () => {
   test.skip(!!process.env.PRODUCTION, 'local demo identities only')
+
+  for (const theme of ['modern', 'classic'] as const) {
+    test(`${theme}: a site just created is in Sites I Own at once, and Refresh keeps it`, async ({ page }) => {
+      await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
+      const before = await sitesOwned(page, ELEANOR)
+      const name = `Inventory Check ${theme} ${Date.now()}`
+      const created = await page.request.post(`${API_URL}/api/v1/workspaces`, {
+        headers: { 'x-polaris-user': ELEANOR },
+        data: {
+          workspaceType: 'SharePoint Site', name, divisionCode: 'IT', sensitivity: 'Internal',
+          primaryOwner: ELEANOR, secondaryOwner: AMARA, personalData: 'No', aiReady: false, fileArchiving: false,
+        },
+      })
+      expect(created.status(), await created.text()).toBe(202)
+      const { id } = (await created.json()) as { id: string }
+      await expect
+        .poll(async () => {
+          const r = await page.request.get(`${API_URL}/api/v1/requests/${id}`, { headers: { 'x-polaris-user': ELEANOR } })
+          return ((await r.json()) as { status: string }).status
+        }, { timeout: 30_000 })
+        .toBe('Completed')
+
+      await page.route('**/api/v1/**', (route) =>
+        route.continue({ headers: { ...route.request().headers(), 'x-polaris-user': ELEANOR } }),
+      )
+      await page.goto('/?view=my-workspaces')
+      // No waiting for the daily discovery: the counter already includes it.
+      await expect(page.getByTestId('inventory-count-sites-owned')).toHaveText(String(before + 1))
+      await expect(page.getByTestId('renorys-workspaces-caption')).toBeVisible()
+      await page.getByTestId('workspaces-refresh').click()
+      await expect(page.getByTestId('workspaces-refreshed')).toContainText('Refreshed')
+      await expect(page.getByTestId('inventory-count-sites-owned')).toHaveText(String(before + 1))
+
+      await page.getByTestId('inventory-view-links').getByRole('button', { name: /Sites I Own/ }).click()
+      const display = `IT-${name.replace(/\s+/g, '')}-INT`
+      await expect(page.getByTestId('inventory-rows').getByRole('button', { name: new RegExp(display) })).toBeVisible()
+      // The co-owner sees it too.
+      expect(await sitesOwned(page, AMARA)).toBeGreaterThan(0)
+    })
+  }
 
   test('other sites are labelled and open read-only details with verification', async ({ page }) => {
     await asAmara(page)

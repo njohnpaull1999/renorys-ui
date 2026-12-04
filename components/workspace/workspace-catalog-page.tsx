@@ -39,6 +39,9 @@ export function WorkspaceCatalogPage({
       />
       <InventoryViewLinks onOpen={(view) => openWorkspace(null, view)} />
       <DataSourceBanner error={error} />
+      <p className="-mb-2 text-xs text-muted-foreground" data-testid="renorys-workspaces-caption">
+        Workspaces managed by RENORYS. Each one you own or co-own is also counted in Sites I Own or Teams I Own.
+      </p>
       <MyWorkspacesTable onManage={onManage} onError={setError} />
     </div>
   )

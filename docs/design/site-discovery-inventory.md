@@ -720,3 +720,70 @@ This is design only; nothing is built in this phase.
 10. The full benchmark set, then a deployment request.
 
 Everything happens on the branch `feature/site-inventory`. Nothing is pushed, merged or deployed without the user's go-ahead.
+
+## 20. My Workspaces views, counts and targeted updates (UAT finding, 4 December 2026)
+
+### 20.1 What each view holds, and how they overlap
+
+Every view and every count comes from one place: the person's grants in the central inventory (their own keys, plus every group they belong to through nesting). Each count is the number of rows in its view before search and filters. The list (`/me/workspaces`) and the count (`/me/workspaces/counts`) use the same rule.
+
+| View | Holds | Overlaps with |
+|---|---|---|
+| Sites I Own | SharePoint sites where the person's highest role is Owner (site collection administrator, Owners group, Full Control, or Microsoft 365 group owner) | Manage My Other Sites, Favourites |
+| Teams I Own | Teams where the person's highest role is Owner | Manage My Other Sites, Favourites |
+| Sites I Have Access To | SharePoint sites where the highest role is Member or Visitor | Favourites |
+| Teams I Belong To | Teams where the highest role is Member or Visitor | Favourites |
+| Manage My Other Sites | Sites and Teams the person owns that RENORYS doesn't manage. They are never enrolled automatically. | Sites or Teams I Own (it is a subset) |
+| Favourites | What the person starred, while they still have access | Any |
+| All | Every site and Team the person has access to, each counted once | All of the above |
+
+- **Ownership and membership don't overlap.** The highest role decides: an owner who is also a member is counted once, under "I Own".
+- **All** = Sites I Own + Teams I Own + Sites I Have Access To + Teams I Belong To.
+- **Home's KPIs** (Sites owned, Teams owned, Accessible) read the same counts.
+- **The RENORYS workspaces table** (All, Owned by me, Needs attention) lists the workspaces RENORYS manages and the person has a role in. Its "Owned by me" counts the RENORYS workspaces the person owns or co-owns. Each of those is also in Sites I Own or Teams I Own; that view may hold more, because it includes sites RENORYS doesn't manage.
+
+**Administrators:**
+
+- My Workspaces stays personal for platform administrators: administration never adds a grant, so it never makes a site "owned".
+- Tenant-wide lists stay in Manage Workspaces and the inventory administration views.
+- The navigation badges for certifications, violations, approvals and reviews show tenant-wide work for a platform administrator. That is administrator authority, not ownership.
+
+### 20.2 Targeted updates
+
+**Root cause of the finding:**
+
+- A workspace RENORYS created reached the inventory only at the next daily full listing.
+- Its permissions were read only by a later verification slice.
+- The RENORYS table (read from RENORYS's own records) showed it at once, but Sites I Own (read from the inventory) didn't.
+
+**What happens now:** `inventory_service.track_workspace` updates that one workspace, at once, after each of these:
+
+- RENORYS creates it;
+- RENORYS adds or removes an owner or member;
+- Microsoft 365 reports it deleted or restored;
+- its archive state changes.
+
+Each update:
+
+1. Finds the site in Microsoft 365 by URL, which confirms it exists.
+2. Writes its managed row.
+3. Re-reads its permissions.
+4. Forgets the cached group memberships of its people, so their views and counts change on their next read.
+
+No tenant-wide scan runs.
+
+Access requests already re-read the site and the requester's memberships when they complete or expire (Phase 3). Enrolment already updates the row.
+
+**While Microsoft 365 hasn't caught up:**
+
+- If the site can't be found yet, or Microsoft 365 doesn't yet show an owner or member RENORYS recorded, those people are kept as *provisional* grants (`renorys-owner`, `renorys-member`).
+- The site shows as "Verifying with Microsoft 365", and management stays blocked.
+- The workspace is re-read after 20 seconds, 1, 3 and 10 minutes. The last attempt accepts whatever Microsoft 365 shows.
+- The 10-minute verification run is the backstop.
+- Nothing is ever *granted* from the inventory.
+
+**Refresh (`POST /me/workspaces/refresh`, on My Workspaces and Manage Workspaces):**
+
+- Re-reads the person's group memberships.
+- Updates each of their RENORYS workspaces that is missing from the inventory or not verified yet (at most 10, at most once every 20 seconds).
+- Reloads every list and count on the page.

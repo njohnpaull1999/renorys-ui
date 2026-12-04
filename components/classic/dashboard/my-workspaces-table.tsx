@@ -9,6 +9,7 @@ import type { Workspace } from '@/lib/view-models'
 import { listMyWorkspaces, resolveControlGap } from '@/lib/api/client'
 import { toWorkspace } from '@/lib/api/adapters'
 import { useSectionData } from '@/hooks/use-section-data'
+import { useOnWorkspacesRefreshed } from '@/components/shared/my-workspaces/inventory'
 import { useCurrentUser } from '@/hooks/use-current-user'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -59,7 +60,8 @@ export function MyWorkspacesTable({
     certification: compact ? 'hidden' : 'hidden lg:table-cell',
   }
   const [filter, setFilter] = useState<Filter>('all')
-  const { items, loading } = useSectionData(listMyWorkspaces, toWorkspace, onError)
+  const { items, loading, refresh } = useSectionData(listMyWorkspaces, toWorkspace, onError)
+  useOnWorkspacesRefreshed(refresh)
   const { user } = useCurrentUser()
   const [overrides, setOverrides] = useState<Record<string, Workspace>>({})
   const [resolving, setResolving] = useState<string | null>(null)
