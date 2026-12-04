@@ -279,6 +279,21 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-05 · Pre-release review (unattended run): authorisation and functional fixes
+
+The 4 December brief asked for an unattended review against the Phase 1–7 requirements, then fixes, testing and release preparation. Five read-only reviews (workspace governance; access requests and inventory; identity, licensing and security; migration and archive; Copilot, agents, Power Platform and document generation) produced the requirements traceability matrix in `docs/reports/requirements-traceability.md` and the findings below. Each fix has a regression test in `services/api/tests/test_authorisation_findings.py` unless noted.
+
+- **D3, high. The older licensing allocation API went round the role rules.**
+  - What was wrong: `POST`/`PUT /entitlements/assignments` writes straight through to role assignments. A Licensing Administrator holding that role (not named in the deployment) could make their own group a module administrator, with no approval and no self-assignment check.
+  - Fix: only a licensing administrator named in the deployment (the recovery path) keeps the whole API. Anyone else may allocate *user* access only, and only to a group they don't belong to. Module administrator access goes through Role Assignments, where approval applies.
+  - Rejected: removing the API, because the Licensing page still uses it.
+- **D1, high. Workspace and Archive routes on shared routers ignored module licensing.**
+  - What was wrong: someone without Workspace Governance could read `/governance/violations`, `/governance/access`, `/governance/access-reviews` and `/governance/approvals`, sign off an access review, and use DMS. `/site-restores` ignored Archive. `/home/kpis` reported every module.
+  - Fix: DMS joins the Workspace router guard. Those governance routes and `/site-restores` get a route-level `require_module` guard and permissions in `OPERATIONS`. `/home/kpis` counts only entitled modules.
+  - The operation-map test now also checks route-level guards, and it caught eight unmapped DMS routes.
+  - Shared administration (audit, settings, features, tenant sync, policies) and notifications are unchanged.
+- **M1, high. A Migration Engineer could switch off plan approval.** `requireApproval: false` was passed through to the engine. Waiving it now needs `migration.approve` tenant-wide, because waiving approval is an approval decision.
+
 ### 2026-12-04 · UAT finding: My Workspaces showed a new site as "Owned by me" but not in Sites I Own
 
 - **Root cause (established before changing anything):**
@@ -7194,6 +7209,22 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-05 · Unattended run: review, fixes, Postgres validation, release preparation
+
+- **Started 2026-12-04 22:50.** The UAT deploy of `214611c` was verified: both images `214611c`, web 200, API `/health` ok on Postgres, `POST /me/workspaces/refresh` without a token gives 401. Production image `249c1d7` unchanged, both domains 200.
+- **Specs:** the Phase 1–7 and UAT requirement prompts were extracted from the session transcript to a scratchpad, for the reviews. Five read-only review agents produced traceability rows and findings; none changed the repository.
+- **Postgres (local docker container `polaris-bench`, PostgreSQL 16; databases `renorys_test`, `renorys_e2e` and `prod_rehearsal` created in it):**
+  - Migrating an empty database to `0024` works, and so do a downgrade to `0022` and the re-upgrade.
+  - With Postgres, the 26 previously skipped API tests run and pass (24 repository, 2 parity).
+  - The full e2e suite against an API on Postgres passes, including the `diagnostics.spec.ts` that only ever failed for want of Postgres.
+  - The identity and personalised-access specs need the demo directory synced first, because only the in-memory directory seeds itself.
+- **Production migration rehearsal:**
+  - The 4 December production dump (`prod-neondb-20261204.dump`) was restored, with pg_restore 17 from a throw-away `postgres:17` container, into the local `prod_rehearsal` database.
+  - `alembic upgrade` went from `0022` to `0024`. Every existing table kept its row count; 8 new tables were added, all empty.
+  - An isolated API on port 8001 (mock providers, Graph off, email off) read the data: 16 live of 76 workspaces (60 Deleted). The top owner's Owned by me 16 equals Sites I Own 15 plus Teams I Own 1, which equals Home. There were no errors.
+  - The production database was not touched.
+- **Commits:** listed per fix in the Decisions entry above.
+
 ### 2026-12-04 · UAT finding: My Workspaces inventory, ownership and counters
 
 - **Investigated, read-only in UAT:**
