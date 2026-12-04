@@ -279,6 +279,34 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · UAT environment for Phases 1–7 (isolated Container Apps)
+
+- **What:**
+  - `deploy/uat/`: `Dockerfile.web`, `deploy-uat.sh` and `README.md` (configuration, deploy, rollback, teardown).
+  - The script builds both images in the existing ACR from a clean `git archive` of a commit.
+  - It runs them as two new Container Apps, `ca-renorys-uat-api` and `ca-renorys-uat-web`, in the existing environment `cae-polapi-perrm346wmhua`. The apps scale to zero.
+  - The API uses a separate `renorys_uat` database on the existing Neon server.
+- **Why:**
+  - The user authorised a controlled UAT deployment, isolated from production.
+  - Production's deploy workflows only run on `master`, and the Vercel project would have built the branch against production's settings. Building in Azure from the local commit needs no push, and no production pipeline or Vercel deployment runs.
+- **Why a plain uvicorn Container App, not a second Function App:**
+  - The Functions image binds a queue trigger to `api-migration-status`. A second reader would steal production's status events, the same failure as the 2026-09-27 stale-container incident.
+  - The Functions image also runs timers.
+  - Under uvicorn, the queue consumer starts only when the engine can receive, and UAT has no queue configured.
+- **Left out of UAT on purpose:**
+  - the queue, the Event Grid topic and the Azure Files migration accounts;
+  - Microsoft 365 Archive;
+  - the mail sender, so no email can reach business owners;
+  - Foundry agent creation;
+  - `ADMIN_TOKEN` and any acting-user override.
+- **Rejected:**
+  - A Vercel preview: it would use production's env, and it can't be configured without Vercel access in this session.
+  - A Neon branch of production: UAT would be seeded with production data.
+  - A new app registration: it would need fresh consent. One SPA redirect URI on the existing registration grants nothing.
+- **Follow-ups:**
+  - Test users have no Microsoft 365 licences, and the tenant has no spare SharePoint or Teams seats. Opening a site after "access granted" needs a licence, which needs the owner's approval to buy.
+  - Remove UAT with the README's teardown when testing ends.
+
 ### 2026-12-04 · Phase 7 (stage 2): Identity, Roles & Licensing UI, permission-driven controls, report
 
 **What changed**
