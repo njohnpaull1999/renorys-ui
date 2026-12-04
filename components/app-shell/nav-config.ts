@@ -70,7 +70,10 @@ export interface NavGroup {
 export const navGroups: NavGroup[] = [
   {
     id: 'top',
-    items: [{ id: 'home', label: 'Home', icon: I.home }],
+    items: [
+      { id: 'home', label: 'Home', icon: I.home },
+      { id: 'my-requests', label: 'My Requests & Approvals', icon: I.approval },
+    ],
   },
   {
     id: 'workspaces',

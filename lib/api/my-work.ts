@@ -1,0 +1,44 @@
+import { request, v1 } from '@/lib/api/client'
+
+/**
+ * My Requests and My Approvals across modules (`/me/requests`, `/me/approvals`):
+ * one list, one status vocabulary. Deciding still happens on each module's
+ * page; `view` says which.
+ */
+
+export type WorkStatus =
+  | 'Draft'
+  | 'Blocked'
+  | 'Awaiting Approval'
+  | 'More Information Requested'
+  | 'Approved'
+  | 'Provisioning'
+  | 'Completed'
+  | 'Failed'
+  | 'Rejected'
+  | 'Cancelled'
+  | 'Expired'
+
+export interface WorkItem {
+  id: string
+  module: 'workspace' | 'environments' | 'migration'
+  type: string
+  title: string
+  status: WorkStatus
+  /** The module's own word for it, when different. */
+  moduleStatus: string
+  requester: string | null
+  createdAt: string | null
+  updatedAt: string | null
+  /** The page that acts on it. */
+  view: string
+  canDecide: boolean
+  detail: string | null
+  open: boolean
+}
+
+export const getMyRequests = (signal?: AbortSignal) =>
+  request<{ items: WorkItem[]; open: number }>(v1('/me/requests'), { signal })
+
+export const getMyApprovals = (signal?: AbortSignal) =>
+  request<{ items: WorkItem[]; count: number }>(v1('/me/approvals'), { signal })

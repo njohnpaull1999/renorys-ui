@@ -57,7 +57,7 @@ const MODULE_HOME: Record<ModuleId, ModuleHome> = {
       { key: 'teamsOwned', label: 'Teams I own or manage', icon: I.people, tone: 'info', view: 'my-workspaces', inventoryView: 'teams-owned' },
       { key: 'accessible', label: 'Workspaces I can access', icon: I.workspaces, tone: 'neutral', view: 'my-workspaces', inventoryView: 'all' },
       { key: 'pendingApprovals', label: 'Pending approvals', icon: I.approval, tone: 'warning', view: 'approvals' },
-      { key: 'myRequests', label: 'My requests', icon: I.approval, tone: 'neutral', view: 'approvals' },
+      { key: 'myRequests', label: 'My requests', icon: I.approval, tone: 'neutral', view: 'my-requests' },
       { key: 'certificationsDue', label: 'Certifications due', icon: I.certification, tone: 'governance', view: 'certifications' },
       { key: 'reviewsDue', label: 'Access reviews due', icon: I.accessReview, tone: 'governance', view: 'access-reviews' },
       { key: 'violations', label: 'Policy violations', icon: I.violation, tone: 'danger', view: 'policy-violations' },

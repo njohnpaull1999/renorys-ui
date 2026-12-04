@@ -279,6 +279,51 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · Phase 4: governance integration, central My Requests & Approvals
+
+**What changed**
+
+- **Access reviews see requested access:**
+  - `access_request_service.granted_by_workspace` lists access added through Find & Request Access that still stands, by RENORYS workspace: person, group, levels, approvers, granted and expiry dates, justification;
+  - `governance_service.access_reviews` adds the reason "N access requests granted since the last review", makes the review Due again when access was granted after the last sign-off, and returns `requestedAccess`;
+  - the sign-off dialog lists the grants.
+  - Certifications read live workspace membership (`useLiveSites`), so the same access appears there without change.
+- **Central My Requests & Approvals** (`app/services/my_work_service.py`, `GET /me/requests`, `GET /me/approvals`, shared router):
+  - reads each module's own requests through the functions its pages already use: workspace requests, access requests, enrolment requests, Power Platform environment requests and migrations;
+  - lists only modules the caller is entitled to;
+  - maps each module's statuses onto one vocabulary: Draft, Blocked, Awaiting Approval, More Information Requested, Approved, Provisioning, Completed, Failed, Rejected, Cancelled, Expired. Approved (decided), Provisioning (being made), Completed (verified) and Failed mean the same in every module, and the module's own word stays available.
+  - Approvals include only what the person may decide by that module's own rule (`canDecide`, module administrator for environments, migrations and enrolment). Deciding still happens on the module's page.
+  - One module failing never empties the list.
+- **Web, both themes:** a "My Requests & Approvals" page under Home (tabs, counts, an Open/Decide button per row that goes to the module's page). Home's workspace "My requests" figure opens it.
+- **Entra group authority checked, unchanged:**
+  - `group_members.directory_group_refusal` already stops a workspace owner editing a shared Entra group they don't own;
+  - Find & Request Access only ever adds people to the site's own SharePoint groups or its own Microsoft 365 group, never to a shared Entra group.
+- **Tests:**
+  - `tests/test_my_requests.py` (5): cross-module lists, owner-only approvals, no self-approval in the list, enrolment for administrators only, entitlement filtering under enforcement, access reviews with requested access and accountability trimming;
+  - `e2e/tests/my-requests.spec.ts`.
+
+**Why**
+
+Phase 4 asks for:
+
+- integration with Access Reviews and Certifications, reusing the existing engines with no duplicates;
+- ownership that doesn't grant authority over shared Entra groups;
+- central My Requests and My Approvals with consistent statuses.
+
+**Alternatives rejected**
+
+- A shared request table for every module: a migration of five stores for a read-only view. Aggregating at read time keeps each module's rules where they are.
+- Deciding from the central page: it would duplicate five modules' decision dialogs and checks.
+
+**Not changed, already covered by the existing engines for RENORYS workspaces:**
+
+- Policy Violations, Unique Permissions (permission scans), nested Entra group explorer, SharePoint group management, Information Barriers, sensitivity labels, external sharing, PII/GDPR answers, lifecycle (archive, certification) and audit.
+- Sites RENORYS doesn't manage are shown, verified and requestable, but not governed by those engines until enrolled. That is deliberate: specification 12.4 forbids auto-enrolment.
+
+**Follow-ups**
+
+- Turning an approved enrolment (`onboarding`) into a managed workspace (template, policies) is an administrator action still to be built.
+- Policy Violations has no rule for access requests yet; for example, Failed for more than N days could become one.
 ### 2026-12-03 · Phase 3: Find & Request Access with owner approval and verified provisioning
 
 **What changed**
@@ -6779,6 +6824,21 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · Phase 4: governance integration (auto-proceed after Phase 3)
+
+- **Committed Phase 3** locally (`2dbcdbf`). Removed the `test-results/` folder a Playwright run from the wrong folder had created at the repo root.
+- **Backend:**
+  - new `app/services/my_work_service.py`, `tests/test_my_requests.py`;
+  - changed `app/services/access_request_service.py` (`granted_by_workspace`), `app/services/governance_service.py` (requested access in reviews), `app/api/routes/governance.py` (`requestedAccess`) and `app/api/routes/home.py` (`/me/requests`, `/me/approvals`).
+- **Web:**
+  - new `lib/api/my-work.ts`, `components/shared/my-work/my-requests-page.tsx`, `e2e/tests/my-requests.spec.ts`;
+  - changed both `nav-config.ts`, `components/shared/views.tsx`, `components/shared/home/personal-home.tsx`, `lib/api/governance.ts` and `components/shared/governance/access-reviews-page.tsx`.
+- **Local only:** restarted the local API. Screenshotted My Requests & Approvals in both themes as Tom and gov.admin; no API errors.
+- **Checks:**
+  - API suite: 1,045 passed, 25 skipped;
+  - `tsc`: clean;
+  - e2e: `my-requests`, `find-access`, `manage-workspace` and `my-workspaces` (9) pass.
+- **Not done:** no Azure, Microsoft 365, permission or deployment changes. Nothing pushed.
 ### 2026-12-03 · Phase 3: Find & Request Access (auto-proceed after Phase 2)
 
 - **Committed Phase 2** locally (`363dcce`). The stash's two older bench scripts, which measured the closure-table design, were left untracked; they are also still in `stash@{0}`.

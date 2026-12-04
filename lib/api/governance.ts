@@ -120,6 +120,19 @@ export interface AccessReviewItem extends WorkspaceRef {
   /** Why "No changes needed" / "Access removed" can't be chosen yet (guests or
    *  external sharing on an internal-only site), or null. */
   signOffBlock?: string | null
+  /** Access added through Find & Request Access that still stands: reviewed like any other access. */
+  requestedAccess?: RequestedAccess[]
+}
+
+export interface RequestedAccess {
+  requestId: string
+  person: string
+  access: string
+  levels: string[]
+  approvedBy: string[]
+  grantedAt: string | null
+  expiresAt: string | null
+  justification: string | null
 }
 
 export interface AccessRow extends WorkspaceRef {

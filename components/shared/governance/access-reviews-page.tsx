@@ -110,6 +110,19 @@ function SignOffDialog({
             ))}
           </ul>
         )}
+        {item?.requestedAccess && item.requestedAccess.length > 0 && (
+          <div className="flex flex-col gap-1" data-testid="requested-access">
+            <span className="text-xs font-medium text-foreground">Access granted through access requests</span>
+            <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
+              {item.requestedAccess.map((g) => (
+                <li key={g.requestId}>
+                  <span className="text-foreground">{g.person}</span> · {g.access} ({g.levels.join(', ')}) · approved by{' '}
+                  {g.approvedBy.join(', ') || '—'} · {g.expiresAt ? `until ${g.expiresAt.slice(0, 10)}` : 'no end date'}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {item?.signOffBlock && (
           <p className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
              data-testid="sign-off-blocked">

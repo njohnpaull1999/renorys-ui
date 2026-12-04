@@ -1,0 +1,145 @@
+'use client'
+
+/**
+ * My Requests & Approvals (both themes): everything the person has asked for
+ * and everything waiting on their decision, across the modules they're
+ * entitled to, in one status vocabulary. Each row opens the module's own page,
+ * where the decision is made through that module's checks.
+ */
+
+import { useState } from 'react'
+import { ArrowRight } from 'lucide-react'
+
+import { getMyApprovals, getMyRequests, type WorkItem, type WorkStatus } from '@/lib/api/my-work'
+import { Button } from '@/components/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { StatusIndicator, type Tone } from '@/components/shared/status'
+import type { Navigate } from '@/components/shared/views'
+import {
+  EmptyNote,
+  Figure,
+  GovernancePage,
+  LoadingRows,
+  RefreshButton,
+  WithTip,
+  formatWhen,
+  shortUpn,
+  useLoad,
+} from '@/components/shared/governance/kit-page'
+
+const tone: Record<WorkStatus, Tone> = {
+  Draft: 'neutral',
+  Blocked: 'danger',
+  'Awaiting Approval': 'warning',
+  'More Information Requested': 'warning',
+  Approved: 'info',
+  Provisioning: 'info',
+  Completed: 'success',
+  Failed: 'danger',
+  Rejected: 'danger',
+  Cancelled: 'neutral',
+  Expired: 'neutral',
+}
+
+const moduleName: Record<WorkItem['module'], string> = {
+  workspace: 'Workspaces',
+  environments: 'Environments',
+  migration: 'Migration',
+}
+
+function WorkTable({ items, navigate, approvals }: { items: WorkItem[]; navigate: Navigate; approvals: boolean }) {
+  return (
+    <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Request</TableHead>
+            <TableHead className="hidden sm:table-cell">Module</TableHead>
+            <TableHead>Status</TableHead>
+            {approvals && <TableHead className="hidden md:table-cell">Requested by</TableHead>}
+            <TableHead className="hidden md:table-cell">Updated</TableHead>
+            <TableHead className="text-right">
+              <span className="sr-only">Open</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.map((i) => (
+            <TableRow key={`${i.type}:${i.id}`}>
+              <TableCell className="max-w-sm">
+                <span className="block truncate font-medium">{i.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {i.type}
+                  {i.detail ? ` · ${i.detail}` : ''}
+                </span>
+              </TableCell>
+              <TableCell className="hidden sm:table-cell">{moduleName[i.module] ?? i.module}</TableCell>
+              <TableCell>
+                {i.moduleStatus !== i.status ? (
+                  <WithTip tip={`${moduleName[i.module]}: ${i.moduleStatus}`}>
+                    <StatusIndicator tone={tone[i.status] ?? 'neutral'}>{i.status}</StatusIndicator>
+                  </WithTip>
+                ) : (
+                  <StatusIndicator tone={tone[i.status] ?? 'neutral'}>{i.status}</StatusIndicator>
+                )}
+              </TableCell>
+              {approvals && <TableCell className="hidden md:table-cell">{shortUpn(i.requester)}</TableCell>}
+              <TableCell className="hidden tabular-nums md:table-cell">{formatWhen(i.updatedAt)}</TableCell>
+              <TableCell className="text-right">
+                <Button size="sm" variant={approvals ? 'default' : 'outline'} onClick={() => navigate(i.view)}>
+                  {approvals ? 'Decide' : 'Open'} <ArrowRight className="size-4" />
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}
+
+export function MyRequestsPage({ navigate }: { navigate: Navigate }) {
+  const requests = useLoad(getMyRequests)
+  const approvals = useLoad(getMyApprovals)
+  const [tab, setTab] = useState<'requests' | 'approvals'>('requests')
+  const reload = () => {
+    requests.reload()
+    approvals.reload()
+  }
+  const mine = requests.data?.items ?? []
+  const waiting = approvals.data?.items ?? []
+  const current = tab === 'requests' ? requests : approvals
+
+  return (
+    <GovernancePage
+      title="My Requests & Approvals"
+      description="What you’ve asked for and what’s waiting on your decision, across every module you use."
+      actions={<RefreshButton onClick={reload} loading={requests.loading || approvals.loading} />}
+      error={requests.error ?? approvals.error}
+      testId="my-requests-page"
+    >
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Figure label="Open requests" value={requests.data ? requests.data.open : null} />
+        <Figure label="Waiting on you" value={approvals.data ? approvals.data.count : null} tone="governance" />
+        <Figure
+          label="Failed"
+          value={requests.data ? mine.filter((i) => i.status === 'Failed').length : null}
+          tone="danger"
+          tip="Approved, but the change couldn’t be made or verified. Open it to see why."
+        />
+      </div>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as 'requests' | 'approvals')}>
+        <TabsList>
+          <TabsTrigger value="requests">My requests</TabsTrigger>
+          <TabsTrigger value="approvals">My approvals{approvals.data ? ` (${approvals.data.count})` : ''}</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {current.loading && !current.data && <LoadingRows rows={3} />}
+      {tab === 'requests' && requests.data && mine.length === 0 && <EmptyNote>You haven’t requested anything yet.</EmptyNote>}
+      {tab === 'approvals' && approvals.data && waiting.length === 0 && <EmptyNote>Nothing is waiting on your decision.</EmptyNote>}
+      {tab === 'requests' && mine.length > 0 && <WorkTable items={mine} navigate={navigate} approvals={false} />}
+      {tab === 'approvals' && waiting.length > 0 && <WorkTable items={waiting} navigate={navigate} approvals />}
+    </GovernancePage>
+  )
+}
