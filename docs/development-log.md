@@ -7155,6 +7155,12 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
     - `diagnostics.spec.ts`: the known environmental failure.
     - `create-workspace.spec.ts`: "A workspace already exists". The long-running in-memory API still held the site from an earlier run.
 - **Local API:** stopping the background task left its uvicorn child (a local python process) on port 8000. I stopped that process and restarted the API with fresh in-memory state. `create-workspace.spec.ts` then passed 4 of 4.
+- **Commit:** `17ac131` (local; not pushed or merged).
+- **UAT deploy:**
+  - `deploy/uat/deploy-uat.sh` built `renorys-uat-api:17ac131` and `renorys-uat-web:17ac131` (ACR runs `db3p` and `db3q`) and updated both Container Apps.
+  - The web returns 200. API `/health` is ok (Postgres, Graph). An access-requests call without a token gets 401.
+  - Enforcement configuration is unchanged.
+- **Production:** the Function App is still on image `249c1d7`, and `polaris.renit.co.uk` and `renorys.renit.co.uk` return 200. Nothing changed.
 
 ### 2026-12-04 · UAT findings: multiple role assignment, unassigned modules visible
 

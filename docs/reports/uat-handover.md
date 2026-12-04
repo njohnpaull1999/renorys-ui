@@ -3,7 +3,8 @@
 > **Update, 4 December 2026 (UAT findings):**
 > - **Entitlement enforcement is now ON in UAT.** People see and can call only what their roles grant. Platform administrators are unaffected.
 > - The Assign Role dialog now assigns several roles at once, each at its own scope.
-> - UAT runs commit `0cbe2b2`.
+> - Access request defect fixed: the approver's question, rejection reasons and history now sit in a full-width section under the request row and wrap. The row stays compact.
+> - UAT runs commit `17ac131`.
 
 **Date:** 4 December 2026.
 
