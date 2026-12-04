@@ -339,6 +339,16 @@ The 4 December brief asked for an unattended review against the Phase 1–7 requ
   - Fix: while entitlements are enforced, a SharePoint-to-SharePoint migration from someone without `migration.execute` over the destination is saved as Awaiting approval, and nothing is sent to the engine. It appears in My Approvals for engineers who may execute there. New `POST /migrations/{id}/start` (`migration.execute`) sends it to the engine. Cancelling a held request ends it at once, without the engine. Both themes show Start (to engineers) and Cancel on such a row.
   - Without enforcement (production today) owners run their own migrations as in Phases 1–6. Holding them would stop every owner's migration in production, because everyone then holds only Requester permissions. This is recorded as a release decision for when enforcement is switched on.
   - No schema change: `AwaitingApproval` is already an allowed status (migration `0008`).
+- **B5. Blob archive storage failed open.**
+  - With `BLOB_ARCHIVE_ACCOUNTS` empty, anyone allowed to choose storage could name any account the app identity can write to.
+  - Fix: an empty list now refuses ("No archive storage accounts are approved"). Neither UAT nor production sets it, so Blob Move stays unavailable there until approved accounts are configured. This is a release checklist item. Non-administrators were already refused without a default.
+- **B3. A former archiver could bring files back.** Having archived a file was standing permission to rehydrate it. It now needs a current role on the site (or the restore permission). Not done: unique item permissions are still neither captured at archive nor reapplied at rehydrate. A file comes back with its folder's permissions. This is recorded as an outstanding requirement.
+- **Reviewed, not changed:**
+  - B4: members can list their sites' archived files. They can open and rehydrate them by design, as they could the originals.
+  - B6: integrity is checked by size before an original is removed.
+  - B7: no job recovery after a restart.
+  - B8: the restores route guard was added in the first batch (D1).
+  - All are recorded in the traceability matrix.
 
 ### 2026-12-04 · UAT finding: My Workspaces showed a new site as "Owned by me" but not in Sites I Own
 
@@ -7276,6 +7286,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **Access requests batch:** A1 (counts), A2 (approver comment), A3 (inventory after group changes), A5 (Q&A audit) and A6 (retry authority). There are 5 new tests. API suite 1,141 passed, 26 skipped. tsc clean.
 - **UAT deploy of `4c2814c`** (security batches 1–2, AI, workspace): both images `4c2814c`, API `/health` ok on Postgres, web 200. Production image `249c1d7` unchanged, both domains 200.
 - **Migration batch:** M2 (requested migrations wait for an engineer; Start and Cancel in both themes), with 1 new test. API suite 1,143 passed, 26 skipped. tsc clean.
+- **Blob batch:** B5 (fail closed) and B3 (former archiver). The blob test fixture now approves its test account explicitly, because an empty list is no longer accepted. There are 2 new tests. Checked by setting names only: neither UAT nor production defines `BLOB_ARCHIVE_ACCOUNTS`.
 - **Commits:** listed per fix in the Decisions entry above.
 
 ### 2026-12-04 · UAT finding: My Workspaces inventory, ownership and counters
