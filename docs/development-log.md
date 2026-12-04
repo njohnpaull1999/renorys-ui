@@ -309,6 +309,14 @@ The 4 December brief asked for an unattended review against the Phase 1–7 requ
   - Fix: the directory export, licence consumption, identity audit and directory refresh need `platform.identity.view` tenant-wide. The assignments list shows a division viewer only assignments within their scopes.
   - Looking people and groups up stays open at division scope, because assigning a role needs it and Entra ID has no division boundary on people.
   - Rejected: hiding the whole directory from division administrators, which would make delegated assignment unusable.
+- **AI1, high. Demo agents were seeded into a live tenant.**
+  - What was wrong: on first read of an empty agent store, five demo agents (CloudAventa names, a real-looking HR Policies site) were saved, in UAT and production alike. The registry dropped their demo flag, so "HR Policy Assistant" raised a CP-009 finding on the live Copilot Policy Violations page, and its knowledge URL fed the oversharing map.
+  - Fix: `agents_service.demo_allowed` means demo mode or no Microsoft credentials. Seeding happens only then. Demo agents already stored are neither listed nor discovered into the registry in a live deployment, so they raise no findings.
+  - Follow-up (data, not done): the five `agt-demo-*` records stay in the UAT store, hidden. Deleting them is a business-data operation for the user to approve.
+- **AI2, high. Copilot Notebooks and retention showed invented data in live mode.**
+  - What was wrong: Microsoft offers no API for either, yet the sampler always filled them, so the Notebooks page listed fake notebooks with owners and labels and never showed its "Not available from Microsoft yet" card.
+  - Fix: only parts that *could* be read live but currently aren't (permission pending, not synced) are sampled, as the user asked earlier, and still under the "Sample data" banner. Notebooks, notebook counts and retention are never sampled.
+  - `test_copilot_live.py`: one assertion that the notebooks were sampled was removed in favour of a new test asserting the opposite. This was a deliberate change.
 
 ### 2026-12-04 · UAT finding: My Workspaces showed a new site as "Owned by me" but not in Sites I Own
 
@@ -7241,6 +7249,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - The production database was not touched.
 - **Security batch 1 (`56efe6b`):** D3, D1 and M1, with 3 regression tests and the operation-map test extended. API suite 1,127 passed, 26 skipped.
 - **Security batch 2:** D2 (seats taken by viewing a user), D4 (widening an assigned role), D5 (own-scope delegation, delegated self-assignment) and D6 (division viewers and tenant-wide reports). There are 4 new regression tests, and 3 `test_rbac.py` tests were updated to the deliberately changed rule. API suite 1,132 passed, 26 skipped.
+- **AI batch:** AI1 (no demo agents in a live tenant) and AI2 (no invented notebooks or retention). There are 2 new tests and 1 test was changed to the new rule. API suite 1,134 passed, 26 skipped.
 - **Commits:** listed per fix in the Decisions entry above.
 
 ### 2026-12-04 · UAT finding: My Workspaces inventory, ownership and counters
