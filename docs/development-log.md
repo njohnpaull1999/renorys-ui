@@ -279,6 +279,65 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · Phase 6: commercial licensing hardening, security regression
+
+**What changed**
+
+- **Seat allocation policy** (`app/services/licence_seats.py`, `entitlement_service`):
+  - `seatPolicy` is either `report` (the default, unchanged behaviour: count and flag) or `enforce` (a person holds a seat from first use; when the seats are full, the module is refused with a "no seat available" message);
+  - one record per module (`licence-seats`), changed only by compare-and-set; new `create` (insert-if-absent) on both record stores, so the first record can't be overwritten by a racing replica;
+  - release paths:
+    - at the person's next check, once no longer entitled (verified membership only, audited);
+    - when the account is disabled;
+    - **Reclaim seats** (refuses to run when any group couldn't be read in full);
+    - an administrator frees one person's seat;
+  - platform administrators take no seat.
+  - New endpoints: `POST /entitlements/seats/reclaim` and `/seats/release`. `seatPolicy` and per-module `held` are returned on `/entitlements/licence`; `noSeat` on `/me/entitlements`.
+  - Web: an "Enforce seat limits" switch and a Reclaim seats button on Tenant Licensing; seats shown as "N of M held".
+- **Break-glass never bypasses commercial licensing:**
+  - break-glass already granted only licensed, unexpired modules;
+  - now seat limits also stay in force during break-glass (`Config.seats_enforced`), and the module guard still checks during break-glass when seats are enforced;
+  - the banner says so.
+- **Disabled accounts:**
+  - `resolve` checks `accountEnabled`; a disabled account gets no module (platform administrators included) and its seats are freed;
+  - the licence report reads `accountEnabled` on transitive members (no new permission: `User.Read.All` is already held) and excludes disabled accounts from consumption.
+- **Docs** (`docs/design/licensing-operations.md`):
+  - `GOVERNANCE_ADMINS` operating rules;
+  - seat policy, and the commercial decisions still outstanding;
+  - break-glass bounds; a recovery table;
+  - the production signing key as a separate REN-IT release requirement (`TRUSTED_KEYS` is empty; never generate or store the private key in the customer app, tenant or repository);
+  - live CloudAventa tests not yet run.
+  - `config.py` now points to that runbook instead of a missing file.
+- **Tests:**
+  - `tests/test_licence_seats.py` (14): policy, last seat, concurrency (20 racing claims → 1), release on leaving, no release on failed checks, reclaim, admin separation, break-glass bounds, disabled accounts;
+  - `tests/test_security_regression.py` (3): every plain GET of every module router is 403 without the module; licensing administration isn't reachable by module users; seats over HTTP;
+  - `test_access_requests.py`: ID substitution on every access-request action.
+- **e2e:** `create-workspace.spec.ts` had been stale since Section 10 / Phase 2a. The tenant dashboard is the platform administrator's Home, and Recent workspaces lists only the caller's own. Updated: the dashboard test signs in as the platform administrator; the create tests start from the Create workspace page as an ordinary requester (so segregation of duties still holds); the inventory check goes through the API.
+
+**Why**
+
+Phase 6 asks for:
+
+- licence validation; group entitlements; seat quantities per an allocation policy;
+- disabled users; cache invalidation;
+- recovery that never bypasses commercial licensing;
+- documentation of `GOVERNANCE_ADMINS`, recovery and the signing key;
+- a security and performance regression.
+
+**Alternatives rejected**
+
+- Enforcing seats by default: that is a REN-IT commercial decision, so the default stays `report`.
+- Counting seats from group membership at sign-in time (no stored holders): with more people entitled than seats, who gets in would change from request to request.
+- A new table for seats: the record store with compare-and-set gives the same guarantee without a migration.
+
+**Follow-ups**
+
+- REN-IT decisions:
+  - the default seat policy;
+  - whether module administrators and platform administrators take seats;
+  - the production key release.
+- The live CloudAventa tests listed in the runbook, section 7.
+- `diagnostics.spec.ts` needs a Postgres-backed API (it passes in CI, not against a local in-memory API).
 ### 2026-12-04 · Phase 5: module licensing, personalisation and resource authorisation across modules
 
 **What changed**
@@ -6865,6 +6924,25 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · Phase 6: commercial licensing hardening and security regression (auto-proceed after Phase 5)
+
+- **Committed Phase 5** locally (`dc3a0a2`).
+- **Backend:**
+  - new `app/services/licence_seats.py`;
+  - changed `app/services/entitlement_service.py`, `app/api/routes/entitlements.py`, `app/store/records.py` (`create`), `app/domain/entitlements.py` (`no_seat`), `app/domain/group_members.py` (`enabled`), `app/providers/workspace_access.py` (`accountEnabled` on transitive members), `app/config.py` (doc path).
+- **Tests:** new `tests/test_licence_seats.py`, `tests/test_security_regression.py`; changed `tests/test_access_requests.py`.
+- **Web:** `lib/api/entitlements.ts`, `components/shared/governance/licensing-page.tsx`; e2e `create-workspace.spec.ts`.
+- **Docs:** `docs/design/licensing-operations.md` (`GOVERNANCE_ADMINS`, seats, recovery, signing key, live tests).
+- **Local only:**
+  - restarted the local API twice (the second time for a clean in-memory state after an e2e run left a workspace behind);
+  - measured p50/p95 latency of eight personal endpoints for three identities (all under 6 ms locally).
+- **Checks:**
+  - API suite: 1,070 passed, 25 skipped;
+  - `tsc`: clean;
+  - ruff: findings in new code fixed; the remaining findings are older;
+  - `check:design`: 2 pre-existing warnings in `restore-jobs.tsx`;
+  - full e2e: 15 passed, 2 skipped, 1 failed (`diagnostics` expects Postgres storage; environmental).
+- **Not done:** no Azure, Microsoft 365, permission or deployment changes. No production signing key generated or stored. Production enforcement not enabled. Nothing pushed.
 ### 2026-12-04 · Phase 5: module authorisation (auto-proceed after Phase 4)
 
 - **Committed Phase 4** locally (`901df65`).

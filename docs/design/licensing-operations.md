@@ -1,11 +1,12 @@
 # RENORYS licensing: issuing licences, administrators and recovery
 
-This runbook is for REN-IT and for customer platform operators. It covers four things:
+This runbook is for REN-IT and for customer platform operators. It covers:
 
 - how the tenant licence is issued and verified;
-- who may administer licensing;
-- how enforcement is switched on;
-- how to recover if switching it on locks people out.
+- who may administer licensing (including `GOVERNANCE_ADMINS`);
+- how enforcement and seat limits are switched on;
+- how to recover if switching it on locks people out;
+- what a module licence lets someone do (section 6).
 
 ## 1. Licence modes
 
@@ -38,6 +39,8 @@ Issuing a licence, using `services/api/scripts/renorys_licence.py`:
 
 To rotate the signing key, add the new key id to `TRUSTED_KEYS` while keeping the old one, re-issue licences, and remove the old key in a later release.
 
+**Production signing key: a separate REN-IT release requirement.** The REN-IT production key pair is generated and held by REN-IT outside every customer system. Its private key is never generated in, stored in, or passed through the customer application, the customer tenant (including its Key Vault) or this Git repository. Only its *public* key is added to `TRUSTED_KEYS`, in a REN-IT release. Until that release, `TRUSTED_KEYS` is empty (tests inject their own throwaway keys), so a commercial deployment can't verify any licence and licenses nothing: that is a release blocker, not something to work around in a deployment.
+
 ## 3. Administrator roles
 
 | Role | Granted by | Scope |
@@ -49,6 +52,16 @@ To rotate the signing key, add the new key id to `TRUSTED_KEYS` while keeping th
 | Module user | An assignment with the role "User" | The module's self-service pages, limited by resource permissions. |
 
 Resource roles (workspace owner, member and visitor, and delegated resource manager) come from Microsoft 365 permissions and from RENORYS ownership records, not from licensing.
+
+### `GOVERNANCE_ADMINS`
+
+- A comma-separated list of UPNs, set in the API's deployment settings (for example an Azure Container Apps environment variable). It can't be changed from inside RENORYS.
+- These people are platform administrators: every *licensed* module and all of Administration. They never get an unlicensed module: the signed licence bounds them like everyone else.
+- They don't take seats (section 4), so a full module never locks out the people who recover it.
+- Keep the list short: two or three named people, using cloud-only accounts with phishing-resistant MFA. Don't use shared accounts or service accounts.
+- A disabled account in the list gets nothing. RENORYS checks `accountEnabled` before granting anything.
+- Changing the list takes effect when the revision restarts. Record each change, as for break-glass.
+- With no list configured (local runs only), Settings-style administration is open to any signed-in user. Production must set it.
 
 ## 4. Switching enforcement on
 
@@ -64,12 +77,32 @@ Enforcement stays off in existing environments until security and regression tes
 
 Enforcement is switched on only if every check passes. Every change is recorded in the entitlement audit, under Administration → Licensing & Entitlements → Audit.
 
+### Seat limits (allocation policy)
+
+Seats are set per module by the signed licence. A licensing administrator chooses how they are applied (Tenant Licensing → **Enforce seat limits**, stored as `seatPolicy`):
+
+| Policy | Behaviour |
+|---|---|
+| `report` (the default) | Seats are counted on Licensed Users (each person once per module, however many groups grant it). Going over is flagged as "Over licence"; no one loses access. |
+| `enforce` | A person holds a seat of a module from the first time they use it. When every seat is held, anyone else entitled through a group is refused that module with a "no seat available" message, until a seat is released. |
+
+- **Allocation:** first come, first served. One record per module (`app_records`, kind `licence-seats`) lists the holders. Every change is a compare-and-set on its version, so two replicas can't hand out the last seat twice.
+- **Release:** a seat is released when the holder is found no longer entitled at their next check (the release is audited); when their account is disabled; when an administrator runs **Reclaim seats** (which checks every assigned group, and does nothing if any group couldn't be read in full); or when an administrator frees one person's seat (`POST /entitlements/seats/release`).
+- **Not counted:** platform administrators, and disabled accounts.
+- **Failures:** if seats can't be read, the module is refused for that request and checked again within 15 seconds. A seat is never assumed, and never released because a check failed.
+- Seat limits apply only while enforcement is on (or suspended by break-glass, below).
+
+> **Commercial decision outstanding:** whether customer deployments ship with `report` or `enforce`, whether module administrators should hold a seat (they currently do), and whether platform administrators should (they currently don't), are REN-IT commercial decisions. The default stays `report` until REN-IT decides.
+
 ## 5. Recovery (break-glass)
 
 Use this procedure if enforcement locks out the people who need access, for example when a group is deleted, or an assignment is mis-set and no licensing administrator can sign in.
 
 1. An Azure operator with rights over the RENORYS API container app sets `RENORYS_ENTITLEMENTS_BREAK_GLASS=true` and restarts the revision. This needs Azure access, not RENORYS access, so it can't be done from inside RENORYS.
-2. RENORYS then treats enforcement as **off** for everyone:
+2. RENORYS then stops applying **group assignments**, and everyone gets the modules the licence covers. Emergency recovery never bypasses commercial licensing:
+   - only modules in the verified licence are available. With an invalid or missing commercial licence, nothing is available, to platform administrators too;
+   - expired modules (past their grace period) stay unavailable;
+   - seat limits still apply when the seat policy is `enforce`. Platform administrators don't need a seat to recover;
    - the stored setting is kept;
    - a warning is logged;
    - a `break-glass` event, with actor `system`, is written to the entitlement audit;
@@ -77,6 +110,16 @@ Use this procedure if enforcement locks out the people who need access, for exam
 3. A licensing administrator fixes the assignments, or a deployment operator corrects `RENORYS_LICENSING_ADMINS`.
 4. The operator removes `RENORYS_ENTITLEMENTS_BREAK_GLASS` and restarts. The stored enforcement setting applies again.
 5. Record the incident: who set break-glass, when, why, and when it was removed. The Azure activity log holds the setting change, and the entitlement audit holds the RENORYS side.
+
+Other recovery cases:
+
+| Situation | Recovery |
+|---|---|
+| A licensing administrator can't sign in or has left | A deployment operator edits `RENORYS_LICENSING_ADMINS` (or `GOVERNANCE_ADMINS`) and restarts. No break-glass is needed. |
+| Group memberships changed in Entra ID but RENORYS still shows the old ones | **Refresh entitlements** on the Licensing page clears the cache at once; otherwise the change applies within the membership cache time (default 300 s). Any change to assignments or settings also clears it. |
+| A module is full and someone essential is refused | **Reclaim seats**, or free a named person's seat, or ask REN-IT for more seats (a new signed licence). |
+| The licence expired | Modules stay usable during the grace period, with a warning. After that they are refused. Only a new licence from REN-IT restores them; break-glass doesn't. |
+| Microsoft Graph unavailable | Membership can't be verified, so modules are refused (enforcement on) and checked again within 15 s. Platform administrators keep the licensed modules. |
 
 Break-glass never adds modules: it only lifts module entitlements within the licence. In commercial mode, a missing or invalid licence still licenses nothing.
 
@@ -124,3 +167,18 @@ administrators only.
   (section 4) and every grant is revalidated live before provisioning; without
   an Agent 365 licence, Agent-365-only data is shown as unavailable rather than
   estimated.
+
+## 7. Live verification still to do (CloudAventa test tenant)
+
+Everything above is covered by automated tests against the in-memory directory and demo SharePoint (`services/api/tests/test_entitlements.py`, `test_licence_seats.py`, `test_security_regression.py`, `test_access_requests.py`, `test_shared_api_scope.py`), and by the Playwright suite. The following need the live tenant, with Microsoft Graph on (`GRAPH_ENABLED=true`) and the CloudAventa test identities. They have **not** been run as part of this change:
+
+| Test | Why it needs the live tenant | Expected result |
+|---|---|---|
+| Nested group entitlement (Amara via IT-Paris-Team → Archive-Users) | Graph transitive `checkMemberGroups` | Archive granted; removed within the cache time after nesting is removed. |
+| Disabled account (disable a test user, not a business user) | `accountEnabled` from Graph, on `/users` and on `transitiveMembers` | No modules; seat released; not counted on Licensed Users. |
+| Seat enforcement with `workspace=1` in a development licence | Two real sign-ins racing on two API replicas | One holds the seat; the other sees "no seat available". |
+| Access request provisioning to a real SharePoint group and Teams membership | SharePoint REST and Graph writes, then verification | Completed only after the grant is read back. |
+| Break-glass on the Container App revision | Azure configuration change and restart | Group checks suspended; only licensed modules; audit event written. |
+| Signed commercial licence | Needs a REN-IT-issued token for the CloudAventa tenant id and a release with its public key in `TRUSTED_KEYS` | Fingerprint shown; modules and seats as issued. |
+
+Run them only with test users and test groups. Don't change business users, business groups, Conditional Access, MFA or tenant-wide settings. Reading `accountEnabled` uses Graph `User.Read.All`, which the API app registration already holds (see `docs/design/site-discovery-inventory.md`). No new permission or admin consent is needed.

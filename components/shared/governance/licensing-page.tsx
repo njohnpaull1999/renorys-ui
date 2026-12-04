@@ -24,9 +24,11 @@ import {
   getLicensedUsers,
   getTenantLicence,
   listAssignments,
+  reclaimSeats,
   refreshEntitlements,
   updateAssignment,
   updateEntitlementConfig,
+  type EntitlementConfigInput,
   type Assignment,
   type AssignmentInput,
   type AssignmentRole,
@@ -159,7 +161,8 @@ export function LicensingPage(_: { navigate: Navigate }) {
         </TabsList>
         <TabsContent value="licence" className="flex flex-col gap-4">
           <TenantLicensingTab licence={licence.data} loading={licence.loading} busy={busy}
-                              onConfig={(body) => act(() => updateEntitlementConfig(body))} />
+                              onConfig={(body) => act(() => updateEntitlementConfig(body))}
+                              onReclaim={() => act(reclaimSeats)} />
         </TabsContent>
         <TabsContent value="modules">
           <ModulesTab licence={licence.data} assignments={assignments.data ?? []} />
@@ -182,12 +185,15 @@ export function LicensingPage(_: { navigate: Navigate }) {
   )
 }
 
-function TenantLicensingTab({ licence, loading, busy, onConfig }: {
+function TenantLicensingTab({ licence, loading, busy, onConfig, onReclaim }: {
   licence: TenantLicence | null
   loading: boolean
   busy: boolean
-  onConfig: (body: { enforced?: boolean; cacheSeconds?: number }) => void
+  onConfig: (body: EntitlementConfigInput) => void
+  onReclaim: () => void
 }) {
+  const seatsEnforced = licence?.seatPolicy === 'enforce'
+  const seatLimited = Boolean(licence?.modules.some((m) => m.seats != null))
   const [cache, setCache] = useState<string>('')
   const [check, setCheck] = useState<{ ready: boolean; problems: string[] } | null>(null)
   useEffect(() => setCache(licence ? String(licence.cacheSeconds) : ''), [licence])
@@ -203,8 +209,10 @@ function TenantLicensingTab({ licence, loading, busy, onConfig }: {
     <>
       {licence.breakGlass && (
         <p className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm" role="alert">
-          <span className="font-semibold">Break-glass recovery is on.</span> Module entitlements are not being enforced
-          because RENORYS_ENTITLEMENTS_BREAK_GLASS is set in the deployment. Fix the assignments, then remove that setting.
+          <span className="font-semibold">Break-glass recovery is on.</span> Group assignments are not being enforced
+          because RENORYS_ENTITLEMENTS_BREAK_GLASS is set in the deployment. The licence still applies: only licensed
+          modules are available{seatsEnforced ? ', within the licensed seats' : ''}. Fix the assignments, then remove
+          that setting.
         </p>
       )}
       <Panel title="Licence" description={licence.source}>
@@ -230,7 +238,10 @@ function TenantLicensingTab({ licence, loading, busy, onConfig }: {
             <tr key={m.id} data-testid={`licence-${m.id}`}>
               <td className={td}>{m.label}</td>
               <td className={td}><ToneBadge tone={STATE_TONE[m.state]}>{STATE_TEXT[m.state]}</ToneBadge></td>
-              <td className={td}>{m.seats ?? (m.state === 'unlicensed' ? '—' : 'Unlimited')}</td>
+              <td className={td}>
+                {m.seats != null && seatsEnforced ? `${m.held ?? 0} of ${m.seats} held`
+                  : m.seats ?? (m.state === 'unlicensed' ? '—' : 'Unlimited')}
+              </td>
               <td className={td}>{m.expires ?? (m.state === 'unlicensed' ? '—' : 'No end date')}</td>
               <td className={td}>{m.state === 'unlicensed' ? '—' : `${m.graceDays} days`}</td>
             </tr>
@@ -257,6 +268,29 @@ function TenantLicensingTab({ licence, loading, busy, onConfig }: {
             <ul className="mt-1 list-disc pl-5 text-muted-foreground">
               {check.problems.map((p) => <li key={p}>{p}</li>)}
             </ul>
+          </div>
+        )}
+        {seatLimited && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 py-3">
+            <span className="flex items-center gap-1.5 text-sm">
+              Enforce seat limits
+              <InfoTip label="About seat limits">
+                Off: seats are counted on Licensed Users and going over is flagged, but no one loses access. On: each
+                person holds a seat from the first time they use the module; when every seat is held, others are told
+                no seat is free. Seats are released when someone is no longer entitled or their account is disabled.
+                Platform administrators don&apos;t take seats.
+              </InfoTip>
+            </span>
+            <span className="flex items-center gap-2">
+              {seatsEnforced && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={onReclaim} data-testid="reclaim-seats"
+                        title="Release seats held by people no longer entitled, or whose account is disabled">
+                  Reclaim seats
+                </Button>
+              )}
+              <Switch checked={seatsEnforced} disabled={busy} aria-label="Enforce seat limits" data-testid="seat-switch"
+                      onCheckedChange={(on) => onConfig({ seatPolicy: on ? 'enforce' : 'report' })} />
+            </span>
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 py-3">

@@ -42,6 +42,12 @@ async function searchAndChoose(page: Page, query: string, expected: string) {
   await box.press('Enter')
 }
 
+/** As an ordinary requester: Create workspace (from their Home, or the menu) → Start. */
+async function startWorkspaceRequest(page: Page) {
+  await page.goto('/?view=create-workspace')
+  await page.getByTestId('start-workspace-request').click()
+}
+
 async function answerText(page: Page, placeholder: string, value: string) {
   const field = page.getByPlaceholder(placeholder)
   await expect(field).toBeVisible()
@@ -50,6 +56,16 @@ async function answerText(page: Page, placeholder: string, value: string) {
 }
 
 test.describe('dashboard', () => {
+  // The tenant dashboard is the platform administrator's Home; everyone else
+  // gets their personal Home (Section 10.1).
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/api/v1/**', (route) =>
+      route.continue({
+        headers: { ...route.request().headers(), 'x-polaris-user': 'gov.admin@cloudaventa.onmicrosoft.com' },
+      }),
+    )
+  })
+
   test('reads its data from the API, not the bundled sample data', async ({ page }) => {
     const calls = recordApiCalls(page)
     await page.goto('/')
@@ -83,10 +99,9 @@ test.describe('dashboard', () => {
     expect(calls.some((c) => c.includes('/api/v1/workspaces'))).toBeTruthy()
     expect(calls.some((c) => c.includes('/api/v1/migrations'))).toBeTruthy()
     expect(calls.some((c) => c.includes('/api/v1/governance/violations'))).toBeTruthy()
-    // Seeded workspaces served by the API, in Recent workspaces (governed name).
-    await expect(
-      page.getByTestId('home-recent-workspaces').getByRole('row').filter({ hasText: 'ProjectAtlas' }),
-    ).toHaveCount(1)
+    // Recent workspaces lists the caller's own workspaces (Section 10.1), so a
+    // platform administrator who owns none sees the panel without rows.
+    await expect(page.getByTestId('home-recent-workspaces')).toBeVisible()
     await page.screenshot({ path: 'screenshots/01-dashboard.png', fullPage: true })
   })
 })
@@ -94,9 +109,7 @@ test.describe('dashboard', () => {
 test.describe('create a GADD deal site', () => {
   test('completes the governed create path through the UI', async ({ page }) => {
     const calls = recordApiCalls(page)
-    await page.goto('/')
-
-    await page.getByTestId('command-create-workspace').click()
+    await startWorkspaceRequest(page)
 
     // The type options come from the service's catalogue.
     await expect(
@@ -200,16 +213,16 @@ test.describe('create a GADD deal site', () => {
     // The approval itself is the approver's (made above, outside the page).
     expect(calls.some((c) => /GET \/api\/v1\/requests\/[^/]+$/.test(c))).toBeTruthy()
 
-    // Back on the dashboard, the workspace the conversation just created is there.
-    await page.getByRole('button', { name: 'Back to Home' }).click()
-    // Recent workspaces shows the governed name, newest first.
-    await expect(page.getByTestId('home-recent-workspaces').getByText(/ProjectNorthwind/).first()).toBeVisible()
+    // The workspace the conversation just created is in the tenant's inventory.
+    const listed = await page.request.get(`${API_URL}/api/v1/workspaces`, {
+      headers: { 'X-Polaris-User': 'gov.admin@cloudaventa.onmicrosoft.com' },
+    })
+    expect(JSON.stringify(await listed.json())).toContain('Project Northwind')
     await page.screenshot({ path: 'screenshots/05-dashboard-after.png', fullPage: true })
   })
 
   test('blocks a policy violation before anything is submitted', async ({ page }) => {
-    await page.goto('/')
-    await page.getByTestId('command-create-workspace').click()
+    await startWorkspaceRequest(page)
 
     await choose(page, 'GADD Deal Site')
     // Too short for a governed name: the text box accepts it, policy doesn't.
@@ -245,8 +258,7 @@ test.describe('create a GADD deal site', () => {
   })
 
   test('External Collaboration: labelled automatically, no domains or PII questions, EXT at the end', async ({ page }) => {
-    await page.goto('/')
-    await page.getByTestId('command-create-workspace').click()
+    await startWorkspaceRequest(page)
 
     // Choosing the template says at once what it means for sharing and PII.
     await choose(page, 'External Collaboration')

@@ -33,6 +33,8 @@ export interface MyEntitlements {
   /** Set when group membership couldn't be checked. */
   unverified: string | null
   graceModules: ModuleId[]
+  /** Entitled through a group, but every licensed seat is in use (seat policy "enforce"). */
+  noSeat?: ModuleId[]
   allModules: ModuleInfo[]
 }
 
@@ -47,6 +49,8 @@ export interface ModuleLicence {
   state: LicenceState
   seats: number | null
   consumed: number | null
+  /** Seats held (seat policy "enforce"). */
+  held?: number | null
   expires: string | null
   graceDays: number
 }
@@ -64,7 +68,17 @@ export interface TenantLicence {
   customer: string
   fingerprint: string
   breakGlass: boolean
+  /** `report`: seats counted, never refused. `enforce`: a seat per person; refused when none is free. */
+  seatPolicy: SeatPolicy
   source: string
+}
+
+export type SeatPolicy = 'report' | 'enforce'
+
+export interface EntitlementConfigInput {
+  enforced?: boolean
+  cacheSeconds?: number
+  seatPolicy?: SeatPolicy
 }
 
 export const getActivationCheck = (signal?: AbortSignal) =>
@@ -109,8 +123,13 @@ export const updateAssignment = (id: string, body: AssignmentInput) =>
 export const deleteAssignment = (id: string) =>
   request<void>(v1(`/entitlements/assignments/${encodeURIComponent(id)}`), { method: 'DELETE' })
 
-export const updateEntitlementConfig = (body: { enforced?: boolean; cacheSeconds?: number }) =>
-  request<{ enforced: boolean; cacheSeconds: number }>(v1('/entitlements/config'), { method: 'PUT', body })
+export const updateEntitlementConfig = (body: EntitlementConfigInput) =>
+  request<{ enforced: boolean; cacheSeconds: number; seatPolicy: SeatPolicy }>(v1('/entitlements/config'),
+    { method: 'PUT', body })
+
+/** Free seats held by people no longer entitled, or whose account is disabled. */
+export const reclaimSeats = () =>
+  request<{ module: ModuleId; upn: string | null }[]>(v1('/entitlements/seats/reclaim'), { method: 'POST' })
 
 export const refreshEntitlements = () => request<void>(v1('/entitlements/refresh'), { method: 'POST' })
 
