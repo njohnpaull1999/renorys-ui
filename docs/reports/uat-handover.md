@@ -110,8 +110,8 @@ The workflow:
 
 All six modules are licensed in UAT, so Migration, Archive & Restore (including Blob Move), Copilot, Agent and Environment Governance can all be tested in the UI. To protect business data:
 
-- **Migration:** no file share accounts and no migration engine queue are connected. Plans can be created, reviewed and approved, but nothing runs.
-- **Archive & Restore:** Microsoft 365 Archive is off. Blob Move lists storage the app can see; only test against a container you create for the purpose.
+- **Migration:** no file share accounts and no migration engine queue are connected. Creating a migration returns 503 ("No migration engine is configured"), so in UAT you can check the pages, the role rules and the permission messages, but you can't create, review or run a plan.
+- **Archive & Restore:** Microsoft 365 Archive is off. Blob Move refuses until `BLOB_ARCHIVE_ACCOUNTS` lists approved storage accounts (since 5 December it fails closed). UAT doesn't set it, so Blob Move can't start there. If you want to test it, approve one test account and a container created for the purpose.
 - **Copilot and Agent Governance:** read-only discovery. Agent creation in Foundry is not configured.
 - **Environment Governance:** environment creation is real Power Platform provisioning, with the same configuration as production. Approving a request creates a real environment. Only approve requests with throw-away names, and delete the environments afterwards.
 

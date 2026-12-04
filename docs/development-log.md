@@ -7292,6 +7292,16 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **Migration batch:** M2 (requested migrations wait for an engineer; Start and Cancel in both themes), with 1 new test. API suite 1,143 passed, 26 skipped. tsc clean.
 - **Blob batch:** B5 (fail closed) and B3 (former archiver). The blob test fixture now approves its test account explicitly, because an empty list is no longer accepted. There are 2 new tests. Checked by setting names only: neither UAT nor production defines `BLOB_ARCHIVE_ACCOUNTS`.
 - **Smaller batch:** W4 (dashboard uses the sidebar counters), AI4 (agent governance decisions), AI8 (Home Copilot link) and D7 (startup warnings), with 2 new tests. The M1 test class lost its header in an earlier edit (its test still ran, under the W3 class); the header is restored. API suite 1,146 passed, 26 skipped.
+- **Local API restarted on the new code** (Postgres `renorys_e2e`). Stopping the task left uvicorn on port 8000, so that local python process was ended first.
+- **Full e2e against Postgres (`f0574a4`):** 27 passed, 2 skipped (the opt-in live and production specs), including `diagnostics.spec.ts`.
+- **UI review:**
+  - A temporary Playwright capture (not committed) loaded 11 pages in both themes at 1440 px and at 640 px (about 225% zoom). There was no horizontal overflow and no page error in any of the 44 loads.
+  - Screenshots are in the session scratchpad (`shots/`). Spot-checked by eye: Approvals in classic at 640 px, and Notebooks in modern (local demo mode, so it shows demo data).
+- **UAT deploy of `f0574a4`:**
+  - Both images are `f0574a4`. API `/health` is ok (Postgres, Graph configured), web returns 200, and an unauthenticated `/me/home` returns 401.
+  - Read-only check: enforcement is still on (seat policy report). jp.krish's Workspace User and Migration Requester assignments are intact. The read used `claim_seats=False`, so no seat was taken.
+  - Production image `249c1d7` unchanged; both domains 200.
+- **Reports:** `docs/reports/requirements-traceability.md` (290 rows, consolidated from the five reviews and updated with the fixes), `docs/reports/production-readiness.md`, `docs/reports/release-report-2026-12-05.md`. In `uat-handover.md`, the migration note (POST /migrations returns 503 without an engine) and the Blob Move note were corrected.
 - **Commits:** listed per fix in the Decisions entry above.
 
 ### 2026-12-04 · UAT finding: My Workspaces inventory, ownership and counters
