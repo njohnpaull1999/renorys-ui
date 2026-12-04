@@ -279,6 +279,63 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · Phase 7 (stage 1): enterprise RBAC engine, Entra directory index and identity API
+
+**What changed**
+
+- **Hierarchy:** commercial licence → licensed module → RBAC role → user or group assignment → resource scope → effective permissions. It extends the Phase 1–6 engine rather than replacing it: `entitlement_service.resolve` now builds the person's grants from role assignments, and modules, administrator modules and seats are derived from those grants.
+- **New `app/domain/rbac.py`:**
+  - a permission catalogue of 44 operations across six modules and the platform; privileged and reserved permissions are marked;
+  - 27 built-in roles, version `2026.12.1`, protected and cloneable;
+  - scopes: tenant, own, division, workspace, migration, archive job, storage, environment;
+  - grant resolution where every grant keeps its own scope and source (direct, group, deployment, baseline);
+  - Explain Access, layer by layer;
+  - the legacy mapping.
+- **New `app/services/rbac_service.py`:**
+  - assign (justification, start and end, licence check, disabled and eligibility checks, duplicates);
+  - delegation bounds (root, deployment or delegated, with scopes); two-person approval for high-privilege assignments from delegated administrators;
+  - no self-assignment, directly or through a group you belong to;
+  - custom roles: create, clone, edit with version compare-and-set, disable, delete only when unassigned, controlled reassignment;
+  - eligibility policy for guests and service accounts;
+  - licence-impact preview;
+  - Phase 1–6 migration, idempotent, with the legacy API writing through.
+- **Directory:**
+  - new `app/domain/directory.py`, `app/store/directory.py` (in-memory and Postgres index, keyset pagination) and `app/services/directory_service.py` (sync from Graph `/users` and security `/groups`; demo directory locally);
+  - migration `0024_identity_directory.py` adds directory columns and trigram and keyset indexes to `principals` and `entra_groups`.
+- **Every module route** is mapped to a permission in `app/api/operation_permissions.py`. The module guard refuses unmapped routes and permissions the caller lacks. Resource checks across Workspace, Migration, Assessment, Archive and Blob, Copilot, Agents and Power Platform now use scoped permissions through `authz.permitted`, instead of the module-wide `module_admin`.
+- **New `/identity` API (`app/api/routes/identity.py`):**
+  - overview, users (search, filters, export), user details, groups, roles, assignments, approvals;
+  - consumption, audit, the migration report, Explain.
+- **Tests:**
+  - new `tests/test_rbac.py` (39) and `tests/test_directory_pg.py` (Postgres parity, opt-in);
+  - `tests/rbac_helpers.py` replaces `module_admin` mocks in seven existing test files with real role assignments.
+
+**Why**
+
+Phase 7 asks for enterprise RBAC under the commercial licence: least privilege per module and per resource, delegated administration, and separation of duties. Phase 1–6 customers keep exactly their access without recreating groups.
+
+**Alternatives rejected**
+
+- **Replacing the entitlement engine:** every Phase 1–6 guard, seat and break-glass rule would have needed re-proving. Grants feed the existing `Entitlement` instead.
+- **Merging permissions across roles:** that breaks the "Finance engineer plus Technology reviewer" rule. Grants are never merged across scopes.
+- **Letting custom roles carry platform administration:** that opens privilege escalation. The reserved permissions can't be put in custom roles, and only deployment administrators assign them.
+- **Mapping legacy Copilot administrators to Copilot Governance Administrator:** that would silently widen their access. They map to Copilot Governance Reviewer (the same powers), with a note in the migration report.
+- **Creating or editing Entra groups:** out of scope by instruction. Removing an assignment never touches the group.
+- **A business-unit scope:** there's no such attribute in the tenant data; divisions are used.
+
+**Fixes found while testing**
+
+- A guard `Request` import inside the function made FastAPI treat it as a query parameter.
+- The migration flag was keyed on `id(container)`, which can be reused. It now lives on the record store.
+- Demo directory object ids are synthetic, so identity views resolve those people by UPN.
+- The Postgres upsert used one parameter as both text and uuid (found by the parity test).
+
+**Follow-ups**
+
+- Web UI: Identity, Roles & Licensing, with permission-driven controls.
+- Screenshots and the report.
+- Live CloudAventa verification.
+- Delta directory sync (full sync today).
 ### 2026-12-04 · Final consolidated implementation report (Phases 2–6)
 
 **What changed**
@@ -6950,6 +7007,23 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · Phase 7 stage 1: RBAC engine, directory, identity API
+
+- **Backend:**
+  - new: `app/domain/rbac.py`, `app/domain/directory.py`, `app/services/rbac_service.py`, `app/services/directory_service.py`, `app/store/directory.py`, `app/api/operation_permissions.py`, `app/api/routes/identity.py`, `alembic/versions/0024_identity_directory.py`;
+  - changed: `authz.py`, `deps.py`, `main.py`, the entitlements, migrations, assessment, copilot, agents, ai_governance, power_platform, my_workspaces and taxonomy routes, and the access-request, agent-registry, blob-archive, copilot-sync, entitlement, home, my-work and power-platform services.
+- **Tests:**
+  - new: `tests/test_rbac.py`, `tests/test_directory_pg.py`, `tests/rbac_helpers.py`;
+  - changed: seven test files that mocked `authz.module_admin`.
+- **Local only:**
+  - started a throwaway `postgres:16` container (`polaris-p7-test`, port 5434);
+  - ran alembic up to 0024, down to 0023 and up again;
+  - ran the directory parity test (passed), then stopped the container, which removed it;
+  - the existing `polaris-bench` container was not touched.
+- **Checks:**
+  - API suite: 1,109 passed, 26 skipped;
+  - ruff: unused imports and import order fixed in the changed files; the remaining findings are older or follow repo convention (B008 `Depends`).
+- **Not done:** no Azure, Microsoft 365, Graph permission, consent or deployment changes. Nothing pushed.
 ### 2026-12-04 · Final consolidated report
 
 - **Committed Phase 6** locally (`2502bc4`).
