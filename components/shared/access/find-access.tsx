@@ -11,8 +11,8 @@
  * the change was verified. The UI explains the outcome; it never decides it.
  */
 
-import { useEffect, useId, useRef, useState } from 'react'
-import { Check, Loader2, MessageCircleQuestion, RotateCcw, Search, X } from 'lucide-react'
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, ChevronRight, Loader2, MessageCircleQuestion, RotateCcw, Search, X } from 'lucide-react'
 
 import {
   approveAccess,
@@ -87,9 +87,92 @@ function approverText(r: AccessRequest): string {
   return [stage.approver, ...stage.alternates].map(shortUpn).join(', ')
 }
 
-function lastQuestion(r: AccessRequest): string | null {
-  const asked = [...r.events].reverse().find((e) => e.action === 'asked for more information')
-  return asked?.detail ?? null
+type AccessEvent = AccessRequest['events'][number]
+
+function lastEvent(r: AccessRequest, action: string): AccessEvent | null {
+  return [...r.events].reverse().find((e) => e.action === action) ?? null
+}
+
+/**
+ * Questions, answers, reasons and errors are free text of any length: they
+ * wrap (long unbroken strings too) and keep their line breaks, instead of
+ * running into the next table column.
+ */
+const wrapText = 'whitespace-pre-wrap break-words [overflow-wrap:anywhere]'
+
+const CONVERSATION = ['asked for more information', 'answered']
+
+const EVENT_TEXT: Record<string, string> = {
+  requested: 'Requested',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  'asked for more information': 'Asked for more information',
+  answered: 'Answered',
+  cancelled: 'Cancelled',
+  provisioning: 'Adding the access',
+  failed: 'Couldn’t add the access',
+  completed: 'Completed',
+  expired: 'Expired',
+}
+
+/** Free text people wrote (questions, answers, reasons, errors) is quoted; RENORYS's own notes are not. */
+const QUOTED = new Set(['asked for more information', 'answered', 'rejected', 'failed'])
+
+function actorText(actor: string): string {
+  return actor === 'RENORYS' ? 'RENORYS' : shortUpn(actor)
+}
+
+/** A request's history, oldest first, with every question, answer and reason in full. */
+function RequestHistory({ request, only, label = 'Request history' }: { request: AccessRequest; only?: string[]; label?: string }) {
+  const events = only ? request.events.filter((e) => only.includes(e.action)) : request.events
+  if (events.length === 0) return null
+  return (
+    <ol className="flex min-w-0 flex-col gap-2.5" aria-label={label} data-testid="request-history">
+      {events.map((e, i) => (
+        <li key={`${e.at}-${i}`} className="flex min-w-0 flex-col gap-1">
+          <p className="text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">{EVENT_TEXT[e.action] ?? e.action}</span>
+            {' · '}
+            {actorText(e.actor)}
+            {' · '}
+            <time dateTime={e.at}>{formatWhen(e.at)}</time>
+          </p>
+          {e.detail &&
+            (QUOTED.has(e.action) ? (
+              <blockquote className={`border-l-2 border-border pl-3 text-sm text-foreground ${wrapText}`}>{e.detail}</blockquote>
+            ) : (
+              <p className={`text-xs text-muted-foreground ${wrapText}`}>{e.detail}</p>
+            ))}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** A heading, who and when, and the full text: the open question, a rejection reason. */
+function NotePanel({ heading, event, tone = 'warning', testId }: {
+  heading: string
+  event: AccessEvent
+  tone?: 'warning' | 'danger'
+  testId: string
+}) {
+  return (
+    <div
+      className={`flex min-w-0 flex-col gap-1.5 rounded-md border px-3 py-2 ${
+        tone === 'warning' ? 'border-warning/40 bg-warning-muted/40' : 'border-destructive/30 bg-destructive-muted/40'
+      }`}
+      data-testid={testId}
+    >
+      <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+        {tone === 'warning' && <MessageCircleQuestion className="size-4 shrink-0 text-warning-foreground" aria-hidden />}
+        {heading}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {actorText(event.actor)} · <time dateTime={event.at}>{formatWhen(event.at)}</time>
+      </p>
+      {event.detail && <blockquote className={`border-l-2 border-border pl-3 text-sm text-foreground ${wrapText}`}>{event.detail}</blockquote>}
+    </div>
+  )
 }
 
 // --- search -----------------------------------------------------------------------------
@@ -407,12 +490,15 @@ function TextDialog({
   label,
   submitLabel,
   destructive,
+  context,
   onClose,
   onSubmit,
 }: {
   open: boolean
   title: string
   description: string
+  /** Shown above the text field, e.g. the question being answered. */
+  context?: ReactNode
   label: string
   submitLabel: string
   destructive?: boolean
@@ -437,12 +523,18 @@ function TextDialog({
   }
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogTitle className={wrapText}>{title}</DialogTitle>
+          <DialogDescription className={wrapText}>{description}</DialogDescription>
         </DialogHeader>
-        <Textarea value={text} onChange={(e) => setText(e.target.value)} aria-label={label} placeholder={label} rows={4} maxLength={2000} />
+        {context}
+        <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
+          {label}
+          <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} maxLength={2000}
+                    className="max-h-64 font-normal [field-sizing:fixed]" />
+          <span className="text-xs font-normal text-muted-foreground">{text.length} / 2,000 characters</span>
+        </label>
         <ActionError message={error} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>
@@ -460,6 +552,14 @@ function TextDialog({
 function MyAccessRequests({ reloadKey }: { reloadKey: number }) {
   const { data, error, loading, reload } = useLoad(listMyAccessRequests)
   const [answering, setAnswering] = useState<AccessRequest | null>(null)
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const toggle = (id: string) =>
+    setExpanded((s) => {
+      const next = new Set(s)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
   const [actionError, setActionError] = useState<string | null>(null)
   const first = useRef(true)
   useEffect(() => {
@@ -507,41 +607,62 @@ function MyAccessRequests({ reloadKey }: { reloadKey: number }) {
             </TableHeader>
             <TableBody>
               {items.map((r) => {
-                const question = r.canRespond ? lastQuestion(r) : null
+                const asked = r.canRespond ? lastEvent(r, 'asked for more information') : null
+                const rejected = r.status === 'Rejected' ? lastEvent(r, 'rejected') : null
+                const failed = r.status === 'Failed' ? r.lastError : null
+                const open = expanded.has(r.id)
                 const shown = r.grantedOption ?? r.requestedOption
+                const detailsId = `access-request-${r.id}`
+                const panel = !!asked || !!rejected || !!failed || open
                 return (
-                  <TableRow key={r.id}>
-                    <TableCell className="max-w-xs">
-                      <span className="block truncate font-medium">{r.siteName}</span>
-                      {question && <span className="block text-xs text-warning-foreground">Question: {question}</span>}
-                      {r.status === 'Failed' && r.lastError && (
-                        <span className="block text-xs text-destructive">{r.lastError}</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="max-w-56">
-                      <span className="block truncate">{shown.label}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {r.expiresAt ? `until ${formatWhen(r.expiresAt, false)}` : durationLabel(r.durationDays)}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <StatusIndicator tone={accessTone[r.status] ?? 'neutral'}>{r.status}</StatusIndicator>
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">{approverText(r)}</TableCell>
-                    <TableCell className="hidden tabular-nums md:table-cell">{formatWhen(r.updatedAt)}</TableCell>
-                    <TableCell className="text-right whitespace-nowrap">
-                      {r.canRespond && (
-                        <Button variant="outline" size="sm" onClick={() => setAnswering(r)}>
-                          Answer
+                  <Fragment key={r.id}>
+                    <TableRow className={panel ? 'border-b-0' : undefined} data-testid="access-request-row">
+                      <TableCell>
+                        <span className="block max-w-[14rem] truncate font-medium lg:max-w-xs" title={r.siteName}>{r.siteName}</span>
+                      </TableCell>
+                      <TableCell>
+                        <span className="block max-w-[12rem] truncate" title={shown.label}>{shown.label}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {r.expiresAt ? `until ${formatWhen(r.expiresAt, false)}` : durationLabel(r.durationDays)}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <StatusIndicator tone={accessTone[r.status] ?? 'neutral'}>{r.status}</StatusIndicator>
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell">
+                        <span className="block max-w-[12rem] truncate" title={approverText(r)}>{approverText(r)}</span>
+                      </TableCell>
+                      <TableCell className="hidden tabular-nums md:table-cell">{formatWhen(r.updatedAt)}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={detailsId} onClick={() => toggle(r.id)}>
+                          {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                          Details
                         </Button>
-                      )}
-                      {r.canCancel && (
-                        <Button variant="ghost" size="sm" onClick={() => cancel(r)}>
-                          Cancel request
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
+                        {r.canRespond && (
+                          <Button variant="outline" size="sm" onClick={() => setAnswering(r)}>
+                            Answer
+                          </Button>
+                        )}
+                        {r.canCancel && (
+                          <Button variant="ghost" size="sm" onClick={() => cancel(r)}>
+                            Cancel request
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                    {panel && (
+                      <TableRow id={detailsId} className="hover:bg-transparent" data-testid="access-request-details">
+                        <TableCell colSpan={6} className="pt-0 whitespace-normal">
+                          <div className="flex max-w-3xl min-w-0 flex-col gap-3 pb-1">
+                            {asked && <NotePanel heading="Additional information requested" event={asked} testId="open-question" />}
+                            {rejected && !open && <NotePanel heading="Reason for rejection" event={rejected} tone="danger" testId="rejection-reason" />}
+                            {failed && !open && <p className={`text-xs text-destructive ${wrapText}`}>Couldn’t add the access: {failed}</p>}
+                            {open && <RequestHistory request={r} />}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </Fragment>
                 )
               })}
             </TableBody>
@@ -550,8 +671,23 @@ function MyAccessRequests({ reloadKey }: { reloadKey: number }) {
       )}
       <TextDialog
         open={answering !== null}
-        title={`Answer the owner’s question`}
-        description={answering ? lastQuestion(answering) ?? '' : ''}
+        title="Answer the approver’s question"
+        description="Your answer goes back to the approver, who then decides. It’s kept with the request."
+        context={
+          answering && (
+            <div className="flex min-w-0 flex-col gap-3">
+              {lastEvent(answering, 'asked for more information') && (
+                <NotePanel heading="Additional information requested" event={lastEvent(answering, 'asked for more information')!} testId="answer-question" />
+              )}
+              {answering.events.filter((e) => CONVERSATION.includes(e.action)).length > 1 && (
+                <details className="text-sm">
+                  <summary className="cursor-pointer text-xs text-muted-foreground">Earlier questions and answers</summary>
+                  <div className="mt-2"><RequestHistory request={answering} only={CONVERSATION} label="Questions and answers" /></div>
+                </details>
+              )}
+            </div>
+          )
+        }
         label="Your answer"
         submitLabel="Send answer"
         onClose={() => setAnswering(null)}
@@ -650,7 +786,7 @@ function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDone: () 
     <article className="flex flex-col gap-3 rounded-lg border border-border/70 bg-card p-4" data-testid="access-approval-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="truncate text-sm font-semibold text-foreground">
+          <h3 className={`text-sm font-semibold text-foreground ${wrapText}`}>
             {item.requesterName || shortUpn(item.requester)} asks for access to {item.siteName}
           </h3>
           <p className="text-xs text-muted-foreground">
@@ -659,14 +795,13 @@ function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDone: () 
         </div>
         <StatusIndicator tone={accessTone[item.status]}>{item.status}</StatusIndicator>
       </div>
-      <blockquote className="border-l-2 border-border pl-3 text-sm text-foreground">{item.justification}</blockquote>
-      {item.events
-        .filter((e) => e.action === 'asked for more information' || e.action === 'answered')
-        .map((e) => (
-          <p key={e.at} className="text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">{shortUpn(e.actor)}</span> {e.action}: {e.detail}
-          </p>
-        ))}
+      <blockquote className={`border-l-2 border-border pl-3 text-sm text-foreground ${wrapText}`}>{item.justification}</blockquote>
+      {item.events.some((e) => CONVERSATION.includes(e.action)) && (
+        <div className="flex min-w-0 flex-col gap-1.5 rounded-md bg-muted/40 px-3 py-2">
+          <p className="text-xs font-medium text-foreground">Questions and answers</p>
+          <RequestHistory request={item} only={CONVERSATION} label="Questions and answers" />
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
           {item.stages.find((s) => s.current)?.label ?? ''} · {approverText(item)}
@@ -768,16 +903,20 @@ export function AccessApprovals() {
             <TableBody>
               {recent.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell className="max-w-xs">
-                    <span className="block truncate font-medium">{r.siteName}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{(r.grantedOption ?? r.requestedOption).label}</span>
+                  <TableCell>
+                    <span className="block max-w-[14rem] truncate font-medium lg:max-w-xs" title={r.siteName}>{r.siteName}</span>
+                    <span className="block max-w-[14rem] truncate text-xs text-muted-foreground lg:max-w-xs" title={(r.grantedOption ?? r.requestedOption).label}>
+                      {(r.grantedOption ?? r.requestedOption).label}
+                    </span>
                   </TableCell>
                   <TableCell>
                     <WithTip tip={r.lastError ?? ''}>
                       <StatusIndicator tone={accessTone[r.status] ?? 'neutral'}>{r.status}</StatusIndicator>
                     </WithTip>
                   </TableCell>
-                  <TableCell className="hidden md:table-cell">{shortUpn(r.requester)}</TableCell>
+                  <TableCell className="hidden md:table-cell">
+                    <span className="block max-w-[12rem] truncate" title={r.requester}>{shortUpn(r.requester)}</span>
+                  </TableCell>
                   <TableCell className="tabular-nums">{formatWhen(r.updatedAt)}</TableCell>
                   <TableCell className="text-right">
                     {r.canRetry && (

@@ -279,6 +279,42 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · UAT defect: access request text overflowed its table column
+
+- **Root cause:** the shadcn `TableCell` sets `whitespace-nowrap`, and a `max-w-*` on a `<td>` is ignored by table layout. The approver's question was printed inside the Site or Team cell, so long text ran across the Access column. Long unbroken text widened the whole table.
+- **Fix (UI only; shared components, so both themes):**
+  - **My Access Requests** (`components/shared/access/find-access.tsx`):
+    - Each row stays one compact line. Site, option and owner are truncated on an inner block span with a max width, and the full value is in `title`.
+    - Under the row, a full-width details row (`colSpan`, `whitespace-normal`) holds:
+      - **"Additional information requested"**, with the full question wrapped, who asked and when;
+      - **"Reason for rejection"**;
+      - failure text;
+      - the full **Request history**, shown by a new **Details** button (`aria-expanded`).
+    - Answer and Cancel request stay in the row.
+  - **Answer dialog:**
+    - shows the open question, and earlier questions and answers in a collapsible section;
+    - has a labelled multiline "Your answer" field with a character count;
+    - scrolls within 90vh.
+  - All free text (questions, answers, reasons, justifications) uses `whitespace-pre-wrap break-words [overflow-wrap:anywhere]`, so line breaks are kept and unbroken strings wrap.
+  - **Owner approval card:** the title and justification wrap, and the events list is replaced by a "Questions and answers" history showing every round.
+  - **My Requests & Approvals** (`my-requests-page.tsx`): titles and subtitles are truncated within the cell, with `title`.
+  - **Notification bell:** the title wraps, and the body keeps line breaks and is clamped to four lines (full text in `title`).
+- **Approval comments:**
+  - They are stored on the approval stage but not returned by `approval.view()`, so the UI cannot show them.
+  - Exposing them would be a backend and privacy change, which this defect excluded. Left as a follow-up.
+- **Rejected:**
+  - `table-fixed` with column widths: it would squeeze the compact columns at high zoom.
+  - Removing `whitespace-nowrap` from the shared `TableCell`: that would change every table in the product.
+- **Tests:**
+  - `e2e/tests/find-access.spec.ts`, per theme:
+    - a 3-line question with 300 unbroken characters;
+    - the row stays under 90px, and the question sits below it;
+    - the table frame does not scroll sideways;
+    - the answer dialog shows the question;
+    - a second round shows the earlier answer;
+    - Details shows "Answered".
+  - An `afterEach` cancels the test user's open requests, so a failed run can't block the next one.
+
 ### 2026-12-04 · UAT findings: assign several roles at once; unassigned modules visible
 
 - **Finding 2, root cause (configuration, not code):**
@@ -7109,6 +7145,17 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · UAT defect: access request UI formatting
+
+- **Code:** `find-access.tsx`, `my-requests-page.tsx`, `notification-bell.tsx` and `e2e/tests/find-access.spec.ts`. No backend change.
+- **Tests:**
+  - tsc clean. The design check shows only the two existing `restore-jobs.tsx` findings.
+  - find-access and my-requests: 6 passed, both themes.
+  - Full e2e: 23 passed, 2 skipped, and 2 failed:
+    - `diagnostics.spec.ts`: the known environmental failure.
+    - `create-workspace.spec.ts`: "A workspace already exists". The long-running in-memory API still held the site from an earlier run.
+- **Local API:** stopping the background task left its uvicorn child (a local python process) on port 8000. I stopped that process and restarted the API with fresh in-memory state. `create-workspace.spec.ts` then passed 4 of 4.
+
 ### 2026-12-04 · UAT findings: multiple role assignment, unassigned modules visible
 
 - **Investigated (read-only, against `renorys_uat` with the committed code):**

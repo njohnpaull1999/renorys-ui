@@ -126,8 +126,13 @@ export function NotificationBell() {
                   className={cn('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-primary')}
                 />
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className={cn('text-sm text-foreground', !n.read && 'font-semibold')}>{n.title}</span>
-                  <span className="text-xs whitespace-normal text-muted-foreground">{n.body}</span>
+                  <span className={cn('text-sm break-words whitespace-normal text-foreground [overflow-wrap:anywhere]', !n.read && 'font-semibold')}>
+                    {n.title}
+                  </span>
+                  {/* A long question wraps, unbroken text too; the full text is on the request it opens. */}
+                  <span className="line-clamp-4 text-xs break-words whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]" title={n.body}>
+                    {n.body}
+                  </span>
                   <span className="text-[11px] text-muted-foreground/80">{ago(n.createdAt)}</span>
                 </span>
               </DropdownMenuItem>

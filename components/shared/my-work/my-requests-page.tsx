@@ -67,9 +67,12 @@ function WorkTable({ items, navigate, approvals }: { items: WorkItem[]; navigate
         <TableBody>
           {items.map((i) => (
             <TableRow key={`${i.type}:${i.id}`}>
-              <TableCell className="max-w-sm">
-                <span className="block truncate font-medium">{i.title}</span>
-                <span className="block truncate text-xs text-muted-foreground">
+              <TableCell>
+                {/* The width is on the text itself: a table cell grows with its content, so a long
+                    title, reason or error would otherwise run into the next column. Full text on hover. */}
+                <span className="block max-w-[16rem] truncate font-medium lg:max-w-sm" title={i.title}>{i.title}</span>
+                <span className="block max-w-[16rem] truncate text-xs text-muted-foreground lg:max-w-sm"
+                      title={i.detail ? `${i.type} · ${i.detail}` : i.type}>
                   {i.type}
                   {i.detail ? ` · ${i.detail}` : ''}
                 </span>
