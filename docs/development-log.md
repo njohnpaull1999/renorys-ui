@@ -327,6 +327,13 @@ The 4 December brief asked for an unattended review against the Phase 1–7 requ
 - **W2, high. A clean access review never renewed certification.**
   - Fix: a "No changes needed" or "Access removed" sign-off sets the next certification date one type interval ahead (the same rule as at creation). It returns a Certification Due workspace to Active, and records `certifiedUntil` on the review and in the audit. Escalated and Changes requested leave the date unchanged.
   - Not changed: the separate Certifications page is still the labelled proof of concept on sample data (`lib/mock/site-lifecycle.ts`). The real certification path is Access Reviews. This is recorded as outstanding in the traceability matrix.
+- **A1, high. Home and the sidebar left out access and enrolment requests.**
+  - What was wrong: Home's "Pending approvals" and "My requests" figures and the sidebar Approvals badge counted only workspace-creation requests, while My Requests & Approvals listed access and enrolment requests too.
+  - Fix: `home_service._access_queue` counts them from the same lists that page uses (`my_work_service`), so all three agree.
+- **A2. The approver's comment was stored but never shown.** The stage view now carries `comment`, and the "approved" history entry includes it, so the requester sees it in Request history.
+- **A3. Group membership changes didn't reach My Workspaces until the next daily run.** `group_service.add` and `remove` now forget the person's cached memberships (everyone's, for a group member) and update the workspace's inventory row, as owner and member changes already did.
+- **A5. A question to the requester, and the answer, weren't audited.** Both are now recorded.
+- **A6. A retry didn't re-check the approver's authority.** A non-administrator who decided a request but has since lost ownership can no longer retry its provisioning.
 
 ### 2026-12-04 · UAT finding: My Workspaces showed a new site as "Owned by me" but not in Sites I Own
 
@@ -7261,6 +7268,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **Security batch 2:** D2 (seats taken by viewing a user), D4 (widening an assigned role), D5 (own-scope delegation, delegated self-assignment) and D6 (division viewers and tenant-wide reports). There are 4 new regression tests, and 3 `test_rbac.py` tests were updated to the deliberately changed rule. API suite 1,132 passed, 26 skipped.
 - **AI batch:** AI1 (no demo agents in a live tenant) and AI2 (no invented notebooks or retention). There are 2 new tests and 1 test was changed to the new rule. API suite 1,135 passed, 26 skipped.
 - **Workspace batch:** W3 (membership reads; UI note in both themes), W1 (configured governance approval for DMS) and W2 (certification renews on a clean sign-off), with 3 new tests. API suite 1,138 passed, 26 skipped. tsc clean; the design check shows only the 2 existing `restore-jobs.tsx` findings.
+- **Access requests batch:** A1 (counts), A2 (approver comment), A3 (inventory after group changes), A5 (Q&A audit) and A6 (retry authority). There are 5 new tests. API suite 1,141 passed, 26 skipped. tsc clean.
 - **Commits:** listed per fix in the Decisions entry above.
 
 ### 2026-12-04 · UAT finding: My Workspaces inventory, ownership and counters

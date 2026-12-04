@@ -52,6 +52,8 @@ export interface AccessStage {
   decision: string | null
   decidedBy: string | null
   decidedAt: string | null
+  /** What the approver wrote when deciding, if anything. */
+  comment?: string | null
   current: boolean
 }
 
