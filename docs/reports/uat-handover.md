@@ -1,5 +1,10 @@
 # RENORYS UAT handover: Phases 1–7
 
+> **Update, 4 December 2026 (UAT findings):**
+> - **Entitlement enforcement is now ON in UAT.** People see and can call only what their roles grant. Platform administrators are unaffected.
+> - The Assign Role dialog now assigns several roles at once, each at its own scope.
+> - UAT runs commit `0cbe2b2`.
+
 **Date:** 4 December 2026.
 
 **Built from:** `feature/licensing-entitlements` at `3e0bb7b`. That is Phase 7 (`2447f90`) plus the UAT deployment files and a FastAPI version cap.

@@ -279,6 +279,35 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · UAT findings: assign several roles at once; unassigned modules visible
+
+- **Finding 2, root cause (configuration, not code):**
+  - UAT was deployed with enforcement off, which is the default until an administrator switches it on and was the documented next step.
+  - While enforcement is off, `entitlement_service.resolve` adds *baseline* user permissions for every licensed module to everyone (`rbac.baseline_grants`), the pre-Phase 7 behaviour.
+  - Personal Home is used only when enforcement is on, and administration pages stay offered.
+  - So `jp.krish@renit.co.uk`, holding only Workspace Governance User and Migration Requester (own scope, direct, no inherited roles), saw all six modules.
+- **Verified before switching on:**
+  - The same code, with enforcement simulated in memory, gives the user exactly `workspace` and `migration` with 10 permissions. `migration.execute`, `approve` and `configure` are refused, as are other modules, taxonomy management and identity.
+  - The platform administrator keeps all six modules and 44 permissions.
+  - Activation checks pass.
+  - Break-glass was drilled earlier the same day.
+- **Code changes:**
+  - **Multiple role assignment (finding 1):**
+    - `rbac_service.assign` is split into `_plan` (every existing rule, nothing saved) and `_apply`. `assign` is now `assign_many` with one item.
+    - New `assign_many` and `preview_many`, exposed as `POST /identity/assignments/batch` and `/batch/preview`.
+    - The batch is all-or-nothing at checking: a duplicate, a role chosen twice, or a role beyond the administrator's authority refuses the whole request.
+    - Licence impact is computed per module across all chosen roles. People are a set, so a person counts once per module.
+    - The preview also returns per-role refusal, approval need and "already held by", plus each chosen person's current roles.
+    - The Assign Role dialog now offers a searchable role list with checkboxes, a scope per chosen role, and "Already held" / "Privileged" indicators.
+  - **Taxonomy:** term editing is now shown only with `workspace.taxonomy.manage`, the permission the API checks. Before, the edit controls showed to anyone, though the API refused the edit.
+  - **e2e:** new `personalised-access.spec.ts` (enforced, both themes, Home and navigation, direct API refusals, add and remove a role, administrator unaffected). `identity.spec.ts` drives the new dialog.
+- **Rejected:**
+  - Looping over the single-role endpoint from the browser: a later refusal would leave earlier roles applied, and licence impact would double-count.
+  - Hiding modules in the UI while enforcement stays off: the API would still serve them.
+- **Follow-ups:**
+  - The user's Workspace Governance User assignment ends 2026-12-07 and Migration Requester ends 2026-12-11, as entered. After those dates the modules disappear by design.
+  - `components/shared/restore-jobs.tsx` has two existing design-check findings (not touched).
+
 ### 2026-12-04 · UAT environment for Phases 1–7 (isolated Container Apps)
 
 - **What:**
@@ -7080,6 +7109,34 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · UAT findings: multiple role assignment, unassigned modules visible
+
+- **Investigated (read-only, against `renorys_uat` with the committed code):**
+  - stored config: `enforced=False`, seat policy `report`;
+  - two direct assignments for `jp.krish@renit.co.uk`, no inherited ones;
+  - effective grants included baseline grants for all six modules;
+  - Home and navigation code paths;
+  - unguarded routers (`restores`, `dms`, `governance`, `home`, `catalog`): shared and self-ruled;
+  - enforcement simulated in memory, nothing saved.
+- **Code:** commit `0cbe2b2`, with the batch API and dialog, the taxonomy gate and the e2e specs.
+- **Tests:**
+  - API: 1,115 passed, 26 skipped. `test_rbac.py`: 45, of which 6 are new batch tests.
+  - tsc clean.
+  - Full e2e: 22 passed, 2 skipped, and the 1 known environmental failure (`diagnostics.spec.ts`).
+- **Mistake, corrected at once:** I ran `git stash` / `git stash pop` while comparing ruff output. Working changes were restored, and the stash list (including `stash@{0}`) is unchanged.
+- **Local API:** restarted on the new code (in memory, no Graph).
+- **UAT deploy:** `deploy/uat/deploy-uat.sh` built `renorys-uat-api:0cbe2b2` and `renorys-uat-web:0cbe2b2`, and updated both Container Apps.
+- **UAT enforcement switched on:**
+  - Activation checks were run for `CloudAventa@CloudAventa.onmicrosoft.com`: no problems.
+  - In a simulation, the administrator kept 6 modules and licensing administration.
+  - Wrote `entitlement-config` `enforced=true` (seat policy unchanged, `report`).
+  - Audited as `uat-deployment-operator`, not as the user.
+- **Verified after:**
+  - The user resolves to Workspace Governance and Migration only (10 permissions, all direct, own scope).
+  - The new route answers 401 without a token.
+  - Production: image `249c1d7` unchanged, `/health` ok, both domains 200.
+- **Not done:** no role assignments changed, no production change, nothing pushed or merged.
+
 ### 2026-12-04 · UAT deployment of Phases 1–7
 
 Authorised by the user ("Deploy Phases 1–7 for Live User Acceptance Testing"). Every action:
