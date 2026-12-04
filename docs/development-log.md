@@ -317,6 +317,16 @@ The 4 December brief asked for an unattended review against the Phase 1–7 requ
   - What was wrong: Microsoft offers no API for either, yet the sampler always filled them, so the Notebooks page listed fake notebooks with owners and labels and never showed its "Not available from Microsoft yet" card.
   - Fix: only parts that *could* be read live but currently aren't (permission pending, not synced) are sampled, as the user asked earlier, and still under the "Sample data" banner. Notebooks, notebook counts and retention are never sampled.
   - `test_copilot_live.py`: one assertion that the notebooks were sampled was removed in favour of a new test asserting the opposite. This was a deliberate change.
+- **W3, high. Workspace members could read the whole membership.**
+  - The Phase 1 and 2 specs say membership isn't exposed "solely because the user is a workspace member". `GET /workspaces/{id}/access`, a group's members and its effective members were open to any member.
+  - Fix: a new `authz.governed_workspace` (owners, secondary owners, reviewers, platform administrators) guards those three reads. Members see a neutral note in both themes ("The workspace's owners and reviewers manage its membership…") instead of an error.
+  - Rejected: trimming the list to the member's own entry, which adds a second shape of the same response for little value.
+- **W1, high. DMS Workspaces skipped the configured governance approval.**
+  - `GOVERNANCE_APPROVAL_TYPES` lists DMS Workspace by default, but the opening status came only from the type's spec (`requires_approval=False`), so DMS requests provisioned at once and the governance stage never applied.
+  - Fix: `plan_request` takes the configured types. A listed type waits for approval (owner stage, then governance) even if its spec doesn't require it. The type catalog reports `requiresApproval` the same way, so the create flow says so.
+- **W2, high. A clean access review never renewed certification.**
+  - Fix: a "No changes needed" or "Access removed" sign-off sets the next certification date one type interval ahead (the same rule as at creation). It returns a Certification Due workspace to Active, and records `certifiedUntil` on the review and in the audit. Escalated and Changes requested leave the date unchanged.
+  - Not changed: the separate Certifications page is still the labelled proof of concept on sample data (`lib/mock/site-lifecycle.ts`). The real certification path is Access Reviews. This is recorded as outstanding in the traceability matrix.
 
 ### 2026-12-04 · UAT finding: My Workspaces showed a new site as "Owned by me" but not in Sites I Own
 
@@ -7249,7 +7259,8 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - The production database was not touched.
 - **Security batch 1 (`56efe6b`):** D3, D1 and M1, with 3 regression tests and the operation-map test extended. API suite 1,127 passed, 26 skipped.
 - **Security batch 2:** D2 (seats taken by viewing a user), D4 (widening an assigned role), D5 (own-scope delegation, delegated self-assignment) and D6 (division viewers and tenant-wide reports). There are 4 new regression tests, and 3 `test_rbac.py` tests were updated to the deliberately changed rule. API suite 1,132 passed, 26 skipped.
-- **AI batch:** AI1 (no demo agents in a live tenant) and AI2 (no invented notebooks or retention). There are 2 new tests and 1 test was changed to the new rule. API suite 1,134 passed, 26 skipped.
+- **AI batch:** AI1 (no demo agents in a live tenant) and AI2 (no invented notebooks or retention). There are 2 new tests and 1 test was changed to the new rule. API suite 1,135 passed, 26 skipped.
+- **Workspace batch:** W3 (membership reads; UI note in both themes), W1 (configured governance approval for DMS) and W2 (certification renews on a clean sign-off), with 3 new tests. API suite 1,138 passed, 26 skipped. tsc clean; the design check shows only the 2 existing `restore-jobs.tsx` findings.
 - **Commits:** listed per fix in the Decisions entry above.
 
 ### 2026-12-04 · UAT finding: My Workspaces inventory, ownership and counters

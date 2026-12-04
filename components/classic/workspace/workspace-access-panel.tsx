@@ -68,6 +68,8 @@ export function WorkspaceAccessPanel({
 }) {
   const [access, setAccess] = useState<WorkspaceAccess | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** A member, not an owner or reviewer: the membership isn't theirs to see. */
+  const [restricted, setRestricted] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [openGroup, setOpenGroup] = useState<{ ref: string; name: string } | null>(null)
@@ -78,10 +80,13 @@ export function WorkspaceAccessPanel({
     const controller = new AbortController()
     setAccess(null)
     setError(null)
+    setRestricted(false)
     getWorkspaceAccess(workspaceId, controller.signal)
       .then(setAccess)
       .catch((cause) => {
-        if (!controller.signal.aborted) setError(message(cause, 'Could not load who has access.'))
+        if (controller.signal.aborted) return
+        if (cause instanceof ApiError && cause.status === 403) setRestricted(true)
+        else setError(message(cause, 'Could not load who has access.'))
       })
     return () => controller.abort()
   }, [workspaceId])
@@ -107,6 +112,14 @@ export function WorkspaceAccessPanel({
     },
     [workspaceId, onChanged],
   )
+
+  if (restricted) {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="access-restricted">
+        The workspace&apos;s owners and reviewers manage its membership. Ask an owner if you need someone added.
+      </p>
+    )
+  }
 
   if (!access) {
     return error ? (
