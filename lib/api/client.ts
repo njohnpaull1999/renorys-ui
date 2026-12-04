@@ -664,6 +664,18 @@ export const cancelMigration = (id: string, signal?: AbortSignal) =>
     signal,
   })
 
+/** A migration engineer starts a SharePoint migration that was requested by
+ *  someone without the right to execute it (Phase 7 roles). */
+export const startMigration = (id: string, signal?: AbortSignal) =>
+  request<MigrationJob>(v1(`/migrations/${id}/start`), {
+    method: 'POST',
+    signal,
+  })
+
+/** Requested, waiting for a migration engineer to start it: the engine hasn't seen it yet. */
+export const isHeldMigration = (job: Pick<MigrationJob, 'status' | 'sourceKind' | 'planHash'>) =>
+  job.status === 'AwaitingApproval' && job.sourceKind !== 'azureFiles' && !job.planHash
+
 // --- DMS workspaces -------------------------------------------------------------
 
 const dms = (workspaceId: string, path = '') => v1(`/workspaces/${workspaceId}/dms${path}`)

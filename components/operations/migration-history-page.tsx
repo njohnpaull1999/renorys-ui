@@ -32,7 +32,16 @@ import {
 
 import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
-import { ApiError, cancelMigration, isApiConfigured, listMigrations, listWorkspaces } from '@/lib/api/client'
+import {
+  ApiError,
+  cancelMigration,
+  isApiConfigured,
+  isHeldMigration,
+  listMigrations,
+  listWorkspaces,
+  startMigration,
+} from '@/lib/api/client'
+import { can, useEntitlements } from '@/hooks/use-entitlements'
 import type { MigrationJob, MigrationLocationKind, MigrationStatus } from '@/lib/api/types'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -159,6 +168,21 @@ export function MigrationHistoryPage({
       ?.scrollIntoView({ block: 'nearest' })
   }, [startedRowShown, highlightId])
 
+  const entitlements = useEntitlements()
+  const mayStart = can(entitlements, 'migration.execute')
+  const start = useCallback(
+    async (id: string) => {
+      setBanner(null)
+      try {
+        await startMigration(id)
+        refresh()
+      } catch (cause) {
+        setBanner(cause instanceof ApiError ? cause.message : 'Could not start the migration.')
+      }
+    },
+    [refresh],
+  )
+
   const cancel = useCallback(
     async (id: string) => {
       setCancelling((s) => new Set(s).add(id))
@@ -270,9 +294,15 @@ export function MigrationHistoryPage({
       header: 'Actions',
       className: 'w-[1%]',
       cell: (m) => {
-        const canCancel = !m.isTerminal && m.status !== 'AwaitingApproval'
+        const held = isHeldMigration(m)
+        const canCancel = (!m.isTerminal && m.status !== 'AwaitingApproval') || held
         return (
           <div className="flex items-center gap-2">
+            {held && mayStart && (
+              <Button className="h-8 min-w-20 px-3" onClick={() => void start(m.id)} data-testid="migration-start">
+                Start
+              </Button>
+            )}
             {m.sourceKind === 'azureFiles' && m.planHash && (
               <Button
                 variant={m.status === 'AwaitingApproval' ? 'default' : 'outline'}

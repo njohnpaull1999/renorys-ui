@@ -17,7 +17,16 @@ import {
 
 import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
-import { ApiError, cancelMigration, isApiConfigured, listMigrations, listWorkspaces } from '@/lib/api/client'
+import {
+  ApiError,
+  cancelMigration,
+  isApiConfigured,
+  isHeldMigration,
+  listMigrations,
+  listWorkspaces,
+  startMigration,
+} from '@/lib/api/client'
+import { can, useEntitlements } from '@/hooks/use-entitlements'
 import type { MigrationJob } from '@/lib/api/types'
 import { PageHeader } from '@/components/shared/page-header'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -104,6 +113,21 @@ export function MigrationHistoryPage({
       .querySelector(`[data-migration-id="${CSS.escape(highlightId)}"]`)
       ?.scrollIntoView({ block: 'nearest' })
   }, [startedRowShown, highlightId])
+
+  const entitlements = useEntitlements()
+  const mayStart = can(entitlements, 'migration.execute')
+  const start = useCallback(
+    async (id: string) => {
+      setBanner(null)
+      try {
+        await startMigration(id)
+        refresh()
+      } catch (cause) {
+        setBanner(cause instanceof ApiError ? cause.message : 'Could not start the migration.')
+      }
+    },
+    [refresh],
+  )
 
   const cancel = useCallback(
     async (id: string) => {
@@ -262,10 +286,15 @@ export function MigrationHistoryPage({
                           {m.status === 'AwaitingApproval' ? 'Review plan' : 'Plan'}
                         </Button>
                       )}
+                      {isHeldMigration(m) && mayStart && (
+                        <Button size="sm" onClick={() => void start(m.id)} data-testid="migration-start">
+                          Start
+                        </Button>
+                      )}
                       <Button variant="ghost" size="sm" onClick={() => setViewing(m.id)}>
                         Details
                       </Button>
-                      {!m.isTerminal && m.status !== 'AwaitingApproval' &&
+                      {((!m.isTerminal && m.status !== 'AwaitingApproval') || isHeldMigration(m)) &&
                         (cancelling.has(m.id) ? (
                           <span className="text-xs text-muted-foreground">Cancelling…</span>
                         ) : (

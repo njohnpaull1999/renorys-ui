@@ -334,6 +334,11 @@ The 4 December brief asked for an unattended review against the Phase 1–7 requ
 - **A3. Group membership changes didn't reach My Workspaces until the next daily run.** `group_service.add` and `remove` now forget the person's cached memberships (everyone's, for a group member) and update the workspace's inventory row, as owner and member changes already did.
 - **A5. A question to the requester, and the answer, weren't audited.** Both are now recorded.
 - **A6. A retry didn't re-check the approver's authority.** A non-administrator who decided a request but has since lost ownership can no longer retry its provisioning.
+- **M2. A Migration Requester's SharePoint migration ran at once.**
+  - The Phase 7 role model says a Requester requests and a Migration Engineer executes.
+  - Fix: while entitlements are enforced, a SharePoint-to-SharePoint migration from someone without `migration.execute` over the destination is saved as Awaiting approval, and nothing is sent to the engine. It appears in My Approvals for engineers who may execute there. New `POST /migrations/{id}/start` (`migration.execute`) sends it to the engine. Cancelling a held request ends it at once, without the engine. Both themes show Start (to engineers) and Cancel on such a row.
+  - Without enforcement (production today) owners run their own migrations as in Phases 1–6. Holding them would stop every owner's migration in production, because everyone then holds only Requester permissions. This is recorded as a release decision for when enforcement is switched on.
+  - No schema change: `AwaitingApproval` is already an allowed status (migration `0008`).
 
 ### 2026-12-04 · UAT finding: My Workspaces showed a new site as "Owned by me" but not in Sites I Own
 
@@ -7269,6 +7274,8 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **AI batch:** AI1 (no demo agents in a live tenant) and AI2 (no invented notebooks or retention). There are 2 new tests and 1 test was changed to the new rule. API suite 1,135 passed, 26 skipped.
 - **Workspace batch:** W3 (membership reads; UI note in both themes), W1 (configured governance approval for DMS) and W2 (certification renews on a clean sign-off), with 3 new tests. API suite 1,138 passed, 26 skipped. tsc clean; the design check shows only the 2 existing `restore-jobs.tsx` findings.
 - **Access requests batch:** A1 (counts), A2 (approver comment), A3 (inventory after group changes), A5 (Q&A audit) and A6 (retry authority). There are 5 new tests. API suite 1,141 passed, 26 skipped. tsc clean.
+- **UAT deploy of `4c2814c`** (security batches 1–2, AI, workspace): both images `4c2814c`, API `/health` ok on Postgres, web 200. Production image `249c1d7` unchanged, both domains 200.
+- **Migration batch:** M2 (requested migrations wait for an engineer; Start and Cancel in both themes), with 1 new test. API suite 1,143 passed, 26 skipped. tsc clean.
 - **Commits:** listed per fix in the Decisions entry above.
 
 ### 2026-12-04 · UAT finding: My Workspaces inventory, ownership and counters
