@@ -53,6 +53,8 @@ To rotate the signing key, add the new key id to `TRUSTED_KEYS` while keeping th
 
 Resource roles (workspace owner, member and visitor, and delegated resource manager) come from Microsoft 365 permissions and from RENORYS ownership records, not from licensing.
 
+Since Phase 7 the group roles above are kept as **built-in RBAC roles** (section 8): "User" is the module's user role on the person's own resources, "Module administrator" is the module's administrator role tenant-wide, and "Licensing administrator" is the Licensing Administrator role. The table still describes what they allow.
+
 ### `GOVERNANCE_ADMINS`
 
 - A comma-separated list of UPNs, set in the API's deployment settings (for example an Azure Container Apps environment variable). It can't be changed from inside RENORYS.
@@ -182,3 +184,87 @@ Everything above is covered by automated tests against the in-memory directory a
 | Signed commercial licence | Needs a REN-IT-issued token for the CloudAventa tenant id and a release with its public key in `TRUSTED_KEYS` | Fingerprint shown; modules and seats as issued. |
 
 Run them only with test users and test groups. Don't change business users, business groups, Conditional Access, MFA or tenant-wide settings. Reading `accountEnabled` uses Graph `User.Read.All`, which the API app registration already holds (see `docs/design/site-discovery-inventory.md`). No new permission or admin consent is needed.
+
+## 8. Roles and identity administration (Phase 7)
+
+Administration → **Identity, Roles & Licensing** manages who may use RENORYS, with which roles, and where. Access is decided in layers, and every layer must allow an operation:
+
+commercial licence → licensed module → RBAC role → user or group assignment → resource scope → effective permissions → the resource's own rules (ownership, Microsoft 365 permissions, approvals).
+
+### Permissions and roles
+
+- **The permission catalogue** (`services/api/app/domain/rbac.py`, `CATALOGUE`) lists 44 operations across the six modules and the platform. Each module API route is mapped to one of them in `app/api/operation_permissions.py`. A route with no mapping is refused, and a test keeps the map complete. An unknown permission is refused everywhere.
+- **Built-in roles** (27, definition version `2026.12.1`) are defined by REN-IT. They can't be edited, but they can be cloned:
+  - Platform Administrator is conferred only by `GOVERNANCE_ADMINS`; it can't be assigned.
+  - Separation of duties is built in:
+    - Migration Engineers run migrations but can't approve plans; Migration Administrators approve.
+    - Blob Move Operators choose approved storage but can't restore others' files.
+    - Agent Governance Administrators can't recertify agents; Agent Approvers can.
+- **Custom roles** combine catalogue permissions. Rules:
+  - They can never include `platform.rbac.assign`, `platform.rbac.roles.manage` or `platform.licensing.manage`.
+  - Edits are version-checked.
+  - Privileged permissions can't be added to a role that is already assigned; create a new role and assign it instead.
+  - A role can't be deleted while it has assignments. Move them to another role with **Reassign**, which applies the normal assignment rules.
+  - A disabled role grants nothing.
+
+### Assignments and scopes
+
+- Roles are assigned to users or to Entra ID **security groups**, by object id. Nested groups inherit.
+- RENORYS never creates or changes groups. Removing an assignment leaves the group untouched, and a person keeps any role they inherit some other way.
+- **Scopes:** tenant, own resources, division, workspace, migration project, archive job, storage account or container, and environment.
+  - Each grant keeps its own scope; scopes are never merged. For example, a Finance Migration Engineer who is also a Technology Migration Reviewer can execute only Finance migrations.
+  - Scopes never widen Microsoft 365 access.
+- **What every assignment needs and supports:**
+  - a business justification;
+  - an optional start and end date; the assignment stops granting at the end date;
+  - an audit entry for each change.
+- **Licence impact:** before an assignment is applied, the dialog shows how many people become newly eligible for each module, and the seats held and free.
+- **Seats:**
+  - Eligibility (holding a role in the module) is shown separately from allocation (a seat held from first use, when the seat policy is "enforce").
+  - A person holds one seat per module, however many roles they have.
+  - Platform-only roles, such as Auditor and RBAC Administrator, take no seat.
+  - Disabled accounts take no seat.
+
+### Who may assign
+
+| Authority | Comes from | May |
+|---|---|---|
+| Root | `GOVERNANCE_ADMINS` | Assign any role at any scope, immediately. |
+| Deployment | `RENORYS_LICENSING_ADMINS` | Same. Also changes the eligibility policy. |
+| Delegated | The RBAC Administrator role, or any role with `platform.rbac.assign`, at some scope | Assign roles only within their scopes. A high-privilege assignment (a privileged role, or any module role tenant-wide) waits for a second administrator, who must not be the requester or the person or group concerned. Can never assign platform administration or Licensing Administrator. |
+
+Nobody may give themselves a privileged role, directly or through a group they belong to. Break-glass recovery never bypasses the licence.
+
+### Eligibility
+
+Guests (`userType` Guest, or `#EXT#` in the UPN) and service accounts (`employeeType` "Service", or a UPN starting `svc`, `sa`, `srv`, `service` or `app` followed by `-`, `_` or `.`) can't hold roles unless the eligibility policy allows them. Disabled accounts never can.
+
+### Upgrading from Phases 1–6
+
+On first use, each Phase 1–6 group entitlement is mapped to built-in role assignments with exactly the same access:
+
+- the same group object id;
+- the same modules;
+- the same end date;
+- "disabled" becomes "suspended".
+
+Seats and audit history are untouched. The mapping is idempotent. The Phase 1–6 assignment API keeps working and writes through.
+
+Anything that can't be mapped safely is listed for review on the Overview, not guessed at. Legacy Copilot administrators become Copilot Governance Reviewers: the same read-only governance as before, plus a note suggesting the administrator role if they should also synchronise and apply policy.
+
+Customers don't recreate groups.
+
+### Directory
+
+Users and security groups are read from Microsoft Graph `/users` and `/groups`, using `User.Read.All` and `Group.Read.All`, which are already granted. They're indexed in `principals` and `entra_groups` (migration `0024`, with trigram and keyset indexes), so search and paging run on the server.
+
+**No new Microsoft API permission or admin consent is required.**
+
+### Known limitations
+
+- **Business unit:** the tenant data has no business-unit attribute, so the division scope is used.
+- **Service accounts** are recognised by heuristic (employee type and UPN prefix). Review the Users list before allowing them.
+- **Directory refresh** is a full sync started on demand. Delta sync is not implemented.
+- **No "assigned resources" scope:** use a workspace, migration, archive job, storage or environment scope instead.
+- **Agent Governance:** pricing changes remain platform-only. Owners and sponsors still govern their own agents.
+- **Not yet run on the live tenant:** the Phase 7 checks in section 7, with real nested groups and delegated administrators.

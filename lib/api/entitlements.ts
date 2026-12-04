@@ -36,6 +36,10 @@ export interface MyEntitlements {
   /** Entitled through a group, but every licensed seat is in use (seat policy "enforce"). */
   noSeat?: ModuleId[]
   allModules: ModuleInfo[]
+  /** RENORYS permissions held at some scope (Phase 7 roles); older APIs send none. */
+  permissions?: string[]
+  /** Permission → the scopes it is held at (`tenant`, `own`, `division:FIN` …). */
+  scopes?: Record<string, string[]>
 }
 
 export const getMyEntitlements = (signal?: AbortSignal) =>

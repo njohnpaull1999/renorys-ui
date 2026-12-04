@@ -6,6 +6,7 @@ import { ArrowLeft, Info, Loader2, TriangleAlert } from 'lucide-react'
 
 import { ConceptIcon as I } from '@/lib/icons'
 import { useSectionData } from '@/hooks/use-section-data'
+import { canTenantWide, useEntitlements } from '@/hooks/use-entitlements'
 import { ApiError, createFileShareMigration, createMigration, isApiConfigured, listWorkspaces } from '@/lib/api/client'
 import type {
   ApiWorkspace,
@@ -59,7 +60,7 @@ interface MigrationTypeOption {
   /** A lucide concept icon, or a product mark such as `SharePointLogo`. */
   icon: React.ComponentType<React.SVGProps<SVGSVGElement>>
   /** Set while the backend can't run this type yet: shown instead of a form. */
-  unavailable?: { status: string; requirement: string }
+  unavailable?: { status: string; requirement: string; detail?: string }
 }
 
 const migrationTypes: MigrationTypeOption[] = [
@@ -91,6 +92,13 @@ const emptyLocation: FileShareLocation = { account: '', share: '', path: '' }
 
 export function NewMigrationPage({ onStarted }: { onStarted: (job: MigrationJob) => void }) {
   const [type, setType] = useState<MigrationType | null>(null)
+  const entitlements = useEntitlements()
+  // File shares sit outside any workspace, so only tenant-wide Migration Engineers and
+  // Administrators run them (the API refuses everyone else).
+  const types = useMemo(() => migrationTypes.map((t) =>
+    t.id === 'fileShare' && !canTenantWide(entitlements, 'migration.execute')
+      ? { ...t, unavailable: { status: 'Not in your roles', requirement: 'File share migrations need the Migration Engineer or Migration Administrator role, tenant-wide. Ask your RENORYS administrator.', detail: 'Your roles let you migrate SharePoint Online content into workspaces you own.' } }
+      : t), [entitlements])
   const [banner, setBanner] = useState<string | null>(null)
   const { items: workspaces, loading: workspacesLoading } = useSectionData(
     listWorkspaces,
@@ -98,7 +106,7 @@ export function NewMigrationPage({ onStarted }: { onStarted: (job: MigrationJob)
     undefined,
   )
 
-  const selected = migrationTypes.find((t) => t.id === type) ?? null
+  const selected = types.find((t) => t.id === type) ?? null
 
   const back = () => {
     setType(null)
@@ -125,7 +133,7 @@ export function NewMigrationPage({ onStarted }: { onStarted: (job: MigrationJob)
         </Alert>
       )}
 
-      {type === null && <MigrationTypePicker onSelect={setType} />}
+      {type === null && <MigrationTypePicker types={types} onSelect={setType} />}
       {selected?.unavailable && <ConnectorRequired type={selected} onBack={back} />}
       {selected && !selected.unavailable && (type === 'sharepoint' || type === 'fileShare') && (
         <CreateMigrationForm
@@ -142,14 +150,14 @@ export function NewMigrationPage({ onStarted }: { onStarted: (job: MigrationJob)
   )
 }
 
-function MigrationTypePicker({ onSelect }: { onSelect: (type: MigrationType) => void }) {
+function MigrationTypePicker({ types, onSelect }: { types: MigrationTypeOption[]; onSelect: (type: MigrationType) => void }) {
   return (
     <section aria-labelledby="migration-type-heading" className="flex flex-col gap-3">
       <h2 id="migration-type-heading" className="text-sm font-medium text-foreground">
         What do you want to migrate?
       </h2>
       <div className="grid gap-4 md:grid-cols-3">
-        {migrationTypes.map((t) => {
+        {types.map((t) => {
           const Icon = t.icon
           return (
             <button
@@ -705,8 +713,10 @@ function ConnectorRequired({
           </EmptyMedia>
           <EmptyTitle>{type.unavailable?.requirement}</EmptyTitle>
           <EmptyDescription>
-            Until it is available, content can&apos;t be migrated from this source. SharePoint
-            Online and file share migrations are available now.
+            {type.unavailable?.detail ?? (
+              <>Until it is available, content can&apos;t be migrated from this source. SharePoint
+              Online and file share migrations are available now.</>
+            )}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>

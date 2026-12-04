@@ -112,7 +112,24 @@ function Table({ head, children, min = 640 }: { head: string[]; children: React.
 
 const td = 'px-4 py-2 align-top'
 
+/** The page on its own (kept for older links); Identity, Roles & Licensing embeds {@link LicensingSections}. */
 export function LicensingPage(_: { navigate: Navigate }) {
+  return (
+    <GovernancePage
+      title="Licensing & Entitlements"
+      description="Which RENORYS modules your organisation has licensed, and which Entra ID groups may use each one."
+      testId="licensing-page"
+    >
+      <LicensingSections />
+    </GovernancePage>
+  )
+}
+
+/**
+ * Tenant licence, enforcement, seats, group entitlements, consumption and the
+ * entitlement audit: Identity, Roles & Licensing → Licences & Consumption.
+ */
+export function LicensingSections({ extra }: { extra?: React.ReactNode }) {
   const licence = useLoad((s) => getTenantLicence(false, s))
   const assignments = useLoad((s) => listAssignments(s))
   const [busy, setBusy] = useState(false)
@@ -134,29 +151,24 @@ export function LicensingPage(_: { navigate: Navigate }) {
   }
 
   return (
-    <GovernancePage
-      title="Licensing & Entitlements"
-      description="Which RENORYS modules your organisation has licensed, and which Entra ID groups may use each one."
-      actions={
-        <>
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => act(refreshEntitlements)}
-                  title="Clear cached group memberships so changes in Entra ID apply at once">
-            <RefreshCw /> Refresh entitlements
-          </Button>
-          <RefreshButton onClick={() => { licence.reload(); assignments.reload() }} loading={licence.loading} />
-        </>
-      }
-      error={licence.error}
-      testId="licensing-page"
-    >
+    <div className="flex flex-col gap-4" data-testid="licensing-sections">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => act(refreshEntitlements)}
+                title="Clear cached group memberships so changes in Entra ID apply at once">
+          <RefreshCw /> Refresh entitlements
+        </Button>
+        <RefreshButton onClick={() => { licence.reload(); assignments.reload() }} loading={licence.loading} />
+      </div>
+      {licence.error && <p className="text-sm text-destructive">{licence.error}</p>}
       <ActionError message={actionError} />
       <Tabs defaultValue="licence">
         <TabsList className="flex-wrap">
           <TabsTrigger value="licence">Tenant Licensing</TabsTrigger>
+          {extra && <TabsTrigger value="consumption">Eligibility &amp; Seats</TabsTrigger>}
           <TabsTrigger value="modules">Module Entitlements</TabsTrigger>
-          <TabsTrigger value="groups">Group Assignments</TabsTrigger>
+          <TabsTrigger value="groups">Group Entitlements</TabsTrigger>
           <TabsTrigger value="users">Licensed Users</TabsTrigger>
-          <TabsTrigger value="roles">Roles &amp; Permissions</TabsTrigger>
+          <TabsTrigger value="roles">How Access Is Decided</TabsTrigger>
           <TabsTrigger value="audit">Entitlement Audit</TabsTrigger>
         </TabsList>
         <TabsContent value="licence" className="flex flex-col gap-4">
@@ -164,6 +176,7 @@ export function LicensingPage(_: { navigate: Navigate }) {
                               onConfig={(body) => act(() => updateEntitlementConfig(body))}
                               onReclaim={() => act(reclaimSeats)} />
         </TabsContent>
+        {extra && <TabsContent value="consumption" className="flex flex-col gap-4">{extra}</TabsContent>}
         <TabsContent value="modules">
           <ModulesTab licence={licence.data} assignments={assignments.data ?? []} />
         </TabsContent>
@@ -181,7 +194,7 @@ export function LicensingPage(_: { navigate: Navigate }) {
           <AuditTab />
         </TabsContent>
       </Tabs>
-    </GovernancePage>
+    </div>
   )
 }
 
@@ -353,8 +366,8 @@ function GroupsTab({ licence, assignments, loading, error, busy, act }: {
   const [editing, setEditing] = useState<Assignment | 'new' | null>(null)
   const licensed = new Set(licence?.modules.filter((m) => m.state === 'active' || m.state === 'grace').map((m) => m.id))
   return (
-    <Panel title="Group assignments"
-           description="Entra ID security groups and the modules their members may use. Kept by the group's object id, so renaming a group changes nothing."
+    <Panel title="Group entitlements"
+           description="Entra ID security groups and the modules their members may use (the Phase 1–6 model). Each is kept by the group's object id and is mapped to built-in roles with exactly the same access: User → the module's user role on their own resources; Module administrator → the module's administrator role, tenant-wide. Assign other roles under Role Assignments."
            actions={<Button size="sm" onClick={() => setEditing('new')} disabled={busy}><Plus /> Assign group</Button>}>
       {loading && !assignments && <LoadingRows rows={4} />}
       {error && <p className="px-4 py-3 text-sm text-destructive">{error}</p>}
@@ -665,21 +678,14 @@ function UsersTab() {
 
 function RolesTab() {
   return (
-    <Panel title="Roles & permissions" description="How licensing, entitlements and resource permissions combine. Every layer must allow an operation, and the service checks each on every request.">
+    <Panel title="How access is decided" description="Every layer must allow an operation, and the service checks each on every request. Roles never add modules or seats, never widen Microsoft 365 permissions, and never bypass approvals.">
       <Table head={['Layer', 'Decides', 'Set by']} min={640}>
-        <tr><td className={td}>1. Tenant licence</td><td className={td}>Which modules the organisation can use at all</td><td className={td}>REN-IT, as a signed licence installed in the deployment</td></tr>
-        <tr><td className={td}>2. Module entitlement</td><td className={td}>Which licensed modules a person may use (User) or administer (Module administrator)</td><td className={td}>Licensing administrators, on this page, by Entra ID group</td></tr>
-        <tr><td className={td}>3. Resource permission</td><td className={td}>Which workspaces, jobs, agents or environments within a module</td><td className={td}>Ownership and permissions in Microsoft 365 and RENORYS</td></tr>
-      </Table>
-      <Table head={['Role', 'May', 'May not']} min={640}>
-        <tr><td className={td}>Platform administrator</td><td className={td}>All of Administration and every licensed module (named in the deployment)</td><td className={td}>Add modules or seats the organisation hasn&apos;t licensed</td></tr>
-        <tr><td className={td}>Licensing administrator</td><td className={td}>Allocate licensed modules to groups on this page; turn enforcement on or off</td><td className={td}>Add modules or seats; grant licensing administration unless named in the deployment</td></tr>
-        <tr><td className={td}>Module administrator</td><td className={td}>The administration pages of the modules assigned</td><td className={td}>The rest of Administration; licensing; other modules</td></tr>
-        <tr><td className={td}>Module user</td><td className={td}>The module&apos;s self-service pages, within their own resource permissions</td><td className={td}>Administer the module; reach content they have no Microsoft 365 permission for</td></tr>
-        <tr><td className={td}>Workspace owner</td><td className={td}>Manage their workspace&apos;s members, settings and reviews (from Microsoft 365 ownership)</td><td className={td}>Change groups shared with other workspaces; act on workspaces they don&apos;t own</td></tr>
-        <tr><td className={td}>Workspace member</td><td className={td}>See and work in workspaces they belong to</td><td className={td}>See owner-only detail such as permissions and reviews</td></tr>
-        <tr><td className={td}>Workspace visitor</td><td className={td}>Read workspaces shared with them</td><td className={td}>Change content or membership</td></tr>
-        <tr><td className={td}>Delegated resource manager</td><td className={td}>Act on the specific resources delegated to them (a migration project, an archive, an environment)</td><td className={td}>Act on resources outside the delegation</td></tr>
+        <tr><td className={td}>1. Commercial licence</td><td className={td}>Which modules, and how many seats, the organisation can use at all</td><td className={td}>REN-IT, as a signed licence installed in the deployment</td></tr>
+        <tr><td className={td}>2. Account</td><td className={td}>Enabled in Microsoft Entra ID, and eligible (guests and service accounts only when the eligibility policy allows)</td><td className={td}>Microsoft Entra ID; RBAC or licensing administrators for the policy</td></tr>
+        <tr><td className={td}>3. Role assignment</td><td className={td}>Which permissions a person holds, directly or through Entra ID groups (nested groups included), and for how long</td><td className={td}>RBAC and licensing administrators, under Role Assignments</td></tr>
+        <tr><td className={td}>4. Module entitlement and seat</td><td className={td}>A role in a licensed module entitles the person to it; one seat per person per module, however many roles they hold</td><td className={td}>Derived from role assignments; seat policy on Tenant Licensing</td></tr>
+        <tr><td className={td}>5. Resource scope</td><td className={td}>Where each permission applies: own resources, a division, a workspace, a migration project, an archive job, a storage account or an environment. Scopes are never merged across roles.</td><td className={td}>The scope chosen when the role is assigned</td></tr>
+        <tr><td className={td}>6. Resource rules</td><td className={td}>Ownership, Microsoft 365 permissions, owner approval and approval routing</td><td className={td}>Microsoft 365 and each module&apos;s own workflow</td></tr>
       </Table>
     </Panel>
   )

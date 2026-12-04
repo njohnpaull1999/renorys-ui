@@ -20,6 +20,7 @@ import {
 
 import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
+import { canTenantWide, useEntitlements } from '@/hooks/use-entitlements'
 import { ApiError, createFileShareMigration, createMigration, isApiConfigured, listWorkspaces } from '@/lib/api/client'
 import type {
   ApiWorkspace,
@@ -79,7 +80,7 @@ interface MigrationTypeOption {
   /** The soft tint behind the mark. */
   tile: string
   /** Set while the backend can't run this type yet: shown instead of a form. */
-  unavailable?: { status: string; requirement: string }
+  unavailable?: { status: string; requirement: string; detail?: string }
 }
 
 const migrationTypes: MigrationTypeOption[] = [
@@ -121,6 +122,13 @@ export function NewMigrationPage({
   onBack?: () => void
 }) {
   const [type, setType] = useState<MigrationType | null>(null)
+  const entitlements = useEntitlements()
+  // File shares sit outside any workspace, so only tenant-wide Migration Engineers and
+  // Administrators run them (the API refuses everyone else).
+  const types = useMemo(() => migrationTypes.map((t) =>
+    t.id === 'fileShare' && !canTenantWide(entitlements, 'migration.execute')
+      ? { ...t, unavailable: { status: 'Not in your roles', requirement: 'File share migrations need the Migration Engineer or Migration Administrator role, tenant-wide. Ask your RENORYS administrator.', detail: 'Your roles let you migrate SharePoint Online content into workspaces you own.' } }
+      : t), [entitlements])
   const [banner, setBanner] = useState<string | null>(null)
   const { items: workspaces, loading: workspacesLoading } = useSectionData(
     listWorkspaces,
@@ -128,7 +136,7 @@ export function NewMigrationPage({
     undefined,
   )
 
-  const selected = migrationTypes.find((t) => t.id === type) ?? null
+  const selected = types.find((t) => t.id === type) ?? null
 
   const back = () => {
     setType(null)
@@ -161,7 +169,7 @@ export function NewMigrationPage({
         </Alert>
       )}
 
-      {type === null && <MigrationTypePicker onSelect={setType} onBack={onBack} />}
+      {type === null && <MigrationTypePicker types={types} onSelect={setType} onBack={onBack} />}
       {selected?.unavailable && <ConnectorRequired type={selected} onBack={back} />}
       {selected && !selected.unavailable && (type === 'sharepoint' || type === 'fileShare') && (
         <CreateMigrationForm
@@ -179,9 +187,11 @@ export function NewMigrationPage({
 }
 
 function MigrationTypePicker({
+  types,
   onSelect,
   onBack,
 }: {
+  types: MigrationTypeOption[]
   onSelect: (type: MigrationType) => void
   onBack?: () => void
 }) {
@@ -203,7 +213,7 @@ function MigrationTypePicker({
       </h2>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        {migrationTypes.map((t) => {
+        {types.map((t) => {
           const Icon = t.icon
           return (
             <button
@@ -863,8 +873,10 @@ function ConnectorRequired({
           </EmptyMedia>
           <EmptyTitle>{type.unavailable?.requirement}</EmptyTitle>
           <EmptyDescription>
-            Until it is available, content can&apos;t be migrated from this source. SharePoint
-            Online and file share migrations are available now.
+            {type.unavailable?.detail ?? (
+              <>Until it is available, content can&apos;t be migrated from this source. SharePoint
+              Online and file share migrations are available now.</>
+            )}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>

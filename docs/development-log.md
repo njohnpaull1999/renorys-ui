@@ -279,6 +279,47 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · Phase 7 (stage 2): Identity, Roles & Licensing UI, permission-driven controls, report
+
+**What changed**
+
+- **New page:**
+  - Administration → **Identity, Roles & Licensing** (`components/shared/governance/identity-page.tsx`, `identity-parts.tsx`; client in `lib/api/identity.ts`), in both themes.
+  - Sections: Overview, Users, Groups, Roles, Role Assignments, Licences & Consumption, Effective Permissions, Audit History.
+  - It replaces "Licensing & Entitlements" in both navigations, keeping the page id `licensing`.
+- **The page includes:**
+  - a user details sheet with Explain Access;
+  - a group sheet;
+  - an assignment dialog with a live licence-impact preview and the approval requirement;
+  - a custom role editor;
+  - pending approvals, the eligibility policy, the migration report and directory refresh.
+- **The Phase 1–6 licensing page is now `LicensingSections`,** embedded as Licences & Consumption, with an "Eligibility & Seats" tab. Its "Roles & Permissions" tab became "How Access Is Decided", describing the RBAC layers.
+- **Permission-driven controls:**
+  - `hooks/use-entitlements.ts` gains `can`, `canBeyondOwn` and `canTenantWide`, read from the new `permissions` and `scopes` on `/me/entitlements`.
+  - The navigation shows Identity to holders of `platform.identity.view`.
+  - File share migration requires tenant-wide `migration.execute`, in both themes; otherwise a clear message is shown.
+  - Plan approval requires `migration.approve`, in both themes.
+  - Approve is hidden on assignments you requested yourself.
+- **Docs and evidence:**
+  - Section 8 of `docs/design/licensing-operations.md`.
+  - `docs/reports/identity-rbac-implementation-report.md`, with 28 screenshots in `docs/reports/identity-rbac/`.
+  - The e2e spec `e2e/tests/identity.spec.ts`.
+
+**Why**
+
+Phase 7 asks for the enterprise administration experience on top of the stage 1 engine, with the UI following the same permissions the API enforces.
+
+**Alternatives rejected**
+
+- **A separate new navigation entry beside Licensing:** two places to manage access. One area with the licensing tabs embedded keeps one source.
+- **Client-side paging of the directory:** it doesn't scale to large tenants. Paging stays on the server with keyset cursors.
+- **Hiding the File Share card outright:** people wouldn't know why it's missing. It stays, and explains the role it needs.
+
+**Follow-ups**
+
+- Live CloudAventa verification.
+- Delta directory sync.
+- Release blockers as in the report.
 ### 2026-12-04 · Phase 7 (stage 1): enterprise RBAC engine, Entra directory index and identity API
 
 **What changed**
@@ -7007,6 +7048,23 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · Phase 7 stage 2: UI, e2e, screenshots, report
+
+- **Committed stage 1** locally (`c54df7b`).
+- **Web:**
+  - new: `lib/api/identity.ts`, `components/shared/governance/identity-page.tsx`, `identity-parts.tsx`;
+  - changed: `licensing-page.tsx`, `views.tsx`, both `nav-config.ts`, `hooks/use-entitlements.ts`, `lib/api/entitlements.ts`, both themes' `new-migration-page.tsx` and `plan-review-sheet.tsx`.
+- **Tests:** new `e2e/tests/identity.spec.ts`.
+- **Local only:**
+  - stopped and restarted the in-memory local API four times: to load the Phase 7 code, and to reset state between e2e, screenshot and clean runs;
+  - ran temporary Playwright screenshot scripts, which made demo role assignments in memory only, then deleted the scripts;
+  - left the API running with clean state.
+- **Checks:**
+  - `tsc`: clean;
+  - Playwright local: 17 passed, 2 skipped, and 1 environmental failure (`diagnostics.spec.ts` expects Postgres-backed storage);
+  - `identity.spec.ts`: 2 passed.
+- **Docs:** `docs/design/licensing-operations.md` §8; `docs/reports/identity-rbac-implementation-report.md`; 28 screenshots.
+- **Not done:** no Azure, Microsoft 365, Graph permission, consent, tenant-policy or deployment changes. No production signing key. Nothing pushed, merged or deployed.
 ### 2026-12-04 · Phase 7 stage 1: RBAC engine, directory, identity API
 
 - **Backend:**

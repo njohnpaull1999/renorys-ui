@@ -99,7 +99,7 @@ export function moduleOfPage(id: string): ModuleId | 'admin' | 'licensing' | nul
 export function canSeePage(id: string, e: MyEntitlements | null): boolean {
   if (!e) return true
   const m = moduleOfPage(id)
-  if (m === 'licensing') return e.licensingAdmin
+  if (m === 'licensing') return e.licensingAdmin || e.platformAdmin || (e.permissions?.includes('platform.identity.view') ?? false)
   // Tenant-wide pages: the API serves them to administrators only, enforced or not.
   if (ADMIN_PAGES[id] === 'platform') return e.platformAdmin
   if (isTenantWidePage(id)) return e.platformAdmin || e.adminModules.includes('copilot')
@@ -115,4 +115,34 @@ export function canSeePage(id: string, e: MyEntitlements | null): boolean {
 /** Enforced and nothing assigned: the person sees the "no services" message instead of pages. */
 export function hasNoServices(e: MyEntitlements | null): boolean {
   return !!e && e.enforced && e.modules.length === 0 && !e.administrator && !e.licensingAdmin
+}
+
+/**
+ * Whether the person holds a RENORYS permission at any scope (Phase 7 roles).
+ *
+ * For showing or hiding controls only: the API checks the permission, and the
+ * scope against the resource, on every request. Unknown entitlements (loading,
+ * or an older API without permissions) answer true, as the navigation does.
+ */
+export function can(e: MyEntitlements | null, permission: string): boolean {
+  if (!e || !e.permissions) return true
+  return e.platformAdmin || e.permissions.includes(permission)
+}
+
+/**
+ * Whether the permission is held beyond the person's own resources (tenant,
+ * division, workspace, job or storage scope): the controls that act on other
+ * people's resources.
+ */
+export function canBeyondOwn(e: MyEntitlements | null, permission: string): boolean {
+  if (!e || !e.permissions) return true
+  if (e.platformAdmin) return true
+  return (e.scopes?.[permission] ?? []).some((s) => s !== 'own')
+}
+
+/** Whether the permission is held tenant-wide. */
+export function canTenantWide(e: MyEntitlements | null, permission: string): boolean {
+  if (!e || !e.permissions) return true
+  if (e.platformAdmin) return true
+  return (e.scopes?.[permission] ?? []).includes('tenant')
 }

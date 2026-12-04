@@ -20,6 +20,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { displayText } from '@/lib/branding'
+import { can, useEntitlements } from '@/hooks/use-entitlements'
 
 /**
  * Plan review for a file-share migration (design doc §8.6, §9.1).
@@ -83,6 +84,8 @@ export function PlanReviewSheet({
   const [report, setReport] = useState<LossReport | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState('')
+  // Shown only to people whose roles may decide plans; the API checks the scope of the job too.
+  const mayDecide = can(useEntitlements(), 'migration.approve')
   const [deciding, setDeciding] = useState<'approve' | 'reject' | null>(null)
 
   useEffect(() => {
@@ -239,7 +242,14 @@ export function PlanReviewSheet({
           )}
         </div>
 
-        {awaiting && !alreadyDecided && (
+        {awaiting && !alreadyDecided && !mayDecide && (
+          <SheetFooter className="border-t border-border">
+            <p className="text-xs text-muted-foreground" data-testid="plan-decision-not-permitted">
+              Waiting for a Migration Administrator to approve or reject this plan.
+            </p>
+          </SheetFooter>
+        )}
+        {awaiting && !alreadyDecided && mayDecide && (
           <SheetFooter className="flex flex-col gap-3 border-t border-border">
             <p className="text-xs text-muted-foreground">
               Someone other than the requester ({job.requestedBy}) must decide. The decision applies
