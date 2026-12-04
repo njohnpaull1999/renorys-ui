@@ -79,3 +79,48 @@ Use this procedure if enforcement locks out the people who need access, for exam
 5. Record the incident: who set break-glass, when, why, and when it was removed. The Azure activity log holds the setting change, and the entitlement audit holds the RENORYS side.
 
 Break-glass never adds modules: it only lifts module entitlements within the licence. In commercial mode, a missing or invalid licence still licenses nothing.
+
+## 6. What a module licence lets someone do (resource authorisation)
+
+A module licence lets a person **use** the module on the resources they are
+already accountable for. It never makes them a tenant-wide administrator of it.
+Tenant-wide reach comes only from the platform administrator list
+(`GOVERNANCE_ADMINS`) or a module administrator assignment (section 3).
+
+| Module | Licensed user | Module administrator |
+|---|---|---|
+| Migration | Migrate from sites of workspaces they own or co-own; see migrations they requested or that land in a workspace they own (the source location is hidden from destination owners). Can't approve migration plans. | Any source site; every migration; approves plans. |
+| Archive & Restore (Blob Archive) | Archive files on sites of workspaces they own or co-own, to the configured default destination; bring files back on workspaces they own or are a member of, or that they archived. Never sees storage account, container or blob names. | Chooses account and container; sees every job and file. |
+| Archive & Restore (file archive) | Browse and reactivate only libraries of a workspace they manage (the drive must belong to that site). | Every site. |
+| Environments | Request and run their own environments. | Tenant-wide access reviews, certifications and recertification; decides requests. |
+| All modules | Notifications, My Requests & Approvals, Home figures and menus show only modules the person is entitled to. | Same, for the modules they hold. |
+
+Responses never include credentials, connection strings, storage keys or
+infrastructure names for people who don't administer the module. The tenant
+sync status (`GET /governance/tenant-sync`) gives its last-run detail to
+administrators only.
+
+### Known limitations and accepted residual risks
+
+- **`/health` is unauthenticated** and reports the authentication mode,
+  environment name and version, which load balancers and uptime monitors need.
+  It never reports secrets or tenant data. Production runs with
+  `AUTH_MODE=required`, so the mode it reports isn't itself a weakness.
+- **403 versus 404.** Workspace endpoints answer 404 whether a workspace is
+  missing or hidden. A few module endpoints (archive jobs, migrations) answer
+  403 for a resource that exists but isn't yours, which tells a caller that the
+  id exists. Ids are random GUIDs, so this isn't usable for enumeration; it is
+  recorded, not changed.
+- **Agent owners and sponsors** may set their own agent's governance and
+  recertify it. That is the intended separation for Copilot agents (the owner is
+  accountable), but a customer that wants a second person to recertify should
+  say so; it is a policy choice, not a defect.
+- **Loss reports** on migrations show destination owners the relative paths of
+  items that couldn't be copied, never the source site's address.
+- **Microsoft limitations** (not simulated): SharePoint has no per-library
+  "may use the app identity" permission, so RENORYS enforces it itself before
+  every app-identity read; Microsoft Graph can't tell RENORYS that someone lost
+  access to a site between syncs, so entitlement and inventory caches expire
+  (section 4) and every grant is revalidated live before provisioning; without
+  an Agent 365 licence, Agent-365-only data is shown as unavailable rather than
+  estimated.

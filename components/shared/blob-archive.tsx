@@ -141,7 +141,9 @@ export function BlobArchiveForm({ onBack, onShowArchived }: { onBack: () => void
     }
   }
 
-  const ready = Boolean(library && path.trim() && account.trim() && container.trim())
+  // Administrators choose the destination; everyone else archives to the configured default.
+  const chooses = Boolean(config?.isAdmin)
+  const ready = Boolean(library && path.trim() && (!chooses || (account.trim() && container.trim())))
   const unavailable = !isApiConfigured || (config !== null && !config.available)
 
   return (
@@ -261,34 +263,44 @@ export function BlobArchiveForm({ onBack, onShowArchived }: { onBack: () => void
           description="The Azure Blob storage account and container to archive to."
           pill="Azure Blob Storage"
         >
-          <FormField
-            label="Storage account"
-            required
-            hint={
-              config?.accounts.length
-                ? `Allowed: ${config.accounts.join(', ')}`
-                : 'RENORYS needs the Storage Blob Data Contributor role on it.'
-            }
-          >
-            <IconInput
-              icon={Server}
-              name="storageAccount"
-              value={account}
-              onChange={(e) => setAccount(e.target.value.toLowerCase())}
-              placeholder="cloudaventaarchive"
-              data-testid="blob-account"
-            />
-          </FormField>
-          <FormField label="Container" required hint="Created if it doesn't exist yet.">
-            <IconInput
-              icon={Database}
-              name="container"
-              value={container}
-              onChange={(e) => setContainer(e.target.value.toLowerCase())}
-              placeholder="sharepoint-archive"
-              data-testid="blob-container"
-            />
-          </FormField>
+          {chooses ? (
+            <>
+              <FormField
+                label="Storage account"
+                required
+                hint={
+                  config?.accounts.length
+                    ? `Allowed: ${config.accounts.join(', ')}`
+                    : 'RENORYS needs the Storage Blob Data Contributor role on it.'
+                }
+              >
+                <IconInput
+                  icon={Server}
+                  name="storageAccount"
+                  value={account}
+                  onChange={(e) => setAccount(e.target.value.toLowerCase())}
+                  placeholder="cloudaventaarchive"
+                  data-testid="blob-account"
+                />
+              </FormField>
+              <FormField label="Container" required hint="Created if it doesn't exist yet.">
+                <IconInput
+                  icon={Database}
+                  name="container"
+                  value={container}
+                  onChange={(e) => setContainer(e.target.value.toLowerCase())}
+                  placeholder="sharepoint-archive"
+                  data-testid="blob-container"
+                />
+              </FormField>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground" data-testid="blob-default-destination">
+              {config?.destinationConfigured === false
+                ? 'No archive storage is set up yet. Ask an Archive & Restore administrator.'
+                : 'Files go to your organisation’s archive storage, chosen by your administrators.'}
+            </p>
+          )}
           <FormField label="Access tier" hint="Cool suits files that are rarely opened; Hot rehydrates fastest.">
             <SelectBox name="tier" value={tier} onChange={(e) => setTier(e.target.value as BlobAccessTier)}>
               <option value="Cool">Cool</option>

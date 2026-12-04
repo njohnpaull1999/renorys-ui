@@ -279,6 +279,47 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · Phase 5: module licensing, personalisation and resource authorisation across modules
+
+**What changed**
+
+- **Blob Archive (`/blob-archive/config` and the rest):**
+  - `config` gives the storage accounts and the default account and container only to administrators (platform or Archive module administrators, `is_archive_admin`). Everyone else gets `destinationConfigured` and `isAdmin`.
+  - Non-administrators always archive to the configured default destination, or get "not configured".
+  - Job and file responses drop `account`, `container` and `blob` for non-administrators (`shown`). Audit details no longer name the account or container.
+  - Archiving checks permission before touching SharePoint, and the library (drive) must belong to the site the caller was authorised for (`_drive_on_site`).
+  - Module Archive administrators are treated the same as platform administrators in every check.
+  - Web: the account and container fields show only to administrators; others see a note about the default destination.
+- **File archive:** browse and reactivate check that the drive belongs to the workspace's site (`_own_drive`).
+- **Migration:**
+  - only module administrators decide migration plans;
+  - destination owners no longer see the source location;
+  - using a site as a migration source (create, library and item browsing) now needs owner or secondary owner of its workspace, or module administrator. It used to accept any role, but the app identity reads folders a member can't open.
+- **Environments:** tenant-wide Power Platform access reviews, certifications and recertification are for Environment Governance administrators only, in the API and the menu. The "awaiting your approval" figure is 0 for people who can't decide.
+- **Notifications** are filtered by the modules the caller is entitled to (`module_of`, `mine(modules=)`), and the unread count follows.
+- **Tenant sync status** gives its last-run detail to administrators only.
+- **Docs:** `docs/design/licensing-operations.md` section 6 (what a module licence lets someone do; residual risks; Microsoft limitations).
+- **Tests:**
+  - `TestStorageDetailsAreForAdministrators` (3);
+  - `test_notifications_follow_module_entitlements`;
+  - `tests/test_source_site_authz.py` (3);
+  - the Power Platform governance route test now checks the 403.
+
+**Why**
+
+Phase 5 asks for licensing, personalisation and resource authorisation in every module, with the rule that a module licence never grants tenant-wide administration, and that `/blob-archive/config` and other responses expose no configuration or infrastructure details. A read-only audit of every module's routes found the gaps fixed here.
+
+**Alternatives rejected**
+
+- Hiding storage details only in the web: the API is the boundary.
+- 404 instead of 403 everywhere: ids are random GUIDs. Changing every module's error contract wasn't worth the risk; it's recorded as a residual risk.
+
+**Follow-ups (documented, not changed)**
+
+- `/health` stays unauthenticated (it shows the auth mode, environment and version, no secrets).
+- Agent owners and sponsors recertify their own agents: a policy choice for the customer.
+- Migration loss reports show destination owners relative paths.
+- `restore-jobs.tsx` has 2 pre-existing design-check warnings.
 ### 2026-12-04 · Phase 4: governance integration, central My Requests & Approvals
 
 **What changed**
@@ -6824,6 +6865,25 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · Phase 5: module authorisation (auto-proceed after Phase 4)
+
+- **Committed Phase 4** locally (`901df65`).
+- Ran a read-only authorisation audit of every module's routes (subagent), then fixed the gaps it found.
+- **Backend changed:**
+  - `app/api/authz.py`;
+  - `app/api/routes/blob_archive.py`, `governance.py`, `migrations.py`, `power_platform.py`, `restores.py`;
+  - `app/domain/notifications.py`;
+  - `app/services/blob_archive_service.py`, `file_archive_service.py`, `notification_service.py`, `power_platform_service.py`.
+- **Tests:** changed `tests/test_blob_archive.py`, `test_my_requests.py`, `test_pp_governance.py`; new `tests/test_source_site_authz.py`.
+- **Web:** `components/shared/blob-archive.tsx`, `lib/api/blob-archive.ts`, `hooks/use-entitlements.ts`.
+- **Docs:** `docs/design/licensing-operations.md` section 6.
+- **Local only:** restarted the local API. Checked `/blob-archive/config` as Tom (no storage details) and as gov.admin, and the Power Platform governance 403 for Tom.
+- **Checks:**
+  - API suite: 1,052 passed, 25 skipped;
+  - `tsc`: clean;
+  - `check:design`: 2 pre-existing warnings in `restore-jobs.tsx`;
+  - e2e: `find-access`, `my-requests`, `migration` (4 passed, 1 skipped).
+- **Not done:** no Azure, Microsoft 365, permission or deployment changes. Nothing pushed.
 ### 2026-12-04 · Phase 4: governance integration (auto-proceed after Phase 3)
 
 - **Committed Phase 3** locally (`2dbcdbf`). Removed the `test-results/` folder a Playwright run from the wrong folder had created at the repo root.

@@ -10,10 +10,12 @@ export interface BlobArchiveConfig {
   available: boolean
   /** True when it writes to SharePoint and Azure for real (not the local demo). */
   live: boolean
-  /** Storage accounts archiving is restricted to; empty means any. */
+  /** Storage accounts archiving is restricted to; empty means any. Archive administrators only. */
   accounts: string[]
   defaultAccount: string
   defaultContainer: string
+  /** Whether a default destination is set (what non-administrators archive to). */
+  destinationConfigured?: boolean
   isAdmin: boolean
 }
 

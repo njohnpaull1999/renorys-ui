@@ -68,6 +68,9 @@ const ADMIN_PAGES: Record<string, ModuleId | 'platform'> = {
   settings: 'platform',
 }
 
+/** Power Platform governance across the tenant: Environment Governance administrators (the API agrees). */
+const PP_GOVERNANCE_PAGES = ['pp-access-reviews', 'pp-certifications', 'pp-recertify-renew']
+
 /** Copilot and AI Foundry governance: tenant-wide figures for Copilot Governance administrators. */
 function isTenantWidePage(id: string): boolean {
   return id.startsWith('copilot-') || id.startsWith('foundry-')
@@ -100,6 +103,7 @@ export function canSeePage(id: string, e: MyEntitlements | null): boolean {
   // Tenant-wide pages: the API serves them to administrators only, enforced or not.
   if (ADMIN_PAGES[id] === 'platform') return e.platformAdmin
   if (isTenantWidePage(id)) return e.platformAdmin || e.adminModules.includes('copilot')
+  if (PP_GOVERNANCE_PAGES.includes(id)) return e.platformAdmin || e.adminModules.includes('environments')
   if (m === 'admin') {
     if (!e.enforced || e.platformAdmin) return true
     return e.adminModules.includes(ADMIN_PAGES[id] as ModuleId)
