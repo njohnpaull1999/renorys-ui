@@ -279,6 +279,32 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · Final consolidated implementation report (Phases 2–6)
+
+**What changed**
+
+- New `docs/reports/licensing-entitlements-implementation-report.md`, with 30 screenshots in `docs/reports/licensing-entitlements/`.
+- Screenshots cover each licensed profile in both themes: platform administrator, owner, two module users, an unlicensed user, Archive without storage details, the Licensing page with seats held, and the Find & Request Access flow.
+- It covers every point the request listed:
+  - functionality by phase; owner and ordinary-user experience; the access workflow;
+  - commercial licensing; security validation; test results; performance;
+  - commits and changed files; migrations; deployment configuration; permissions;
+  - limitations; known defects; recovery and rollback; release blockers.
+
+**Why**
+
+The user asked for one consolidated report to review before any push, merge, deployment or production enforcement.
+
+**Alternatives rejected**
+
+- Publishing the report to an external page: it describes the customer's tenant and identities, so it stays in the repository.
+
+**Follow-ups (release blockers, from the report)**
+
+- REN-IT production signing key and release.
+- `RENORYS_LICENCE_MODE` defaults to `development`, so every customer deployment must set `commercial`.
+- Seat policy commercial decisions.
+- Live CloudAventa verification.
 ### 2026-12-04 · Phase 6: commercial licensing hardening, security regression
 
 **What changed**
@@ -6924,6 +6950,18 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-04 · Final consolidated report
+
+- **Committed Phase 6** locally (`2502bc4`).
+- **Local only:**
+  - restarted the in-memory API with a development licence of `workspace=3,migration=1` seats;
+  - assigned the five demo licensing groups;
+  - switched enforcement and the seat policy on;
+  - raised one demo access request (Priya → Finance Legacy 2015);
+  - captured 22 screenshots in both themes;
+  - then restarted the API back to its usual local settings, so the in-memory state was discarded.
+- **Added** `docs/reports/licensing-entitlements-implementation-report.md` and `docs/reports/licensing-entitlements/*.png` (30 images: 22 new, 8 from the Phase 3 and 4 runs).
+- **Not done:** no Azure, Microsoft 365, permission or deployment changes. Production enforcement not enabled. Nothing pushed.
 ### 2026-12-04 · Phase 6: commercial licensing hardening and security regression (auto-proceed after Phase 5)
 
 - **Committed Phase 5** locally (`dc3a0a2`).
