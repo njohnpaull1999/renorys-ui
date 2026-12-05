@@ -518,14 +518,17 @@ export function BlobArchivedFilesList() {
     return () => controller.abort()
   }, [])
 
-  const rehydrate = async (id: string) => {
+  const [held, setHeld] = useState<{ id: string; message: string } | null>(null)
+  const rehydrate = async (id: string, confirm = false) => {
     setBusy(id)
     setError(null)
     try {
-      const updated = await rehydrateBlobFile(id)
+      const updated = await rehydrateBlobFile(id, confirm)
+      setHeld(null)
       setFiles((list) => list?.map((f) => (f.id === id ? updated : f)) ?? null)
     } catch (c) {
-      setError(message(c, "Couldn't bring the file back."))
+      if (c instanceof ApiError && c.status === 423) setHeld({ id, message: c.message })
+      else setError(message(c, "Couldn't bring the file back."))
     } finally {
       setBusy(null)
     }
@@ -540,6 +543,7 @@ export function BlobArchivedFilesList() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+      {held && <PermissionsHold message={held.message} busy={busy === held.id} onConfirm={() => void rehydrate(held.id, true)} />}
       {files?.length === 0 && (
         <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
           Nothing has been archived to blob storage yet.
@@ -604,6 +608,27 @@ export function BlobArchivedFilesList() {
 }
 
 /**
+ * A file that would get wider access back in its folder is held. The message
+ * says why; an Archive & Restore administrator may release it, undertaking to
+ * re-apply its permissions (anyone else is told again that it's held).
+ */
+function PermissionsHold({ message: text, busy, onConfirm }: { message: string; busy: boolean; onConfirm: () => void }) {
+  return (
+    <Alert role="alert" data-testid="blob-permissions-hold">
+      <CircleAlert aria-hidden />
+      <AlertDescription className="flex flex-col gap-2">
+        <span>{text}</span>
+        <span>
+          <Button size="sm" variant="outline" onClick={onConfirm} disabled={busy}>
+            I’ll re-apply its permissions: bring it back
+          </Button>
+        </span>
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+/**
  * Where a stub's link lands (`/?view=blob-rehydrate&file=<id>`): what the file
  * is, and a button that brings it back to its SharePoint folder.
  */
@@ -627,13 +652,16 @@ export function BlobRehydratePage() {
     return () => controller.abort()
   }, [fileId])
 
-  const rehydrate = async () => {
+  const [held, setHeld] = useState<string | null>(null)
+  const rehydrate = async (confirm = false) => {
     setBusy(true)
     setError(null)
     try {
-      setFile(await rehydrateBlobFile(fileId))
+      setFile(await rehydrateBlobFile(fileId, confirm))
+      setHeld(null)
     } catch (c) {
-      setError(message(c, "Couldn't bring the file back."))
+      if (c instanceof ApiError && c.status === 423) setHeld(c.message)
+      else setError(message(c, "Couldn't bring the file back."))
     } finally {
       setBusy(false)
     }
@@ -666,6 +694,7 @@ export function BlobRehydratePage() {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
+        {held && <PermissionsHold message={held} busy={busy} onConfirm={() => void rehydrate(true)} />}
         {!file && !error && <Skeleton className="h-20 w-full" />}
         {file && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg bg-muted/40 p-4 text-sm">

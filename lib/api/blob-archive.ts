@@ -60,6 +60,10 @@ export interface BlobArchivedFile {
   archivedAt: string
   rehydratedBy: string | null
   rehydratedAt: string | null
+  /** The file's own access when archived: inherited from its folder, its own, or not recorded. */
+  permissions?: { model: 'inherited' | 'unique' | 'unknown'; grants?: { name: string; roles: string[] }[] }
+  /** Released from a permissions hold: its permissions must be re-applied. */
+  permissionsToReapply?: boolean
 }
 
 export interface BlobArchiveJobBody {
@@ -94,8 +98,13 @@ export const listBlobArchivedFiles = (signal?: AbortSignal, siteUrl?: string) =>
 export const getBlobArchivedFile = (id: string, signal?: AbortSignal) =>
   request<BlobArchivedFile>(v1(`/blob-archive/files/${encodeURIComponent(id)}`), { signal })
 
-export const rehydrateBlobFile = (id: string, signal?: AbortSignal) =>
-  request<BlobArchivedFile>(v1(`/blob-archive/files/${encodeURIComponent(id)}/rehydrate`), {
-    method: 'POST',
-    signal,
-  })
+/**
+ * Bring it back. A file that had its own permissions (or a confidential one whose permissions weren't
+ * recorded) is held: the API answers 423, and an Archive & Restore administrator passes
+ * `confirmPermissions` to release it, undertaking to re-apply its permissions.
+ */
+export const rehydrateBlobFile = (id: string, confirmPermissions = false, signal?: AbortSignal) =>
+  request<BlobArchivedFile>(
+    v1(`/blob-archive/files/${encodeURIComponent(id)}/rehydrate${confirmPermissions ? '?confirm_permissions=true' : ''}`),
+    { method: 'POST', signal },
+  )
