@@ -802,7 +802,7 @@ export function LiveCreateFlow({
                     </Button>
                     <Button
                       onClick={handleSubmit}
-                      disabled={!evaluation?.passed || policyStale}
+                      disabled={!evaluation?.passed || policyStale || Boolean(preview?.conflicts?.length)}
                     >
                       Provision workspace
                     </Button>

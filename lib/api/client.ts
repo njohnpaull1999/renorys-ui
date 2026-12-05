@@ -44,6 +44,7 @@ import type {
   SharePointLibrary,
   SharePointListing,
   NamePreview,
+  RequestStatus,
   PermissionScan,
   PermissionScanSummary,
   SiteTemplate,
@@ -262,6 +263,21 @@ export const submitWorkspace = (body: WorkspaceRequestBody, signal?: AbortSignal
 
 export const getRequest = (id: string, signal?: AbortSignal) =>
   request<ProvisioningRequest>(v1(`/requests/${id}`), { signal })
+
+/** Workspace requests the person may act on in this state (their own, naming them; administrators: all). */
+export const getRequests = (status?: RequestStatus, signal?: AbortSignal) =>
+  request<ProvisioningRequest[]>(
+    v1(`/requests${status ? `?status_filter=${encodeURIComponent(status)}` : ''}`),
+    { signal },
+  )
+
+/** Close a failed request without deleting what it created in Microsoft 365 (audited). */
+export const closeRequest = (id: string, reason?: string, signal?: AbortSignal) =>
+  request<ProvisioningRequest>(v1(`/requests/${id}/close`), {
+    method: 'POST',
+    body: { reason: reason || null },
+    signal,
+  })
 
 /**
  * Approve a gated request as the signed-in user.

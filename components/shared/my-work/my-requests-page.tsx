@@ -16,6 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { StatusIndicator, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
+import { FailedWorkspaceRequests } from '@/components/shared/workspace/failed-requests'
 import {
   EmptyNote,
   Figure,
@@ -142,6 +143,7 @@ export function MyRequestsPage({ navigate }: { navigate: Navigate }) {
       {tab === 'requests' && requests.data && mine.length === 0 && <EmptyNote>You haven’t requested anything yet.</EmptyNote>}
       {tab === 'approvals' && approvals.data && waiting.length === 0 && <EmptyNote>Nothing is waiting on your decision.</EmptyNote>}
       {tab === 'requests' && mine.length > 0 && <WorkTable items={mine} navigate={navigate} approvals={false} />}
+      {tab === 'requests' && <FailedWorkspaceRequests onChange={reload} />}
       {tab === 'approvals' && waiting.length > 0 && <WorkTable items={waiting} navigate={navigate} approvals />}
     </GovernancePage>
   )

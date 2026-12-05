@@ -171,7 +171,24 @@ export function LiveSummaryPanel({
               </dd>
             </div>
           ))}
-        </dl>
+          </dl>
+          {preview?.conflicts?.length ? (
+            <div
+              role="alert"
+              data-testid="name-conflicts"
+              className="mx-4 mb-3.5 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] text-destructive [overflow-wrap:anywhere]"
+            >
+              <p className="font-medium">This name can’t be used</p>
+              <ul className="mt-1 list-disc pl-4">
+                {preview.conflicts.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Choose another name. It’s checked again, against Microsoft 365, before anything is created.
+              </p>
+            </div>
+          ) : null}
 
         {evaluation && <PolicyChecklist evaluation={evaluation} />}
 

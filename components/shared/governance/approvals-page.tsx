@@ -27,6 +27,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { StatusIndicator, ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { AccessApprovals } from '@/components/shared/access/find-access'
+import { FailedWorkspaceRequests } from '@/components/shared/workspace/failed-requests'
 import {
   ActionError,
   EmptyNote,
@@ -262,6 +263,8 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
       ))}
 
       <AccessApprovals />
+
+      <FailedWorkspaceRequests onChange={reload} />
 
       {recent.length > 0 && (
         <section className="flex flex-col gap-2" aria-label="Recent decisions">

@@ -90,6 +90,8 @@ export interface NamePreview {
   ownersGroup: string | null
   membersGroup: string | null
   complete: boolean
+  /** Why the name can't be used (an existing workspace, an open request, a site in the inventory). */
+  conflicts?: string[]
 }
 
 export interface ProvisioningStep {
