@@ -309,6 +309,27 @@ function WorkspaceRequestSwitches() {
           </>
         )}
       </Row>
+      <Row
+        label="Access requests expire after"
+        tip="An access request nobody decides in this time expires: nothing is granted and the requester can submit it again. Approvers are reminded three days before. Applies to requests raised from now on. This is not how long granted access lasts."
+      >
+        {features && (
+          <select
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+            value={features.accessRequestExpiryDays ?? 30}
+            disabled={saving || !features.canChange}
+            onChange={(e) => save({ accessRequestExpiryDays: Number(e.target.value) })}
+            aria-label="Access requests expire after"
+            data-testid="setting-access-request-expiry"
+          >
+            {[7, 14, 30, 60, 90, 0].map((d) => (
+              <option key={d} value={d}>
+                {d ? `${d} days` : 'Never'}
+              </option>
+            ))}
+          </select>
+        )}
+      </Row>
     </Section>
   )
 }

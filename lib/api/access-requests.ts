@@ -74,6 +74,12 @@ export interface AccessRequest {
   updatedAt: string
   completedAt: string | null
   expiresAt: string | null
+  /** Undecided requests expire on this date (the tenant's request expiry period). */
+  respondBy?: string | null
+  /** Expired without a decision, as opposed to granted access that ended. */
+  requestExpired?: boolean
+  /** The expired request this one asks again for. */
+  resubmits?: string | null
   attempts: number
   lastError: string | null
   stages: AccessStage[]
@@ -83,6 +89,7 @@ export interface AccessRequest {
   canCancel: boolean
   canRespond: boolean
   canRetry: boolean
+  canResubmit?: boolean
 }
 
 export interface SiteAccessOptions {
@@ -137,6 +144,10 @@ export const respondMoreInfo = (id: string, answer: string) =>
   request<AccessRequest>(`${one(id)}/respond`, { method: 'POST', body: { text: answer } })
 
 export const cancelAccessRequest = (id: string) => request<AccessRequest>(`${one(id)}/cancel`, { method: 'POST' })
+
+/** Ask again for what a request that expired undecided asked for (a new request, checked afresh). */
+export const resubmitAccessRequest = (id: string) =>
+  request<AccessRequest>(`${one(id)}/resubmit`, { method: 'POST' })
 
 export const retryAccessRequest = (id: string) => request<AccessRequest>(`${one(id)}/retry`, { method: 'POST' })
 

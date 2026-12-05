@@ -18,6 +18,7 @@ import {
   approveAccess,
   askMoreInfo,
   cancelAccessRequest,
+  resubmitAccessRequest,
   durationLabel,
   getAccessOptions,
   getDecisionOptions,
@@ -580,6 +581,15 @@ function MyAccessRequests({ reloadKey }: { reloadKey: number }) {
       setActionError(errorText(e, 'That didn’t work. Try again.'))
     }
   }
+  const resubmit = async (r: AccessRequest) => {
+    setActionError(null)
+    try {
+      await resubmitAccessRequest(r.id)
+      reload()
+    } catch (e) {
+      setActionError(errorText(e, 'That didn’t work. Try again.'))
+    }
+  }
 
   return (
     <section className="flex flex-col gap-2" aria-label="My access requests" data-testid="my-access-requests">
@@ -625,6 +635,14 @@ function MyAccessRequests({ reloadKey }: { reloadKey: number }) {
                         <span className="block text-xs text-muted-foreground">
                           {r.expiresAt ? `until ${formatWhen(r.expiresAt, false)}` : durationLabel(r.durationDays)}
                         </span>
+                        {r.respondBy && (r.status === 'Awaiting Approval' || r.status === 'More Information Requested') && (
+                          <span className="block text-xs text-muted-foreground" data-testid="respond-by">
+                            Request expires {formatWhen(r.respondBy, false)} if undecided
+                          </span>
+                        )}
+                        {r.requestExpired && (
+                          <span className="block text-xs text-muted-foreground">Expired without a decision</span>
+                        )}
                       </TableCell>
                       <TableCell>
                         <StatusIndicator tone={accessTone[r.status] ?? 'neutral'}>{r.status}</StatusIndicator>
@@ -646,6 +664,11 @@ function MyAccessRequests({ reloadKey }: { reloadKey: number }) {
                         {r.canCancel && (
                           <Button variant="ghost" size="sm" onClick={() => cancel(r)}>
                             Cancel request
+                          </Button>
+                        )}
+                        {r.canResubmit && (
+                          <Button variant="outline" size="sm" onClick={() => resubmit(r)} data-testid="resubmit-access">
+                            Submit again
                           </Button>
                         )}
                       </TableCell>

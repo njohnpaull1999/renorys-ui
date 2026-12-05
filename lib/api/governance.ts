@@ -206,6 +206,8 @@ export interface FeatureSettings {
   askPartnerDomains: boolean
   /** Clickable group names, Refresh in the group dialog, and the API's short display cache (staged rollout). */
   enhancedGroupView?: boolean
+  /** Days an access request may wait for a decision before it expires (0: never). */
+  accessRequestExpiryDays?: number
   /** Whether the signed-in user may change them. */
   canChange: boolean
 }
@@ -256,6 +258,6 @@ export const getFeatureSettings = (signal?: AbortSignal) =>
   request<FeatureSettings>(v1('/governance/features'), { signal })
 
 export const updateFeatureSettings = (
-  changes: Partial<Pick<FeatureSettings, 'askPartnerDomains' | 'enhancedGroupView'>>,
+  changes: Partial<Pick<FeatureSettings, 'askPartnerDomains' | 'enhancedGroupView' | 'accessRequestExpiryDays'>>,
 ) =>
   request<FeatureSettings>(v1('/governance/features'), { method: 'PUT', body: changes })
