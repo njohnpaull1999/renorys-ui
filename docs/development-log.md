@@ -279,6 +279,43 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-05 · Workspace Governance completion and module readiness (second brief)
+
+The 5 December brief made Workspace Governance and RBAC the release priority, with other modules done where the existing licences, permissions and infrastructure allow.
+
+- **Naming clashes before approval** (`4fb4abf`).
+  - What: `workspace_service.naming_conflicts` checks the governed name, site URL and group alias against RENORYS workspaces, open (waiting, provisioning or failed) requests, the central inventory and, read-only, Microsoft 365 (`name_in_use` in the Graph and mock provisioners).
+  - A clash refuses the submission (409) and is audited. The name preview shows clashes while the conversation fills in (local checks only, on every keystroke), and the Provision button is disabled. `reserve_name` still repeats the authoritative check before anything is created.
+  - Rejected: reserving names, because Microsoft 365 has no reservation primitive.
+- **Failed workspace requests** (`4fb4abf`).
+  - What: a panel on My Requests and on Approvals shows the failure, the step history and what exists in Microsoft 365. It offers Retry (resumes at the failed step, adopting what the earlier run created), **Close without deleting** (new, audited, lists what was left) and Discard.
+  - Governance administrators may act, as well as the requester, owners and approver.
+  - Rejected: automatic clean-up, because the brief forbids deleting partially created resources automatically.
+- **Access request expiry** (`b6adc37`).
+  - What: a tenant period on Settings (default 30 days; 0 never; administrators only; audited). Each request carries `respond_by`. The tenant sync reminds approvers (or the requester, when asked a question) 3 days before, then expires the request with `lapsed=true`.
+  - A decision or answer after the date is refused and expires the request immediately, without waiting for the sweep. The requester can resubmit: a new request, checked afresh and linked to the old one.
+  - Granted-access expiry is unchanged and is shown separately.
+- **Certifications** (`b577b93`, `31a9b43`).
+  - What: the preview page (mock data) is replaced by one shared live page in both themes, `GET /governance/certifications`. It shows state, primary and secondary owner, what the review covers (members, groups, unique permissions, guests, access granted since last certified), history and export.
+  - Certifying is the existing access review signed off clean. Intervals now follow sensitivity: Internal 12, Confidential 8, Strictly Confidential 4 and External Limited 4 months. They are tenant-configurable and apply to new workspaces and each renewal.
+  - Remediation must finish before renewal: after an Escalated review only a governance administrator can certify, and after Changes requested the sign-off must say what changed.
+  - Owners and reviewers are reminded when certification falls due and when it is overdue, once per date.
+  - "Needs certification" uses the same function as the sidebar badge. The Recertify & Renew preview and its mock helpers are removed, and that route opens the live page.
+  - Behaviour change: before this, intervals came from the workspace type (90 or 180 days). Dates already set stay; External Limited at 4 months was my choice (most restrictive) and can be changed on Settings.
+- **Blob restore never widens access** (`b27bbde`).
+  - What: archiving records each file's own access from the site's latest complete permission scan (inherited, unique with grants, or unknown).
+  - Rehydrating a file that had its own permissions, or a confidential one whose permissions are unknown, is held (423). Only someone with `archive.restore.execute` for the site can release it, and only by confirming they will re-apply the recorded grants (audited). Kept originals and inherited files restore as before.
+  - Rejected: re-applying item permissions automatically, because no permission-write capability exists in the providers, and building one was out of scope.
+- **Blob job recovery** (`b27bbde`).
+  - What: a job left running with no progress for 20 minutes is resumed by the reconcile loop or the Functions timer. Recorded files are not copied again. An original left in place after recording is deleted only once its copy's size is verified.
+- **Module readiness** (`88aaa1e`).
+  - What: `app/domain/readiness.py` (catalogue), `readiness_service`, `GET /entitlements/readiness` and a Module Readiness tab on Licences & Consumption. For each capability it shows separately the RENORYS licence, the person's entitlement, the Microsoft licence (`subscribedSkus`), the Graph permissions (the app token's roles), the infrastructure (settings) and the result.
+  - What can't be checked is "not verified". Unsupported Microsoft capabilities say so. Optional capabilities never make a module unavailable.
+- **Tests**:
+  - `test_site_restore_routes` now counts restore notifications only (`47ddc30`).
+  - Two existing tests were updated deliberately for the new behaviour, not to hide failures: the duplicate-name provisioning tests now simulate a clash appearing after submission, and the W2 escalation test now expects the administrator rule and sensitivity intervals.
+  - Follow-ups: a permission-writing provider, so held restores could be re-permissioned automatically; Entra ID P2 access reviews are not used (RENORYS-managed reviews instead).
+
 ### 2026-12-05 · Pre-release review (unattended run): authorisation and functional fixes
 
 The 4 December brief asked for an unattended review against the Phase 1–7 requirements, then fixes, testing and release preparation. Five read-only reviews (workspace governance; access requests and inventory; identity, licensing and security; migration and archive; Copilot, agents, Power Platform and document generation) produced the requirements traceability matrix in `docs/reports/requirements-traceability.md` and the findings below. Each fix has a regression test in `services/api/tests/test_authorisation_findings.py` unless noted.
@@ -7269,6 +7306,39 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-05 · Second brief: Workspace Governance completion, readiness, UAT clean-up
+
+- **Commits (local, `feature/licensing-entitlements`):**
+  - `4fb4abf`: naming clashes and failed-request recovery.
+  - `b6adc37`: access request expiry.
+  - `b577b93`: certifications.
+  - `31a9b43`: certification reminders.
+  - `b27bbde`: blob restore holds and job resume.
+  - `88aaa1e`: module readiness. This commit went in while one test was failing; `47ddc30` fixes that test.
+  - `aaefeda`: browser tests.
+  - Nothing was merged or pushed.
+- **Tests:**
+  - API suite in memory: 1,161 passed, 26 skipped.
+  - tsc is clean.
+  - The design check shows only the 2 existing `restore-jobs.tsx` findings.
+  - Full browser suite against the local API on Postgres: 34 passed and 2 skipped, after the create test was given a unique name. It had failed once because the database keeps earlier runs' workspaces.
+  - A scratch database `renorys_pgtest` was created in `polaris-bench` and migrated to `0024` for the Postgres-only tests.
+- **Local API:** restarted on `renorys_e2e` with the new code (same settings as before).
+- **UAT data (approved in the brief):**
+  - The five `agt-demo-*` agent records were confirmed synthetic: `demo=true`, and no other record references them.
+  - They were deleted one by one, each re-checked first and audited as "removed synthetic demo agent record".
+  - Their 5 earlier audit events and the `agents.meta` marker were kept.
+  - No Microsoft 365 agent was touched.
+- **UAT deploy of `aaefeda`:** the first attempt failed on a DNS lookup failure (`management.azure.com`) while the web image was building. The API image `db3x` had built. Retried.
+- **UAT deploy retry:** succeeded. Both images are `aaefeda`, the web returns 200, and API `/health` is ok (Postgres, Graph configured, sign-in required).
+  - A read-only state check (`resolve(..., claim_seats=False)`) shows enforcement on and jp.krish's Workspace User and Migration Requester assignments unchanged. Their Workspace User assignment ends on 2026-12-07.
+  - Production image `polaris-api-func:249c1d7…` is unchanged.
+- **Postgres tests:**
+  - On `renorys_pgtest` (migrated to `0024`), the 24 repository tests and the 2 parity tests pass. The parity tests need `INVENTORY_PG_URL` and `DIRECTORY_PG_URL`.
+  - A full-suite pass against Postgres hit its 900-second time limit and printed no summary, so the Postgres-only tests were run directly instead.
+- **Reports:** the RTM gained a "Second brief" table and the "Not fixed" list was struck through. Production-readiness §3 gained a table of upgrade behaviour changes, and the release report's "Not done" list was updated.
+- **Not done:** no production change, no consent or licence change, and no UAT reset. Enforcement and jp.krish's assignments were not changed.
+
 ### 2026-12-05 · Unattended run: review, fixes, Postgres validation, release preparation
 
 - **Started 2026-12-04 22:50.** The UAT deploy of `214611c` was verified: both images `214611c`, web 200, API `/health` ok on Postgres, `POST /me/workspaces/refresh` without a token gives 401. Production image `249c1d7` unchanged, both domains 200.

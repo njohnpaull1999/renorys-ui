@@ -54,17 +54,28 @@ Statuses with qualifiers (for example "(mock)", "(demo data)", "(RBAC path)") ar
 Each fix has a regression test, except AI8, which is covered by review only. The tests are mostly in `services/api/tests/test_authorisation_findings.py`; the rest are in the module's own suite, named in the development log.
 
 **Not fixed in this run** (recorded in the rows and in `docs/reports/production-readiness.md`):
-- A4: pending access requests never expire.
-- W5: no retry or discard for failed workspace requests on the approvals pages.
-- W6: name clashes are found only after approval.
+- ~~A4, W5, W6~~: done in the second brief (see the table above).
 - B4: members list their sites' archived files (by design).
 - B6: integrity is checked by size only.
-- B7: no blob job recovery after a restart.
-- ARC-15: unique item permissions are not preserved on rehydrate.
-- The Certifications page is still a labelled proof of concept.
+- ~~B7, ARC-15, Certifications page~~: done in the second brief (ARC-15 as a hold for an administrator).
 - Foundry governance and Power Platform pages are demo or test data only, labelled.
 - Agent 365 needs a licence the tenant doesn't hold.
 - Copilot Notebooks and retention have no Microsoft API.
+
+## Second brief (5 December): what changed
+
+These rows supersede the statuses below where they differ. Every change was verified with automated tests (mock Microsoft 365 and Postgres); none has had a signed-in live run yet.
+
+| Row | Requirement | Now | Commit | Evidence |
+|---|---|---|---|---|
+| WG-09 | Name uniqueness before approval | Implemented. Checked on submission against workspaces, open requests, the inventory and Microsoft 365 (read-only); shown in the preview; re-checked before provisioning | `4fb4abf` | `test_provisioning.py::test_a_name_already_in_use_is_refused_before_approval`; e2e `workspace-governance.spec.ts` |
+| WG-29 | Failed request recovery | Implemented. Failure, step history and created resources shown on My Requests and Approvals; Retry, Close without deleting, Discard; administrators may act; nothing deleted automatically | `4fb4abf` | `test_provisioning.py::test_a_failed_request_can_be_closed_without_deleting_and_an_admin_may_recover_it` |
+| FRA-27 | Request expiry | Implemented. Tenant period (default 30 days), reminder 3 days before, Expired, refused late decisions, resubmission; granted-access expiry separate | `b6adc37` | `test_access_requests.py` (3 `a4` tests) |
+| WG-33, WG-55 | Certifications and intervals | Implemented. Live page in both themes (preview removed); sensitivity intervals 12/8/4 months, configurable; no renewal while remediation is outstanding; due and overdue reminders; export; counter matches the sidebar | `b577b93`, `31a9b43` | `test_governance.py` (4 new or changed tests); e2e `workspace-governance.spec.ts` |
+| ARC-15 | Permissions on rehydrate | Implemented as a hold. A file with its own permissions, or a confidential one with unknown permissions, is held for an administrator, who must confirm re-applying the recorded grants. Automatic re-permissioning isn't available. | `b27bbde` | `test_blob_archive.py::TestPermissionsOnRehydrate` |
+| B7 | Blob job recovery | Implemented. Stale running jobs resume without duplicates; originals deleted only after verifying the copy | `b27bbde` | `test_blob_archive.py::TestResume` |
+| — | Module readiness (brief §15) | Implemented. Per capability: RENORYS licence, entitlement, Microsoft licence, Graph permission, infrastructure, result | `88aaa1e` | `test_readiness.py`; e2e `workspace-governance.spec.ts` |
+| AI (demo agents) | Five synthetic agent records in UAT | Removed after confirming `demo=true` and no dependent records; audit kept | UAT data | development log |
 
 ## Workspace Governance
 

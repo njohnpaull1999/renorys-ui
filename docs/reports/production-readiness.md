@@ -44,6 +44,16 @@ Production has no RENORYS licence, RBAC or enforcement settings. The defaults we
 | DMS Workspace | Waits for owner and governance approval, as `GOVERNANCE_APPROVAL_TYPES` already lists it (W1) | Remove it from that setting if DMS shouldn't need approval |
 | Workspace membership | Members see a note, not the full membership; owners, reviewers and administrators see it as before (W3) | — |
 
+Added in the second brief (no new migration; all stored as JSON records):
+
+| Area | After upgrade, with no new settings | To change it |
+|---|---|---|
+| Workspace names | A name, URL or alias already used by a workspace, an open request or a site in the inventory is refused on submission (409), not after approval | — |
+| Access requests | New requests expire undecided after **30 days** (reminder 3 days before). Requests raised before the upgrade have no date and never expire | Settings → "Access requests expire after" (0 = never) |
+| Certification | Renewals and new workspaces use sensitivity intervals: Internal 12, Confidential 8, Strictly Confidential and External Limited 4 months. Dates already set stay. Escalated reviews need an administrator to certify | Settings → certification intervals |
+| Notifications | Owners and reviewers get a "certification due" and an "overdue" notification, once per date. On the first sync after upgrade, every overdue workspace's owners are told | — |
+| Blob rehydrate | Files with their own permissions, or confidential files with unknown permissions, are held for an administrator | — |
+
 At startup in staging or production, the API now logs a warning for `AUTH_MODE=header` and for `RENORYS_LICENCE_MODE=development` (D7).
 
 ## 4. Recommended activation order

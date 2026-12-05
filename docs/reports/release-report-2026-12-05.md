@@ -54,19 +54,15 @@ Twenty-three findings were fixed, and each has a regression test except AI8. The
 3. **M2:** migrations wait for an engineer only while enforcement is on. Production has enforcement off, so owners keep running their own migrations.
 4. **D5:** own-scope roles now need a tenant-wide administrator. Division administrators assign at their division.
 5. **Agent governance:** owners can no longer set their own agent's approved audience, tools, classification, review interval or expiry.
-6. **UAT data:** five hidden demo agent records (`agt-demo-*`). Delete them? This needs your approval.
+6. **UAT data:** the five hidden demo agent records (`agt-demo-*`) were removed under the second brief's rule (confirmed synthetic; audit history kept).
 7. **Commercial:** the REN-IT signed licence and the seat policy. The production signing key was not generated.
 
 ## 5. Not done, Microsoft limitations and blockers
 
 **Not implemented:**
-- access requests expiring;
-- retry or discard of failed workspace requests on the approvals pages;
-- checking name clashes before approval;
-- preserving unique permissions on rehydrate;
-- recovering blob jobs after a restart;
-- a real Certifications page;
 - live data for the Foundry and Power Platform governance pages.
+
+The other items first listed here were done in the second brief (5 December): access request expiry, failed-request recovery, name clashes refused before approval, a hold for administrators on held-permission rehydrates, blob job recovery, and a live Certifications page. See the RTM section "Second brief (5 December): what changed".
 
 **Microsoft limitations:**
 - Copilot Notebooks, Pages and retention have no API.
