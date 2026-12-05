@@ -7354,7 +7354,15 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - **Local environment:**
   - The local API was restarted on `renorys_e2e` with the new code.
   - An earlier API process was still holding port 8000 after its task was stopped, so it was ended with Stop-Process.
-- **Not done:** no UAT deploy, no production change, no Microsoft 365 or Azure change.
+- **UAT deploy of `e51bd80`:**
+  - Both images are `e51bd80`, the web returns 200, `/health` is ok on Postgres, and `/me/workspaces` without a token gives 401.
+  - Production image `249c1d7…` is unchanged.
+  - Enforcement is still on and jp.krish's assignments are unchanged (read with `claim_seats=False`).
+- **UAT read-only check of the administrator's views:**
+  - All Workspaces is 22: Sites I Own 19 + Teams I Own 2 + Sites I Have Access To 1 + Teams I Belong To 0.
+  - By governance status: Managed 1 + Not managed 21 + Enrolment pending 0 = 22. Needs attention: 0.
+  - The old "All 0" counted only RENORYS workspaces that list the administrator in a RENORYS role.
+- **Not done:** no production change, no Microsoft 365 or Azure configuration change.
 
 ### 2026-12-05 · Second brief: Workspace Governance completion, readiness, UAT clean-up
 
