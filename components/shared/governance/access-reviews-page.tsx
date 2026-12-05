@@ -59,14 +59,17 @@ const OUTCOMES: { id: string; hint: string }[] = [
   { id: 'Escalated', hint: 'Needs a governance or security decision; say why.' },
 ]
 
-function SignOffDialog({
+export function SignOffDialog({
   item,
   onClose,
   onDone,
+  requireNotes = false,
 }: {
-  item: AccessReviewItem | null
+  item: Pick<AccessReviewItem, 'workspaceId' | 'workspaceTitle' | 'reasons' | 'requestedAccess' | 'signOffBlock'> | null
   onClose: () => void
   onDone: () => void
+  /** Notes are needed for every outcome (changes were requested at the last review). */
+  requireNotes?: boolean
 }) {
   // While an internal-only site still has guests (or external sharing), it
   // can't be signed off as fine: only Changes requested or Escalated.
@@ -76,7 +79,7 @@ function SignOffDialog({
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const needsNotes = outcome !== 'No changes needed'
+  const needsNotes = requireNotes || outcome !== 'No changes needed'
 
   const submit = async () => {
     if (!item) return

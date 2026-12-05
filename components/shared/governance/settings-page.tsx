@@ -330,6 +330,31 @@ function WorkspaceRequestSwitches() {
           </select>
         )}
       </Row>
+      {features?.certificationMonths &&
+        Object.entries(features.certificationMonths).map(([sensitivity, months]) => (
+          <Row
+            key={sensitivity}
+            label={`Certify ${sensitivity} workspaces every`}
+            tip="How long a certification lasts for workspaces of this sensitivity. A change applies at each workspace's next certification; dates already set stay."
+          >
+            <select
+              className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+              value={months}
+              disabled={saving || !features.canChange}
+              onChange={(e) => save({ certificationMonths: { [sensitivity]: Number(e.target.value) } })}
+              aria-label={`Certification interval for ${sensitivity}`}
+              data-testid={`setting-certification-${sensitivity.toLowerCase().replace(/ /g, '-')}`}
+            >
+              {Array.from(new Set([1, 2, 3, 4, 6, 8, 12, 18, 24, 36, months]))
+                .sort((a, b) => a - b)
+                .map((m) => (
+                  <option key={m} value={m}>
+                    {m} month{m === 1 ? '' : 's'}
+                  </option>
+                ))}
+            </select>
+          </Row>
+        ))}
     </Section>
   )
 }

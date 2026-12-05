@@ -208,6 +208,8 @@ export interface FeatureSettings {
   enhancedGroupView?: boolean
   /** Days an access request may wait for a decision before it expires (0: never). */
   accessRequestExpiryDays?: number
+  /** Months between certifications, by sensitivity. */
+  certificationMonths?: Record<string, number>
   /** Whether the signed-in user may change them. */
   canChange: boolean
 }
@@ -258,6 +260,54 @@ export const getFeatureSettings = (signal?: AbortSignal) =>
   request<FeatureSettings>(v1('/governance/features'), { signal })
 
 export const updateFeatureSettings = (
-  changes: Partial<Pick<FeatureSettings, 'askPartnerDomains' | 'enhancedGroupView' | 'accessRequestExpiryDays'>>,
+  changes: Partial<Pick<FeatureSettings, 'askPartnerDomains' | 'enhancedGroupView' | 'accessRequestExpiryDays' | 'certificationMonths'>>,
 ) =>
   request<FeatureSettings>(v1('/governance/features'), { method: 'PUT', body: changes })
+
+// --- certifications ------------------------------------------------------
+
+export type CertificationState = 'Overdue' | 'Remediation outstanding' | 'Due' | 'Not scheduled' | 'Certified'
+
+export interface CertificationRecord extends AccessReviewRecord {
+  /** The next certification date this sign-off set (clean outcomes only). */
+  certifiedUntil?: string | null
+}
+
+export interface CertificationItem extends WorkspaceRef {
+  primaryOwner: string | null
+  secondaryOwner: string | null
+  /** Months between certifications for this sensitivity (tenant setting). */
+  intervalMonths: number | null
+  certificationDue: string | null
+  certificationDays: number | null
+  needsCertification: boolean
+  state: CertificationState
+  lastCertifiedAt: string | null
+  certifiedBy: string | null
+  lastOutcome: string | null
+  lastNotes: string | null
+  uniquePermissions: number | null
+  guests: number | null
+  /** Security and Microsoft 365 groups with access (reviewed through the group). */
+  groups: number | null
+  scannedAt: string | null
+  memberCount: number
+  accessGrantedSinceCertified: number
+  externalSharing: string
+  canCertify: boolean
+  signOffBlock: string | null
+  history: CertificationRecord[]
+}
+
+export interface Certifications {
+  items: CertificationItem[]
+  summary: Record<CertificationState, number>
+  /** What the sidebar's Certifications badge counts. */
+  needsCertification: number
+  intervalMonths: Record<string, number>
+  windowDays: number
+  isAdmin: boolean
+}
+
+export const getCertifications = (signal?: AbortSignal) =>
+  request<Certifications>(v1('/governance/certifications'), { signal })

@@ -22,8 +22,7 @@ import { CreateWorkspacePage } from '@/components/classic/workspace/create-works
 import { ManageWorkspacePage } from '@/components/classic/workspace/manage-workspace-page'
 import { TemplatesPage } from '@/components/classic/administration/templates-page'
 import { PoliciesPage } from '@/components/classic/administration/policies-page'
-import { CertificationsPage } from '@/components/classic/governance/certifications-page'
-import { RecertifyRenewPage } from '@/components/classic/governance/recertify-renew-page'
+import { CertificationsPage } from '@/components/shared/governance/certifications-page'
 import { OpenWorkspaceProvider, type ManageTarget } from '@/components/shared/workspace-navigation'
 import { ShellNavigationProvider } from '@/components/app-shell/app-shell'
 
@@ -139,10 +138,9 @@ export function AppShell({
     content = <TemplatesPage />
   } else if (activeItem === 'policies') {
     content = <PoliciesPage />
-  } else if (activeItem === 'certifications') {
+  } else if (activeItem === 'certifications' || activeItem === 'recertify-renew') {
+    // Recertify & Renew was a preview; certification is now one live page.
     content = <CertificationsPage />
-  } else if (activeItem === 'recertify-renew') {
-    content = <RecertifyRenewPage />
   } else {
     // Pages shared by both themes (AI & Agents, Power Platform, assessment, taxonomy…).
     content = renderSharedView(activeItem, navigate) ?? <ComingSoon label={titleFor(activeItem)} />
