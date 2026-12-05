@@ -44,11 +44,19 @@ export interface AccessOption {
   sharepointOnly: boolean
 }
 
+/** How a stage's deciders are found: a named person, the site's current owners, or delegated approvers. */
+export type StageResolve = 'named' | 'site-owners' | 'delegated'
+
 export interface AccessStage {
   key: string
   label: string
+  /** The named approver, or "the site's owners" / "delegated approvers". */
   approver: string
+  /** For a site-owner stage, the owners when the request was raised (who may decide is re-read live). */
   alternates: string[]
+  resolve?: StageResolve
+  /** How the decider was authorised (current site owner, or the delegating role and scope). */
+  basis?: string | null
   decision: string | null
   decidedBy: string | null
   decidedAt: string | null

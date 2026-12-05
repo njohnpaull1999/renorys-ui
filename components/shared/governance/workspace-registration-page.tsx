@@ -22,6 +22,7 @@ import { ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { ProductChip, workspacesChanged } from '@/components/shared/my-workspaces/inventory'
 import { ApiError, isApiConfigured } from '@/lib/api/client'
+import { divisions } from '@/lib/divisions'
 import {
   GOVERNANCE_LABELS,
   listRegistrations,
@@ -82,6 +83,7 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
   const [error, setError] = useState<string | null>(null)
   const [denied, setDenied] = useState(false)
   const [ref, setRef] = useState('')
+  const [division, setDivision] = useState('')
   const [busy, setBusy] = useState(false)
   const [single, setSingle] = useState<RegistrationResult | null>(null)
   const [bulk, setBulk] = useState<BulkRegistration | null>(null)
@@ -120,7 +122,7 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
     setBusy(true)
     setSingle(null)
     try {
-      const r = await registerWorkspace(ref.trim())
+      const r = await registerWorkspace(ref.trim(), division || undefined)
       setSingle(r)
       if (r.status === 'registered') setRef('')
       changed()
@@ -172,7 +174,16 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
     {
       id: 'governance',
       header: 'Governance',
-      cell: (s) => <ToneBadge tone={GOVERNANCE_TONE[s.governanceStatus]}>{GOVERNANCE_LABELS[s.governanceStatus]}</ToneBadge>,
+      cell: (s) => (
+        <div className="flex flex-col items-start gap-0.5">
+          <ToneBadge tone={GOVERNANCE_TONE[s.governanceStatus]}>{GOVERNANCE_LABELS[s.governanceStatus]}</ToneBadge>
+          {s.division && (
+            <span className="text-xs text-muted-foreground" title="Its delegated approvers cover this site">
+              Division {s.division}
+            </span>
+          )}
+        </div>
+      ),
     },
     {
       id: 'people',
@@ -302,6 +313,21 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
                     aria-label="Site URL or resource ID"
                     data-testid="registration-ref"
                   />
+                  <select
+                    className="h-9 shrink-0 rounded-md border border-input bg-background px-2 text-sm"
+                    value={division}
+                    onChange={(e) => setDivision(e.target.value)}
+                    aria-label="Division (optional)"
+                    title="Optional: the division whose delegated approvers cover this site"
+                    data-testid="registration-division"
+                  >
+                    <option value="">No division</option>
+                    {divisions.map((d) => (
+                      <option key={d.code} value={d.code}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
                   <Button type="submit" disabled={busy || !ref.trim()} data-testid="registration-add">
                     {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
                     Register
@@ -323,15 +349,15 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
                   </div>
                 )}
                 <p className="text-xs text-muted-foreground">
-                  Registering doesn’t change the site’s permissions or apply any policy. Its owners can then ask for it
-                  to be enrolled.
+                  Registering doesn’t change the site’s permissions or apply any policy. Its owners approve access to it
+                  and can ask for it to be enrolled. A division lets that division’s delegated approvers step in.
                 </p>
               </form>
             </Panel>
 
             <Panel
               title="Add from CSV"
-              description="One site per line: a column named url (or siteUrl, resourceId, id), otherwise the first column."
+              description="One site per line: a column named url (or siteUrl, resourceId, id), otherwise the first column. An optional division column gives each site’s division code."
             >
               <div className="flex flex-col gap-3">
                 <div className="flex items-center gap-2">

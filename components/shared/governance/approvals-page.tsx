@@ -161,11 +161,11 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
 
       {item.approvalStages.length > 0 && (
         <ol className="flex flex-wrap gap-2" aria-label="Required approvals">
-          {item.approvalStages.map((s) => (
-            <li key={s.key}>
+          {item.approvalStages.map((s, i) => (
+            <li key={`${s.key}-${i}`} title={s.basis ? `Decided as ${s.basis}` : undefined}>
               <ToneBadge tone={s.decision === 'approved' ? 'success' : s.decision === 'rejected' ? 'danger' : s.current ? 'warning' : 'neutral'}>
                 {s.label}:{' '}
-                {s.decision ? `${s.decision} by ${shortUpn(s.decidedBy)}` : s.current ? `waiting on ${s.approver === 'governance administrators' ? s.approver : shortUpn(s.approver)}` : 'next'}
+                {s.decision ? `${s.decision} by ${shortUpn(s.decidedBy)}` : s.current ? `waiting on ${s.approver.includes('@') ? shortUpn(s.approver) : s.approver}` : 'next'}
               </ToneBadge>
             </li>
           ))}

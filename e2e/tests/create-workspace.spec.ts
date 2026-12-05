@@ -189,14 +189,43 @@ test.describe('create a GADD deal site', () => {
       data: {},
     })
     expect(approved.ok(), `${approved.status()} ${await approved.text()}`).toBeTruthy()
-    // Deal sites also need governance approval (GOVERNANCE_APPROVAL_TYPES): an
-    // administrator, a different person from the first approver, gives it.
+    // Deal sites also need governance approval (GOVERNANCE_APPROVAL_TYPES). Administrators
+    // aren't approvers by default: an explicit Workspace Approver for the request's division
+    // (a different person from the first approver) gives it.
     if ((await approved.json()).status === 'Awaiting Approval') {
-      const governance = await page.request.post(`${API_URL}/api/v1/requests/${requestId}/approve`, {
-        headers: { 'X-Polaris-User': 'gov.admin@cloudaventa.onmicrosoft.com' },
-        data: {},
+      const GOV = { 'X-Polaris-User': 'gov.admin@cloudaventa.onmicrosoft.com' }
+      const admin = await page.request.post(`${API_URL}/api/v1/requests/${requestId}/approve`, { headers: GOV, data: {} })
+      expect(admin.status(), 'an administrator is not a governance approver by default').toBe(403)
+      const pending = (await (await page.request.get(`${API_URL}/api/v1/governance/approvals`, { headers: GOV })).json()) as {
+        pending: { id: string; divisionCode: string }[]
+      }
+      const division = pending.pending.find((p) => p.id === requestId)!.divisionCode
+      const users = await page.request.get(`${API_URL}/api/v1/identity/users?q=priya.nair`, { headers: GOV })
+      const priya = ((await users.json()) as { items: { id: string }[] }).items[0].id
+      const assigned = await page.request.post(`${API_URL}/api/v1/identity/assignments`, {
+        headers: GOV,
+        data: {
+          roleId: 'builtin:workspace-approver',
+          principals: [{ type: 'user', id: priya }],
+          scope: `division:${division}`,
+          justification: 'e2e: division approver for the deal-site governance approval',
+        },
       })
-      expect(governance.ok(), `${governance.status()} ${await governance.text()}`).toBeTruthy()
+      expect(assigned.ok(), `${assigned.status()} ${await assigned.text()}`).toBeTruthy()
+      try {
+        const governance = await page.request.post(`${API_URL}/api/v1/requests/${requestId}/approve`, {
+          headers: { 'X-Polaris-User': 'priya.nair@cloudaventa.onmicrosoft.com' },
+          data: {},
+        })
+        expect(governance.ok(), `${governance.status()} ${await governance.text()}`).toBeTruthy()
+      } finally {
+        const list = await page.request.get(`${API_URL}/api/v1/identity/assignments?principal=${priya}`, { headers: GOV })
+        for (const a of (await list.json()) as { id: string; roleId: string; origin: string }[]) {
+          if (a.roleId === 'builtin:workspace-approver' && a.origin === 'direct') {
+            await page.request.delete(`${API_URL}/api/v1/identity/assignments/${a.id}?reason=e2e`, { headers: GOV })
+          }
+        }
+      }
     }
 
     await expect(page.getByText('Workspace provisioned')).toBeVisible({

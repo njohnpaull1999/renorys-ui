@@ -85,6 +85,10 @@ const MIN_JUSTIFICATION = 10
 function approverText(r: AccessRequest): string {
   const stage = r.stages.find((s) => s.current) ?? r.stages[r.stages.length - 1]
   if (!stage) return '—'
+  if (stage.resolve === 'site-owners') {
+    return stage.alternates.length ? `owners: ${stage.alternates.map(shortUpn).join(', ')}` : "the site's owners"
+  }
+  if (stage.resolve === 'delegated') return 'delegated approvers'
   return [stage.approver, ...stage.alternates].map(shortUpn).join(', ')
 }
 

@@ -279,6 +279,85 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-05 · My Workspaces reads each page's workspaces once
+
+- **What changed:** `inventory_service.page` reads the page's RENORYS workspaces with one `workspaces.list()` (two queries), plus a `get` only for an archived one, which `list()` leaves out. Each record is passed to `authority(..., ws=...)`. Before, every row read its workspace twice: once for the management check and once for the governance columns.
+- **Why:** found while verifying the approval change. On the local e2e database, Amara's 28 rows took 8 s on both this commit's parent and this change: about 100 round trips to the database. Five browser tests timed out on "Loading…". After the change the same call takes about 1 s, and those tests pass. A tenant with many RENORYS workspaces per person would see the same delay.
+- **Alternatives rejected:** a cache across requests (staleness and invalidation for no extra gain), and a joined SQL page query (a larger change to the inventory store just before release).
+- **Unchanged:** the same records, the same management rules, and the same output.
+
+### 2026-12-05 · Approval authority: workspace owners approve; RBAC only for administration and explicit delegation
+
+- **What changed:**
+  - **Owners approve by ownership, read live** (`app/services/approval_authority.py`, new):
+    - Access to a registered workspace is approved by its owners, with no approver role.
+    - At decision time ownership is re-read from Microsoft 365 (`verify_site`). That covers Site Owners, site collection administrators and Full Control on a standalone site, and the Microsoft 365 group's owners on a group-connected site or Team.
+    - A RENORYS workspace follows Microsoft 365 too, not only its own record.
+    - An owner added after the request was raised may decide it. An owner who was removed can't, and the request leaves their Approvals.
+    - An unverified read grants nothing.
+  - **Stages say how their deciders are found** (`app/domain/approval.py`: `resolve` = `named`, `site-owners` or `delegated`; `basis` records how the decider was authorised).
+    - Access requests use `build_access`: one or two site-owner stages, then any delegated stages.
+    - New workspace requests keep their named proposed owners (`build`).
+    - Stored requests are upgraded on load (`upgrade`).
+  - **No administrator override:**
+    - `may_decide` no longer takes an administrator list. `APPROVAL_ADMIN_OVERRIDE` is retired (no effect; its default is now false).
+    - `GOVERNANCE_ADMINS` and Workspace Governance Administrators see and retry requests but don't approve them.
+  - **Delegated approvers are explicit:**
+    - A new permission, `workspace.approvals.delegated`, is in `rbac.EXPLICIT_ONLY`. It is never in the Platform Administrator or Workspace Governance Administrator role, nor in the deployment grants.
+    - It counts only at division or workspace scope, through a direct or group assignment.
+    - The Workspace Approver role is division- or workspace-scoped only; tenant scope was removed. It gains `workspace.requests.approve` so it can reach the governance stage of a new workspace request.
+    - `grants_for` drops an assignment at a scope its role no longer allows (fail closed). Identity marks it "no longer allowed for this role; grants nothing" (`scopeRetired`).
+  - **Approval policy** (Settings, `approvalPolicy` in the `app-settings` record; audited):
+    - one or two owner approvals;
+    - sensitivity labels that need two owners;
+    - `divisionApprovals` = `escalation` (the default: delegated approvers step in when no other owner can decide, including when owners leave after the request), `additional` (a division approval after the owners) or `off`.
+  - **Routing at submission:**
+    - Delegated approvers decide the governance approval for workspace types in `GOVERNANCE_APPROVAL_TYPES`, for ethical-wall workspaces (deal templates, whatever the setting says) and for hidden labels.
+    - A request that nobody other than the requester could approve is refused with the reason (409), rather than left waiting.
+  - **Decisions:**
+    - Enforced server-side at the point of action (`_authorise_decision`).
+    - Only for registered workspaces (`in_scope`).
+    - Self-approval is refused, and so is one person deciding two stages.
+    - Refusals are audited ("was refused permission to …"). Approvals record the basis in the request history and the audit ("as current site owner (verified with Microsoft 365)", "as delegated approver (Workspace Approver, Division: GA)").
+    - Approvals inboxes list the requests the person may decide now.
+  - **New workspace requests:**
+    - The proposed owners approve.
+    - "The requester is every owner" and the governance stage go to delegated approvers for the request's division, not administrators.
+    - Notifications go to those approvers (`_approvers`).
+  - **Enrolment stays administrative** (`workspace.enrolment.approve`, RBAC). It now refuses sites that are no longer registered, and audits refusals.
+  - **Registration can name a division** (single form and CSV `division` column), so division approvers can cover registered sites RENORYS didn't create.
+  - **UI:**
+    - Settings has "Owner approvals for access", "Two owners for these labels" and "Delegated approvers decide".
+    - Approvals and Find & Request Access say "the site's owners" or "delegated approvers", and show the basis on hover.
+    - Workspace Registration has a division picker and shows a site's division.
+- **Why:** the user's brief. Ownership drives standard approval authority; RBAC handles administrative responsibilities and exceptional delegation. Administrators are not automatic business approvers, and no approval authority is tenant-wide.
+- **Alternatives rejected:**
+  - **Excluding `workspace.access.approve` from administrator roles instead of a new permission:** the Workspace Governance User role needs it at own scope for owners to reach the decision routes. One permission can't mean both "owner may decide" and "delegated approver".
+  - **Snapshotting owners at submission (as before):** it can't recognise new owners or revoke removed ones, which the brief requires.
+  - **Leaving requests with no possible approver waiting, as administrators used to resolve them:** nobody could ever decide them. Refusing at submission tells the requester at once.
+  - **Leaving new workspace requests to administrators:** the brief asks for every approval workflow to follow the same rule.
+  - **Checking Information Barriers:** Microsoft Graph has no Information Barriers API. RENORYS doesn't claim to check segments: Microsoft 365 still refuses an incompatible addition, which shows as a failed, unverified grant. RENORYS's own control is the mandatory delegated governance approval for ethical-wall workspaces.
+- **Tests:**
+  - `tests/test_approval_authority.py` (new, 18 tests) covers every requirement:
+    - owners without a role;
+    - an owner added after the request may decide, and a removed owner can't;
+    - Team owners;
+    - a RENORYS workspace following Microsoft 365;
+    - administrators not approving;
+    - no tenant-wide approver, and a retired assignment inert and flagged;
+    - escalation, escalation switched off, owners leaving, additional approval;
+    - a delegated approver's own request;
+    - governance approval for sensitive workspaces;
+    - two owners, and two owners by label;
+    - unregistered sites;
+    - the policy setting;
+    - registration with a division.
+  - Updated tests that asserted the retired administrator override (`test_workspace_approval.py`, `test_access_requests.py`, `test_governance.py`), and the e2e deal-site flow: an administrator is now refused, and a division approver is assigned for the governance approval and removed afterwards.
+- **Follow-ups:**
+  - Assign Workspace Approver per division (or workspace).
+  - On UAT, nithish.rajkrish's tenant-wide Workspace Approver assignment (ends 2027-01-04) now grants nothing. It wasn't changed or deleted; reassign it per division if wanted.
+  - Delegated approvers assigned through a group see requests under Approvals, but aren't emailed one by one.
+
 ### 2026-12-05 · Workspace Governance covers registered workspaces only (final inventory decision)
 
 - **What changed:**

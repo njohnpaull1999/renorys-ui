@@ -47,7 +47,11 @@ export interface ApprovalFinding {
 export interface ApprovalStage {
   key: string
   label: string
+  /** The named approver (a proposed owner), or "delegated approvers". */
   approver: string
+  resolve?: 'named' | 'site-owners' | 'delegated'
+  /** How the decider was authorised (named owner, or the delegating role and scope). */
+  basis?: string | null
   decision: 'approved' | 'rejected' | null
   decidedBy: string | null
   decidedAt: string | null
@@ -86,7 +90,7 @@ export interface Approval {
   cannotDecideReason: string | null
   /** Required approvals in order, with each decision. */
   approvalStages: ApprovalStage[]
-  /** Who the request is waiting on now: a person, or "governance administrators". */
+  /** Who the request is waiting on now: a named owner, or "delegated approvers". */
   waitingOn: string | null
 }
 
@@ -210,8 +214,23 @@ export interface FeatureSettings {
   accessRequestExpiryDays?: number
   /** Months between certifications, by sensitivity. */
   certificationMonths?: Record<string, number>
+  /** Who approves access to registered workspaces (owners first; delegated approvers by policy). */
+  approvalPolicy?: ApprovalPolicy
   /** Whether the signed-in user may change them. */
   canChange: boolean
+}
+
+/**
+ * Approval policy. Owners of a registered workspace approve access to it (ownership read from
+ * Microsoft 365 when they decide); administrators are never approvers by default.
+ */
+export interface ApprovalPolicy {
+  /** Owners who must approve: 1, or 2 different owners. */
+  ownerApprovals: 1 | 2
+  /** Sensitivity labels whose sites need two owners even when one is the rule. */
+  twoOwnerLabels: string[]
+  /** Delegated (division or workspace) approvers: never, only when no other owner can decide, or as well. */
+  divisionApprovals: 'off' | 'escalation' | 'additional'
 }
 
 /** The tenant sync's last run (scheduled every few minutes, or Sync now). */
@@ -260,7 +279,9 @@ export const getFeatureSettings = (signal?: AbortSignal) =>
   request<FeatureSettings>(v1('/governance/features'), { signal })
 
 export const updateFeatureSettings = (
-  changes: Partial<Pick<FeatureSettings, 'askPartnerDomains' | 'enhancedGroupView' | 'accessRequestExpiryDays' | 'certificationMonths'>>,
+  changes: Partial<
+    Pick<FeatureSettings, 'askPartnerDomains' | 'enhancedGroupView' | 'accessRequestExpiryDays' | 'certificationMonths'>
+  > & { approvalPolicy?: Partial<ApprovalPolicy> },
 ) =>
   request<FeatureSettings>(v1('/governance/features'), { method: 'PUT', body: changes })
 

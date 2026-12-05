@@ -18,6 +18,7 @@ import {
   getTenantSync,
   runTenantSync,
   updateFeatureSettings,
+  type ApprovalPolicy,
   type FeatureSettings,
   type GovernanceSettings,
   type TenantSyncRun,
@@ -330,6 +331,14 @@ function WorkspaceRequestSwitches() {
           </select>
         )}
       </Row>
+      {features?.approvalPolicy && (
+        <ApprovalPolicyRows
+          policy={features.approvalPolicy}
+          labels={Object.keys(features.certificationMonths ?? {})}
+          disabled={saving || !features.canChange}
+          save={(approvalPolicy) => save({ approvalPolicy })}
+        />
+      )}
       {features?.certificationMonths &&
         Object.entries(features.certificationMonths).map(([sensitivity, months]) => (
           <Row
@@ -356,6 +365,90 @@ function WorkspaceRequestSwitches() {
           </Row>
         ))}
     </Section>
+  )
+}
+
+const DIVISION_MODES: { value: ApprovalPolicy['divisionApprovals']; label: string }[] = [
+  { value: 'escalation', label: 'Only when no other owner can decide' },
+  { value: 'additional', label: 'As well as the owners' },
+  { value: 'off', label: 'Never' },
+]
+
+/** Who approves access to registered workspaces. Owners always; delegated approvers by this policy. */
+function ApprovalPolicyRows({
+  policy,
+  labels,
+  disabled,
+  save,
+}: {
+  policy: ApprovalPolicy
+  labels: string[]
+  disabled: boolean
+  save: (changes: Partial<ApprovalPolicy>) => void
+}) {
+  const all = Array.from(new Set([...labels, ...policy.twoOwnerLabels]))
+  return (
+    <>
+      <Row
+        label="Owner approvals for access"
+        tip="A workspace's owners approve access to it; no approver role is needed. Ownership is read from Microsoft 365 when they decide, so new owners can decide at once and removed owners can't. With two, two different owners must approve. Nobody approves their own request, and administrators aren't approvers by default."
+      >
+        <select
+          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+          value={policy.ownerApprovals}
+          disabled={disabled}
+          onChange={(e) => save({ ownerApprovals: Number(e.target.value) as 1 | 2 })}
+          aria-label="Owner approvals for access"
+          data-testid="setting-owner-approvals"
+        >
+          <option value={1}>One owner</option>
+          <option value={2}>Two owners</option>
+        </select>
+      </Row>
+      {policy.ownerApprovals === 1 && all.length > 0 && (
+        <Row
+          label="Two owners for these labels"
+          tip="Sites with these sensitivity labels need two different owners' approval even though one is the rule. With only one other owner, the second approval goes to a delegated approver if the policy below allows it."
+        >
+          <ToggleGroup
+            multiple
+            variant="outline"
+            size="sm"
+            value={policy.twoOwnerLabels}
+            onValueChange={(v: string[]) => save({ twoOwnerLabels: v })}
+            disabled={disabled}
+            aria-label="Sensitivity labels needing two owners"
+            className="flex-wrap justify-end"
+            data-testid="setting-two-owner-labels"
+          >
+            {all.map((label) => (
+              <ToggleGroupItem key={label} value={label} className="px-2 text-xs">
+                {label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </Row>
+      )}
+      <Row
+        label="Delegated approvers decide"
+        tip="Delegated approvers are people given the Workspace Approver role for a division or a workspace (Identity, Roles & Licensing); it can't be given tenant-wide. They always decide the governance approval of sensitive workspaces. Here: whether they also step in when a site has no other owner who can decide, or approve every request after the owners. A request nobody can approve is refused when it's raised."
+      >
+        <select
+          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+          value={policy.divisionApprovals}
+          disabled={disabled}
+          onChange={(e) => save({ divisionApprovals: e.target.value as ApprovalPolicy['divisionApprovals'] })}
+          aria-label="Delegated approvers decide"
+          data-testid="setting-division-approvals"
+        >
+          {DIVISION_MODES.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+      </Row>
+    </>
   )
 }
 

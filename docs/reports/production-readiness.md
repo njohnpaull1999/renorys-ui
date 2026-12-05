@@ -55,6 +55,7 @@ Added in the second brief (no new migration; all stored as JSON records):
 | Blob rehydrate | Files with their own permissions, or confidential files with unknown permissions, are held for an administrator | — |
 | My Workspaces | One row of tabs over the central inventory, All Workspaces first; a Governance column and filter (Managed / Not managed / Enrolment pending); Needs attention is a filter. The separate RENORYS-only table on that page is gone. Home's card tab reads "Managed by RENORYS". | — |
 | Workspace Governance scope (migration `0025`) | Registered workspaces only: RENORYS-created or governed, plus existing sites and Teams an administrator registers (Administration → Workspace Registration, one by URL/ID or a CSV). No tenant-wide site listing or permission scan. Sites an earlier version discovered stay in the database but disappear from My Workspaces, Manage My Other Sites, Home counters, exports and Find & Request Access until registered | Register the existing sites that should be governed |
+| Approval authority (no migration; JSON records) | Owners of a registered workspace approve access to it with no approver role; ownership is read from Microsoft 365 when they decide (new owners decide at once, removed owners can't). Administrators (`GOVERNANCE_ADMINS`, Workspace Governance Administrator) see and retry but never approve by default; `APPROVAL_ADMIN_OVERRIDE` no longer has an effect. The Workspace Approver role is division- or workspace-scoped only; a tenant-wide one assigned earlier grants nothing. Governance approvals (sensitive templates, ethical-wall sites, hidden labels) and the "requester is every owner" case of a new workspace go to delegated approvers. **An access request nobody but the requester could approve is refused when raised**, and a governance-stage request waits until a division approver is assigned | Assign Workspace Approver per division (or workspace) to the people who should give governance and division approvals; Settings → "Owner approvals for access", "Two owners for these labels", "Delegated approvers decide" |
 
 At startup in staging or production, the API now logs a warning for `AUTH_MODE=header` and for `RENORYS_LICENCE_MODE=development` (D7).
 
@@ -115,15 +116,16 @@ The review was done from the code and the recorded benchmark. No load test was r
 3. **Commercial licence:** the signed licence and commercial terms from REN-IT. The production signing key is not generated or stored here.
 4. **`BLOB_ARCHIVE_ACCOUNTS`:** which storage accounts are approved for Blob Move.
 5. **M2 without enforcement:** whether migrations should also wait for an engineer while enforcement is off. The current choice keeps today's behaviour.
-6. **UAT data:**
+6. **Division approvers:** who should hold Workspace Approver for each division. Until someone does, access requests to deal, DMS and External Collaboration workspaces, and new requests of those types past the owner's approval, wait or are refused.
+7. **UAT data:**
    - Five hidden demo agent records (`agt-demo-*`) remain in the UAT store; deleting them needs your approval.
    - MyTestSite appears in Sites I Own after an owner's first Refresh.
-7. **Microsoft limitations:**
+8. **Microsoft limitations:**
    - Copilot Notebooks, Pages and retention have no API.
-   - Information Barriers have no Graph API.
+   - Information Barriers have no Graph API: RENORYS can't check an approval against barrier segments. Microsoft 365 still refuses an incompatible addition, which RENORYS reports as a failed (unverified) grant; RENORYS's own control is that ethical-wall workspaces always need a delegated governance approval.
    - Agent 365 data needs a licence (the tenant now shows an `AGENT_365` subscription; worth confirming).
    - Teams and SharePoint sites can't be opened by unlicensed test users.
-8. **Not implemented** (in the matrix):
+9. **Not implemented** (in the matrix):
    - access requests expiring;
    - retry or discard of failed workspace requests on the approvals pages;
    - checking name clashes before approval;

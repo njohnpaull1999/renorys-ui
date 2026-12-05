@@ -248,6 +248,8 @@ export interface RegisteredSite {
   product: 'sharepoint' | 'teams'
   registeredAt: string | null
   registeredBy: string | null
+  /** The division whose delegated approvers cover the site, if one was given. */
+  division: string | null
   governanceStatus: GovernanceStatus
   permissionStatus: PermissionStatus
   owners: number
@@ -270,8 +272,12 @@ export const listRegistrations = (signal?: AbortSignal) =>
   request<Registrations>(v1('/inventory/registrations'), { signal })
 
 /** Register one site or Team by its URL, Graph site ID, or Microsoft 365 group / Team ID. */
-export const registerWorkspace = (ref: string) =>
-  request<RegistrationResult>(v1('/inventory/registrations'), { method: 'POST', body: { ref } })
+/** ``division``: optional code; the division's delegated approvers then cover the site. */
+export const registerWorkspace = (ref: string, division?: string) =>
+  request<RegistrationResult>(v1('/inventory/registrations'), {
+    method: 'POST',
+    body: division ? { ref, division } : { ref },
+  })
 
 export const registerWorkspaces = (csv: string) =>
   request<BulkRegistration>(v1('/inventory/registrations/bulk'), { method: 'POST', body: { csv } })
