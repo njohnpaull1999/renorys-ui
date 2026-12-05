@@ -166,6 +166,8 @@ export interface ApiWorkspace {
   archive?: ArchiveInfo | null
   /** No activity for long enough to suggest archiving (never automatic). */
   archiveCandidate?: boolean
+  /** The service's one "Needs attention" rule (certification due, violation or gap, awaiting approval). */
+  needsAttention?: boolean
   /** Set while its Microsoft 365 group (or site) is deleted. */
   deletedAt?: string | null
   /** Last day it can be restored from Microsoft 365's recycle bin; null if not known or not restorable. */

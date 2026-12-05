@@ -58,6 +58,7 @@ import {
   WorkspacesRefresh,
   useInventoryCounts,
   useInventoryList,
+  useRequestedSite,
   useOnWorkspacesRefreshed,
   type ManageSource,
 } from '@/components/shared/my-workspaces/inventory'
@@ -93,14 +94,16 @@ export function ManageWorkspacePage({
   initialView?: string | null
 } = {}) {
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(initialWorkspaceId)
+  // With a site view, the id is the site to open on (a row from My Workspaces), not a workspace.
+  const opensOnSite = isInventoryView(initialView)
+  const [selectedId, setSelectedId] = useState<string | null>(opensOnSite ? null : initialWorkspaceId)
   const scrollToInitial = useScrollIntoViewOnce()
   const [error, setError] = useState<string | null>(null)
   const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
   const [filter, setFilter] = useState<Filter>('all')
   const { scans, setScan, scanAll, scanningAll, scanError } = usePermissionScans()
   const [source, setSource] = useState<ManageSource>(isInventoryView(initialView) ? initialView : 'renorys')
-  const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null)
+  const [selectedSiteId, setSelectedSiteId] = useState<string | null>(opensOnSite ? initialWorkspaceId : null)
   const { counts: inventoryCounts, discoveredAt } = useInventoryCounts()
   const inventory = useInventoryList(source === 'renorys' ? null : source, {
     q: query,
@@ -144,8 +147,9 @@ export function ManageWorkspacePage({
     .pop()
 
   const inInventory = source !== 'renorys'
+  const requestedSite = useRequestedSite(inInventory ? selectedSiteId : null, inventory.items)
   const selectedSite = inInventory
-    ? (inventory.items.find((i) => i.siteId === selectedSiteId) ?? inventory.items[0] ?? null)
+    ? (inventory.items.find((i) => i.siteId === selectedSiteId) ?? requestedSite ?? inventory.items[0] ?? null)
     : null
   const siteWorkspace = selectedSite?.workspaceId ? merged.find((w) => w.id === selectedSite.workspaceId) : undefined
   const selected = inInventory

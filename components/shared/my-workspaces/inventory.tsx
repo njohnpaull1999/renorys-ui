@@ -60,18 +60,42 @@ export type ManageSource = 'renorys' | InventoryView
 export const isInventoryView = (s: string | null | undefined): s is InventoryView =>
   !!s && INVENTORY_VIEWS.some((v) => v.id === s)
 
-/** Runs `onRefresh` whenever the person presses Refresh anywhere on the page. */
+/** Coming back to the page reloads at most this often (the service's own data is already current). */
+const REVISIT_RELOAD_MS = 30_000
+
+/**
+ * Runs `onRefresh` whenever the person presses Refresh anywhere on the page,
+ * something on the page changes their workspaces (a favourite, an enrolment
+ * request), or they come back to the tab after a while, so lists and counts
+ * follow changes without a manual Refresh.
+ */
 export function useOnWorkspacesRefreshed(onRefresh: () => void) {
   const latest = useRef(onRefresh)
   useEffect(() => {
     latest.current = onRefresh
   })
   useEffect(() => {
-    const handler = () => latest.current()
+    let last = Date.now()
+    const handler = () => {
+      last = Date.now()
+      latest.current()
+    }
+    const revisit = () => {
+      if (document.visibilityState === 'visible' && Date.now() - last > REVISIT_RELOAD_MS) handler()
+    }
     window.addEventListener(WORKSPACES_REFRESHED, handler)
-    return () => window.removeEventListener(WORKSPACES_REFRESHED, handler)
+    document.addEventListener('visibilitychange', revisit)
+    window.addEventListener('focus', revisit)
+    return () => {
+      window.removeEventListener(WORKSPACES_REFRESHED, handler)
+      document.removeEventListener('visibilitychange', revisit)
+      window.removeEventListener('focus', revisit)
+    }
   }, [])
 }
+
+/** Tells every list and count on the page that the person's workspaces changed. */
+export const workspacesChanged = () => window.dispatchEvent(new Event(WORKSPACES_REFRESHED))
 
 export function useInventoryCounts() {
   const [counts, setCounts] = useState<Partial<Record<InventoryView, number>>>({})
@@ -99,6 +123,7 @@ export function useInventoryList(view: InventoryView | null, filters: InventoryF
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [membershipResolved, setMembershipResolved] = useState(true)
+  const [total, setTotal] = useState<number | null>(null)
   const [q, setQ] = useState(filters.q ?? '')
   const generation = useRef(0)
   const [tick, setTick] = useState(0)
@@ -122,10 +147,12 @@ export function useInventoryList(view: InventoryView | null, filters: InventoryF
         setItems(page.items)
         setCursor(page.nextCursor)
         setMembershipResolved(page.membershipResolved)
+        setTotal(page.total ?? null)
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
         setItems([])
+        setTotal(null)
         setError(err instanceof ApiError ? err.message : 'Your sites and Teams could not be loaded.')
       })
       .finally(() => gen === generation.current && setLoading(false))
@@ -152,7 +179,25 @@ export function useInventoryList(view: InventoryView | null, filters: InventoryF
     setItems((prev) => prev.map((i) => (i.siteId === item.siteId ? { ...i, ...item } : i)))
   }, [])
 
-  return { items, loading, error, hasMore: !!cursor, more, replace, membershipResolved }
+  return { items, loading, error, hasMore: !!cursor, more, replace, membershipResolved, total }
+}
+
+/**
+ * The site a page was asked to open on, when it isn't among the rows loaded
+ * so far (a later page, another filter): read on its own, so it still opens.
+ */
+export function useRequestedSite(siteId: string | null, items: InventoryItem[]) {
+  const [site, setSite] = useState<InventoryItem | null>(null)
+  const loaded = !siteId || items.some((i) => i.siteId === siteId)
+  useEffect(() => {
+    if (!siteId || loaded) return
+    const controller = new AbortController()
+    getMySite(siteId, controller.signal)
+      .then(setSite)
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [siteId, loaded])
+  return site && site.siteId === siteId ? site : null
 }
 
 export function ManageSourcePicker({
@@ -210,13 +255,15 @@ export function ProductChip({ item, size = 'md' }: { item: Pick<InventoryItem, '
   return <WorkspaceTypeChip type={item.product === 'teams' ? 'Microsoft Team' : 'SharePoint Site'} size={size} />
 }
 
-export function NotManagedBadge({ item }: { item: Pick<InventoryItem, 'managedLabel' | 'governance'> }) {
+export function NotManagedBadge({
+  item,
+}: {
+  item: Pick<InventoryItem, 'managedLabel' | 'governance' | 'governanceStatus'>
+}) {
   if (!item.managedLabel) return null
-  return (
-    <ToneBadge tone={item.governance === 'onboarding' ? 'info' : 'neutral'}>
-      {item.governance === 'onboarding' ? 'Enrolment approved' : item.managedLabel}
-    </ToneBadge>
-  )
+  // The same three governance statuses as My Workspaces' Governance column.
+  const pending = item.governanceStatus === 'pending' || item.governance === 'onboarding'
+  return <ToneBadge tone={pending ? 'info' : 'neutral'}>{pending ? 'Enrolment pending' : item.managedLabel}</ToneBadge>
 }
 
 export function InventoryRows({
@@ -371,6 +418,7 @@ export function InventorySiteDetail({
       const next = { ...shown, isFavourite: !shown.isFavourite }
       setDetail((d) => (d ? { ...d, isFavourite: next.isFavourite } : d))
       onChanged(next)
+      workspacesChanged()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'The favourite could not be changed.')
     } finally {
@@ -479,7 +527,10 @@ export function InventorySiteDetail({
         onOpenChange={setEnrolOpen}
         siteId={item.siteId}
         siteName={shown.name}
-        onDone={(req) => setDetail((d) => (d ? { ...d, enrolmentRequest: req, canRequestEnrolment: false } : d))}
+        onDone={(req) => {
+          setDetail((d) => (d ? { ...d, enrolmentRequest: req, canRequestEnrolment: false } : d))
+          workspacesChanged()
+        }}
       />
     </section>
   )
@@ -565,29 +616,6 @@ function EnrolDialog({
 }
 
 /**
- * The person's site and Team views with their counts, each opening Manage
- * Workspaces on that view (My Workspaces pages, both themes).
- */
-export function InventoryViewLinks({ onOpen }: { onOpen: (view: InventoryView) => void }) {
-  const { counts, discoveredAt } = useInventoryCounts()
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <nav aria-label="My sites and Teams" className="flex flex-wrap gap-2" data-testid="inventory-view-links">
-        {INVENTORY_VIEWS.filter((v) => v.id !== 'all').map((v) => (
-          <Button key={v.id} variant="outline" size="sm" title={v.hint} onClick={() => onOpen(v.id)}>
-            {v.label}
-            <span className="text-muted-foreground" data-testid={`inventory-count-${v.id}`}>
-              {counts[v.id] ?? '…'}
-            </span>
-          </Button>
-        ))}
-      </nav>
-      <WorkspacesRefresh discoveredAt={discoveredAt} />
-    </div>
-  )
-}
-
-/**
  * Refresh for the person's own workspace views and counts: their group
  * memberships are re-read and their RENORYS workspaces that aren't verified
  * yet are checked with Microsoft 365. Every list and count on the page reloads.
@@ -608,7 +636,7 @@ export function WorkspacesRefresh({ discoveredAt, className }: { discoveredAt: s
       setNote(err instanceof ApiError ? err.message : 'Couldn’t refresh. Try again.')
     } finally {
       setBusy(false)
-      window.dispatchEvent(new Event(WORKSPACES_REFRESHED))
+      workspacesChanged()
     }
   }
 

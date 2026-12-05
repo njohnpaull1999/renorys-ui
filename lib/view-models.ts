@@ -67,6 +67,8 @@ export interface Workspace {
   archive?: ArchiveInfo | null
   /** Unused long enough to suggest archiving to its owners. */
   archiveCandidate?: boolean
+  /** The service's "Needs attention" rule; absent from older services (the status decides then). */
+  needsAttention?: boolean
   /** When its Microsoft 365 group was deleted; null while it exists. */
   deletedAt?: string | null
   /** Last day it can be restored from Microsoft 365's recycle bin. */

@@ -45,6 +45,7 @@ export function toWorkspace(api: ApiWorkspace): Workspace {
     isFavourite: api.isFavourite ?? false,
     archive: api.archive ?? null,
     archiveCandidate: api.archiveCandidate ?? false,
+    needsAttention: api.needsAttention,
     deletedAt: api.deletedAt ?? null,
     restorableUntil: api.restorableUntil ?? null,
     personalData: api.personalData ?? null,

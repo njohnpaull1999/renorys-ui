@@ -279,6 +279,40 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-05 · My Workspaces simplified onto one inventory (UAT finding)
+
+- **What changed:**
+  - My Workspaces (both themes) is now one shared panel (`components/shared/my-workspaces/my-workspaces-panel.tsx`). It has one row of tabs: All Workspaces (the default), Sites I Own, Teams I Own, Sites I Have Access To, Teams I Belong To, Manage My Other Sites and Favourites.
+  - The table, the tab counters and the total line all come from `/me/workspaces`, the same grants query.
+  - The second row of tabs (All, Owned by me, Needs attention) and the separate RENORYS-only table on that page were removed. The modern `my-workspaces-table.tsx` was deleted.
+  - Needs attention is now a filter, alongside Governance, Type and Sensitivity. Search, Refresh and Export remain; Export fetches every row of the tab with its filters.
+- **Governance status:** every row has one status: Managed by RENORYS, Not managed by RENORYS, or Enrolment pending (a waiting request, or an approved enrolment still under way). It is shown as a column and is filterable (`governance=managed|not-managed|pending`). Nothing is enrolled automatically.
+- **Counters:**
+  - The first page of `/me/workspaces` now returns `total` for the view and its filters (`InventoryRepository.total`, in memory and in Postgres), so the counter doesn't depend on how many pages are loaded.
+  - Tab counters remain `/me/workspaces/counts`, and Home's site and Team KPIs already read them.
+  - A Team and its site are one row, so All Workspaces counts each workspace once. Manage My Other Sites and Favourites are views of the same rows and don't add to All.
+- **One "Needs attention" rule:** `governance_service.needs_attention`, which is true when any of these holds:
+  - certification is due or overdue (the sidebar's window);
+  - the workspace has a policy violation or an open control gap;
+  - it is awaiting approval.
+
+  It drives the new `attention=true` filter and the new `needsAttention` field on `WorkspaceOut`, which the Home cards now use. Home's certificationsDue KPI now uses `needs_certification`, the same rule as the sidebar.
+- **Managed rows** carry their RENORYS status, type, certification date, PII/GDPR answer, last activity and gap count. Membership lists are not included. The existing columns stay; Governance was added.
+- **Administrators:** the views are built only from the signed-in person's own grants (site collection administrator, owners group, group owner, and so on). Tenant-wide RENORYS administration never adds a row. A new test checks that an administrator's All Workspaces is smaller than the tenant.
+- **Home card:** its RENORYS-only tab is now labelled "Managed by RENORYS" instead of an ambiguous "All". Its Needs attention tab and metric stay.
+- **Automatic refresh:**
+  - Service-side updates already existed for creation, owner and member changes, access grants and removals, archiving, deletion and enrolment; they update the row and clear the person's cached memberships.
+  - New on the page: a favourite change or an enrolment request reloads every list and count. Coming back to the tab reloads them too, at most every 30 seconds.
+  - Manual Refresh stays as a fallback. No tenant scan is involved.
+- **Opening rows:** a row opens its workspace detail, or for a site RENORYS doesn't manage, the site detail in Manage Workspaces. If that site isn't on a loaded page, it is read on its own (`useRequestedSite`).
+- **Alternatives rejected:**
+  - Keeping two tables and relabelling the counters. That is the confusion reported in UAT.
+  - Joining the RENORYS list in the browser. That gives two sources and two sets of counts.
+  - Storing "pending" as a governance value. A request isn't an enrolment, and the site must stay not-managed until an administrator decides.
+- **Follow-ups:**
+  - Channel sites (private or shared channels) are still separate SharePoint rows; they are separate resources in Microsoft 365.
+  - Sorting a column sorts only the rows loaded so far. Server-side sort is a later change.
+
 ### 2026-12-05 · Workspace Governance completion and module readiness (second brief)
 
 The 5 December brief made Workspace Governance and RBAC the release priority, with other modules done where the existing licences, permissions and infrastructure allow.
@@ -7306,6 +7340,22 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-05 · UAT finding: simplify My Workspaces and unify counters
+
+- **Code:** the backend (inventory filters, `total`, governance status, the attention rule, `needsAttention`) and the frontend (shared panel, both themes, Home cards, Manage pages opening on a site), as recorded under Decisions.
+- **Removed:** `components/dashboard/my-workspaces-table.tsx`, which is no longer used.
+- **Tests:**
+  - 5 new API tests in `test_my_workspaces.py`.
+  - The Postgres parity test was extended to the new filters and `total`; it passes on `renorys_pgtest`.
+  - API suite: 1,166 passed, 26 skipped.
+  - tsc is clean. The design check shows only the 2 existing `restore-jobs.tsx` findings; one new finding, an icon tile, was fixed.
+  - `my-workspaces.spec.ts` was rewritten for the new layout, with 2 new tests (one per theme); its 6 tests pass. Screenshots of both themes at 1440 px were checked.
+  - Full browser suite against the local API on Postgres: 35 passed, 2 skipped (the opt-in live and production specs).
+- **Local environment:**
+  - The local API was restarted on `renorys_e2e` with the new code.
+  - An earlier API process was still holding port 8000 after its task was stopped, so it was ended with Stop-Process.
+- **Not done:** no UAT deploy, no production change, no Microsoft 365 or Azure change.
+
 ### 2026-12-05 · Second brief: Workspace Governance completion, readiness, UAT clean-up
 
 - **Commits (local, `feature/licensing-entitlements`):**

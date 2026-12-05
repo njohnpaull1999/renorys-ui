@@ -16,15 +16,36 @@ export type InventoryView =
   | 'favourites'
   | 'all'
 
+/** My Workspaces' one row of tabs, All Workspaces first (the default). */
 export const INVENTORY_VIEWS: { id: InventoryView; label: string; hint: string }[] = [
-  { id: 'sites-owned', label: 'Sites I Own', hint: 'SharePoint sites where you are an owner or site administrator' },
-  { id: 'teams-owned', label: 'Teams I Own', hint: 'Teams where you are an owner' },
+  { id: 'all', label: 'All Workspaces', hint: 'Every site and Team you own, co-own or can open, once each' },
+  { id: 'sites-owned', label: 'Sites I Own', hint: 'SharePoint sites where you are an owner or co-owner' },
+  { id: 'teams-owned', label: 'Teams I Own', hint: 'Teams where you are an owner or co-owner' },
   { id: 'sites-access', label: 'Sites I Have Access To', hint: 'SharePoint sites you can open but don’t own' },
-  { id: 'teams-member', label: 'Teams I Belong To', hint: 'Teams where you are a member' },
+  { id: 'teams-member', label: 'Teams I Belong To', hint: 'Teams where you are a member but not an owner' },
   { id: 'other-sites', label: 'Manage My Other Sites', hint: 'Sites you own that RENORYS doesn’t manage yet' },
   { id: 'favourites', label: 'Favourites', hint: 'Sites and Teams you have starred' },
-  { id: 'all', label: 'Everything I can access', hint: 'Every site and Team you have access to' },
 ]
+
+/** Managed by RENORYS, not managed, or an enrolment waiting or under way. */
+export type GovernanceStatus = 'managed' | 'not-managed' | 'pending'
+
+export const GOVERNANCE_LABELS: Record<GovernanceStatus, string> = {
+  managed: 'Managed by RENORYS',
+  'not-managed': 'Not managed by RENORYS',
+  pending: 'Enrolment pending',
+}
+
+/** A RENORYS workspace's governance columns on its row (null for sites RENORYS doesn't manage). */
+export interface GovernedSummary {
+  status: string
+  type: string
+  certificationDue: string | null
+  personalData: string | null
+  lastActivityAt: string | null
+  controlGaps: number
+  needsAttention: boolean
+}
 
 export type PermissionStatus = 'verified' | 'stale' | 'unresolved' | 'failed'
 
@@ -49,6 +70,8 @@ export interface InventoryItem {
   isFavourite: boolean
   canManage: boolean
   manageBlockedReason: string | null
+  governanceStatus?: GovernanceStatus
+  workspace?: GovernedSummary | null
 }
 
 export interface InventoryDetail extends InventoryItem {
@@ -76,6 +99,8 @@ export interface InventoryPage {
   nextCursor: string | null
   /** False when Entra group membership couldn't be read: only direct grants counted. */
   membershipResolved: boolean
+  /** Every row in the view with these filters (first page only): never depends on paging. */
+  total?: number
 }
 
 export interface InventoryFilters {
@@ -85,6 +110,9 @@ export interface InventoryFilters {
   notScanned?: boolean
   division?: string
   sensitivity?: string
+  governance?: GovernanceStatus
+  /** Only RENORYS workspaces that need attention (certification due, violation, awaiting approval). */
+  attention?: boolean
 }
 
 export function listMyInventory(
@@ -101,6 +129,8 @@ export function listMyInventory(
   if (filters.notScanned) params.set('notScanned', 'true')
   if (filters.division) params.set('division', filters.division)
   if (filters.sensitivity) params.set('sensitivity', filters.sensitivity)
+  if (filters.governance) params.set('governance', filters.governance)
+  if (filters.attention) params.set('attention', 'true')
   if (cursor) params.set('cursor', cursor)
   return request<InventoryPage>(v1(`/me/workspaces?${params}`), { signal })
 }

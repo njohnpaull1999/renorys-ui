@@ -30,7 +30,7 @@ import { PersonalDataBadge } from '@/components/shared/personal-data-field'
 type Filter = 'all' | 'owned' | 'attention' | 'candidates'
 
 const filters: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'All' },
+  { id: 'all', label: 'Managed by RENORYS' },
   { id: 'owned', label: 'Owned by me' },
   { id: 'attention', label: 'Needs attention' },
 ]
@@ -91,7 +91,7 @@ export function MyWorkspacesTable({
 
   const rows = merged.filter((w) => {
     if (filter === 'owned') return w.role === 'Owner' || w.role === 'Secondary Owner'
-    if (filter === 'attention') return attentionStatuses.includes(w.status)
+    if (filter === 'attention') return w.needsAttention ?? attentionStatuses.includes(w.status)
     if (filter === 'candidates') return Boolean(w.archiveCandidate)
     return true
   })

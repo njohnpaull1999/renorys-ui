@@ -1,27 +1,18 @@
 'use client'
 
-import { InventoryViewLinks } from '@/components/shared/my-workspaces/inventory'
-import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
-import { useState } from 'react'
 import { LayoutGrid, Plus } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { DataSourceBanner } from '@/components/shared/data-source'
 import { ListPageHeader } from '@/components/shared/list-page'
-import { MyWorkspacesTable } from '@/components/dashboard/my-workspaces-table'
+import { MyWorkspacesPanel } from '@/components/shared/my-workspaces/my-workspaces-panel'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 
 /**
- * The full workspace catalog — what Home's "My Workspaces" card links out to:
- * the workspaces the signed-in user owns, co-owns or reviews.
+ * My Workspaces — what Home's "My Workspaces" card links out to: every site
+ * and Team the signed-in person owns, co-owns or can open, from the central
+ * inventory (one row of tabs, All Workspaces first).
  */
-export function WorkspaceCatalogPage({
-  onManage,
-}: {
-  onManage: (intent: string) => void
-}) {
-  const [error, setError] = useState<string | null>(null)
-  const openWorkspace = useOpenWorkspace()
+export function WorkspaceCatalogPage(_props: { onManage: (intent: string) => void }) {
   const navigate = useShellNavigation()
 
   return (
@@ -29,7 +20,7 @@ export function WorkspaceCatalogPage({
       <ListPageHeader
         icon={LayoutGrid}
         title="My Workspaces"
-        description="Workspaces you own, co-own or review across divisions."
+        description="View and manage the workspaces you own or have access to."
         actions={
           <Button size="lg" className="px-4" onClick={() => navigate('create-workspace')}>
             <Plus aria-hidden />
@@ -37,12 +28,7 @@ export function WorkspaceCatalogPage({
           </Button>
         }
       />
-      <InventoryViewLinks onOpen={(view) => openWorkspace(null, view)} />
-      <DataSourceBanner error={error} />
-      <p className="-mb-2 text-xs text-muted-foreground" data-testid="renorys-workspaces-caption">
-        Workspaces managed by RENORYS. Each one you own or co-own is also counted in Sites I Own or Teams I Own.
-      </p>
-      <MyWorkspacesTable onManage={onManage} onError={setError} />
+      <MyWorkspacesPanel />
     </div>
   )
 }

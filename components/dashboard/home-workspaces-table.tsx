@@ -42,8 +42,9 @@ const attentionStatuses: Workspace['status'][] = [
   'Awaiting Approval',
 ]
 
+// The service's one rule (the same as My Workspaces' Needs attention filter); the status decides for older services.
 const needsAttention = (w: Workspace) =>
-  attentionStatuses.includes(w.status) || w.controlGaps.length > 0
+  w.needsAttention ?? (attentionStatuses.includes(w.status) || w.controlGaps.length > 0)
 const isOwner = (w: Workspace) => w.role === 'Owner' || w.role === 'Secondary Owner'
 
 const sensitivityRank: Record<string, number> = {
@@ -415,7 +416,7 @@ export function HomeWorkspacesTable({
           <TabsList className="h-auto gap-2 bg-transparent p-0">
             {(
               [
-                ['all', 'All', counts.all],
+                ['all', 'Managed by RENORYS', counts.all],
                 ['owned', 'Owned by me', counts.owned],
                 ['attention', 'Needs attention', counts.attention],
                 // Only when archiving is on and there's something to suggest.

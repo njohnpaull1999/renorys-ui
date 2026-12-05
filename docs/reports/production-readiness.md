@@ -53,6 +53,7 @@ Added in the second brief (no new migration; all stored as JSON records):
 | Certification | Renewals and new workspaces use sensitivity intervals: Internal 12, Confidential 8, Strictly Confidential and External Limited 4 months. Dates already set stay. Escalated reviews need an administrator to certify | Settings → certification intervals |
 | Notifications | Owners and reviewers get a "certification due" and an "overdue" notification, once per date. On the first sync after upgrade, every overdue workspace's owners are told | — |
 | Blob rehydrate | Files with their own permissions, or confidential files with unknown permissions, are held for an administrator | — |
+| My Workspaces | One row of tabs over the central inventory, All Workspaces first; a Governance column and filter (Managed / Not managed / Enrolment pending); Needs attention is a filter. The separate RENORYS-only table on that page is gone. Home's card tab reads "Managed by RENORYS". | — |
 
 At startup in staging or production, the API now logs a warning for `AUTH_MODE=header` and for `RENORYS_LICENCE_MODE=development` (D7).
 
