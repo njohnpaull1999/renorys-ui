@@ -32,6 +32,7 @@ import { PpAccessReviewsPage, PpCertificationsPage, PpRecertifyRenewPage } from 
 import { MigrationAssessmentPage, RotDetectionPage } from '@/components/shared/operations/assessment'
 import { TaxonomyPage } from '@/components/shared/governance/taxonomy-page'
 import { IdentityPage } from '@/components/shared/governance/identity-page'
+import { WorkspaceRegistrationPage } from '@/components/shared/governance/workspace-registration-page'
 import {
   AccessGovernancePage,
   AccessReviewsPage,
@@ -124,6 +125,8 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
     case 'training-create-workspace':
       return <TrainingVideoPage id={id} />
     // Administration
+    case 'workspace-registration':
+      return <WorkspaceRegistrationPage navigate={navigate} />
     case 'access-governance':
       return <AccessGovernancePage navigate={navigate} />
     case 'audit':

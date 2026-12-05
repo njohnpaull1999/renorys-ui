@@ -40,8 +40,9 @@ import { ProductChip, WorkspacesRefresh, useInventoryCounts, useInventoryList } 
  * My Workspaces (both themes): one row of tabs over the central inventory,
  * All Workspaces first. Every tab, its counter and the table come from the
  * same `/me/workspaces` query, so a counter is always the number of rows its
- * tab holds. RENORYS-managed and discovered sites are the same rows, told
- * apart by the Governance column and filter; nothing is enrolled here.
+ * tab holds. Only registered workspaces are listed: RENORYS's own, and existing
+ * sites and Teams an administrator registered (Workspace Registration). They
+ * are told apart by the Governance column and filter; nothing is enrolled here.
  */
 
 const SENSITIVITIES: Sensitivity[] = ['Internal', 'Confidential', 'Strictly Confidential', 'External Limited']
@@ -369,7 +370,13 @@ export function MyWorkspacesPanel() {
           // Pages come from the service (Load more); the total above is the whole tab.
           pageSize={100_000}
           rowTestId="my-workspace-row"
-          empty={filtered ? 'No workspaces match.' : 'No workspaces to show.'}
+          empty={
+            filtered
+              ? 'No workspaces match.'
+              : view === 'other-sites'
+                ? 'No registered sites to manage. An administrator adds existing sites and Teams in Workspace Registration.'
+                : 'No workspaces to show.'
+          }
         />
         {list.hasMore && (
           <div className="flex items-center justify-between gap-2 border-t border-border/70 px-4 py-2 text-xs text-muted-foreground">

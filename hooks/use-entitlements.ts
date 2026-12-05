@@ -62,6 +62,7 @@ export function useEntitlementsState(): { value: MyEntitlements | null; loaded: 
 const ADMIN_PAGES: Record<string, ModuleId | 'platform'> = {
   templates: 'workspace',
   policies: 'workspace',
+  'workspace-registration': 'workspace',
   'access-governance': 'workspace',
   'ai-platform-admin': 'agents',
   audit: 'platform',

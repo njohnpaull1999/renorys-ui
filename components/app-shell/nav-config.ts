@@ -169,6 +169,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { id: 'templates', label: 'Templates', icon: I.template },
       { id: 'policies', label: 'Policies', icon: I.policy },
+      { id: 'workspace-registration', label: 'Workspace Registration', icon: FolderPlus },
       { id: 'access-governance', label: 'Access Governance', icon: I.accessGovernance },
       { id: 'audit', label: 'Audit', icon: I.audit },
       { id: 'settings', label: 'Settings', icon: I.settings },

@@ -279,6 +279,47 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-05 · Workspace Governance covers registered workspaces only (final inventory decision)
+
+- **What changed:**
+  - **Scope:** Workspace Governance covers registered workspaces only (`app.domain.inventory.in_scope`, and `IN_SCOPE_SQL` for Postgres):
+    - workspaces RENORYS created (a `workspace_id`);
+    - workspaces it governs or is enrolling (governance `managed` or `onboarding`);
+    - existing sites and Teams an administrator registered (`registered_at`, migration `0025`).
+  - **Where the scope applies:** every personal view, counter, total, export (pages of `/me/workspaces`), Home's counters, site detail, enrolment request, Find & Request Access search and its site options.
+  - **Manage My Other Sites** therefore lists only registered sites the person owns that RENORYS doesn't manage yet.
+  - **The tenant is never listed:**
+    - `GraphSiteDiscovery.list_sites` (`/sites/getAllSites`) was removed, and so was the demo's.
+    - `inventory_service.discover` (daily, and the administrators' refresh) now writes RENORYS's own workspaces' rows, looking a site up by URL only when it has no row yet.
+    - `verify_due` re-reads permissions for in-scope sites only (`scope_sites`).
+  - **Registration** (Administration → Workspace Registration, both themes; `workspace.inventory.manage`, relabelled "Register workspaces"):
+    - `POST /inventory/registrations` takes a URL, a Graph site ID, or a Microsoft 365 group or Team ID (`find_by_id` reads `/groups/{id}/sites/root`). It validates the site in Microsoft 365, rejects OneDrive, root and channel sites, prevents duplicates, and reads owners and members at once.
+    - `POST /inventory/registrations/bulk` takes a CSV of up to 1,000 rows (a `url`/`siteUrl`/`resourceId`/`id` column, or the first column). It deduplicates within the file, validates each row (4 at a time), and reads owners and members in the background. A row that turns out to be a channel site is taken back out, and the history records it.
+    - `GET /inventory/registrations` returns the registered sites and the history (`workspace-registration` records). Each attempt is audited.
+    - `DELETE /inventory/registrations/{siteId}` removes a registration. A site that is managed or being enrolled is refused (409).
+  - **Registering** changes no permission and applies no policy. The site is "Not managed by RENORYS" until the existing enrolment workflow runs. An approved enrolment updates the same row, which keeps its registration.
+  - **The naming-clash check** still searches every row kept (`search(..., everything=True)`), registered or not.
+  - **Demo:** a new unregistered demo site (Legal Contracts Archive) proves exclusion. The demo's other sites are seeded as registered on first use.
+- **Why:** the user's final architectural decision. Tenants with 30,000+ sites shouldn't pay for tenant-wide listing, membership scanning and the Graph calls they need. Only registered workspaces are synchronised.
+- **Existing data:**
+  - Rows discovered by the earlier versions keep `registered_at` null, so they are out of scope: they are not deleted and not registered, and their audit records stay. The local e2e database showed `outOfScope: 6, registered: 0` before anything was registered.
+  - RENORYS workspaces are in scope through `workspace_id`.
+  - Approved enrolments (`onboarding`) stay in scope.
+- **Alternatives rejected:**
+  - **A separate registration table:** every personal query would need another join. Two nullable columns on `inventory_sites` with a partial index keep one row per site, so the enrolment updates the same record.
+  - **Deleting the discovered rows:** the brief says not to delete them.
+  - **Registering every discovered site where someone holds an Owner grant:** that is automatic registration, which the brief rules out.
+  - **Reading permissions synchronously in a CSV:** 1,000 sites would exceed the request timeout. The CSV only validates and registers; the reads follow in the background.
+- **Unchanged:**
+  - targeted updates after creation, ownership and membership changes, archive, deletion and approved access requests (`track_workspace`, `verify_site`);
+  - Entra directory sync for Identity, Roles & Licensing;
+  - Migration, archive and restore discovery (separate providers);
+  - the enrolment workflow;
+  - the simplified My Workspaces layout.
+- **Follow-ups:**
+  - On UAT, the administrator registers the existing sites that should be governed. Until then they don't appear: the administrator's 21 previously discovered sites now show nowhere.
+  - The single-flight refresh needs the database lease for more than one replica (already listed).
+
 ### 2026-12-05 · My Workspaces simplified onto one inventory (UAT finding)
 
 - **What changed:**
@@ -7340,6 +7381,38 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-05 · Final inventory decision: registered workspaces only
+
+- **Code:**
+  - migration `services/api/alembic/versions/0025_registered_workspaces.py` (additive);
+  - `app/domain/inventory.py` (`in_scope`, `IN_SCOPE_SQL`, registration fields);
+  - `app/store/inventory.py`: scope applied in `page`, `total`, `counts` and `search`; new `scope_sites`, `registered`, `unregister`; `stats` reports `registered` and `outOfScope`;
+  - `app/providers/site_discovery.py`: `list_sites` removed; `find_by_id` and the demo's registered seed added;
+  - `app/services/inventory_service.py`: `discover` no longer lists the tenant; `register`, `register_many`, `unregister`, `registrations`, `parse_csv`;
+  - `app/api/routes/my_workspaces.py`: the four registration routes and a scope check on site detail;
+  - `app/services/access_request_service.py` (scope check on site options);
+  - `app/services/workspace_service.py` (the naming check searches every row);
+  - `app/api/operation_permissions.py`, `app/domain/rbac.py` (relabelled permission), and the `tenant_sync.py` comment.
+- **Frontend:**
+  - new `components/shared/governance/workspace-registration-page.tsx`;
+  - nav item in both themes (`nav-config.ts` ×2), `components/shared/views.tsx` and `hooks/use-entitlements.ts` (workspace administrators only);
+  - `lib/api/my-workspaces.ts` (registration client, wording);
+  - the My Workspaces empty state for Manage My Other Sites.
+- **Tests:**
+  - 9 new tests in `tests/test_my_workspaces.py`: RENORYS workspaces appear automatically; an unregistered site appears nowhere; registration (only the site's people see it, duplicates, history); validation; CSV including a channel site; enrolment updates the registered record; removal; navigation makes no Microsoft 365 reads and the sync reads only in-scope sites.
+  - `tests/test_inventory_pg.py` extended with registered and unregistered rows, scope parity, `scope_sites`, `registered`, `stats`, a registration surviving an upsert, and `unregister`.
+  - New `e2e/tests/workspace-registration.spec.ts` (both themes, plus a non-administrator).
+- **Local databases:** `alembic upgrade head` (0024→0025) on `renorys_pgtest` and `renorys_e2e` in the `polaris-bench` container.
+  - On `renorys_e2e`, before any registration, the 6 previously discovered demo sites were out of scope.
+  - I then registered 6 sites through the new bulk endpoint as `gov.admin`. This exposed the channel-site bug, which I fixed and covered with a test. I removed the channel registration through the new DELETE endpoint.
+- **Results:**
+  - API suite: 1,174 passed, 26 skipped, in two consecutive full runs. One earlier run had one intermittent failure that did not recur; the two polls for background reads now wait up to 10 s.
+  - Postgres parity: passed.
+  - tsc: clean.
+  - Design check: only the 2 existing `restore-jobs.tsx` findings.
+  - Playwright: 38 passed, 2 skipped (the opt-in live and production specs).
+  - Screenshots of both themes at 1280 px checked; the registered-sites table was tightened twice so nothing clips.
+
 ### 2026-12-05 · UAT finding: simplify My Workspaces and unify counters
 
 - **Code:** the backend (inventory filters, `total`, governance status, the attention rule, `needsAttention`) and the frontend (shared panel, both themes, Home cards, Manage pages opening on a site), as recorded under Decisions.

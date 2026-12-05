@@ -25,7 +25,7 @@ The requirement-by-requirement status is in [`requirements-traceability.md`](req
 4. Smoke test.
 
 The new tables fill on first use:
-- The inventory, from the first discovery run or the targeted updates.
+- The inventory, from RENORYS's own workspaces (daily sync and targeted updates) and from sites an administrator registers in **Workspace Registration**. The tenant's sites are never listed.
 - The directory, from **Refresh directory** on the Identity page, run by a deployment administrator.
 
 ## 3. Behaviour that changes on upgrade
@@ -54,6 +54,7 @@ Added in the second brief (no new migration; all stored as JSON records):
 | Notifications | Owners and reviewers get a "certification due" and an "overdue" notification, once per date. On the first sync after upgrade, every overdue workspace's owners are told | — |
 | Blob rehydrate | Files with their own permissions, or confidential files with unknown permissions, are held for an administrator | — |
 | My Workspaces | One row of tabs over the central inventory, All Workspaces first; a Governance column and filter (Managed / Not managed / Enrolment pending); Needs attention is a filter. The separate RENORYS-only table on that page is gone. Home's card tab reads "Managed by RENORYS". | — |
+| Workspace Governance scope (migration `0025`) | Registered workspaces only: RENORYS-created or governed, plus existing sites and Teams an administrator registers (Administration → Workspace Registration, one by URL/ID or a CSV). No tenant-wide site listing or permission scan. Sites an earlier version discovered stay in the database but disappear from My Workspaces, Manage My Other Sites, Home counters, exports and Find & Request Access until registered | Register the existing sites that should be governed |
 
 At startup in staging or production, the API now logs a warning for `AUTH_MODE=header` and for `RENORYS_LICENCE_MODE=development` (D7).
 
@@ -104,7 +105,7 @@ The review was done from the code and the recorded benchmark. No load test was r
 - **Known scaling limits** (fine at today's 76 workspaces, worth revisiting above a few thousand RENORYS workspaces):
   - RENORYS's own workspace records are read whole in 35 places: home counters, dashboard, approvals, reviews and violations.
   - Home's access and enrolment counts (A1) read the caller's lists from the same functions as My Requests & Approvals.
-  - Discovery is single-flight in one process. More than one API replica needs the database lease from the design.
+  - The registered-workspace refresh is single-flight in one process. More than one API replica needs the database lease from the design.
   - Behind Neon's pooler, each statement pays the `statement_cache_size=0` round trip.
 
 ## 7. Blockers and decisions for the owner

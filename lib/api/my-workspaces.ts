@@ -1,10 +1,10 @@
 import { request, v1 } from '@/lib/api/client'
 
 /**
- * My Workspaces from the central tenant inventory (`/me/workspaces`): a
- * person's SharePoint sites and Teams, RENORYS-managed or not, answered one
- * keyset page at a time from what they actually hold. The browser never gets
- * the whole inventory.
+ * My Workspaces from the central inventory (`/me/workspaces`): a person's
+ * registered workspaces (those RENORYS created or governs, and existing sites
+ * and Teams an administrator registered), answered one keyset page at a time
+ * from what they actually hold. Other sites in the tenant are never listed.
  */
 
 export type InventoryView =
@@ -18,12 +18,16 @@ export type InventoryView =
 
 /** My Workspaces' one row of tabs, All Workspaces first (the default). */
 export const INVENTORY_VIEWS: { id: InventoryView; label: string; hint: string }[] = [
-  { id: 'all', label: 'All Workspaces', hint: 'Every site and Team you own, co-own or can open, once each' },
+  { id: 'all', label: 'All Workspaces', hint: 'Every registered site and Team you own, co-own or can open, once each' },
   { id: 'sites-owned', label: 'Sites I Own', hint: 'SharePoint sites where you are an owner or co-owner' },
   { id: 'teams-owned', label: 'Teams I Own', hint: 'Teams where you are an owner or co-owner' },
   { id: 'sites-access', label: 'Sites I Have Access To', hint: 'SharePoint sites you can open but don’t own' },
   { id: 'teams-member', label: 'Teams I Belong To', hint: 'Teams where you are a member but not an owner' },
-  { id: 'other-sites', label: 'Manage My Other Sites', hint: 'Sites you own that RENORYS doesn’t manage yet' },
+  {
+    id: 'other-sites',
+    label: 'Manage My Other Sites',
+    hint: 'Sites and Teams an administrator registered that you own and RENORYS doesn’t manage yet',
+  },
   { id: 'favourites', label: 'Favourites', hint: 'Sites and Teams you have starred' },
 ]
 
@@ -138,7 +142,7 @@ export function listMyInventory(
 export interface InventoryCounts {
   counts: Record<InventoryView, number>
   membershipResolved: boolean
-  /** When the tenant's sites were last listed in full (the daily discovery). */
+  /** When the registered workspaces were last synchronised (daily; never a tenant listing). */
   discoveredAt: string | null
 }
 
@@ -192,13 +196,85 @@ export interface InventoryStatus {
     permissionsReadable: boolean
   } | null
   running: boolean
+  /** Registered workspaces (RENORYS's own and administrator-registered), live. */
   sites: number
+  registered: number
   managed: number
   teams: number
   verified: number
+  /** Rows an earlier version discovered and nobody registered: kept, never shown. */
+  outOfScope: number
 }
 
 export const getInventoryStatus = (signal?: AbortSignal) =>
   request<InventoryStatus>(v1('/inventory/status'), { signal })
 
 export const scanInventory = () => request<{ running: boolean }>(v1('/inventory/scan'), { method: 'POST' })
+
+// --- registration: administrators add existing sites and Teams to Workspace Governance ----------
+
+export type RegistrationStatus =
+  | 'registered'
+  | 'duplicate'
+  | 'already-managed'
+  | 'not-found'
+  | 'invalid'
+  | 'failed'
+  | 'removed'
+
+export interface RegistrationResult {
+  input: string
+  status: RegistrationStatus
+  message: string | null
+  siteId: string | null
+  name: string | null
+  url: string | null
+  product: 'sharepoint' | 'teams' | null
+  owners: number | null
+  members: number | null
+}
+
+export interface RegistrationHistoryEntry extends RegistrationResult {
+  id: string
+  at: string
+  by: string
+  batchId: string | null
+}
+
+export interface RegisteredSite {
+  siteId: string
+  name: string
+  url: string
+  product: 'sharepoint' | 'teams'
+  registeredAt: string | null
+  registeredBy: string | null
+  governanceStatus: GovernanceStatus
+  permissionStatus: PermissionStatus
+  owners: number
+  members: number
+}
+
+export interface Registrations {
+  sites: RegisteredSite[]
+  history: RegistrationHistoryEntry[]
+  stats: Omit<InventoryStatus, 'last' | 'running'>
+}
+
+export interface BulkRegistration {
+  batchId: string
+  summary: Record<Exclude<RegistrationStatus, 'removed'>, number>
+  results: RegistrationResult[]
+}
+
+export const listRegistrations = (signal?: AbortSignal) =>
+  request<Registrations>(v1('/inventory/registrations'), { signal })
+
+/** Register one site or Team by its URL, Graph site ID, or Microsoft 365 group / Team ID. */
+export const registerWorkspace = (ref: string) =>
+  request<RegistrationResult>(v1('/inventory/registrations'), { method: 'POST', body: { ref } })
+
+export const registerWorkspaces = (csv: string) =>
+  request<BulkRegistration>(v1('/inventory/registrations/bulk'), { method: 'POST', body: { csv } })
+
+export const unregisterWorkspace = (siteId: string) =>
+  request<RegistrationResult>(v1(`/inventory/registrations/${encodeURIComponent(siteId)}`), { method: 'DELETE' })
