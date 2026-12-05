@@ -1,5 +1,8 @@
 import { expect, test, type Page, type Request } from '@playwright/test'
 
+/** A fresh name each run: the database keeps earlier runs' workspaces, and a name in use is now refused before approval. */
+const UNIQUE = `Northwind${Date.now().toString(36).replace(/[0-9]/g, (d) => 'abcdefghij'[Number(d)]).slice(-6)}`
+
 /**
  * Drives the real UI in a real browser against a real API.
  *
@@ -117,7 +120,7 @@ test.describe('create a GADD deal site', () => {
     ).toBeVisible()
     await choose(page, 'GADD Deal Site')
 
-    await answerText(page, 'e.g. Project CloudAventa', 'Project Northwind')
+    await answerText(page, 'e.g. Project CloudAventa', `Project ${UNIQUE}`)
 
     // The guest question is hidden (NEXT_PUBLIC_EXTERNAL_GUESTS_QUESTION_ENABLED off):
     // a deal site allows "No", so that is the answer and the standard labels follow.
@@ -155,11 +158,11 @@ test.describe('create a GADD deal site', () => {
     )
 
     // The governed name is composed server-side — the UI never builds it.
-    await expect(page.getByText('GA-ProjectNorthwind-CONF').first()).toBeVisible()
+    await expect(page.getByText(`GA-Project${UNIQUE}-CONF`).first()).toBeVisible()
     await expect(
-      page.getByText('https://contoso.sharepoint.com/sites/ga-projectnorthwind-conf'),
+      page.getByText(`https://contoso.sharepoint.com/sites/ga-project${UNIQUE.toLowerCase()}-conf`),
     ).toBeVisible()
-    await expect(page.getByText('sg-GA-ProjectNorthwind-CONF-Members')).toBeVisible()
+    await expect(page.getByText(`sg-GA-Project${UNIQUE}-CONF-Members`)).toBeVisible()
 
     // The policy verdict is the service's.
     await expect(page.getByText('Policy checks', { exact: true })).toBeVisible()
@@ -217,7 +220,7 @@ test.describe('create a GADD deal site', () => {
     const listed = await page.request.get(`${API_URL}/api/v1/workspaces`, {
       headers: { 'X-Polaris-User': 'gov.admin@cloudaventa.onmicrosoft.com' },
     })
-    expect(JSON.stringify(await listed.json())).toContain('Project Northwind')
+    expect(JSON.stringify(await listed.json())).toContain(`Project ${UNIQUE}`)
     await page.screenshot({ path: 'screenshots/05-dashboard-after.png', fullPage: true })
   })
 
