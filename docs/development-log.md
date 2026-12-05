@@ -7412,6 +7412,21 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - Design check: only the 2 existing `restore-jobs.tsx` findings.
   - Playwright: 38 passed, 2 skipped (the opt-in live and production specs).
   - Screenshots of both themes at 1280 px checked; the registered-sites table was tightened twice so nothing clips.
+- **Commit:** `059d91b` (local).
+- **UAT database** (`renorys_uat` only; URL held in memory from the UAT settings, never printed):
+  - `alembic upgrade head`, 0024→0025.
+  - Row counts before and after were identical: `inventory_sites` 23, `site_grants` 105, `workspaces` 8, `app_records` 491, `audit_events` 177.
+  - Production's database was not touched.
+- **UAT deploy:** `bash deploy/uat/deploy-uat.sh 059d91b` (ACR runs db42 and db43). Afterwards:
+  - both Container Apps run `059d91b`;
+  - `/health` returns 200, web returns 200, and an unauthenticated `/api/v1/me/workspaces` returns 401;
+  - production's Function App is still `polaris-api-func:249c1d7…`.
+- **UAT read-only checks:**
+  - Scope: 1 workspace in scope (the active RENORYS workspace); `registered` 0; `outOfScope` 22 (the sites discovered earlier, kept, not registered).
+  - The other 7 RENORYS workspace records are all Deleted.
+  - The administrator (CloudAventa@…): All 1 = Sites I Own 1; Manage My Other Sites 0; by governance, Managed 1, Not managed 0, Pending 0.
+  - Entitlement enforcement is on, and jp.krish@renit.co.uk's assignments are unchanged: Workspace User until 7 December, Migration Requester until 11 December.
+  - Nothing was registered on UAT: that's the administrator's decision.
 
 ### 2026-12-05 · UAT finding: simplify My Workspaces and unify counters
 
