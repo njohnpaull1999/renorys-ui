@@ -171,3 +171,46 @@ export const checkUserEntitlement = (upn: string) =>
 
 export const getEntitlementAudit = (signal?: AbortSignal) =>
   request<AuditEvent[]>(v1('/entitlements/audit'), { signal })
+
+// --- module readiness ----------------------------------------------------
+
+export type ReadinessStatus =
+  | 'Ready'
+  | 'Ready (some prerequisites not verified)'
+  | 'Configuration required'
+  | 'API permission required'
+  | 'Microsoft licence required'
+  | 'RENORYS licence required'
+  | 'Not available from Microsoft'
+
+export interface CapabilityReadiness {
+  key: string
+  label: string
+  /** The rest of the module works without it. */
+  optional: boolean
+  status: ReadinessStatus
+  why: string
+  permissions: { anyOf: string[]; status: 'granted' | 'missing' | 'not verified'; grantedAs: string | null }[]
+  microsoftLicence: { required: string | null; status: 'present' | 'not found' | 'not verified' | 'not needed'; found?: string[] }
+  infrastructure: { need: string; status: 'configured' | 'not configured' | 'not verified' }[]
+}
+
+export interface ModuleReadiness {
+  module: ModuleId
+  label: string
+  licensed: boolean
+  licenceState: string
+  youMayUse: boolean | null
+  status: 'Operational' | 'Partially operational' | 'Awaiting prerequisites'
+  capabilities: CapabilityReadiness[]
+}
+
+export interface Readiness {
+  checkedAt: string
+  microsoft: { skus: string[] | null; roles: string[] | null; error: string | null }
+  modules: ModuleReadiness[]
+}
+
+/** RENORYS licence, Microsoft licence, API permissions and infrastructure per capability (administrators). */
+export const getReadiness = (refresh = false, signal?: AbortSignal) =>
+  request<Readiness>(v1(`/entitlements/readiness${refresh ? '?refresh=true' : ''}`), { signal })

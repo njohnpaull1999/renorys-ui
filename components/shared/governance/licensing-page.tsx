@@ -10,7 +10,7 @@
  * (`/entitlements/*`); this page only shows what it reports.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 
 import { searchPrincipals } from '@/lib/api/client'
@@ -18,6 +18,7 @@ import type { DirectoryPrincipal } from '@/lib/api/types'
 import {
   checkUserEntitlement,
   getActivationCheck,
+  getReadiness,
   createAssignment,
   deleteAssignment,
   getEntitlementAudit,
@@ -45,7 +46,7 @@ import { Input } from '@/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ToneBadge, type Tone } from '@/components/shared/status'
+import { StatusIndicator, ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import {
   ActionError,
@@ -168,6 +169,7 @@ export function LicensingSections({ extra }: { extra?: React.ReactNode }) {
           <TabsTrigger value="modules">Module Entitlements</TabsTrigger>
           <TabsTrigger value="groups">Group Entitlements</TabsTrigger>
           <TabsTrigger value="users">Licensed Users</TabsTrigger>
+          <TabsTrigger value="readiness">Module Readiness</TabsTrigger>
           <TabsTrigger value="roles">How Access Is Decided</TabsTrigger>
           <TabsTrigger value="audit">Entitlement Audit</TabsTrigger>
         </TabsList>
@@ -186,6 +188,9 @@ export function LicensingSections({ extra }: { extra?: React.ReactNode }) {
         </TabsContent>
         <TabsContent value="users">
           <UsersTab />
+        </TabsContent>
+        <TabsContent value="readiness">
+          <ReadinessTab />
         </TabsContent>
         <TabsContent value="roles">
           <RolesTab />
@@ -673,6 +678,109 @@ function UsersTab() {
         )}
       </Panel>
     </div>
+  )
+}
+
+const READINESS_TONE: Record<string, Tone> = {
+  Ready: 'success',
+  'Ready (some prerequisites not verified)': 'info',
+  'Configuration required': 'warning',
+  'API permission required': 'warning',
+  'Microsoft licence required': 'warning',
+  'RENORYS licence required': 'neutral',
+  'Not available from Microsoft': 'neutral',
+  Operational: 'success',
+  'Partially operational': 'warning',
+  'Awaiting prerequisites': 'warning',
+}
+
+const PREREQ_TONE: Record<string, Tone> = {
+  granted: 'success', present: 'success', configured: 'success',
+  missing: 'danger', 'not found': 'danger', 'not configured': 'warning', 'not verified': 'neutral',
+}
+
+/**
+ * What each capability needs beyond a RENORYS licence, checked where RENORYS can (the tenant's
+ * subscriptions, the app's Graph permissions, this deployment's settings). What it can't check is
+ * "not verified", never assumed. A module with one optional capability unavailable stays usable.
+ */
+function ReadinessTab() {
+  // Refresh asks Microsoft again rather than reusing the ten-minute answer.
+  const force = useRef(false)
+  const ready = useLoad((s) => getReadiness(force.current, s))
+  const data = ready.data
+  return (
+    <Panel
+      title="Module readiness"
+      description="A RENORYS licence doesn't bring the Microsoft licence, API permission or Azure service a capability needs. Each is shown separately; what RENORYS can't check is marked not verified."
+      actions={
+        <RefreshButton
+          onClick={() => {
+            force.current = true
+            ready.reload()
+          }}
+          loading={ready.loading}
+        />
+      }
+    >
+      {ready.error && <p className="px-4 py-3 text-sm text-destructive">{ready.error}</p>}
+      {ready.loading && !data && <div className="p-4"><LoadingRows rows={4} /></div>}
+      {data?.microsoft.error && (
+        <p className="px-4 py-2 text-xs text-muted-foreground" data-testid="readiness-microsoft-error">
+          {data.microsoft.error} Microsoft licences and permissions are shown as not verified.
+        </p>
+      )}
+      {data && (
+        <div className="flex flex-col divide-y divide-border/60" data-testid="module-readiness">
+          {data.modules.map((m) => (
+            <details key={m.module} className="px-4 py-3" open={m.module === 'workspace'}>
+              <summary className="flex cursor-pointer flex-wrap items-center gap-2">
+                <span className="font-medium text-foreground">{m.label}</span>
+                <StatusIndicator tone={READINESS_TONE[m.status] ?? 'neutral'}>{m.status}</StatusIndicator>
+                <span className="text-xs text-muted-foreground">
+                  RENORYS licence: {STATE_TEXT[m.licenceState] ?? m.licenceState}
+                  {m.youMayUse != null && ` · you ${m.youMayUse ? 'may' : 'may not'} use it`}
+                </span>
+              </summary>
+              <ul className="mt-2 flex flex-col gap-3">
+                {m.capabilities.map((c) => (
+                  <li key={c.key} className="flex flex-col gap-1 text-sm" data-testid="capability-readiness">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-foreground">{c.label}</span>
+                      {c.optional && <span className="text-xs text-muted-foreground">(optional)</span>}
+                      <StatusIndicator tone={READINESS_TONE[c.status] ?? 'neutral'}>{c.status}</StatusIndicator>
+                    </div>
+                    {c.why && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{c.why}</p>}
+                    <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                      {c.microsoftLicence.required && (
+                        <li>
+                          Microsoft licence: {c.microsoftLicence.required} ·{' '}
+                          <StatusIndicator tone={PREREQ_TONE[c.microsoftLicence.status] ?? 'neutral'}>
+                            {c.microsoftLicence.status}
+                          </StatusIndicator>
+                        </li>
+                      )}
+                      {c.permissions.map((p) => (
+                        <li key={p.anyOf.join('|')}>
+                          Permission: {p.grantedAs ?? p.anyOf.join(' or ')} ·{' '}
+                          <StatusIndicator tone={PREREQ_TONE[p.status] ?? 'neutral'}>{p.status}</StatusIndicator>
+                        </li>
+                      ))}
+                      {c.infrastructure.map((i) => (
+                        <li key={i.need}>
+                          Infrastructure: {i.need} ·{' '}
+                          <StatusIndicator tone={PREREQ_TONE[i.status] ?? 'neutral'}>{i.status}</StatusIndicator>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+        </div>
+      )}
+    </Panel>
   )
 }
 
