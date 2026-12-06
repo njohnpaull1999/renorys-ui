@@ -16,15 +16,44 @@ import { getMyEntitlements, type ModuleId, type MyEntitlements } from '@/lib/api
 let shared: Promise<MyEntitlements | null> | null = null
 const listeners = new Set<(e: MyEntitlements | null) => void>()
 
+/** Re-read this often while a page is open, so a revoked or expired assignment reaches open sessions. */
+const REFRESH_MS = 5 * 60 * 1000
+/** After a failed read, try again this soon. */
+const RETRY_MS = 15 * 1000
+
+/**
+ * What the navigation shows when the API is there but the entitlements couldn't be read
+ * (network, sign-in still completing, a cold start): nothing but Home and the notice.
+ * Failing open here showed every module to people with none (UAT finding, 2026-12-06).
+ */
+function unverified(): MyEntitlements {
+  return {
+    modules: [], adminModules: [], administrator: false, platformAdmin: false, breakGlass: false,
+    licensingAdmin: false, enforced: true, sources: {}, graceModules: [], allModules: [], permissions: [],
+    unverified: "Your RENORYS access couldn't be checked just now.", serviceAdmin: false,
+  }
+}
+
+let retry: ReturnType<typeof setTimeout> | null = null
+
 function load(): Promise<MyEntitlements | null> {
   if (!isApiConfigured) return Promise.resolve(null)
-  shared ??= getMyEntitlements().catch(() => null)
+  shared ??= getMyEntitlements().catch(() => {
+    // Don't keep the failure: read again shortly and tell everyone what came back.
+    if (!retry) retry = setTimeout(() => { retry = null; forgetEntitlements() }, RETRY_MS)
+    return unverified()
+  })
   return shared
+}
+
+if (typeof window !== 'undefined' && isApiConfigured) {
+  setInterval(() => forgetEntitlements(), REFRESH_MS)
 }
 
 /** Read entitlements again (after an administrator changes assignments). */
 export function forgetEntitlements() {
   shared = null
+  if (listeners.size === 0) return
   void load().then((e) => listeners.forEach((fn) => fn(e)))
 }
 
@@ -69,6 +98,14 @@ const ADMIN_PAGES: Record<string, ModuleId | 'platform'> = {
   settings: 'platform',
 }
 
+/** RENORYS Administration: the customer's Service Administrators (the API checks each request). */
+const SERVICE_ADMIN_PAGES = ['administration', 'service-management', 'users-access', 'licence-management']
+
+/** A RENORYS Service Administrator (or a platform administrator named in the deployment). */
+export function isServiceAdmin(e: MyEntitlements | null): boolean {
+  return !!e && (e.platformAdmin || !!e.serviceAdmin)
+}
+
 /** Power Platform governance across the tenant: Environment Governance administrators (the API agrees). */
 const PP_GOVERNANCE_PAGES = ['pp-access-reviews', 'pp-certifications', 'pp-recertify-renew']
 
@@ -78,7 +115,8 @@ function isTenantWidePage(id: string): boolean {
 }
 
 /** The RENORYS module a page belongs to; `admin` for Administration; none for shared pages. */
-export function moduleOfPage(id: string): ModuleId | 'admin' | 'licensing' | null {
+export function moduleOfPage(id: string): ModuleId | 'admin' | 'licensing' | 'service-admin' | null {
+  if (SERVICE_ADMIN_PAGES.includes(id)) return 'service-admin'
   if (id === 'licensing') return 'licensing'
   if (id in ADMIN_PAGES) return 'admin'
   if (id.startsWith('pp-')) return 'environments'
@@ -98,11 +136,14 @@ export function moduleOfPage(id: string): ModuleId | 'admin' | 'licensing' | nul
  * nothing until an administrator does.
  */
 export function canSeePage(id: string, e: MyEntitlements | null): boolean {
+  // Only without an API (local demo) or an older API: then the API refuses what isn't allowed.
   if (!e) return true
   const m = moduleOfPage(id)
+  if (m === 'service-admin') return isServiceAdmin(e)
   if (m === 'licensing') return e.licensingAdmin || e.platformAdmin || (e.permissions?.includes('platform.identity.view') ?? false)
+  if (m && m !== 'admin' && (e.inactiveModules ?? []).includes(m)) return false
   // Tenant-wide pages: the API serves them to administrators only, enforced or not.
-  if (ADMIN_PAGES[id] === 'platform') return e.platformAdmin
+  if (ADMIN_PAGES[id] === 'platform') return e.platformAdmin || isServiceAdmin(e)
   if (isTenantWidePage(id)) return e.platformAdmin || e.adminModules.includes('copilot')
   if (PP_GOVERNANCE_PAGES.includes(id)) return e.platformAdmin || e.adminModules.includes('environments')
   if (m === 'admin') {
@@ -115,7 +156,7 @@ export function canSeePage(id: string, e: MyEntitlements | null): boolean {
 
 /** Enforced and nothing assigned: the person sees the "no services" message instead of pages. */
 export function hasNoServices(e: MyEntitlements | null): boolean {
-  return !!e && e.enforced && e.modules.length === 0 && !e.administrator && !e.licensingAdmin
+  return !!e && e.enforced && e.modules.length === 0 && !e.administrator && !e.licensingAdmin && !isServiceAdmin(e)
 }
 
 /**
