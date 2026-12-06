@@ -7460,6 +7460,50 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-06 · Approval authority: owners approve, RBAC for administration and delegation
+
+Prompt: review and amend the Workspace Approver role and the approval authorisation model. Workspace owners approve their registered workspaces by ownership, resolved dynamically. The approver role is not tenant-wide, delegated and division approvers are optional, administrators are not automatic approvers, and both the UI and the backend are reviewed.
+
+- **Reviewed:**
+  - the approval workflows: access requests (`access_request_service`), new workspace requests (`workspace_service`, `governance_service.approvals`) and enrolment (`my_workspaces` routes);
+  - the RBAC catalogue and built-in roles, the route permission map, and the Approvals, Find & Request Access, Settings and Workspace Registration pages.
+- **Code (commit `addaf62`, local):**
+  - new `app/services/approval_authority.py`; `approval.py` stages resolve to named owners, site owners or delegated approvers, with no administrator override;
+  - `rbac.py`: `workspace.approvals.delegated` (explicit only), Workspace Approver at division or workspace scope only, retired scopes fail closed;
+  - access request routing, decisions, inbox and notifications rewired; workspace request decisions and notifications; enrolment refuses unregistered sites and audits refusals;
+  - approval policy setting (API and Settings page); division on registration (single and CSV);
+  - Identity marks retired-scope assignments;
+  - My Workspaces reads each page's workspaces once.
+  - Decisions: two entries above.
+- **Tests:**
+  - New `tests/test_approval_authority.py` (18 tests).
+  - Updated the tests that asserted the retired administrator override (`test_workspace_approval.py`, `test_access_requests.py`, `test_governance.py`) and the e2e deal-site flow. No test was removed or weakened to hide a failure: each changed assertion follows the new rule.
+  - API suite: 1,193 passed, 25 skipped, in three full runs.
+  - `tsc` clean. Design check: only the 2 existing `restore-jobs.tsx` findings.
+  - Playwright, first full run: 8 failures, all timeouts. Measured: My Workspaces took 8 s per page for Amara on the local e2e database, and the previous commit (`4e0fcca`, run in a temporary worktree on port 8001, since removed) was equally slow. The per-row workspace reads were batched (now about 1 s).
+  - Playwright, second full run: 37 passed, 2 skipped, 1 timeout (Find & Request Access, the two-round question test). A decision read the site from Microsoft 365 twice; it now reads it once.
+  - Find & Request Access and My Requests, each test run twice: 12 passed. The other earlier failures passed when rerun.
+  - The Postgres inventory comparison test wasn't rerun: the inventory store didn't change.
+- **Local environment:**
+  - Restarted the local API (port 8000, `renorys_e2e`) several times. The old process, still bound to the port, was stopped by PID after its command line was checked.
+- **UAT:**
+  - Read-only check before deploying:
+    - no open access or workspace requests (4 completed of each);
+    - one active tenant-scope Workspace Approver assignment (nithish.rajkrish, ends 2027-01-04);
+    - no approval policy stored.
+  - Deployed `addaf62` with `deploy/uat/deploy-uat.sh`: ACR runs db44 (API) and db45 (web).
+  - No database migration: the new data is stored as JSON records.
+  - Both images are `addaf62`; `/health` 200; unauthenticated 401; web 200.
+  - Production unchanged (`polaris-api-func:249c1d7…`).
+  - Read-only check after deploying:
+    - policy at its defaults (one owner, escalation);
+    - enforcement on;
+    - jp.krish's Workspace User (to 2026-12-07) and Migration Requester (to 2026-12-11) intact;
+    - nithish's tenant-wide Workspace Approver flagged as a retired scope, with 0 approver grants; neither nithish nor the platform administrator holds a delegated-approval grant;
+    - no delegated approvers assigned anywhere.
+  - Nothing was assigned, changed or deleted on UAT.
+- **Not done:** no production deployment, no merge to `master`, and no Microsoft 365, Azure policy or permission changes.
+
 ### 2026-12-05 · Final inventory decision: registered workspaces only
 
 - **Code:**
