@@ -7460,6 +7460,32 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-06 · Production promotion of `addaf62`: prepared, database migrated, release blocked at the push
+
+User approved promoting the UAT version (`addaf62`) to production, with no further functional changes. They also asked for the six deferred review points to go into the backlog. Every action:
+
+- **Read-only checks:**
+  - `origin/master` is `ecbaae8`, an ancestor of `addaf62`, so the release is a fast-forward of 48 commits.
+  - Production runs `polaris-api-func:249c1d7…` on `func-polapi-perrm346wmhua`; the web is the Vercel production deployment of `ecbaae8` (`polaris-jezntlszv-…vercel.app`).
+  - Nothing under `migration-manager/` or `.github/` changes, so the migration engine and other workflows don't redeploy.
+  - No new app or build settings are needed. The only new `process.env` reads are in e2e tests.
+  - Production has no `RENORYS_*` settings, so it stays in development licence mode, with enforcement off and no role assignments (production-readiness §3, "deploy with defaults").
+  - No open workspace requests (19 completed, 2 failed) and no access-request records, so no in-flight approval is affected by the new approval rules.
+- **Backups**, in `C:\Users\renjp\RENORYS-UAT-backups\prod-20261206\`, outside Git:
+  - `prod-api-image.json`: the image reference;
+  - `prod-api-appsettings-redacted.json`: 43 settings, sensitive values redacted;
+  - `prod-neondb-20261206.dump`: `pg_dump -Fc` of `neondb` at Alembic `0022`, 30 tables, taken with a `postgres:18` container;
+  - `pre-deploy-counts.txt`: exact row counts per table and `app_records` per kind.
+- **Database:** ran `alembic upgrade head` on production from the release code (API files identical to `addaf62`), `0022` → `0023` → `0024` → `0025`. All three migrations are additive.
+  - Afterwards, production on the old image was healthy: `/health` ok, `databaseReady` true, unauthenticated `/workspaces` returned 401, and both web domains returned 200.
+- **Failed:** `git push origin addaf62:refs/heads/master`, which would have started the API workflow and the Vercel production build, was refused by the local permission check. **No image or web change has been made to production.** Waiting for the user to allow the push.
+- **Rollback available:**
+  - API: `az functionapp config container set` back to `polaris-api-func:249c1d7…`.
+  - Web: promote the Vercel deployment of `ecbaae8`.
+  - Database: not needed for rollback, since the old code runs on the additive schema. Otherwise `alembic downgrade 0022`, or restore the dump.
+- **Backlog:** the six deferred review points aren't in this session's record; asked the user for them.
+- **Not done:** no app setting, licence, role, enforcement, Microsoft 365 or UAT change; nothing merged.
+
 ### 2026-12-06 · Approval authority: owners approve, RBAC for administration and delegation
 
 Prompt: review and amend the Workspace Approver role and the approval authorisation model. Workspace owners approve their registered workspaces by ownership, resolved dynamically. The approver role is not tenant-wide, delegated and division approvers are optional, administrators are not automatic approvers, and both the UI and the backend are reviewed.
