@@ -7507,6 +7507,11 @@ The user asked for a UI-only correction: remove "RENORYS workspaces" and the "My
   - manage-workspace and my-workspaces specs: 10 passed;
   - full Playwright suite: 38 passed, 2 skipped, 1 failed (`switching views and favouriting a site`). Project Orion was already Amara's favourite in the local `renorys_e2e` database, left from an earlier run. Cleared with one local `DELETE …/favourite` as Amara; the test then passed twice (`--repeat-each=2`).
 - **Screenshots** (local, Amara), in the scratchpad `shots7/`: Manage Workspaces in both themes, with the views menu open, and My Workspaces. The counters match (35 / 31 / 1 / 3 / 0 / 2 / 1).
+- **Commit (local):** `e08da91`.
+- **UAT deploy:** `deploy/uat/deploy-uat.sh e08da91` (ACR runs db47 and db48). Both Container Apps run `:e08da91`.
+  - UAT `/health` ok and unauthenticated `/me/workspaces` 401.
+  - The UAT web bundle has no "My sites and Teams" and has the new search text and row badge. Its one "RENORYS workspaces" is the AI Agents overview sentence, not a category.
+- **Production:** unchanged (`polaris-api-func:addaf626…`, web 200).
 - **Not done:** no API, database, RBAC, Microsoft 365, Azure or production change. The six deferred points were not touched.
 
 ### 2026-12-06 · Production release of `addaf62` (user: "allowed")
