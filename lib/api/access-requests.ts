@@ -1,3 +1,4 @@
+import type { GovernanceStatus } from '@/lib/api/my-workspaces'
 import { request, v1 } from '@/lib/api/client'
 
 /**
@@ -24,6 +25,8 @@ export interface AccessSearchItem {
   product: 'sharepoint' | 'teams'
   kind: string
   managed: boolean
+  /** Managed by RENORYS, not managed, or enrolment pending (older APIs: absent). */
+  governance?: GovernanceStatus
   division: string | null
   /** Only for sites the person can already open. */
   url: string | null

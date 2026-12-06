@@ -36,6 +36,7 @@ import {
   type AccessStatus,
   type SiteAccessOptions,
 } from '@/lib/api/access-requests'
+import { GOVERNANCE_LABELS, type GovernanceStatus } from '@/lib/api/my-workspaces'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -81,6 +82,12 @@ export const accessTone: Record<AccessStatus, Tone> = {
 }
 
 const MIN_JUSTIFICATION = 10
+
+
+/** The site's governance status in the shared three terms (older APIs send only `managed`). */
+function governanceOfItem(item: AccessSearchItem): GovernanceStatus {
+  return item.governance ?? (item.managed ? 'managed' : 'not-managed')
+}
 
 function approverText(r: AccessRequest): string {
   const stage = r.stages.find((s) => s.current) ?? r.stages[r.stages.length - 1]
@@ -303,7 +310,7 @@ function SiteSearch({ onPick }: { onPick: (item: AccessSearchItem) => void }) {
                   <span className="block truncate text-xs text-muted-foreground">
                     {item.product === 'teams' ? 'Microsoft Team' : 'SharePoint site'}
                     {item.division ? ` · ${item.division}` : ''}
-                    {item.managed ? '' : ' · Not Managed by RENORYS'}
+                    {governanceOfItem(item) === 'managed' ? '' : ` · ${GOVERNANCE_LABELS[governanceOfItem(item)]}`}
                   </span>
                 </span>
                 <StatusIndicator tone={s.tone}>{s.text}</StatusIndicator>
@@ -392,7 +399,7 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold text-foreground">{item.name}</h2>
             <p className="text-xs text-muted-foreground">
-              {item.managed ? 'Managed by RENORYS' : 'Not Managed by RENORYS'}
+              {GOVERNANCE_LABELS[governanceOfItem(item)]}
               {item.division ? ` · ${item.division}` : ''}
             </p>
           </div>
