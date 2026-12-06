@@ -279,6 +279,30 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-06 · Manage Workspaces: one registered-workspace list, the same seven views as My Workspaces
+
+- **Why:** the user saw "RENORYS workspaces (0)" next to "All Workspaces (1)" in Manage Workspaces. That entry, the page's default, was the pre-inventory list: it read `/workspaces`, the RENORYS workspace store, not the registered inventory (`/me/workspaces`). So it had its own counter, and the inventory views sat under a separate "My sites and Teams" heading. The inventory simplification had changed My Workspaces but left this picker.
+- **What changed (UI only, both themes):**
+  - `components/shared/my-workspaces/inventory.tsx`:
+    - `ManageSourcePicker` and the `renorys` source are replaced by `ManageViewPicker`: the seven `INVENTORY_VIEWS` with their `/me/workspaces/counts` counters, and no heading or separator.
+    - New `useManageInventory`: opens on All Workspaces; or on a view and site (a My Workspaces row); or on a RENORYS workspace id (`openWorkspace` from Home, Needs attention, Archive…), which stays selected until another row is picked.
+    - `GovernanceBadge` and `governanceOf` moved here from `my-workspaces-panel.tsx`. Every Manage Workspaces row and the site detail now show the same Managed / Not managed / Enrolment pending badge as My Workspaces' Governance column. `NotManagedBadge` is removed, and so is its "Not Managed by RENORYS" spelling.
+  - `components/workspace/manage-workspace-page.tsx` and `components/classic/workspace/manage-workspace-page.tsx`:
+    - the left pane is only the inventory;
+    - `/workspaces` is still read, only to give a managed row its existing workspace detail;
+    - the "Sites discovered… / tenant inventory" line is replaced by the same Refresh and "Synchronised" stamp as My Workspaces;
+    - the permission chips (All / Unique perms / Not scanned) and Scan all stay. The chips lost their counters, which counted the old list;
+    - the modern search placeholder says "by name or URL", which is what the inventory search matches.
+- **Unchanged:** no API, RBAC or data change, and no new view or filter. The rows, counters and the management check come from the same server-side inventory as My Workspaces, so ownership and visibility are enforced as before. No tenant-wide discovery or scanning.
+- **Effect for administrators:** for a platform administrator, the old list showed every RENORYS workspace (`/workspaces` is unscoped for them). The views show only workspaces they own or can open, as everyone's do. They still open any workspace through Home's workspace card (`openWorkspace`, kept), and they register sites in Workspace Registration.
+- **Alternatives rejected:**
+  - Keeping a "RENORYS workspaces" entry with an inventory-based count: still a second category for the same thing.
+  - Making All Workspaces unscoped for administrators: the counters would then differ from My Workspaces.
+- **Review of other categories:**
+  - Home's workspace card (both themes) still has its own "Managed by RENORYS / Owned by me / Needs attention" tabs over `/workspaces`. It is a summary of managed workspaces and is labelled as such, so it was left for the user to decide.
+  - Find & Request Access spells "Not Managed by RENORYS" (from the API's `managedLabel`); not changed, because that text comes from the API.
+  - The app has no dark colour mode (no dark tokens, `colorScheme: 'light'`). The change uses theme tokens only, and is verified in the Modern and Classic themes.
+
 ### 2026-12-05 · My Workspaces reads each page's workspaces once
 
 - **What changed:** `inventory_service.page` reads the page's RENORYS workspaces with one `workspaces.list()` (two queries), plus a `get` only for an archived one, which `list()` leaves out. Each record is passed to `authority(..., ws=...)`. Before, every row read its workspace twice: once for the management check and once for the governance columns.
@@ -7460,6 +7484,31 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-06 · Manage Workspaces: removed the "RENORYS workspaces" category
+
+The user asked for a UI-only correction: remove "RENORYS workspaces" and the "My sites and Teams" heading, open on All Workspaces, use the same seven views and counters as My Workspaces, show governance status rather than separate inventories, keep every restriction, and add no tenant scanning. Production stays unchanged. Every action:
+
+- **Investigated (read-only):**
+  - `ManageSourcePicker` in `inventory.tsx`, and both themes' `manage-workspace-page.tsx`;
+  - `openWorkspace` callers: Home, Needs attention, Archive, both app shells;
+  - inventory search fields (name and URL);
+  - `/workspaces` scope (unscoped for platform administrators);
+  - every UI string or list naming RENORYS-only or legacy categories.
+- **Code:** see Decisions, "Manage Workspaces: one registered-workspace list". Files:
+  - `components/shared/my-workspaces/inventory.tsx`;
+  - `components/shared/my-workspaces/my-workspaces-panel.tsx`;
+  - `components/workspace/manage-workspace-page.tsx`;
+  - `components/classic/workspace/manage-workspace-page.tsx`.
+- **Tests:**
+  - `e2e/tests/manage-workspace.spec.ts`: the first test now checks the one list, opening on All Workspaces, the seven views in order, no "RENORYS workspaces" or "My sites and Teams", counter = rows, a governance badge on every row, search, and the permission chips. A new test checks that Manage Workspaces' view counters equal My Workspaces' tabs.
+  - `e2e/tests/my-workspaces.spec.ts`: the detail badge now reads "Not managed by RENORYS", the same wording as the Governance column.
+- **Checks:**
+  - `tsc` clean; `check:design` shows only the 2 known `restore-jobs.tsx` findings;
+  - manage-workspace and my-workspaces specs: 10 passed;
+  - full Playwright suite: 38 passed, 2 skipped, 1 failed (`switching views and favouriting a site`). Project Orion was already Amara's favourite in the local `renorys_e2e` database, left from an earlier run. Cleared with one local `DELETE …/favourite` as Amara; the test then passed twice (`--repeat-each=2`).
+- **Screenshots** (local, Amara), in the scratchpad `shots7/`: Manage Workspaces in both themes, with the views menu open, and My Workspaces. The counters match (35 / 31 / 1 / 3 / 0 / 2 / 1).
+- **Not done:** no API, database, RBAC, Microsoft 365, Azure or production change. The six deferred points were not touched.
+
 ### 2026-12-06 · Production release of `addaf62` (user: "allowed")
 
 The user allowed the push that had been blocked (entry below). Every action:

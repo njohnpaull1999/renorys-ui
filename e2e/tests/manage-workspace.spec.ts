@@ -30,42 +30,53 @@ async function select(page: Page, name: string) {
 }
 
 test.describe('manage workspace', () => {
-  test('searches, filters and selects workspaces', async ({ page }) => {
+  test('one registered-workspace list: All Workspaces first, the seven views, searches and filters', async ({ page }) => {
     await openManage(page)
     const panel = list(page)
 
-    const all = panel.getByRole('button', { name: /^All \(\d+\)$/ })
-    await expect(all).toHaveAttribute('aria-pressed', 'true')
-    const rows = panel.getByRole('listitem')
-    // Wait for the list to load before reading its count.
-    await expect.poll(async () => Number((await all.innerText()).match(/\d+/)![0])).toBeGreaterThan(1)
-    const total = Number((await all.innerText()).match(/\d+/)![0])
+    // One list, opening on All Workspaces: no "RENORYS workspaces" list and no "My sites and Teams" heading.
+    const picker = panel.getByTestId('manage-source')
+    await expect(picker).toContainText('All Workspaces')
+    await picker.click()
+    await expect(page.getByRole('menuitemradio')).toHaveText([
+      /^All Workspaces/,
+      /^Sites I Own/,
+      /^Teams I Own/,
+      /^Sites I Have Access To/,
+      /^Teams I Belong To/,
+      /^Manage My Other Sites/,
+      /^Favourites/,
+    ])
+    await expect(page.getByText('RENORYS workspaces')).toHaveCount(0)
+    await expect(page.getByText('My sites and Teams')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // The counter is the list's rows, and every row carries its governance status.
+    const rows = panel.getByTestId('inventory-rows').getByRole('listitem').filter({ has: page.getByTestId('inventory-row-governance') })
+    await expect.poll(async () => /\((\d+)\)/.test(await picker.innerText())).toBe(true)
+    const total = Number((await picker.innerText()).match(/\((\d+)\)/)![1])
+    expect(total).toBeGreaterThan(0)
+    if (total <= 50) await expect(rows).toHaveCount(total)
+    await expect(rows.first().getByTestId('inventory-row-governance')).toContainText(
+      /Managed by RENORYS|Not managed by RENORYS|Enrolment pending/,
+    )
 
     // By name.
     const search = panel.getByRole('textbox', { name: 'Search workspaces' })
     await search.fill('Cedar')
     await expect(rows).toHaveCount(1)
     await expect(rows.first()).toContainText(CEDAR)
-
-    // By owner.
-    await search.fill('whitfield')
-    await expect(rows.filter({ hasText: CEDAR })).toHaveCount(1)
-
-    // By division name.
-    await search.fill('Five Arrows')
-    await expect(rows.filter({ hasText: CEDAR })).toHaveCount(1)
-
     await search.fill('')
-    await expect(rows).toHaveCount(total)
+    if (total <= 50) await expect(rows).toHaveCount(total)
 
-    // Filters toggle, and "Not scanned" matches its count.
-    const notScanned = panel.getByRole('button', { name: /^Not scanned \(\d+\)$/ })
+    // The permission filters toggle.
+    const all = panel.getByRole('button', { name: 'All', exact: true })
+    await expect(all).toHaveAttribute('aria-pressed', 'true')
+    const notScanned = panel.getByRole('button', { name: 'Not scanned', exact: true })
     await notScanned.click()
     await expect(notScanned).toHaveAttribute('aria-pressed', 'true')
     await expect(all).toHaveAttribute('aria-pressed', 'false')
-    const expected = Number((await notScanned.innerText()).match(/\d+/)![0])
-    if (expected > 0) await expect(rows).toHaveCount(expected)
-    await panel.getByRole('button', { name: /^Unique perms \(\d+\)$/ }).click()
+    await panel.getByRole('button', { name: 'Unique perms', exact: true }).click()
     await all.click()
 
     // Choosing a workspace folds the list into a rail; the rail brings it back.
@@ -73,6 +84,30 @@ test.describe('manage workspace', () => {
     await expect(list(page)).toBeHidden()
     await page.getByTestId('workspace-list-expand').click()
     await expect(list(page).getByRole('button', { name: new RegExp(CEDAR) })).toHaveAttribute('aria-current', 'true')
+  })
+
+  test('Manage Workspaces and My Workspaces show the same counters', async ({ page }) => {
+    await openManage(page)
+    const picker = list(page).getByTestId('manage-source')
+    await expect.poll(async () => /\((\d+)\)/.test(await picker.innerText())).toBe(true)
+    await picker.click()
+    const manageCounts: Record<string, string> = {}
+    for (const option of await page.getByRole('menuitemradio').all()) {
+      const text = (await option.innerText()).replace(/\s+/g, ' ').trim()
+      const m = text.match(/^(.*?)\s*(\d+)$/)
+      if (m) manageCounts[m[1]] = m[2]
+    }
+    await page.keyboard.press('Escape')
+    expect(Object.keys(manageCounts)).toContain('All Workspaces')
+
+    await page
+      .locator('[data-sidebar="menu-button"], [data-sidebar="menu-sub-button"]')
+      .filter({ hasText: 'My Workspaces' })
+      .first()
+      .click()
+    for (const [label, count] of Object.entries(manageCounts)) {
+      await expect(page.getByRole('tab', { name: new RegExp(`^${label}`) }).first()).toContainText(count)
+    }
   })
 
   test('tabs, actions menu and key information', async ({ page }) => {

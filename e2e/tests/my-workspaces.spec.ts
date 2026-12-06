@@ -128,7 +128,7 @@ test.describe('my workspaces', () => {
     await expect(row(page, 'SiteFromAdminPanel')).toContainText('Not managed by RENORYS')
     await openFromTab(page, 'Manage My Other Sites', 'SiteFromAdminPanel')
     const detail = page.getByTestId('inventory-site-detail')
-    await expect(detail.getByText('Not Managed by RENORYS')).toBeVisible()
+    await expect(detail.getByText('Not managed by RENORYS')).toBeVisible()
     await detail.getByRole('button', { name: 'Verify now' }).click()
     await expect(detail.getByText('Verified', { exact: true })).toBeVisible()
     await expect(detail.getByRole('button', { name: 'Request enrolment' })).toBeVisible()

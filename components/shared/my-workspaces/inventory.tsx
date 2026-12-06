@@ -8,6 +8,7 @@ import {
   ApiError,
 } from '@/lib/api/client'
 import {
+  GOVERNANCE_LABELS,
   INVENTORY_VIEWS,
   WORKSPACES_REFRESHED,
   getMyInventoryCounts,
@@ -17,6 +18,7 @@ import {
   requestEnrolment,
   setSiteFavourite,
   verifyMySite,
+  type GovernanceStatus,
   type InventoryDetail,
   type InventoryFilters,
   type InventoryItem,
@@ -37,25 +39,22 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ToneBadge, type Tone } from '@/components/shared/status'
 import { WorkspaceTypeChip } from '@/components/shared/product-marks'
 
 /**
- * My Workspaces views inside Manage Workspaces (both themes): which list the
- * left pane shows, its rows from `/me/workspaces` (one page at a time), and
- * the detail of a site RENORYS doesn't manage. A RENORYS workspace opens in
- * the existing workspace detail instead, so its tabs, group dialogs and
- * unique-permission views stay the one place it is managed.
+ * The registered-workspace inventory as Manage Workspaces shows it (both
+ * themes): the same seven views and counters as My Workspaces, rows from
+ * `/me/workspaces` (one page at a time), and the detail of a site RENORYS
+ * doesn't manage. A RENORYS workspace opens in the existing workspace detail
+ * instead, so its tabs, group dialogs and unique-permission views stay the one
+ * place it is managed. There is no second list: managed, not managed and
+ * enrolment pending are each row's governance status, not separate inventories.
  */
-
-/** `renorys`: the RENORYS workspace list the page always had. */
-export type ManageSource = 'renorys' | InventoryView
 
 export const isInventoryView = (s: string | null | undefined): s is InventoryView =>
   !!s && INVENTORY_VIEWS.some((v) => v.id === s)
@@ -200,20 +199,73 @@ export function useRequestedSite(siteId: string | null, items: InventoryItem[]) 
   return site && site.siteId === siteId ? site : null
 }
 
-export function ManageSourcePicker({
+/**
+ * What Manage Workspaces lists and has selected (both themes). It opens on All
+ * Workspaces; on one view and site when a My Workspaces row opened it; or on a
+ * RENORYS workspace by id (Home, Needs attention, Archive…), which stays
+ * selected until another row is picked.
+ */
+export function useManageInventory({
+  initialWorkspaceId,
+  initialView,
+  q,
+  unique,
+  notScanned,
+}: {
+  initialWorkspaceId: string | null
+  initialView: string | null
+  q: string
+  unique: boolean
+  notScanned: boolean
+}) {
+  const opensOnSite = isInventoryView(initialView)
+  const [view, setView] = useState<InventoryView>(opensOnSite ? initialView : 'all')
+  const [selectedSiteId, setSelectedSiteId] = useState<string | null>(opensOnSite ? initialWorkspaceId : null)
+  const [pinnedWorkspaceId, setPinnedWorkspaceId] = useState<string | null>(opensOnSite ? null : initialWorkspaceId)
+  const { counts, discoveredAt } = useInventoryCounts()
+  const inventory = useInventoryList(view, { q, unique, notScanned })
+  const requestedSite = useRequestedSite(selectedSiteId, inventory.items)
+  const pinnedRow = pinnedWorkspaceId ? inventory.items.find((i) => i.workspaceId === pinnedWorkspaceId) : undefined
+  const selectedSite =
+    inventory.items.find((i) => i.siteId === selectedSiteId) ??
+    requestedSite ??
+    pinnedRow ??
+    (pinnedWorkspaceId ? null : (inventory.items[0] ?? null))
+  return {
+    view,
+    counts,
+    discoveredAt,
+    inventory,
+    selectedSite,
+    pinnedWorkspaceId,
+    changeView: (next: InventoryView) => {
+      setView(next)
+      setSelectedSiteId(null)
+      setPinnedWorkspaceId(null)
+    },
+    selectSite: (item: InventoryItem) => {
+      setSelectedSiteId(item.siteId)
+      setPinnedWorkspaceId(null)
+    },
+    openWorkspace: (workspaceId: string) => {
+      setPinnedWorkspaceId(workspaceId)
+      setSelectedSiteId(null)
+    },
+  }
+}
+
+/** The seven workspace views, as My Workspaces' tabs: the same labels and counters. */
+export function ManageViewPicker({
   value,
   onChange,
   counts,
-  workspaceCount,
 }: {
-  value: ManageSource
-  onChange: (source: ManageSource) => void
+  value: InventoryView
+  onChange: (view: InventoryView) => void
   counts: Partial<Record<InventoryView, number>>
-  workspaceCount: number
 }) {
-  const label =
-    value === 'renorys' ? 'RENORYS workspaces' : (INVENTORY_VIEWS.find((v) => v.id === value)?.label ?? value)
-  const count = value === 'renorys' ? workspaceCount : counts[value]
+  const label = INVENTORY_VIEWS.find((v) => v.id === value)?.label ?? value
+  const count = counts[value]
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -226,12 +278,7 @@ export function ManageSourcePicker({
         <ChevronDown aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
-        <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as ManageSource)}>
-          <DropdownMenuRadioItem value="renorys" closeOnClick>
-            RENORYS workspaces <span className="ml-auto text-muted-foreground">{workspaceCount}</span>
-          </DropdownMenuRadioItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">My sites and Teams</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as InventoryView)}>
           {INVENTORY_VIEWS.map((v) => (
             <DropdownMenuRadioItem key={v.id} value={v.id} title={v.hint} closeOnClick>
               {v.label}
@@ -255,15 +302,16 @@ export function ProductChip({ item, size = 'md' }: { item: Pick<InventoryItem, '
   return <WorkspaceTypeChip type={item.product === 'teams' ? 'Microsoft Team' : 'SharePoint Site'} size={size} />
 }
 
-export function NotManagedBadge({
-  item,
-}: {
-  item: Pick<InventoryItem, 'managedLabel' | 'governance' | 'governanceStatus'>
-}) {
-  if (!item.managedLabel) return null
-  // The same three governance statuses as My Workspaces' Governance column.
-  const pending = item.governanceStatus === 'pending' || item.governance === 'onboarding'
-  return <ToneBadge tone={pending ? 'info' : 'neutral'}>{pending ? 'Enrolment pending' : item.managedLabel}</ToneBadge>
+const GOVERNANCE_TONE: Record<GovernanceStatus, Tone> = { managed: 'success', 'not-managed': 'neutral', pending: 'info' }
+
+/** Managed by RENORYS, not managed, or enrolment pending: one status per registered workspace. */
+export const governanceOf = (i: Pick<InventoryItem, 'governance' | 'governanceStatus'>): GovernanceStatus =>
+  i.governanceStatus ?? (i.governance === 'managed' ? 'managed' : i.governance === 'onboarding' ? 'pending' : 'not-managed')
+
+/** The governance status as My Workspaces' Governance column and Manage Workspaces' rows show it. */
+export function GovernanceBadge({ item }: { item: Pick<InventoryItem, 'governance' | 'governanceStatus'> }) {
+  const g = governanceOf(item)
+  return <ToneBadge tone={GOVERNANCE_TONE[g]}>{GOVERNANCE_LABELS[g]}</ToneBadge>
 }
 
 export function InventoryRows({
@@ -314,17 +362,18 @@ export function InventoryRows({
                   {item.name}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">
-                  {[item.role, item.managedLabel ?? item.division].filter(Boolean).join(' · ')}
+                  {[item.role, item.division].filter(Boolean).join(' · ')}
                 </span>
-                {(item.permissionStatus === 'unresolved' || item.permissionStatus === 'failed') && (
-                  <span className="flex">
+                <span className="flex flex-wrap gap-1" data-testid="inventory-row-governance">
+                  <GovernanceBadge item={item} />
+                  {(item.permissionStatus === 'unresolved' || item.permissionStatus === 'failed') && (
                     <ToneBadge tone={freshness[item.permissionStatus].tone}>
                       {item.permissionStatus === 'unresolved'
                         ? 'Verifying with Microsoft 365'
                         : freshness.failed.label}
                     </ToneBadge>
-                  </span>
-                )}
+                  )}
+                </span>
               </span>
               <ProductChip item={item} size="sm" />
               <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
@@ -437,7 +486,7 @@ export function InventorySiteDetail({
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="truncate text-xl font-semibold text-foreground">{shown.name}</h2>
             <ProductChip item={shown} />
-            <NotManagedBadge item={shown} />
+            <GovernanceBadge item={shown} />
           </div>
           <a
             href={shown.url}

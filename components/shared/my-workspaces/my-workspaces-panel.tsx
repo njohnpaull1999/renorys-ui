@@ -29,12 +29,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ToneBadge, type Tone } from '@/components/shared/status'
+import { ToneBadge } from '@/components/shared/status'
 import { SensitivityBadge, WorkspaceStatusIndicator } from '@/components/shared/status-badge'
 import { PersonalDataBadge } from '@/components/shared/personal-data-field'
 import { DataTable, type DataTableColumn } from '@/components/shared/data-table'
 import { CountTabs, ListSearch, downloadCsv } from '@/components/shared/list-page'
-import { ProductChip, WorkspacesRefresh, useInventoryCounts, useInventoryList } from './inventory'
+import {
+  GovernanceBadge,
+  ProductChip,
+  WorkspacesRefresh,
+  governanceOf,
+  useInventoryCounts,
+  useInventoryList,
+} from './inventory'
 
 /**
  * My Workspaces (both themes): one row of tabs over the central inventory,
@@ -46,7 +53,6 @@ import { ProductChip, WorkspacesRefresh, useInventoryCounts, useInventoryList } 
  */
 
 const SENSITIVITIES: Sensitivity[] = ['Internal', 'Confidential', 'Strictly Confidential', 'External Limited']
-const GOVERNANCE_TONE: Record<GovernanceStatus, Tone> = { managed: 'success', 'not-managed': 'neutral', pending: 'info' }
 
 type Filters = Omit<InventoryFilters, 'q'>
 
@@ -56,14 +62,6 @@ function formatDate(iso: string | null | undefined) {
   return Number.isNaN(d.getTime())
     ? null
     : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-}
-
-const governanceOf = (i: InventoryItem): GovernanceStatus =>
-  i.governanceStatus ?? (i.governance === 'managed' ? 'managed' : i.governance === 'onboarding' ? 'pending' : 'not-managed')
-
-export function GovernanceBadge({ item }: { item: InventoryItem }) {
-  const g = governanceOf(item)
-  return <ToneBadge tone={GOVERNANCE_TONE[g]}>{GOVERNANCE_LABELS[g]}</ToneBadge>
 }
 
 export function MyWorkspacesPanel() {
