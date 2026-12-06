@@ -7460,6 +7460,41 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-06 · Production release of `addaf62` (user: "allowed")
+
+The user allowed the push that had been blocked (entry below). Every action:
+
+- **Release:** `git push origin addaf62:refs/heads/master`, a fast-forward `ecbaae8..addaf62`. The dev-log commits stay local, so production is exactly the UAT build.
+- **CI on `addaf62`:**
+  - **API run 47658783161:** tests and deploy succeeded. The image is `polaris-api-func:addaf626eefb09f7b0850b3704379e67c33f4027`. CI's `alembic upgrade head` was a no-op, because the database was already at `0025`.
+  - **Vercel:** production deployment complete (`5u6Vk8G2Arxqq71H7xn1bg7oRHj8`). The production domain serves the new bundle: "Workspace Registration", "Managed by RENORYS", "Owner approvals for access" and "Delegated approvers decide" are present.
+  - **Web run 47658783144:** failed only on the 2 known `restore-jobs.tsx` design-check findings, as in the 21 November release. Type-check passed.
+  - **E2E run 47658783080:** 13 failed. Every failure needs data that a fresh CI database doesn't have: the demo sites (Finance Legacy 2015, SiteFromAdminPanel) are no longer in scope until registered (`059d91b`), and the identity directory is empty until Refresh directory runs (priya.nair, Hannah Cho, tom). Locally the long-lived `renorys_e2e` database has both, so these tests passed there. This is a test-setup gap, not a production defect. It is not fixed, because a fix would mean another push to `master` and a build that no longer matches UAT.
+- **Smoke tests (production):**
+  - `/health` ok: Postgres ready, Graph configured, `authMode` required, migration engine and M365 Archive configured.
+  - 21 API routes across every module answer 401 when signed out, and so do a forged token and a header-only identity. CORS allows the production origin. Both web domains return 200.
+  - **In-process, read-only:** the release code run with production's own settings in memory, never printed:
+    - licence: development mode, all 6 modules;
+    - enforcement off, break-glass off, 0 role assignments;
+    - the administrator has every module and no delegated-approval grant;
+    - approval policy at its defaults (1 owner; delegated approvers on escalation);
+    - 76 workspaces; migration jobs 83, file archive jobs 15, site restores 11, all as before;
+    - **ownership approvals:** the API registered its 15 active workspaces itself. On the 5 checked, each listed owner is recognised as an approver and a non-owner is refused.
+  - **Telemetry since 14:05 UTC:** 65 requests, 0 5xx, 0 failed requests.
+    - One `reconcile_archive` timeout at 14:11, during the new revision's first start. The same timeout happened once on 28 November. The later runs at 14:22 and 14:31 succeeded.
+    - `run_file_archive_jobs` succeeded every 2 minutes, and `reconcile_provisioning` every 5.
+  - **Row counts against the backup** (`pre-` and `post-deploy-counts.txt`):
+    - every pre-existing table is unchanged, except as follows;
+    - `audit_events` +4 (scheduled syncs);
+    - `principals` +1;
+    - `ai.agent` 479 → 474: the agent-registry sync now leaves out the 5 demo agents (`agt-demo-*`) in a tenant with Microsoft credentials (release item AI1). Their 11 underlying `agents.agent` records are untouched;
+    - new: `inventory_sites` 15, `site_grants` 82, 1 `inventory-discovery` record.
+- **Rollback (unchanged):**
+  - API: image `polaris-api-func:249c1d7…`.
+  - Web: promote the Vercel deployment of `ecbaae8`.
+  - Database: the dump in `C:\Users\renjp\RENORYS-UAT-backups\prod-20261206\`.
+- **Not done:** no app setting, licence, enforcement, role or Microsoft 365 change; no UAT data or settings copied. The six deferred review points still need to be identified by the user. Not verified: signed-in UI flows in production (no production user session here).
+
 ### 2026-12-06 · Production promotion of `addaf62`: prepared, database migrated, release blocked at the push
 
 User approved promoting the UAT version (`addaf62`) to production, with no further functional changes. They also asked for the six deferred review points to go into the backlog. Every action:
