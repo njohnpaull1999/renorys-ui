@@ -64,30 +64,42 @@ The permanent record of what is built, how it was validated, and what is still o
 ## RenSpace V1
 
 Branch `feature/renspace-v1`, from tag `saas-admin-v1-dev-baseline-2026-12-07`. Specification:
-[specs/RENSPACE-V1-SPECIFICATION.md](specs/RENSPACE-V1-SPECIFICATION.md) (section 14 cut off; nothing after it received).
+[specs/RENSPACE-V1-SPECIFICATION.md](specs/RENSPACE-V1-SPECIFICATION.md) (Part 1, and Part 2 "Outstanding Implementation and UAT Acceptance").
 RenSpace is the customer-facing name of the workspace governance service. Internal identifiers
-(module `workspace`, routes, tables, entitlement and role ids) are unchanged, and so is everything under SaaS Administration V1.
+(module `workspace`, routes, tables, entitlement and role ids) are unchanged, and so is the behaviour of SaaS Administration V1.
 
-| Stage | Feature | Status | Commit | Automated evidence | Outstanding | Manual acceptance | Release status |
-|---|---|---|---|---|---|---|---|
-| 1 | RenSpace branding, palette and navigation (specification sections 2 to 4), Modern and Classic | Production Ready | `8fff5e0` | `e2e/tests/renspace.spec.ts` (group name, agreed order, landing opens from the group, deep links, palette scoped off Home and Administration); `personalised-access.spec.ts`; measured WCAG AA contrast recorded in `app/globals.css` | **Owner decision:** Administration (frozen) still says "Workspace Governance" for the service and its role names | Pending: visual acceptance of the palette and navigation in both themes | Production Ready — Pending Release Approval |
-| 2 | RenSpace landing page (section 5) and capability-based navigation: Approvals, Access Reviews and Guest Access offered only to people who hold that responsibility | Production Ready | `8fff5e0` | `tests/test_renspace.py` (9 tests: own figures only, no tenant-wide counts, capabilities, counters equal the sidebar badges); `renspace.spec.ts` (cards open the right filtered page; no empty cards) | — | Pending: visual acceptance | Production Ready — Pending Release Approval |
-| 2a | Guest Access page (read-only: guests on the workspaces a person owns, from stored permission scans) | Manual Acceptance Pending | `8fff5e0` | `test_renspace.py` guest tests; `renspace.spec.ts` | **Specification not received:** the Guest Access section was cut off. Built read-only from data RENORYS already holds; no guest invitation, removal or expiry | Pending: confirm scope against the full specification | Not for release until the specification section is received |
-| 3 | Business and technical ownership (sections 8 and 9): configurable model, technical ownership identities, Business Owners as Microsoft 365 members for new workspaces and new Owner grants, assessment and controlled reconciliation of existing workspaces, honest "separated / not separated" statement on every workspace | In Progress: built and tested against the in-memory provider; **off by default** (`RENORYS_OWNERSHIP_MODEL=native`), so behaviour is unchanged until configured | `25da678` | `tests/test_ownership.py` (12 tests: default changes nothing; never claims enforcement without a technical owner; non-designated workspaces left alone; technical owner confirmed before any native ownership is removed; a failure part-way stops and is audited; other native owners never changed; last Business Owner still protected); `renspace.spec.ts` ownership test in both themes; enforced flow driven once through the local UI | **UAT validation against Microsoft Graph pending** (needs a technical owner identity and designated test workspaces: owner decision). Not built: ownership-change request workflow, standalone (non-group) sites, channel owners, bulk reconciliation. See [design/renspace-ownership.md](design/renspace-ownership.md) | Pending | Not for production until validated on designated UAT workspaces. No existing workspace's native owners are changed by deploying this |
-| 4 | Create Workspace, Find & Request Access, My Requests, Approvals, Access Reviews under RenSpace (sections 10 to 14 as received): terminology and palette; My Requests shows Service, Submitted and Pending action; Access Reviews shows Classification and Review due (overdue in words); approval actions wrap on narrow screens | Production Ready | `e5d34a0` | `renspace.spec.ts` (columns in both themes); `find-access.spec.ts`, `my-requests.spec.ts`, `workspace-governance.spec.ts` unchanged and passing; "Ask for more information" checked at 1280, 820 and 390 px in both themes; approval counter equals the actionable cards. Engines, routing, expiry and review cycles are untouched | Section 14 is cut off after "Where supported, review:"; anything it went on to require is not built | Pending: visual acceptance | Production Ready — Pending Release Approval |
+**Release status of every row: Implemented — Pending UAT Acceptance. Nothing here is production-ready, and production deployment is not authorised.**
+The requirement-by-requirement view, with evidence and limitations, is the traceability matrix in
+[reports/renspace-v1-delivery-report.md](reports/renspace-v1-delivery-report.md).
+
+| Stage | Feature | Status | Commit | Automated evidence | Outstanding |
+|---|---|---|---|---|---|
+| 1 | Branding, palette and navigation, Modern and Classic | Implemented — Pending UAT Acceptance | `8fff5e0`, `b3617cf` | `renspace.spec.ts`; `personalised-access.spec.ts`; measured contrast in `app/globals.css` | Visual acceptance in both themes |
+| 2 | Landing page; Approvals, Access Reviews and Guest Access offered only to people with that responsibility | Implemented — Pending UAT Acceptance | `8fff5e0` | `tests/test_renspace.py`; `renspace.spec.ts` | Visual acceptance |
+| 3 | Business and technical ownership model: configurable, off by default; honest "separated / not separated" statement | Implemented — Pending UAT Acceptance. **Enforcement against Microsoft 365 is unverified** | `25da678` | `tests/test_ownership.py` (in-memory provider) | The UAT technical identity and test workspaces; then the validation plan in `design/renspace-ownership.md` |
+| 4 | Create Workspace, Find & Request Access, My Requests, Approvals, Access Reviews under RenSpace | Implemented — Pending UAT Acceptance | `e5d34a0` | `renspace.spec.ts`, `find-access.spec.ts`, `my-requests.spec.ts`, `workspace-governance.spec.ts` | Visual acceptance |
+| 5 | Previous navigation hierarchy restored (Migrations and Archive & Restore back in place); RenSpace display labels in Administration (service and role names only) | Implemented — Pending UAT Acceptance | `b3617cf` | `personalised-access.spec.ts`; `administration.spec.ts`; `renspace-evidence.spec.ts` (four sidebars) | Visual acceptance |
+| 6 | Business Owner changes (add, replace, remove, transfer primary) and guest access (add an existing guest, remove) by request and approval; no self-approval; direct owner changes closed; administrator exception off by default | Implemented — Pending UAT Acceptance | `8748895` | `tests/test_workspace_changes.py` (33); `tests/test_workspace_access.py` | Live approval against Microsoft 365 in UAT. Decision: single-owner workspaces with no delegated approver |
+| 7 | Access reviews decide every kind of access and name what can't be reviewed; requests in My Requests, Approvals and Guest Access; guest expiry lapses | Implemented — Pending UAT Acceptance | `694506c` | `tests/test_review_scope.py`; `tests/test_governance.py` | Channel membership is not reviewed (not read) |
+| 8 | Ownership preview, rollback, standalone-site assessment, administrator's reconciliation API | Implemented — Pending UAT Acceptance. **Reconcile and rollback against Microsoft 365 are unverified** | `439d8ca` | `tests/test_ownership.py` (preview, rollback, routes) | The validation plan |
+| 9 | UI: ownership change requests, actionable Guest Access, review decisions, Ownership Reconciliation page | Implemented — Pending UAT Acceptance | `385f711` | `renspace-governed-changes.spec.ts` (5 tests in each theme, including 390 and 820 px) | Visual acceptance. The approved guest path is covered by API tests, not in the browser |
+| 10 | Old UAT deployment script restricted; Guest Access bounded for large estates; ownership validation plan and limitations documented | Implemented — Pending UAT Acceptance | `731840f` | `tests/test_renspace.py::GuestAccessBoundTests`; UAT rollback drill (development log) | Owner approval of the script's retirement (security document, 7.4) |
+
+**Not implemented in V1, by decision or dependency:** native ownership changes for standalone SharePoint sites; reading or changing private and shared channel owners; inviting new guests; bulk or scheduled reconciliation.
 
 ## Separate workstreams (not features)
 
 | Workstream | Status | Reference |
 |---|---|---|
 | Credential exposure: containment, environment isolation, rotation | **Blocked** on owner approval of the cutover | [security/credential-rotation-procedure.md](security/credential-rotation-procedure.md) |
+| UAT deployment script that reads production secrets (finding, 7 December 2026) | **Restricted**; retirement proposed, awaiting owner approval | [security/credential-rotation-procedure.md](security/credential-rotation-procedure.md), section 7 |
 | Production security remediation (enforcement off in production) | **Blocked** on owner approval; read-only investigation permitted | [reports/production-security-remediation-plan.md](reports/production-security-remediation-plan.md) |
 
 ## Next phase
 
 | Feature | Status |
 |---|---|
-| RenSpace V1 | In Progress: branch `feature/renspace-v1`; specification saved as [specs/RENSPACE-V1-SPECIFICATION.md](specs/RENSPACE-V1-SPECIFICATION.md) (sections 1 to 13 complete; section 14 cut off mid-sentence and nothing after it received). Stages are recorded under "RenSpace V1" below as they complete. |
+| RenSpace V1 | Implemented — Pending UAT Acceptance, on UAT. See "RenSpace V1" above and [reports/renspace-v1-delivery-report.md](reports/renspace-v1-delivery-report.md). Not production-ready; production deployment not authorised. |
 
 ## Future backlog (optional improvements, not in this phase)
 

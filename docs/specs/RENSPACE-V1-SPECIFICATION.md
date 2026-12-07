@@ -7,6 +7,16 @@
 > received: the rest of section 14 and any later sections (for example Guest
 > Access, testing, deployment or acceptance requirements) are **not** in this
 > file. See the note at the end.
+>
+> **Implementation status (7 December 2026): Implemented — Pending UAT Acceptance.**
+> Not production-ready; production deployment is not authorised. Part 2 (at the
+> end of this file) supplied the missing Access Reviews list and Guest Access.
+> What was built against each requirement, with its evidence, limitations and
+> outstanding actions, is the traceability matrix in
+> [../reports/renspace-v1-delivery-report.md](../reports/renspace-v1-delivery-report.md).
+> Technical ownership enforcement is built and **switched off everywhere**; it is
+> unverified against Microsoft 365 until the validation plan in
+> [../design/renspace-ownership.md](../design/renspace-ownership.md) is run.
 
 ### 1. Authorisation to proceed
 
