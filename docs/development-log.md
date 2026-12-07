@@ -279,6 +279,37 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-07 · SaaS Administration V1 finalisation: items A–I (`7f2256a`), feature register, baseline
+
+- **Why:** the user's "Finalise, Freeze and Progress" instruction. Complete only items A–I, freeze what is done, record it in `docs/FEATURE-COMPLETION-REGISTER.md`, and establish a development baseline before RenSpace V1.
+- **A. Provider/customer separation:**
+  - `platform.services.manage` joins `EXPLICIT_ONLY` (`rbac.SERVICES_MANAGE`), so `deployment_grants` (`GOVERNANCE_ADMINS`) no longer carries it.
+  - `is_service_admin` no longer short-circuits for deployment administrators.
+  - `entitlement_service.resolve` keeps an explicit Service Administrator grant for a deployment administrator who is also appointed. Without that, UAT would have lost its only Service Administrator: Cloud Aventa is in both.
+  - Customer threshold notices go to Service Administrators only. The UI's `isServiceAdmin` uses `serviceAdmin` only.
+  - **Rejected:** removing Cloud Aventa from UAT's `GOVERNANCE_ADMINS`. That's a deployment decision for the owner, and the code no longer depends on it.
+  - **Test change, required by the new rule:** `ActivationOverHttpTests` encoded the old rule (deployment administrator = Service Administrator). It now has Tom, an explicit Service Administrator, switch the service off. It asserts the deployment administrator isn't a Service Administrator, and the same "switched-off service refuses its administrators" assertion is kept.
+- **B. Self-assignment:** `rbac_service._plan` refuses when a Service Administrator assigns themselves, or a group they belong to, any role carrying a module. Another Service Administrator can. Existing assignments are untouched and can be removed by their holder.
+- **C. Database-level protection:** `records.lock(name)`.
+  - Postgres takes `pg_advisory_xact_lock(hashtextextended('renorys:<tenant>:<name>'))` in its own transaction for the block. It is transaction-scoped because Neon's `-pooler` endpoint is transaction-pooled, where session locks are unsafe.
+  - In memory it is an asyncio lock.
+  - The Service Administrator removal (re-read, authority, last-administrator check, delete) runs under it.
+  - **Rejected:** a SQL-only count-and-delete. It would duplicate the validity rules (status, start, end) in SQL.
+- **D. Home's workspace card:** `/workspaces?mine=true`, which Home uses in both themes, now returns the RENORYS workspaces in the person's registered inventory (`inventory_service.workspace_ids`, All Workspaces, every page). If the inventory can't be read it falls back to the old relationship filter, which is never broader. No UI change and no discovery.
+- **E. Directory refresh:**
+  - `directory_service.sync_if_due` runs every 15 minutes from `main.py`. It syncs when the last completed sync is older than `RENORYS_DIRECTORY_SYNC_HOURS` (default 6), with Graph only, under `records.lock('directory-sync')`, and is audited.
+  - Refresh directory is unchanged, and Service Administrators already hold `platform.directory.sync`.
+  - **Rejected:** delta sync. It's an architectural enhancement, so it goes to the backlog.
+- **F. Provisioning race:** `workspace_service._execute` no longer saves a Completed request before the workspace exists. `_register_completed` saves the workspace, tracks it into the inventory, then saves the request. If registration fails the request is saved anyway, and the error is logged and raised.
+- **G. Pagination:** `useInventoryList` loads every page, 100 at a time, up to 2,000 rows, so rows equal the counter. Load more remains only beyond that. The API and counters were already complete.
+- **H. Commercial recipients:**
+  - `Settings.commercial_recipient_list` validates syntax, de-duplicates and applies the optional `RENORYS_COMMERCIAL_RECIPIENT_DOMAINS`. The policy reports `configuration: pending | configured` and a count of rejected recipients, never addresses.
+  - `deploy-uat.sh` takes `COMMERCIAL_RECIPIENTS` from the operator at run time and stores it as a Container App secret (`secretref`).
+  - The Licensing page reads "configuration pending (REN-IT)".
+- **vercel.json:** `git.deploymentEnabled` is false for `feature/licensing-entitlements`, so pushing the branch starts no Vercel build. No other Vercel setting changes.
+- **Tests:** 13 new: 12 in the default API run (1238 → 1250), plus one real-Postgres two-engine lock test. 1250 passed and 27 skipped. Browser tests: 30 of 30 administration and regression.
+- **Pre-existing, not fixed (backlog):** `test_repositories.py::test_the_approval_stages_round_trip` (Postgres-only) still passes `admin_override`, which `addaf62` removed.
+
 ### 2026-12-07 · SaaS Administration V1: security review fixes (`53baebb`)
 
 - **Why:** the user asked for every outstanding security investigation to be completed before manual acceptance. An independent review of `e27d0b1..3c5dbce` found the following, and each was confirmed in the code.

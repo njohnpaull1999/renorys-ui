@@ -1,0 +1,82 @@
+# RENORYS feature completion register
+
+The permanent record of what is built, how it was validated, and what is still outstanding.
+
+**Status values:**
+
+| Status | Meaning |
+|---|---|
+| **Production Ready** | Technically complete and validated. The feature is frozen. |
+| **Manual Acceptance Pending** | Technically complete; only the owner's business or visual acceptance remains. |
+| **In Progress** | Under development. |
+| **Blocked** | Cannot proceed until the named dependency is resolved. |
+| **Planned** | Not started. |
+
+**Rules:**
+- *Production Ready — Pending Release Approval* means technically ready. It does **not** authorise production deployment.
+- A Production Ready feature is reopened only for a genuine defect, a security vulnerability, a new requirement or a dependent regression.
+- Manual acceptance is recorded separately. It does not hold a technically complete feature at In Progress.
+
+**Release-level blocker (not a feature defect):** the 7 December credential exposure. See [security/credential-rotation-procedure.md](security/credential-rotation-procedure.md). No release goes to production until it is contained.
+
+**Commit references:** all are on branch `feature/licensing-entitlements`. The baseline tag is `saas-admin-v1-dev-baseline-2026-12-07`.
+
+**Common evidence for every row:**
+- API suite: 1250 passed, 27 skipped, at `7f2256a`.
+- Browser tests: administration and regression specs, 30 of 30 passed, at `7f2256a`.
+- UAT validation: see the development log.
+
+**Production deployment:** no feature in this register is deployed to production.
+
+## SaaS Administration V1
+
+| Feature | Implementation status | Commit | Technical validation evidence | Outstanding dependencies | Manual acceptance | Production readiness |
+|---|---|---|---|---|---|---|
+| Administration Overview | Production Ready | `c09d943` | e2e `administration.spec.ts` (both themes); screenshots `e2e/test-results/administration/*-overview.png` | — | Pending (visual) | Production Ready — Pending Release Approval |
+| Service Management | Production Ready | `7dc4344`, `9f9fc1c`, `c09d943` | `test_service_admin.py`; e2e switch-off dialog; UAT: each service switched off and on, then restored (7 Dec) | — | Pending (visual) | Production Ready — Pending Release Approval |
+| Independent service ON/OFF controls | Production Ready | `7dc4344` | `ActivationOverHttpTests`; UAT: a user is refused while the service is off ("disabled for your organisation") | — | Pending | Production Ready — Pending Release Approval |
+| Licensing interface | Production Ready | `9f9fc1c`, `c09d943` | e2e licensing (both themes); `MonitorTests` | — | Pending (visual) | Production Ready — Pending Release Approval |
+| Commercial entitlement management (REN-IT capacity and entitlements, read-only to customers) | Production Ready | `9f9fc1c` | `test_user_access.py` licensing tests; addresses are never returned | REN-IT signed licence for commercial mode (release item) | Pending | Production Ready — Pending Release Approval |
+| Licence allocation (capacity check on assignment) | Production Ready | `9f9fc1c` | `CapacityTests`, including concurrent allocation | — | Pending | Production Ready — Pending Release Approval |
+| Users & Access (list, groups, add, user panel) | Production Ready | `9f9fc1c`, `c09d943` | `UsersAndAccessTests`; e2e: a person with no access is given Workspace Governance User, then it is removed; UAT John Smith journey (7 Dec) | — | Pending (visual; John Smith UI journey) | Production Ready — Pending Release Approval |
+| Administration audit | Production Ready | `9f9fc1c`, `c09d943` | e2e Audit → Administration tab; refusals audited (`SecurityReviewTests`) | — | Pending (visual) | Production Ready — Pending Release Approval |
+| Administration authorisation corrections | Production Ready | `53baebb` | `SecurityReviewTests` (8 tests); UAT: John Smith and Arjun Patel refused before any data or confirmation | — | Not required | Production Ready — Pending Release Approval |
+| CSV export security (formula escaping) | Production Ready | `53baebb` | `test_exported_cells_never_start_a_formula` | — | Not required | Production Ready — Pending Release Approval |
+| First-administrator tenant validation (fails closed) | Production Ready | `7dc4344`, `53baebb` | `BootstrapTests`, `BootstrapFailsClosedTests`; UAT bootstrap provisioned Cloud Aventa once | — | Not required | Production Ready — Pending Release Approval |
+| Commercial notification implementation (85/95/100 %, outbox, retry, approved fields only) | Production Ready | `9f9fc1c`, `53baebb` | `MonitorTests`, `CommercialConfidentialityTests` | The recipient address: configuration pending (see H) | Not required | Production Ready — Pending Release Approval |
+| Security review fixes (last administrator serialised; atomic refusal; sanitised delivery errors) | Production Ready | `53baebb` | `SecurityReviewTests` | — | Not required | Production Ready — Pending Release Approval |
+| Navigation fails closed | Production Ready | `7dc4344` | e2e `personalised-access.spec.ts` and `administration.spec.ts` (Tom sees "No RENORYS services assigned") | — | Pending (visual) | Production Ready — Pending Release Approval |
+
+## Finalisation items (7 December 2026)
+
+| Item | Feature | Implementation status | Commit | Technical validation evidence | Outstanding dependencies | Manual acceptance | Production readiness |
+|---|---|---|---|---|---|---|---|
+| A | Provider/customer administration separation (`GOVERNANCE_ADMINS` is not automatically a Service Administrator) | Production Ready | `7f2256a` | `ProviderCustomerSeparationTests` (3, including explicit appointment kept); fails on the old rule; UAT read check: Cloud Aventa remains the only Service Administrator through its explicit assignment | Owner decision on who stays in `GOVERNANCE_ADMINS` in production | Not required | Production Ready — Pending Release Approval |
+| B | No Service Administrator self-assignment of service roles | Production Ready | `7f2256a` | `test_a_service_administrator_cant_give_themselves_service_access`, `test_existing_combined_access_is_kept_and_can_be_given_up` | — | Not required | Production Ready — Pending Release Approval |
+| C | Database-backed last-Service-Administrator protection (several instances) | Production Ready | `7f2256a` | `TestRecordLockAcrossInstances` (two engines, real Postgres); `RecordLockTests`; race test | — | Not required | Production Ready — Pending Release Approval |
+| D | Home workspace card from the registered inventory | Production Ready | `7f2256a` | `test_homes_card_lists_the_workspaces_in_the_persons_inventory`; personalised-access e2e | — | Pending (visual) | Production Ready — Pending Release Approval |
+| E | Directory refresh: scheduled sync beside Refresh directory | Production Ready | `7f2256a` | `test_directory_schedule.py` (new Entra user appears without Refresh directory; no repeat within the interval) | — | Not required | Production Ready — Pending Release Approval |
+| F | Workspace provisioning race (Completed only once registered) | Production Ready | `7f2256a` | `test_completed_is_published_only_once_the_workspace_is_in_the_inventory` (fails on the old code); e2e "a site just created is in Sites I Own at once" | — | Not required | Production Ready — Pending Release Approval |
+| G | Pagination and counters (more than 50 workspaces) | Production Ready | `7f2256a` | e2e "every counter is its rows" passes with 51 rows (failed before) | — | Not required | Production Ready — Pending Release Approval |
+| H | Commercial notification recipient: secure configuration | Production Ready (configuration pending) | `7f2256a` | `CommercialRecipientConfigurationTests`; recipients supplied as a Container App secret reference | **Configuration pending:** REN-IT recipient address and approved domain | Not required | Production Ready — Pending Release Approval |
+| I | UAT test assignment: jp.krish Workspace Governance User +30 days | Production Ready (UAT data change) | n/a (UAT data) | Extended to 2027-01-06 23:59 UTC; audited | — | Not required | UAT only (no production change) |
+
+## Separate workstreams (not features)
+
+| Workstream | Status | Reference |
+|---|---|---|
+| Credential exposure: containment, environment isolation, rotation | **Blocked** on owner approval of the cutover | [security/credential-rotation-procedure.md](security/credential-rotation-procedure.md) |
+| Production security remediation (enforcement off in production) | **Blocked** on owner approval; read-only investigation permitted | [reports/production-security-remediation-plan.md](reports/production-security-remediation-plan.md) |
+
+## Next phase
+
+| Feature | Status |
+|---|---|
+| RenSpace V1 | Planned: separate branch and specification; not started |
+
+## Future backlog (optional improvements, not in this phase)
+
+- Delta directory sync, instead of a full sync each interval.
+- `tests/test_repositories.py::TestRequests::test_the_approval_stages_round_trip` still passes `admin_override`, which `addaf62` removed. This is a stale Postgres-only test.
+- The local e2e database grows with each run. A reset or seed script for long-lived local databases.
+- Key Vault references for all UAT and production secrets (see the rotation procedure, "Optional hardening").
