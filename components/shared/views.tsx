@@ -12,6 +12,8 @@ import { AiOverviewPage, CreateAgentPage, ManageAgentsPage, MyAgentsPage } from 
 import { TrainingVideoPage } from '@/components/shared/training-page'
 import { FindAccessPage } from '@/components/shared/access/find-access'
 import { MyRequestsPage } from '@/components/shared/my-work/my-requests-page'
+import { RenSpaceLandingPage } from '@/components/shared/renspace/landing-page'
+import { GuestAccessPage } from '@/components/shared/renspace/guest-access-page'
 import {
   AgentFindingsPage,
   AgentRecertificationPage,
@@ -114,6 +116,11 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <MigrationAssessmentPage navigate={navigate} />
     case 'rot-detection':
       return <RotDetectionPage navigate={navigate} />
+    // RenSpace
+    case 'renspace':
+      return <RenSpaceLandingPage navigate={navigate} />
+    case 'guest-access':
+      return <GuestAccessPage navigate={navigate} />
     // Governance
     case 'taxonomy':
       return <TaxonomyPage navigate={navigate} />

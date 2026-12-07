@@ -16,6 +16,7 @@ import {
   type InventoryView,
 } from '@/lib/api/my-workspaces'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
+import { requestedMyWorkspacesView } from '@/lib/renspace'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -65,7 +66,11 @@ function formatDate(iso: string | null | undefined) {
 }
 
 export function MyWorkspacesPanel() {
-  const [view, setView] = useState<InventoryView>('all')
+  // All Workspaces, unless a page asked for a tab (RenSpace's "Sites I own" card).
+  const [view, setView] = useState<InventoryView>(() => {
+    const asked = requestedMyWorkspacesView()
+    return INVENTORY_VIEWS.some((v) => v.id === asked) ? (asked as InventoryView) : 'all'
+  })
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<Filters>({})
   const [exporting, setExporting] = useState(false)

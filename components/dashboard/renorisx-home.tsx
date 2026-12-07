@@ -76,11 +76,12 @@ interface Feature {
 const FEATURES: Feature[] = [
   {
     id: 'workspaces',
-    title: 'Workspace Governance',
-    description: 'Create, manage and govern SharePoint and Teams workspaces.',
+    // RenSpace: the customer-facing name of the workspace governance service (lib/renspace.ts).
+    title: 'RenSpace',
+    description: 'Create, request, approve, manage, recertify and govern your Microsoft 365 workspaces.',
     icon: <BrandImage name="sharepoint-365" size={56} className="size-14" />,
     availability: 'Available',
-    view: 'my-workspaces',
+    view: 'renspace',
   },
   {
     id: 'migrations',

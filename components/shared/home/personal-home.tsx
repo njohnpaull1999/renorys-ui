@@ -8,6 +8,7 @@ import { ApiError } from '@/lib/api/client'
 import type { ModuleId } from '@/lib/api/entitlements'
 import { getPersonalHome, type HomeItem, type HomeSection, type PersonalHome as Home } from '@/lib/api/home'
 import { useEntitlementsState } from '@/hooks/use-entitlements'
+import { RENSPACE, RENSPACE_HOME, customerServiceLabel } from '@/lib/renspace'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { MetricTile } from '@/components/shared/metric-tile'
@@ -49,8 +50,9 @@ interface ModuleHome {
  */
 const MODULE_HOME: Record<ModuleId, ModuleHome> = {
   workspace: {
-    title: 'Workspaces',
-    view: 'my-workspaces',
+    title: RENSPACE.name,
+    // The service's own landing page.
+    view: RENSPACE_HOME,
     icon: I.workspaces,
     kpis: [
       { key: 'sitesOwned', label: 'Sites I own or manage', icon: I.workspaces, tone: 'info', view: 'my-workspaces', inventoryView: 'sites-owned' },
@@ -226,7 +228,7 @@ function LicensedServices({ home }: { home: Home }) {
           return (
             <Button key={s.id} variant="outline" size="sm" onClick={() => navigate(m.view)} data-testid={`service-${s.id}`}>
               <Icon />
-              {s.label}
+              {customerServiceLabel(s.id, s.label)}
               {s.role === 'administrator' && <ToneBadge tone="info" className="ml-1">Administrator</ToneBadge>}
             </Button>
           )

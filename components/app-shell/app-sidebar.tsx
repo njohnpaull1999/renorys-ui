@@ -6,7 +6,8 @@ import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, UserCog } from 'luci
 import { cn } from '@/lib/utils'
 import { ThemeMenuGroup } from '@/components/ui-theme'
 import { useMyCounters } from '@/hooks/use-counters'
-import { canSeePage, useEntitlements } from '@/hooks/use-entitlements'
+import { useEntitlements } from '@/hooks/use-entitlements'
+import { useRenSpace } from '@/hooks/use-renspace'
 import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
 import {
   DropdownMenu,
@@ -35,6 +36,9 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { groupOf, navGroups, type NavGroupMark, type NavItem } from '@/components/app-shell/nav-config'
+import { visibleGroups } from '@/components/app-shell/nav-visibility'
+import { RenSpaceLettering, RenSpaceMark } from '@/components/shared/renspace/brand'
+import { RENSPACE } from '@/lib/renspace'
 import { AdministrationIcon } from '@/components/shared/m365-icons'
 import { BrandImage, type BrandArt } from '@/components/shared/brand-image'
 
@@ -57,11 +61,11 @@ export function AppSidebar({
   const counts = new Map(Object.entries(counters ?? {}))
   // Only what the person's licence and entitlements allow (the API enforces the same).
   const entitlements = useEntitlements()
-  const groups = navGroups
-    .map((g) => ({ ...g, items: g.items.filter((i) => canSeePage(i.id, entitlements)) }))
-    .filter((g) => g.items.length > 0)
+  // Approvals, Access Reviews and Guest Access only for people who hold the responsibility.
+  const { summary: renspace } = useRenSpace()
+  const groups = visibleGroups(navGroups, entitlements, renspace)
   // One group open at a time; the one holding the current page opens itself.
-  // On Home (no group), Workspace Governance starts open.
+  // On Home (no group), RenSpace starts open.
   const [openGroup, setOpenGroup] = useState<string | null>(() => {
     const g = groupOf(activeItem)
     return g && g !== 'top' ? g : 'workspaces'
@@ -98,16 +102,30 @@ export function AppSidebar({
               {group.label && group.collapsible && (
                 <button
                   type="button"
-                  onClick={() => setOpenGroup((g) => (g === group.id ? null : group.id))}
+                  onClick={() => {
+                    // A group with a page of its own opens it (RenSpace: the landing
+                    // page) and stays open; pressed again on that page, it folds.
+                    if (group.home && activeItem !== group.home) {
+                      setOpenGroup(group.id)
+                      onNavigate(group.home)
+                    } else {
+                      setOpenGroup((g) => (g === group.id ? null : group.id))
+                    }
+                  }}
                   aria-expanded={open}
+                  aria-current={group.home && activeItem === group.home ? 'page' : undefined}
                   className={cn(
                     'mt-1 flex h-10 w-full items-center gap-3 rounded-lg px-2.5 text-left text-[15px] font-medium text-sidebar-foreground/90 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none group-data-[collapsible=icon]:hidden',
                     open && 'bg-sidebar-accent/70 text-sidebar-accent-foreground',
+                    // On the group's own page: the cyan edge marks it as the current page.
+                    group.home && activeItem === group.home && 'bg-sidebar-accent text-sidebar-accent-foreground shadow-[inset_3px_0_0_var(--rs-cyan)]',
                   )}
                   data-testid={`nav-group-${group.id}`}
                 >
                   {group.mark && <GroupMark mark={group.mark} />}
-                  <span className="flex-1 truncate">{group.label}</span>
+                  <span className="flex-1 truncate">
+                    {group.label === RENSPACE.name ? <RenSpaceLettering tone="dark" /> : group.label}
+                  </span>
                   {open ? (
                     <ChevronDown aria-hidden className="size-4 text-sidebar-foreground/55" />
                   ) : (
@@ -120,7 +138,25 @@ export function AppSidebar({
                   {group.label}
                 </SidebarGroupLabel>
               )}
-              {open && (
+              {/* Collapsed to icons the header is hidden, so a group's own page gets an icon. */}
+              {group.home && group.label && (
+                <SidebarMenu className="hidden group-data-[collapsible=icon]:flex">
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={activeItem === group.home}
+                      aria-current={activeItem === group.home ? 'page' : undefined}
+                      tooltip={group.label}
+                      onClick={() => group.home && onNavigate(group.home)}
+                      className="h-9 justify-center rounded-md px-0 data-active:bg-primary"
+                      data-testid={`nav-group-home-${group.id}`}
+                    >
+                      {group.mark && <GroupMark mark={group.mark} />}
+                      <span className="sr-only">{group.label}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              )}
+              {open && group.items.length > 0 && (
                 <SidebarGroupContent>
                   {/* Under a section header, each run of items (split at its
                       sub-headings) is indented with a guide line that ends
@@ -174,8 +210,8 @@ export function AppSidebar({
 }
 
 /** The Microsoft 365 product mark beside a group name. */
-const GROUP_ART: Record<Exclude<NavGroupMark, 'administration'>, BrandArt> = {
-  workspaces: 'sharepoint-365',
+const GROUP_ART: Record<Exclude<NavGroupMark, 'administration' | 'renspace'>, BrandArt> = {
+  operations: 'migration',
   environments: 'power-platform',
   agents: 'ai-agent',
   training: 'knowledge',
@@ -198,6 +234,7 @@ function runs(items: NavItem[]): { heading?: string; items: NavItem[] }[] {
 }
 
 function GroupMark({ mark }: { mark: NavGroupMark }) {
+  if (mark === 'renspace') return <RenSpaceMark />
   if (mark === 'administration') {
     return (
       <span className="inline-flex size-6 shrink-0">

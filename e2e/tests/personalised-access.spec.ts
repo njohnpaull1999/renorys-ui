@@ -97,7 +97,7 @@ test.describe.serial('personalised access under enforcement', () => {
   })
 
   for (const theme of ['modern', 'classic'] as const) {
-    test(`${theme}: Home and navigation show only Workspace Governance and Migration`, async ({ page }) => {
+    test(`${theme}: Home and navigation show only RenSpace and Migration`, async ({ page }) => {
       await openAs(page, TOM, theme)
       const home = page.getByTestId('personal-home')
       await expect(home).toBeVisible()
@@ -116,6 +116,11 @@ test.describe.serial('personalised access under enforcement', () => {
         for (const g of ['Power Platform', 'AI & Agents', 'Administration']) await expect(nav, g).not.toContainText(g)
       }
       await expect(nav).toContainText('Find & Request Access')
+      if (theme === 'modern') {
+        // Migrations sits in Operations since RenSpace V1; one group is open at a time.
+        const ops = nav.getByTestId('nav-group-operations')
+        if ((await ops.getAttribute('aria-expanded')) !== 'true') await ops.click()
+      }
       await expect(nav).toContainText('Migrations')
       for (const hidden of ['Archive & Restore', 'AI Document Generator', 'Copilot', 'Create Environment', 'Create Agent',
                             'Templates', 'Policies', 'Identity, Roles & Licensing']) {

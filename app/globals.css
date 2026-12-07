@@ -214,6 +214,125 @@
   --sidebar-accent: oklch(0.31 0.04 262);
   --sidebar-border: oklch(0.32 0.035 262);
 }
+/* RenSpace (lib/renspace.ts, docs/specs/RENSPACE-V1-SPECIFICATION.md section 4).
+   The approved palette, as the same tokens every component already uses, set
+   on the document only while a RenSpace page is open (use-service-scope.ts).
+   Dialogs and menus are portalled to <body>, so the scope is on the root, not
+   on the page's own element. Administration and the other services are never
+   open at the same time, so their design is untouched; the shared navigation
+   rail keeps its own --sidebar-* surface in both themes.
+
+   Contrast (WCAG AA), measured against the surface each is used on:
+   - Primary Text #12233D on white 15.8:1, on the page background 14.5:1.
+   - Secondary Text #475569 is --muted-foreground: 7.6:1 on white, 7.0:1 on
+     the page background, 6.4:1 on Neutral Surface. Muted Text #64748B is
+     4.8:1 on white but 4.4:1 on the page background, so it is kept for
+     metadata on white cards only (--rs-muted-text).
+   - White on Primary Blue #196BE1 5.0:1; on Action Blue #195FC4 6.0:1.
+     Primary Blue as link text: 5.0:1 on white, 4.6:1 on the page background.
+   - Security Risk Red #DC2626 as text: 4.8:1 on white, but 4.4:1 on Risk
+     Background, so text on that tint is a darker red (the rule below).
+   - Success Teal #0D9488 (3.7:1 on white) and Pending Amber #D97706 (3.2:1)
+     pass for dots, icons and fills (3:1) but not for text, so status words
+     stay in the text colour beside a coloured dot
+     (components/shared/status.tsx), and text on the pending tint is a darker
+     amber (--warning-foreground, 6.8:1).
+   - On Deep Navy #0D192C: Dark Primary Text #F1F5F9 16.1:1, Dark Muted Text
+     #94A3B8 6.9:1, Cyan Accent #39C5F2 8.8:1. On Dark Surface #18283F:
+     13.6:1, 5.8:1 and 7.4:1. */
+:root[data-service='renspace'] {
+  --background: #f3f6fa; /* Light Background */
+  --canvas: #f3f6fa;
+  --foreground: #12233d; /* Primary Text */
+  --card: #ffffff; /* White */
+  --card-foreground: #12233d;
+  --popover: #ffffff;
+  --popover-foreground: #12233d;
+
+  --primary: #196be1; /* Primary Blue */
+  --primary-foreground: #ffffff;
+  --brand: #196be1;
+  --brand-foreground: #ffffff;
+  --brand-muted: #eff6ff; /* Information Background */
+  --ring: #196be1;
+
+  --secondary: #e8edf4; /* Neutral Surface */
+  --secondary-foreground: #12233d;
+  --muted: #e8edf4;
+  --muted-foreground: #475569; /* Secondary Text */
+  --accent: #e8edf4;
+  --accent-foreground: #12233d;
+  --border: #dce3ec; /* Neutral Border */
+  --input: #dce3ec;
+
+  --success: #0d9488; /* Success Teal */
+  --success-foreground: #ffffff;
+  --success-muted: #f0fdfa; /* Success Background */
+  --warning: #d97706; /* Pending Amber */
+  --warning-foreground: #92400e;
+  --warning-muted: #fffbeb; /* Pending Background */
+  --destructive: #dc2626; /* Security Risk Red */
+  --destructive-foreground: #ffffff;
+  --destructive-muted: #fef2f2; /* Risk Background */
+
+  /* RenSpace's own: the branded band, and the palette's remaining names. */
+  --rs-navy: #111f35; /* Primary Navy */
+  --rs-navy-deep: #0d192c; /* Deep Navy */
+  --rs-navy-secondary: #112c4d; /* Secondary Navy */
+  --rs-action: #195fc4; /* Action Blue: hover and active */
+  --rs-cyan: #39c5f2; /* Cyan Accent */
+  --rs-muted-text: #64748b; /* Muted Text: metadata on cards */
+  --rs-dark-surface: #18283f; /* Dark Surface */
+  --rs-dark-border: #30435d; /* Dark Border */
+  --rs-dark-text: #f1f5f9; /* Dark Primary Text */
+  --rs-dark-muted: #94a3b8; /* Dark Muted Text */
+}
+/* The RenSpace palette is the same in both themes: Classic's own primary must
+   not win over it by being more specific. */
+:root[data-ui='classic'][data-service='renspace'] {
+  --primary: #196be1;
+  --brand: #196be1;
+  --ring: #196be1;
+}
+/* Used outside a RenSpace page too (the navigation's RenSpace entry), so the
+   brand colours it needs exist on every page. */
+:root {
+  --rs-cyan: #39c5f2;
+  --rs-navy-secondary: #112c4d;
+}
+/* Risk text on the Risk Background tint: #B91C1C (5.9:1), as the approved red
+   is 4.4:1 there. */
+:root[data-service='renspace'] .bg-destructive-muted.text-destructive {
+  color: #b91c1c;
+}
+/* Status colour used as text (not a dot or a fill): the approved teal and
+   amber are below 4.5:1 on white, so text takes a darker shade of the same
+   hue: #0F766E (5.5:1) and #B45309 (5.0:1). Fills and dots keep the approved
+   colours through bg-success / bg-warning. */
+:root[data-service='renspace'] .text-success {
+  color: #0f766e;
+}
+:root[data-service='renspace'] .text-warning {
+  color: #b45309;
+}
+/* Hover and active on primary actions: Action Blue. */
+:root[data-service='renspace'] [data-slot='button'].bg-primary:hover:not(:disabled) {
+  background-color: var(--rs-action);
+}
+
+@theme inline {
+  --color-rs-navy: var(--rs-navy);
+  --color-rs-navy-deep: var(--rs-navy-deep);
+  --color-rs-navy-secondary: var(--rs-navy-secondary);
+  --color-rs-action: var(--rs-action);
+  --color-rs-cyan: var(--rs-cyan);
+  --color-rs-muted-text: var(--rs-muted-text);
+  --color-rs-dark-surface: var(--rs-dark-surface);
+  --color-rs-dark-border: var(--rs-dark-border);
+  --color-rs-dark-text: var(--rs-dark-text);
+  --color-rs-dark-muted: var(--rs-dark-muted);
+}
+
 :root[data-ui='classic'] body {
   font-family: 'Geist', var(--font-geist-sans), 'Geist Fallback', ui-sans-serif, system-ui, sans-serif;
 }

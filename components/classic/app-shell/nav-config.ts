@@ -1,5 +1,6 @@
 // Polaris Classic: the origin/master version of components/app-shell/nav-config.ts, kept for the Classic theme.
 import {
+  ClipboardList,
   CreditCard,
   FolderPlus,
   KeyRound,
@@ -7,11 +8,14 @@ import {
   PlayCircle,
   Search,
   ToggleRight,
+  UserRoundSearch,
   UsersRound,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 import { ConceptIcon as I } from '@/lib/icons'
+import type { NavCapability } from '@/hooks/use-renspace'
+import { RENSPACE, RENSPACE_HOME } from '@/lib/renspace'
 
 export interface NavItem {
   id: string
@@ -23,6 +27,8 @@ export interface NavItem {
   /** Pages under this one, shown indented while any of them is open. The
    *  item itself opens the first. */
   children?: NavSubItem[]
+  /** Offered only to people who hold this RenSpace responsibility (`/me/renspace`). */
+  capability?: NavCapability
 }
 
 export interface NavSubItem {
@@ -33,25 +39,29 @@ export interface NavSubItem {
 export interface NavGroup {
   id: string
   label?: string
+  /** The group's own page: its label opens it (RenSpace opens the landing page). */
+  home?: string
   items: NavItem[]
 }
 
 export const navGroups: NavGroup[] = [
   {
     id: 'top',
-    items: [
-      { id: 'home', label: 'Home', icon: I.home },
-      { id: 'my-requests', label: 'My Requests & Approvals', icon: I.approval },
-    ],
+    items: [{ id: 'home', label: 'Home', icon: I.home }],
   },
   {
+    // RenSpace: the customer-facing workspace governance service.
     id: 'workspaces',
-    label: 'Workspaces',
+    label: RENSPACE.name,
+    home: RENSPACE_HOME,
     items: [
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: I.create },
-      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage },
       { id: 'find-access', label: 'Find & Request Access', icon: Search },
+      { id: 'my-requests', label: 'My Requests', icon: ClipboardList },
+      { id: 'approvals', label: 'Approvals', icon: I.approval, metricId: 'm-approvals', capability: 'approvals' },
+      { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview, metricId: 'm-reviews', capability: 'accessReviews' },
+      { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestAccess' },
     ],
   },
   {
@@ -100,7 +110,7 @@ export const navGroups: NavGroup[] = [
     id: 'governance',
     label: 'Governance',
     items: [
-      { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview, metricId: 'm-reviews' },
+      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage },
       { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
       {
         id: 'policy-violations',
@@ -109,7 +119,6 @@ export const navGroups: NavGroup[] = [
         metricId: 'm-violations',
         risk: true,
       },
-      { id: 'approvals', label: 'Approvals', icon: I.approval, metricId: 'm-approvals' },
       { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
     ],
   },
@@ -140,6 +149,7 @@ export const navGroups: NavGroup[] = [
 
 /** Every page id and its title, sub-pages included. A parent comes before its
  *  children, so an id shared with the first child takes the parent's title. */
-export const allNavPages: { id: string; label: string }[] = navGroups.flatMap((g) =>
-  g.items.flatMap((i) => [{ id: i.id, label: i.label }, ...(i.children ?? [])]),
-)
+export const allNavPages: { id: string; label: string }[] = navGroups.flatMap((g) => [
+  ...(g.home && g.label ? [{ id: g.home, label: g.label }] : []),
+  ...g.items.flatMap((i) => [{ id: i.id, label: i.label }, ...(i.children ?? [])]),
+])

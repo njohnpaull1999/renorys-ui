@@ -12,6 +12,7 @@ import { TopBar } from '@/components/classic/app-shell/top-bar'
 import { allNavPages } from '@/components/classic/app-shell/nav-config'
 import { renderSharedView } from '@/components/shared/views'
 import { EntitlementGate } from '@/components/shared/entitlement-gate'
+import { useServiceScope } from '@/hooks/use-service-scope'
 import { NewMigrationPage } from '@/components/classic/operations/new-migration-page'
 import { MigrationHistoryPage } from '@/components/classic/operations/migration-history-page'
 import { ArchiveRestorePage } from '@/components/classic/operations/archive-restore-page'
@@ -44,6 +45,8 @@ export function AppShell({
   initialView?: string
 }) {
   const [activeItem, setActiveItem] = useState(initialView ?? 'home')
+  // RenSpace pages carry RenSpace's colours; every other page keeps the platform's.
+  useServiceScope(activeItem)
   // One flow overlay for the whole shell, not one per page that can trigger
   // it — Home's AI panel, the workspace catalog's row menu, and the
   // dedicated Create Workspace page all end up calling the same `startFlow`.

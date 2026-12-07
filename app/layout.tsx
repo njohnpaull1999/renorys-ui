@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'RENORYS | Workspace Governance',
+  title: 'RENORYS | Microsoft 365 Governance',
   description:
     'Create. Govern. Protect. RENORYS by REN-IT is Microsoft 365 workspace governance for large regulated organisations: create, manage, review and migrate governed workspaces.',
   generator: 'v0.app',

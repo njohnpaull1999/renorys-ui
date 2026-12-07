@@ -32,10 +32,11 @@ const SERVICES: Service[] = [
   {
     id: 'workspaces',
     icon: '/brand/renorisx/v2/workspaces-128.webp',
-    title: 'Workspace Governance',
-    description: 'Create, manage and govern SharePoint and Teams workspaces.',
+    // RenSpace: the customer-facing name of the workspace governance service (lib/renspace.ts).
+    title: 'RenSpace',
+    description: 'Create, request, approve, manage, recertify and govern your Microsoft 365 workspaces.',
     pills: [{ label: 'Available', tone: 'available' }],
-    href: '/?view=home',
+    href: '/?view=renspace',
   },
   {
     id: 'policies',

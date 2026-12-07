@@ -4,6 +4,7 @@ import { ConceptIcon as I } from '@/lib/icons'
 import {
   BrainCircuit,
   CalendarClock,
+  ClipboardList,
   CreditCard,
   FolderPlus,
   KeyRound,
@@ -14,9 +15,12 @@ import {
   ShieldAlert,
   ToggleRight,
   UserCheck,
+  UserRoundSearch,
   UsersRound,
 } from 'lucide-react'
 
+import type { NavCapability } from '@/hooks/use-renspace'
+import { RENSPACE, RENSPACE_HOME } from '@/lib/renspace'
 import {
   AgentArt,
   AppsArt,
@@ -50,6 +54,8 @@ export interface NavItem {
   heading?: string
   /** Not built yet: the page says so, and the entry carries a "Planned" chip. */
   planned?: boolean
+  /** Offered only to people who hold this RenSpace responsibility (`/me/renspace`). */
+  capability?: NavCapability
 }
 
 export interface NavSubItem {
@@ -58,7 +64,7 @@ export interface NavSubItem {
 }
 
 /** Which Microsoft 365 product mark a group shows beside its name. */
-export type NavGroupMark = 'workspaces' | 'environments' | 'agents' | 'administration' | 'training'
+export type NavGroupMark = 'renspace' | 'operations' | 'environments' | 'agents' | 'administration' | 'training'
 
 export interface NavGroup {
   id: string
@@ -67,32 +73,51 @@ export interface NavGroup {
    *  current page opens by itself. Groups without a label are always shown. */
   collapsible?: boolean
   mark?: NavGroupMark
+  /** The group's own page: its header opens it (RenSpace opens the landing page),
+   *  so there is no "Home" entry underneath. */
+  home?: string
   items: NavItem[]
 }
 
 export const navGroups: NavGroup[] = [
   {
     id: 'top',
-    items: [
-      { id: 'home', label: 'Home', icon: I.home },
-      { id: 'my-requests', label: 'My Requests & Approvals', icon: I.approval },
-    ],
+    items: [{ id: 'home', label: 'Home', icon: I.home }],
   },
   {
+    // RenSpace: the customer-facing workspace governance service. The id stays
+    // `workspaces` (test ids, saved state); only what the customer reads changed.
     id: 'workspaces',
-    label: 'Workspaces',
+    label: RENSPACE.name,
     collapsible: true,
-    mark: 'workspaces',
+    mark: 'renspace',
+    home: RENSPACE_HOME,
     items: [
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: FolderPlus },
-      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage },
       { id: 'find-access', label: 'Find & Request Access', icon: Search },
+      { id: 'my-requests', label: 'My Requests', icon: ClipboardList },
+      { id: 'approvals', label: 'Approvals', icon: I.approval, metricId: 'm-approvals', capability: 'approvals' },
+      { id: 'access-reviews', label: 'Access Reviews', icon: UserCheck, metricId: 'm-reviews', capability: 'accessReviews' },
+      { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestAccess' },
+      // Existing governance pages, kept where their links and badges already point.
+      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage, heading: 'Governance' },
+      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
+      { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true },
+      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
+    ],
+  },
+  {
+    // Migration and Archive & Restore are RENORYS services of their own, not part of RenSpace.
+    id: 'operations',
+    label: 'Operations',
+    collapsible: true,
+    mark: 'operations',
+    items: [
       {
         id: 'migrations',
         label: 'Migrations',
         icon: I.migration,
-        heading: 'Operations',
         children: [
           { id: 'migrations', label: 'New Migration' },
           { id: 'migration-assessment', label: 'Pre-Migration Assessment' },
@@ -101,11 +126,6 @@ export const navGroups: NavGroup[] = [
         ],
       },
       { id: 'archive-restore', label: 'Archive & Restore', icon: AzureStorageArt },
-      { id: 'access-reviews', label: 'Access Reviews', icon: UserCheck, heading: 'SharePoint & Teams Governance', metricId: 'm-reviews' },
-      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
-      { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true },
-      { id: 'approvals', label: 'Approvals', icon: I.approval, metricId: 'm-approvals' },
-      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
     ],
   },
   {
@@ -175,7 +195,7 @@ export const navGroups: NavGroup[] = [
       { id: 'users-access', label: 'Users & Access', icon: UsersRound },
       { id: 'licence-management', label: 'Licensing', icon: CreditCard },
       { id: 'audit', label: 'Audit', icon: I.audit },
-      { id: 'templates', label: 'Templates', icon: I.template, heading: 'Workspace Governance' },
+      { id: 'templates', label: 'Templates', icon: I.template, heading: 'Workspace Governance' }, // Administration keeps the entitlement's name
       { id: 'policies', label: 'Policies', icon: I.policy },
       { id: 'workspace-registration', label: 'Workspace Registration', icon: FolderPlus },
       { id: 'access-governance', label: 'Access Governance', icon: I.accessGovernance },
@@ -196,18 +216,23 @@ export const navGroups: NavGroup[] = [
 /** The section a page sits in, for the breadcrumb ("AI & Copilot"); none for Home. */
 export function sectionLabelOf(pageId: string): string | undefined {
   const id = groupOf(pageId)
-  return navGroups.find((g) => g.id === id)?.label
+  const group = navGroups.find((g) => g.id === id)
+  // A group's own page is the section: no "RenSpace > RenSpace".
+  return group?.home === pageId ? undefined : group?.label
 }
 
-/** The group whose items (or sub-pages) include a page, if any. */
+/** The group whose items (or sub-pages) include a page, or whose own page it is, if any. */
 export function groupOf(pageId: string): string | undefined {
-  return navGroups.find((g) =>
-    g.items.some((i) => i.id === pageId || (i.children ?? []).some((c) => c.id === pageId)),
+  return navGroups.find(
+    (g) =>
+      g.home === pageId ||
+      g.items.some((i) => i.id === pageId || (i.children ?? []).some((c) => c.id === pageId)),
   )?.id
 }
 
 /** Every page id and its title, sub-pages included. A parent comes before its
  *  children, so an id shared with the first child takes the parent's title. */
-export const allNavPages: { id: string; label: string }[] = navGroups.flatMap((g) =>
-  g.items.flatMap((i) => [{ id: i.id, label: i.label }, ...(i.children ?? [])]),
-)
+export const allNavPages: { id: string; label: string }[] = navGroups.flatMap((g) => [
+  ...(g.home && g.label ? [{ id: g.home, label: g.label }] : []),
+  ...g.items.flatMap((i) => [{ id: i.id, label: i.label }, ...(i.children ?? [])]),
+])

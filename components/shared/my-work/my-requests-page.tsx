@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * My Requests & Approvals (both themes): everything the person has asked for
+ * My Requests (both themes; formerly "My Requests & Approvals"): everything the person has asked for
  * and everything waiting on their decision, across the modules they're
  * entitled to, in one status vocabulary. Each row opens the module's own page,
  * where the decision is made through that module's checks.
@@ -44,7 +44,7 @@ const tone: Record<WorkStatus, Tone> = {
 }
 
 const moduleName: Record<WorkItem['module'], string> = {
-  workspace: 'Workspaces',
+  workspace: 'RenSpace',
   environments: 'Environments',
   migration: 'Migration',
 }
@@ -117,8 +117,8 @@ export function MyRequestsPage({ navigate }: { navigate: Navigate }) {
 
   return (
     <GovernancePage
-      title="My Requests & Approvals"
-      description="What you’ve asked for and what’s waiting on your decision, across every module you use."
+      title="My Requests"
+      description="What you’ve asked for and where each request stands, with anything waiting on your decision."
       actions={<RefreshButton onClick={reload} loading={requests.loading || approvals.loading} />}
       error={requests.error ?? approvals.error}
       testId="my-requests-page"

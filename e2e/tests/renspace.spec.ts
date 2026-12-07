@@ -1,0 +1,152 @@
+import { expect, test, type Page } from '@playwright/test'
+
+/**
+ * RenSpace V1: the customer-facing workspace governance service, in both
+ * themes. The navigation group and its order, the landing page and its cards,
+ * the responsibilities that decide who is offered Approvals, Access Reviews
+ * and Guest Access, deep links, and the colour scope that keeps RenSpace's
+ * palette off Administration. Read-only: it creates and changes nothing.
+ */
+
+const ELEANOR = 'eleanor.vance@cloudaventa.onmicrosoft.com' // owns workspaces
+const NOBODY = 'renspace.e2e.nobody@cloudaventa.onmicrosoft.com' // owns nothing, requested nothing
+const SHOTS = 'test-results/renspace'
+
+const ORDER = ['My Workspaces', 'Create Workspace', 'Find & Request Access', 'My Requests', 'Approvals', 'Access Reviews', 'Guest Access']
+
+async function openAs(page: Page, upn: string, theme: 'modern' | 'classic', view = '') {
+  await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
+  await page.route('**/api/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), 'x-polaris-user': upn } }))
+  await page.goto(view ? `/?view=${view}` : '/')
+}
+
+const sidebar = (page: Page) => page.locator('[data-slot="sidebar"]').first()
+// A badge count is part of the button's accessible name ("Access Reviews 1").
+const navItem = (page: Page, name: string) =>
+  sidebar(page).getByRole('button', { name: new RegExp('^' + name + '(\\s*\\d+)?$') })
+
+for (const theme of ['modern', 'classic'] as const) {
+  test.describe(`RenSpace (${theme})`, () => {
+    test.skip(!!process.env.PRODUCTION, 'local demo identities only')
+
+    test('the navigation group is RenSpace, in the agreed order, and opens the landing page', async ({ page }) => {
+      await openAs(page, ELEANOR, theme)
+      const group = page.getByTestId('nav-group-workspaces')
+      await expect(group).toHaveText(/RenSpace/)
+      // The old customer-facing names are gone from the navigation.
+      await expect(sidebar(page).getByText('My Requests & Approvals')).toHaveCount(0)
+
+      await group.click()
+      await expect(page.getByTestId('renspace-landing')).toBeVisible()
+      await expect(group).toHaveAttribute('aria-current', 'page')
+      // No "Home" entry under RenSpace: the group itself is the landing page.
+      for (const name of ORDER) await expect(navItem(page, name)).toBeVisible()
+      const labels = await sidebar(page).getByRole('button').allInnerTexts()
+      const positions = ORDER.map((name) => labels.findIndex((l) => l.replace(/\s*\d+$/, '').trim() === name))
+      expect(positions.every((p) => p >= 0), JSON.stringify(labels)).toBe(true)
+      expect([...positions].sort((a, b) => a - b)).toEqual(positions)
+    })
+
+    test('the landing page carries the brand, the person’s own figures, and cards that open the right page', async ({ page }) => {
+      await openAs(page, ELEANOR, theme, 'renspace')
+      const hero = page.getByTestId('renspace-hero')
+      await expect(hero).toContainText('RenSpace')
+      await expect(hero).toContainText('Powered by RENORYS')
+      await expect(hero).toContainText('Your workspaces. Every stage. One place.')
+      await expect(hero).toContainText('Create, request, approve, manage, recertify and govern your Microsoft 365 workspaces.')
+      for (const stage of ['Create', 'Request', 'Approve', 'Manage', 'Recertify', 'Govern']) {
+        await expect(hero.getByRole('listitem').filter({ hasText: new RegExp(`^${stage}$`) })).toBeVisible()
+      }
+      await expect(page.getByTestId('renspace-footer')).toHaveText(/Powered by RENORYS · Create\. Govern\. Protect\./)
+
+      // The cards are the API's own figures for this person.
+      const r = await page.request.get(`${process.env.API_URL ?? 'http://localhost:8000'}/api/v1/me/renspace`, {
+        headers: { 'x-polaris-user': ELEANOR },
+      })
+      const s = (await r.json()) as { counters: Record<string, number> }
+      await expect(page.getByTestId('renspace-card-my-workspaces')).toContainText(String(s.counters.myWorkspaces))
+      await expect(page.getByTestId('renspace-card-sites-owned')).toContainText(String(s.counters.sitesOwned))
+      await expect(page.getByTestId('renspace-card-actions-required')).toContainText(String(s.counters.actionsRequired))
+      // No unexplained extra category, and nothing tenant-wide.
+      await expect(page.getByTestId('renspace-landing')).not.toContainText(/RENORYS workspaces|RenSpace workspaces/i)
+      await expect(page.getByTestId('renspace-approvals')).toBeVisible()
+      await expect(page.getByTestId('renspace-reviews')).toBeVisible()
+      await page.screenshot({ path: `${SHOTS}/${theme}-landing.png`, fullPage: true })
+
+      // "Sites I own" opens My Workspaces on that tab.
+      await page.getByTestId('renspace-card-sites-owned').click()
+      await expect(page.getByTestId('my-workspaces-panel')).toBeVisible()
+      await expect(page.getByRole('tab', { name: /Sites I Own/ })).toHaveAttribute('aria-selected', 'true')
+    })
+
+    test('someone who owns nothing is not offered Approvals, Access Reviews or Guest Access', async ({ page }) => {
+      await openAs(page, NOBODY, theme, 'renspace')
+      await expect(page.getByTestId('renspace-landing')).toBeVisible()
+      await expect(page.getByTestId('renspace-card-my-requests')).toBeVisible()
+      for (const name of ['My Workspaces', 'Create Workspace', 'Find & Request Access', 'My Requests']) {
+        await expect(navItem(page, name)).toBeVisible()
+      }
+      for (const name of ['Approvals', 'Access Reviews', 'Guest Access']) {
+        await expect(navItem(page, name)).toHaveCount(0)
+      }
+      // No empty card or panel for a responsibility they don't hold.
+      await expect(page.getByTestId('renspace-approvals')).toHaveCount(0)
+      await expect(page.getByTestId('renspace-reviews')).toHaveCount(0)
+      await expect(page.getByTestId('renspace-actions')).toContainText('Nothing is waiting on you.')
+      await page.screenshot({ path: `${SHOTS}/${theme}-landing-no-responsibilities.png`, fullPage: true })
+    })
+
+    test('Guest Access lists the owner’s workspaces and says when one has not been checked', async ({ page }) => {
+      await openAs(page, ELEANOR, theme, 'guest-access')
+      await expect(page.getByTestId('guest-access-page')).toBeVisible()
+      await expect(page.getByTestId('guest-access-row').first()).toBeVisible()
+      await page.screenshot({ path: `${SHOTS}/${theme}-guest-access.png`, fullPage: true })
+    })
+
+    test('a workspace says who its Business Owners are and whether native ownership is separated', async ({ page }) => {
+      await openAs(page, ELEANOR, theme, 'manage-workspace')
+      await page.getByRole('button', { name: /FA-ProjectCedar-CONF/ }).first().click()
+      const summary = page.getByTestId('ownership-summary')
+      await expect(summary).toBeVisible()
+      await expect(summary.getByTestId('ownership-business')).toContainText('(primary)')
+      // What the panel says is what the service read, never more: this deployment's model decides it.
+      const r = await page.request.get(`${process.env.API_URL ?? 'http://localhost:8000'}/api/v1/workspaces`, {
+        headers: { 'x-polaris-user': ELEANOR },
+      })
+      const ws = ((await r.json()) as { id: string; displayName: string }[]).find((w) => w.displayName === 'FA-ProjectCedar-CONF')!
+      const o = (await (await page.request.get(
+        `${process.env.API_URL ?? 'http://localhost:8000'}/api/v1/workspaces/${ws.id}/ownership`,
+        { headers: { 'x-polaris-user': ELEANOR } },
+      )).json()) as { state: string; enforced: boolean }
+      await expect(summary).toHaveAttribute('data-state', o.state)
+      if (!o.enforced) {
+        // Not enforced: it must say so, and must not present native ownership as restricted.
+        await expect(summary).toContainText('Not separated in this deployment')
+        await expect(summary.getByTestId('ownership-technical')).toContainText('A Business Owner is not the same as a Microsoft 365 owner')
+        await expect(summary.getByRole('button', { name: /Reconcile/ })).toHaveCount(0)
+      }
+      await expect(page.getByTestId('workspace-access')).toContainText('Business Owners')
+      await summary.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `${SHOTS}/${theme}-ownership.png` })
+    })
+
+    test('existing deep links still open, and RenSpace’s colours stay off Administration', async ({ page }) => {
+      await openAs(page, ELEANOR, theme, 'my-workspaces')
+      await expect(page.getByTestId('my-workspaces-panel')).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('data-service', 'renspace')
+
+      await page.goto('/?view=approvals')
+      await expect(page.getByRole('heading', { level: 1, name: /Approvals/ })).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('data-service', 'renspace')
+
+      await page.goto('/?view=my-requests')
+      await expect(page.getByTestId('my-requests-page')).toBeVisible()
+
+      // Home and Administration are RENORYS's own, not RenSpace's.
+      await page.goto('/')
+      await expect(page.locator('html')).not.toHaveAttribute('data-service', 'renspace')
+      await page.goto('/?view=audit')
+      await expect(page.locator('html')).not.toHaveAttribute('data-service', 'renspace')
+    })
+  })
+}

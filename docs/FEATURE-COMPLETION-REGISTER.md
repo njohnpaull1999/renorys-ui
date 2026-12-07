@@ -61,6 +61,19 @@ The permanent record of what is built, how it was validated, and what is still o
 | H | Commercial notification recipient: secure configuration | Production Ready (configuration pending) | `7f2256a` | `CommercialRecipientConfigurationTests`; recipients supplied as a Container App secret reference | **Configuration pending:** REN-IT recipient address and approved domain | Not required | Production Ready — Pending Release Approval |
 | I | UAT test assignment: jp.krish Workspace Governance User +30 days | Production Ready (UAT data change) | n/a (UAT data) | Extended to 2027-01-06 23:59 UTC; audited | — | Not required | UAT only (no production change) |
 
+## RenSpace V1
+
+Branch `feature/renspace-v1`, from tag `saas-admin-v1-dev-baseline-2026-12-07`. Specification:
+[specs/RENSPACE-V1-SPECIFICATION.md](specs/RENSPACE-V1-SPECIFICATION.md) (section 14 cut off; nothing after it received).
+RenSpace is the customer-facing name of the workspace governance service. Internal identifiers
+(module `workspace`, routes, tables, entitlement and role ids) are unchanged, and so is everything under SaaS Administration V1.
+
+| Stage | Feature | Status | Commit | Automated evidence | Outstanding | Manual acceptance | Release status |
+|---|---|---|---|---|---|---|---|
+| 1 | RenSpace branding, palette and navigation (specification sections 2 to 4), Modern and Classic | Production Ready | STAGE12 | `e2e/tests/renspace.spec.ts` (group name, agreed order, landing opens from the group, deep links, palette scoped off Home and Administration); `personalised-access.spec.ts`; measured WCAG AA contrast recorded in `app/globals.css` | **Owner decision:** Administration (frozen) still says "Workspace Governance" for the service and its role names | Pending: visual acceptance of the palette and navigation in both themes | Production Ready — Pending Release Approval |
+| 2 | RenSpace landing page (section 5) and capability-based navigation: Approvals, Access Reviews and Guest Access offered only to people who hold that responsibility | Production Ready | STAGE12 | `tests/test_renspace.py` (9 tests: own figures only, no tenant-wide counts, capabilities, counters equal the sidebar badges); `renspace.spec.ts` (cards open the right filtered page; no empty cards) | — | Pending: visual acceptance | Production Ready — Pending Release Approval |
+| 2a | Guest Access page (read-only: guests on the workspaces a person owns, from stored permission scans) | Manual Acceptance Pending | STAGE12 | `test_renspace.py` guest tests; `renspace.spec.ts` | **Specification not received:** the Guest Access section was cut off. Built read-only from data RENORYS already holds; no guest invitation, removal or expiry | Pending: confirm scope against the full specification | Not for release until the specification section is received |
+
 ## Separate workstreams (not features)
 
 | Workstream | Status | Reference |
