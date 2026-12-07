@@ -7584,6 +7584,45 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-07 · SaaS Administration V1: finalise, freeze and progress (items A–I, baseline)
+
+Prompt: complete only items A–I, freeze the completed functionality in a feature completion register, treat the credential exposure as a separate release blocker, deploy to UAT only, push without any production deployment, and establish a development baseline. Every action:
+
+- **Code (commit `7f2256a`):** items A–I; see Decisions, "SaaS Administration V1 finalisation".
+- **Docs:**
+  - `docs/security/credential-rotation-procedure.md` (in `7f2256a`);
+  - `docs/FEATURE-COMPLETION-REGISTER.md`, `docs/SAAS-ADMIN-V1-HANDOVER.md` and this log (`552fac8`).
+- **`vercel.json`:** Vercel deployments disabled for `feature/licensing-entitlements` only.
+- **Tests:**
+  - API: 1250 passed, 27 skipped.
+  - Postgres repository tests: 24 passed; 1 failed (`test_the_approval_stages_round_trip`). That failure predates this work (`admin_override` was removed in `addaf62`) and is in the backlog.
+  - Browser tests: 30 of 30 passed (`administration`, `my-workspaces`, `personalised-access`, `identity`, `find-access`, `my-requests`, `workspace-governance`). `my-workspaces` "every counter is its rows" passes with 51 rows (item G).
+  - `tsc` clean.
+  - New tests were checked against the old code: A and F fail on it.
+- **Local:**
+  - Restarted my local API on port 8000 twice.
+  - The e2e appointed `gov.admin` as Service Administrator in the local `renorys_e2e` database, through Eleanor.
+- **UAT data (item I):**
+  - jp.krish's Workspace Governance User assignment was extended by 30 days, from 2026-12-07 23:59 to 2027-01-06 23:59 UTC. This was a direct record update with an audit event "extended role assignment" (`uat/extend_jp.py`).
+  - Nothing else changed: the migration-requester assignment and nithish's 4 assignments are unchanged.
+- **UAT backups** (`C:\Users\renjp\RENORYS-UAT-backups\uat-20261207\`):
+  - `renorys_uat-20261207-pre-finalisation.dump`, before the deploy;
+  - `renorys_uat-20261207-baseline.dump`, after (SHA-256 begins `2fc78df8d36f5aae`).
+  - Both at Alembic `0025`. No migration.
+- **Pre-deploy check (read-only, in-process against UAT with the new code):** Cloud Aventa stays Service Administrator through its explicit assignment. This prompted the `resolve` fix in item A.
+- **UAT deploy:**
+  - `bash deploy/uat/deploy-uat.sh 552fac8` (ACR db4d and db4e). API `ca-renorys-uat-api--0000016` and web `ca-renorys-uat-web--0000014`, both `:552fac8`.
+  - No commercial recipients were supplied, so the configuration is pending.
+- **UAT checks:**
+  - `/health` ok and web 200. Administration, `workspaces?mine=true` and directory status return 401 to unauthenticated callers.
+  - Cloud Aventa is the only Service Administrator. Enforcement is on and all five services are ON.
+  - John Smith and Arjun Patel have no access, and are refused saving before any data or confirmation. Cloud Aventa removing itself asks for confirmation.
+  - The **scheduled directory sync ran by itself** at 07:22 UTC: 37 users and 182 groups, completed.
+- **Production (read-only):** image `polaris-api-func:addaf626…`, `/health` ok, `origin/master` `addaf62`. Nothing changed.
+- **Credential scan before push:** no Neon password, Postgres URL with a password, client-secret literal or Entra secret shape in `origin/master..HEAD` or the working tree. Counts only were printed.
+- **Git:** pushed `feature/licensing-entitlements` to `origin`, and tagged `saas-admin-v1-dev-baseline-2026-12-07` (annotated: development baseline with a security release blocker). No pull request and no merge. `master` untouched.
+- **Not done:** no production change; no credential rotation (awaiting approval of the procedure); no Entra or Neon change; RenSpace not started.
+
 ### 2026-12-07 · Independent execution, deferred manual acceptance: security review, fixes, UAT deploy `53baebb`
 
 Prompt: complete every outstanding correction, security investigation and regression check that can safely be done, deploy to UAT only, and report back. Manual acceptance and production stay unapproved until the user confirms. Every action:
