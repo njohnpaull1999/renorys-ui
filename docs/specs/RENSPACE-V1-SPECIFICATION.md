@@ -585,3 +585,416 @@ Maintain existing escalation, notification
 > treated as fully specified. Guest Access in particular appears only as a
 > navigation item (section 5) and as review and request types (sections 8, 12
 > and 14); it has no section of its own in the received text.
+
+---
+
+> **Part 2 follows, saved verbatim as received** (headings moved down one level so they sit under
+> this part; section numbers are Part 2's own). Where Part 2 and Part 1 differ, Part 2 is the later
+> instruction and governs. Part 2 section 5 supplies the Access Reviews list that Part 1 section 14
+> was cut off in, and section 6 supplies Guest Access.
+
+### Part 2 — Outstanding Implementation and UAT Acceptance (received 7 December 2026, after UAT `91d1072`)
+
+Thank you for the implementation and deployment report.
+
+Continue from UAT version `91d1072` and the existing `feature/renspace-v1` branch.
+
+Do not create another branch or repeat completed development.
+
+Before continuing, save this entire instruction into the RenSpace specification file so that the remaining requirements are not lost or truncated again.
+
+### 1. Completion status
+
+The reported implementation is acknowledged.
+
+However, authenticated UAT acceptance has not been completed, and several functional requirements remain outstanding.
+
+Use the status **Implemented — Pending UAT Acceptance** where live acceptance has not been completed.
+
+Do not mark incomplete ownership or Guest Access functionality as production-ready.
+
+Production deployment is not authorised.
+
+### 2. Branding and administration labels
+
+RenSpace is the customer-facing name of the Workspace Governance service.
+
+Use RenSpace consistently in customer-facing service labels, including:
+
+- Service Management.
+- Commercial entitlement display.
+- Service selection.
+- Licensing display.
+- User access administration.
+- Customer-facing role descriptions, where appropriate.
+
+Preserve existing internal role definitions, entitlement identifiers, database identifiers, API contracts and role assignments.
+
+Do not redesign the frozen SaaS Administration functionality.
+
+Only make the necessary display-label changes.
+
+### 3. Colour palette
+
+Retain the darker accessible text shades.
+
+The approved RenSpace palette remains the brand palette.
+
+Accessibility takes precedence where the exact brand colour fails WCAG AA contrast requirements.
+
+Maintain both Modern and Classic themes.
+
+### 4. Navigation
+
+RenSpace is a standalone service within the RENORYS platform.
+
+Do not reorganise Migration and Archive & Restore into a new Operations category merely because RenSpace has been introduced.
+
+These are independently entitled RENORYS services.
+
+Preserve their previous navigation hierarchy unless a specific change has been approved.
+
+Provide screenshots of the complete sidebar for:
+
+- RenSpace-only user.
+- Multi-service user.
+- RenSpace administrator.
+- Platform administrator.
+
+Ensure users only see services and operations to which they are entitled.
+
+### 5. Complete Access Reviews requirements
+
+Where supported, access recertification must review:
+
+- Direct workspace membership.
+- Microsoft 365 Group membership.
+- Entra security group membership.
+- Nested group membership.
+- Unique SharePoint permissions.
+- Guest access.
+- Business ownership assignments.
+- Technical ownership exceptions.
+
+Preserve existing review schedules, notifications and escalation mechanisms.
+
+Maintain the existing configurable classification-based review frequencies:
+
+- Internal: 12 months.
+- Confidential: 8 months.
+- Strictly Confidential: 4 months.
+
+Do not hardcode these values globally.
+
+Review completion must require all applicable mandatory decisions.
+
+Where a permission cannot be reviewed or revoked automatically, clearly identify the exception and required remediation.
+
+Do not silently exclude unsupported permission types.
+
+### 6. Guest Access
+
+Implement Guest Access using existing RENORYS governance infrastructure.
+
+Do not introduce a separate guest identity management platform.
+
+#### User experience
+
+An authorised workspace Business Owner should be able to:
+
+- View guests associated with their workspaces.
+- View the workspace access granted to each guest.
+- View guest access status.
+- View sponsor information where available.
+- View access expiry where configured.
+- Review guest access.
+- Request new guest access where permitted.
+- Request removal of existing guest access.
+- Participate in guest access recertification.
+
+Ordinary users must not see a tenant-wide guest directory.
+
+#### Security
+
+Respect:
+
+- Workspace sensitivity classification.
+- Information barriers.
+- Tenant external sharing configuration.
+- Approved external domains.
+- Existing-guests-only policies.
+- Sponsor requirements.
+- Applicable approval processes.
+- Access expiry and recertification requirements.
+
+Guest invitations and access grants must not bypass existing Microsoft 365 policies.
+
+Where required, route guest access through approval before executing the access change.
+
+Do not enable external sharing automatically.
+
+Guest Access must not be presented as fully implemented if it is only a read-only page.
+
+Identify which capabilities already exist, reuse them and implement the missing capabilities within the agreed architecture.
+
+### 7. Business ownership
+
+Business Owners are responsible for workspace governance through RenSpace.
+
+Business ownership must not automatically grant native Microsoft 365 ownership or SharePoint Full Control.
+
+For group-connected workspaces, Business Owners should normally receive the appropriate Member access.
+
+For standalone SharePoint sites, Business Owners should normally receive the approved member permission level, subject to workspace policy.
+
+Preserve primary and secondary Business Owner functionality.
+
+Prevent removal of the last mandatory Business Owner.
+
+All ownership changes must be audited.
+
+### 8. Business Owner change approval workflow
+
+Implement a governed request-and-approve process for changes to Business Owners.
+
+An existing authorised Business Owner should be able to:
+
+- Request an additional Business Owner.
+- Request replacement of a Business Owner.
+- Request removal of a Business Owner.
+- Request transfer of primary ownership.
+
+Reuse the existing request and approval engine.
+
+Apply the configured governance approval policy.
+
+Prevent unauthorised self-approval.
+
+Do not apply the ownership change until the required approvals have completed.
+
+Validate that the proposed owner is eligible and that mandatory ownership requirements remain satisfied.
+
+Display ownership change requests within My Requests and Approvals.
+
+An authorised administrator may perform an exceptional administrative ownership change only where explicitly permitted by policy, with mandatory justification and audit.
+
+### 9. Technical ownership — Microsoft 365 validation
+
+The existing implementation is acknowledged.
+
+Do not enable technical ownership enforcement globally at this stage.
+
+Implement configuration for approved technical ownership identities at the appropriate tenant or environment scope.
+
+Do not hardcode account names.
+
+Do not store account passwords.
+
+Use the existing approved Microsoft 365 application authentication mechanism for automated operations.
+
+I will provide the actual UAT technical ownership identity and approved test workspaces separately.
+
+Continue all development and non-destructive validation that does not require these details.
+
+#### Required validation scenarios
+
+Prepare a controlled Microsoft 365 validation plan covering:
+
+- New group-connected SharePoint workspace.
+- Microsoft Teams workspace.
+- Standalone SharePoint workspace.
+- Existing registered workspace undergoing ownership reconciliation.
+- Primary and secondary Business Owner changes.
+- Protection of the final technical owner.
+- Failed ownership reconciliation.
+- Rollback.
+
+Before changing native ownership, produce a preview showing:
+
+- Existing native owners.
+- Existing Business Owners.
+- Proposed native owners.
+- Proposed membership changes.
+- Potential access impact.
+- Policy exceptions.
+- Rollback actions.
+
+Ensure legitimate collaboration access is preserved.
+
+Do not modify existing production workspace ownership.
+
+### 10. Standalone SharePoint ownership
+
+Standalone SharePoint sites are part of the RenSpace governance scope.
+
+Extend the ownership architecture to support standalone sites.
+
+Assess the appropriate controls for:
+
+- SharePoint Owners group.
+- Site collection administrators.
+- Members group.
+- Direct Full Control permissions.
+- Business Owner assignments.
+- Unique permissions.
+- Approved technical administration access.
+
+Do not assume Microsoft 365 Group ownership and standalone SharePoint ownership are equivalent.
+
+Document limitations and implement the supported secure behaviour.
+
+### 11. Teams channel ownership
+
+Assess standard, private and shared Teams channels separately.
+
+Do not apply the parent Team ownership model blindly to channel ownership.
+
+Identify:
+
+- Which ownership controls are inherited.
+- Which channels maintain separate membership or ownership.
+- Which channels have separate SharePoint sites.
+- Which restrictions can be enforced.
+- Which exceptions require review.
+
+Do not introduce destructive changes to channel membership or ownership.
+
+Document any Microsoft-supported limitations before implementation.
+
+### 12. Administrator reconciliation
+
+An authorised RenSpace governance administrator must not need to call an API manually merely because they are not a Business Owner of a workspace.
+
+Provide an administrative reconciliation interface.
+
+It must support:
+
+- Viewing the current ownership state.
+- Previewing proposed changes.
+- Displaying exceptions.
+- Executing approved reconciliation.
+- Displaying success or failure.
+- Viewing audit history.
+
+The operation must be protected by effective RBAC, resource scope and tenant isolation.
+
+Ordinary users must not have this administrative capability.
+
+### 13. Unified workspace inventory
+
+Confirm that the previous authoritative registered-workspace inventory architecture remains unchanged.
+
+Do not reintroduce:
+
+- Tenant-wide discovery.
+- Continuous tenant-wide membership scanning.
+- Duplicate workspace inventories.
+- Unnecessary workspace categories.
+- Unexplained RENORYS Workspace counters.
+
+All RenSpace pages, counters, requests, approvals, exports and administrative views must use consistent inventory and authorisation rules.
+
+Validate suitability for a tenant containing approximately 30,000 SharePoint sites.
+
+### 14. Security, licensing and audit
+
+Preserve the existing SaaS Administration enforcement mechanisms.
+
+Validate:
+
+- Active service entitlement.
+- Valid licence allocation where required.
+- Time-limited role assignments.
+- Resource-level permissions.
+- Tenant isolation.
+- Provider and customer administrator separation.
+- Direct API authorisation.
+- Denial of access through manually entered URLs.
+- Existing hidden-means-not-found behaviour.
+- Notification visibility.
+- Auditing of denied and successful governance operations.
+
+Do not introduce duplicate role definitions or commercial entitlements.
+
+Do not expose credentials or access tokens.
+
+### 15. Teams readiness
+
+RenSpace should be suitable for future publication and pinning within Microsoft Teams.
+
+Validate responsive operation at constrained application widths.
+
+Retain the existing authentication architecture.
+
+Do not publish or pin an application within the production Microsoft Teams tenant.
+
+### 16. Credential exposure and UAT deployment
+
+The discovery that the original UAT deployment script reads production secrets is a significant security finding.
+
+Document it in the existing security workstream.
+
+Preserve and validate the new image-only UAT deployment mechanism.
+
+Ensure normal UAT deployment does not require access to production secrets or production resources.
+
+Do not print, retrieve, copy or expose existing production secrets.
+
+Review the obsolete deployment mechanism and propose how it can be safely retired or restricted.
+
+Do not rotate production credentials or change production configuration without separate approval.
+
+Verify that the documented rollback procedure restores the intended UAT images and configuration compatibility.
+
+### 17. Testing
+
+Explain the reasons for all:
+
+- 27 skipped API tests.
+- 2 skipped browser tests.
+
+Identify whether any skipped tests cover security, ownership, entitlements or other release-critical requirements.
+
+Run the applicable additional automated tests.
+
+Do not classify an untested security control as verified.
+
+Complete authenticated UAT acceptance wherever available.
+
+Where interactive user authentication is required, provide the exact manual test steps, expected outcomes and required roles.
+
+Do not bypass MFA or authentication requirements.
+
+### 18. Documentation and final delivery
+
+Update the specification, Feature Completion Register, development log, ownership design document and acceptance checklist.
+
+Provide a requirement-by-requirement traceability matrix with:
+
+- Requirement.
+- Implementation status.
+- Relevant component.
+- Automated test evidence.
+- UAT evidence.
+- Known limitation.
+- Outstanding action.
+
+Distinguish clearly between:
+
+- Implemented and verified.
+- Implemented but not verified.
+- Partially implemented.
+- Blocked by a genuine external dependency.
+- Not implemented.
+
+Continue all safe development stages without requesting repeated approval.
+
+Deploy the completed changes to UAT using the approved isolated deployment mechanism.
+
+Do not enable native ownership enforcement globally.
+
+Do not modify production.
+
+Do not merge into the production release branch.
+
+Provide the consolidated delivery report with screenshots of all main RenSpace pages in both themes.
