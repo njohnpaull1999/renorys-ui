@@ -43,20 +43,25 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { GroupNameButton, useEnhancedGroupView } from '@/components/shared/group-name-button'
 import { GroupMembersDialog } from '@/components/workspace/group-members-dialog'
 import { PrincipalIcon, PrincipalPicker } from '@/components/workspace/principal-picker'
+import { OwnershipSummary } from '@/components/shared/renspace/ownership-summary'
 import { displayText } from '@/lib/branding'
 
 const ROLE_HINT: Record<AccessRole, string> = {
-  Owner: 'Full control; manages access',
+  Owner: 'Business Owner: accountable for the workspace; manages access',
   Member: 'Can edit content',
   Edit: 'Can edit files in the library',
   Read: 'Can view files in the library',
 }
 
+/** Native ownership held by a technical ownership identity: the deployment's, not an owner's to change. */
+const isTechnical = (e: AccessEntry) => e.source.startsWith('Technical owner')
+
 const SECTIONS: { title: string; match: (e: AccessEntry) => boolean }[] = [
-  { title: 'Owners', match: (e) => e.role === 'Owner' },
-  { title: 'Members', match: (e) => e.role === 'Member' },
+  { title: 'Business Owners', match: (e) => e.role === 'Owner' && !isTechnical(e) },
+  { title: 'Technical ownership', match: isTechnical },
+  { title: 'Members', match: (e) => e.role === 'Member' && !isTechnical(e) },
   { title: 'Groups and people with library access', match: (e) => e.revocable && (e.role === 'Edit' || e.role === 'Read') },
-  { title: 'SharePoint site groups', match: (e) => !e.revocable },
+  { title: 'SharePoint site groups', match: (e) => !e.revocable && !isTechnical(e) },
 ]
 
 function message(cause: unknown, fallback: string) {
@@ -97,7 +102,7 @@ export function WorkspaceAccessPanel({
   }, [workspaceId])
 
   const owners = useMemo(
-    () => new Set(access?.entries.filter((e) => e.role === 'Owner').map((e) => e.principal.id)),
+    () => new Set(access?.entries.filter((e) => e.role === 'Owner' && !isTechnical(e)).map((e) => e.principal.id)),
     [access],
   )
 
@@ -139,6 +144,7 @@ export function WorkspaceAccessPanel({
 
   /** Why this entry can't be revoked here, or null. */
   function blockedReason(entry: AccessEntry): string | null {
+    if (isTechnical(entry)) return 'Set by your organisation’s RENORYS configuration'
     if (!entry.revocable) return 'Managed in SharePoint'
     if (entry.role === 'Owner' && owners.size - 1 < access!.minimumOwners) {
       return access!.minimumOwners > 1
@@ -150,6 +156,14 @@ export function WorkspaceAccessPanel({
 
   return (
     <div className="flex flex-col gap-4" data-testid="workspace-access">
+      <OwnershipSummary
+        workspaceId={workspaceId}
+        revision={access.entries.length}
+        onChanged={() => {
+          getWorkspaceAccess(workspaceId).then(setAccess).catch(() => undefined)
+          onChanged?.()
+        }}
+      />
       {!access.live && (
         <Alert>
           <ShieldAlert aria-hidden />
