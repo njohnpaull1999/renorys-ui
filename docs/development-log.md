@@ -7631,6 +7631,40 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-07 · RenSpace V1: specification received; stages 1 to 4 implemented; deployed to UAT (`91d1072`)
+
+Prompt: the RenSpace V1 specification (sections 2 to 14; section 14 cut off at "Where supported, review:"), with authorisation to implement, test and deploy to UAT, not production. Every action:
+
+- **Docs first (`b9c9078`):** specification saved as `docs/specs/RENSPACE-V1-SPECIFICATION.md` with a note of where it stops; register no longer blocked on it.
+- **Code, in stages (local commits, nothing pushed):**
+  - `8fff5e0` stages 1 and 2: palette tokens, navigation, landing page, `GET /me/renspace`, `GET /me/renspace/guests`, Guest Access page.
+  - `25da678` stage 3: ownership model, `GET /workspaces/{id}/ownership`, `POST /workspaces/{id}/ownership/reconcile`, both in `operation_permissions.OPERATIONS`, the ownership panel, `docs/design/renspace-ownership.md`.
+  - `e5d34a0` stage 4: My Requests and Access Reviews columns; approval actions wrap.
+  - `91d1072`: `deploy/uat/deploy-uat-image.sh`, `docs/RENSPACE-V1-ACCEPTANCE-CHECKLIST.md`, register, handover pointer, Decisions entry.
+  - See Decisions, "RenSpace V1".
+- **Tests run:**
+  - API suite: 1271 passed, 27 skipped (was 1250 at the baseline; 9 RenSpace and 12 ownership tests added).
+  - Browser suite, local, both themes: 58 passed, 2 skipped. `renspace.spec.ts` is new (16 tests).
+  - `tsc --noEmit` clean. Design check: only the two findings in `restore-jobs.tsx` that predate this work.
+  - First regression run had 4 failures, none a product defect: Migrations had moved to Operations (test updated); a save race in `find-access.spec.ts` (test fixed); and the administration spec needs Eleanor as a licensing administrator, which my restart of the local API had not set.
+- **Local environment (not UAT, not production):**
+  - The local API on port 8000 was stopped and restarted four times to load new code, from a scratch script that reads the local Docker Postgres password without printing it. `RENORYS_LICENSING_ADMINS` was set locally for the administration spec.
+  - Once, it ran with `RENORYS_OWNERSHIP_MODEL=business`, a seeded demo person as technical owner and `ws-cedar` designated, to drive the enforced flow through the UI against the in-memory provider (assessment, refusal for a non-designated workspace, refusal for a non-administrator, reconciliation, history, technical owner not revocable). Then restarted on the defaults. The four reconciliation audit events remain in the local e2e database.
+  - Throwaway Playwright scripts for screenshots were created under `e2e/tests/` and deleted in the same command; none is committed.
+  - `git stash` and `git stash pop` were run once in error while checking lint; the working tree was verified intact afterwards.
+- **UAT deployment:** `bash deploy/uat/deploy-uat-image.sh HEAD` at `91d1072`.
+  - ACR runs `db4f` (API) and `db4g` (web). API revision `ca-renorys-uat-api--0000017`, web `ca-renorys-uat-web--0000015`, both `:91d1072` (previously `:552fac8`).
+  - **Image only.** No secret was read, set or printed; no production resource was read; no UAT setting changed. Two non-secret values (client id, tenant id) were read from the UAT API's own environment for the web build.
+  - No migration: this branch adds none. No database dump was taken, because that needs the database credential; rollback is `bash deploy/uat/deploy-uat-image.sh 552fac8`.
+- **UAT validation (unauthenticated only):**
+  - `/health`: ok, Postgres ready, Graph configured, auth required.
+  - `/me/renspace`, `/workspaces/{id}/ownership` and its `reconcile` return 401 without a token (present and protected).
+  - Web returns 200 with the new title. API log: "Workspace ownership model: native (not enforced)"; no ownership setting exists in UAT; no start-up error.
+  - **Not validated:** anything behind sign-in. UAT requires an Entra sign-in that this session does not have; that is the acceptance checklist.
+- **Microsoft 365 / Entra / Neon:** no change. No workspace's owners were changed anywhere. The ownership model is off in UAT.
+- **Production:** untouched. Not deployed, no configuration read or changed, RBAC enforcement not altered. The credential rotation and production remediation blockers remain open.
+- **Not done:** the ownership model against Microsoft Graph (needs a technical identity and test workspaces from the owner); the specification after section 14's cut-off; an ownership-change request workflow; standalone sites and channel owners. Nothing was pushed to `origin`.
+
 ### 2026-12-07 · RenSpace V1: development initiation (branch created; specification not received)
 
 Prompt: start RenSpace V1 on `feature/renspace-v1` from the baseline tag, keep SaaS Administration V1 frozen, work in stages (implement, validate, register, commit, freeze), no production change, UAT deployment at the end coordinated with the credential isolation workstream. The prompt said the full specification followed; only three screenshots arrived. Every action:
