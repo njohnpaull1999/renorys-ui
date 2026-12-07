@@ -72,7 +72,7 @@ The permanent record of what is built, how it was validated, and what is still o
 
 | Feature | Status |
 |---|---|
-| RenSpace V1 | Planned: separate branch and specification; not started |
+| RenSpace V1 | Blocked: branch `feature/renspace-v1` created from `saas-admin-v1-dev-baseline-2026-12-07` (7 December); the specification has not been received (only the roadmap, branding card and the first twelve palette colours). No stage started. |
 
 ## Future backlog (optional improvements, not in this phase)
 

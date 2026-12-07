@@ -7584,6 +7584,24 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-07 · RenSpace V1: development initiation (branch created; specification not received)
+
+Prompt: start RenSpace V1 on `feature/renspace-v1` from the baseline tag, keep SaaS Administration V1 frozen, work in stages (implement, validate, register, commit, freeze), no production change, UAT deployment at the end coordinated with the credential isolation workstream. The prompt said the full specification followed; only three screenshots arrived. Every action:
+
+- **Read:** `CLAUDE.md`, `AGENTS.md`, `docs/FEATURE-COMPLETION-REGISTER.md`, `docs/SAAS-ADMIN-V1-HANDOVER.md`, the December entries of this log, `docs/design-system.md`.
+- **Git:**
+  - Confirmed `saas-admin-v1-dev-baseline-2026-12-07` resolves to `829a0bd`, the same commit as `feature/licensing-entitlements`.
+  - Created `feature/renspace-v1` from the tag (local only, not pushed).
+  - The untracked files present before this session (`Inputfile/`, `services/api/app/store/demo_rename.py`, `services/api/scripts/bench/*`, `test-results/`) were left untouched and uncommitted.
+- **Specification received (screenshots only):**
+  - The roadmap: RenSpace V1 covers branding, colours, navigation, unified inventory, business ownership, technical ownership, access management and recertification.
+  - The branding card: "RenSpace", "Powered by RENORYS", "Your workspaces. Every stage. One place.", the six verbs (Create, Request, Approve, Manage, Recertify, Govern), "Business ownership without native administrative privileges.", "by REN-IT | Create. Govern. Protect.".
+  - The colour palette, twelve colours visible and the screenshot cut off below them: Navigation Navy `#111F35`, Deep Navy `#0D192C`, Hero Background `#112C4D`, Primary Action Blue `#196BE1`, Selected Menu Blue `#195FC4`, Brand Cyan `#39C5F2`, Page Background `#F3F6FA`, Card Background `#FFFFFF`, Primary Text `#12233D`, Success Teal `#0D9488`, Pending Amber `#D97706`, Security Risk Red `#DC2626`.
+- **Not received:** the functional, architectural, navigation and UI requirements, and anything in the palette below the twelfth colour. A search of the repository found no RenSpace specification (`docs/specs`, `docs/design`; "RenSpace" appears only in the register and the handover).
+- **Orientation (read-only, no change):** the surfaces a branding stage will touch are `lib/branding.ts`, `components/app-shell/nav-config.ts`, the Modern and Classic sidebars, and the theme tokens in `app/globals.css`. "Workspace Governance" as a display name appears in 45 files (web, API, tests); the internal service identifiers stay as they are, per the prompt.
+- **Docs:** `docs/FEATURE-COMPLETION-REGISTER.md`: RenSpace V1 moved from Planned to Blocked on the specification, with the branch named. This entry.
+- **Not done:** no code change, so no Decisions entry. No stage implemented: the screenshots do not say where the palette applies (RenSpace only or the whole RENORYS shell; Modern, Classic or both), what the navigation becomes, or what any functional stage requires. No deployment, no UAT or production change, no Azure, Entra or Neon change, no push.
+
 ### 2026-12-07 · SaaS Administration V1: finalise, freeze and progress (items A–I, baseline)
 
 Prompt: complete only items A–I, freeze the completed functionality in a feature completion register, treat the credential exposure as a separate release blocker, deploy to UAT only, push without any production deployment, and establish a development baseline. Every action:
