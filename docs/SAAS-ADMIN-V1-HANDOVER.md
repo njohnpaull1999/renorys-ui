@@ -76,3 +76,5 @@ The deployed UAT version and its validation are in the development log entry "Sa
 ## Next phase
 
 RenSpace V1 starts on a separate branch from this baseline, with its own specification. Reopen SaaS Administration only for a genuine defect, security issue or dependency.
+
+**RenSpace V1 (branch `feature/renspace-v1`)** is recorded in the register under "RenSpace V1", with its acceptance checklist in [RENSPACE-V1-ACCEPTANCE-CHECKLIST.md](RENSPACE-V1-ACCEPTANCE-CHECKLIST.md). In the navigation and on Home the service is now called RenSpace, so in acceptance step 2 above John Smith sees only RenSpace. Administration and the role names are unchanged.

@@ -279,6 +279,53 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-07 · RenSpace V1: branding and navigation, landing page, ownership model, requests and reviews (`8fff5e0`, `25da678`, `e5d34a0`)
+
+- **Why:** the RenSpace V1 specification (`docs/specs/RENSPACE-V1-SPECIFICATION.md`). RenSpace is the customer-facing name of the workspace governance service inside RENORYS; not a new platform, database or licence.
+- **What stays as it is:** the module id `workspace`, every route, table, entitlement and role id, and everything under SaaS Administration V1. Administration still says "Workspace Governance" for the service and its roles.
+  - **Rejected:** renaming the service and role labels in Administration. They are the commercial identifiers the frozen licensing and role screens are built on, and the specification says not to reopen them. Listed as an owner decision.
+- **Palette (stage 1):**
+  - The approved colours are tokens under `:root[data-service='renspace']` in `app/globals.css`. `hooks/use-service-scope.ts` sets `data-service` on `<html>` for RenSpace pages, so portalled dialogs and menus are themed too.
+  - Home, Administration and every other service keep their tokens. The shared sidebar surface is left alone.
+  - **Rejected:** changing the global tokens (it would restyle the frozen Administration design), and a wrapper element around the page (dialogs render outside it).
+  - **Contrast, measured:** four approved pairs fail WCAG AA as text: muted text on the page background (4.39:1), Security Risk Red on its tint (4.41:1), Success Teal (3.74:1) and Pending Amber (3.19:1) on white. The approved colours are kept for fills, dots and borders; *text* in those roles uses a darker shade of the same hue (`#b91c1c`, `#0f766e`, `#b45309`) and muted text uses Secondary Text. The ratios are in a comment beside the tokens.
+- **Navigation (stage 1):**
+  - The group is "RenSpace", in the specified order. The group header is the landing page (no separate Home entry). Templates, policies and the other administration entries are unchanged.
+  - Manage Workspaces, Certifications, Policy Violations and Taxonomy sit under a "Governance" heading in the same group: the specification's list doesn't mention them and removing them would lose function.
+  - Migrations and Archive & Restore move out to a new "Operations" group. They are other services and can't sit under the RenSpace name.
+  - My Requests stays cross-service. If someone has no RenSpace it moves beside Home rather than disappearing (`nav-visibility.ts`).
+  - Classic's header subtitle changes from "Workspace Governance" to "Cloud Governance"; the browser title becomes "RENORYS | Microsoft 365 Governance".
+- **Landing page and capabilities (stage 2):**
+  - `GET /me/renspace` (`renspace_service.summary`) returns the person's own figures, lists and responsibilities, built from the same services as the sidebar badges and My Requests, so a card and the page it opens agree.
+  - Approvals, Access Reviews and Guest Access are offered only to someone who holds that responsibility (owner, delegated approver, accountable reviewer, administrator). A counter for a responsibility the person lacks is omitted, not sent as zero. The navigation hides those entries until the server has confirmed them.
+  - "Workspaces I Own" is two cards (Sites I own, Teams I own): each opens My Workspaces on exactly that view. One combined card would have opened a view that doesn't exist.
+  - **Rejected:** computing capabilities in the browser from role names. The API already knows who may decide what.
+- **Guest Access (stage 2):** read-only: guests on the workspaces a person owns, from RENORYS's record and the latest stored permission scan. No Microsoft 365 call and no scan is started.
+  - The specification's Guest Access section was not received. **Rejected:** building invitation, removal or expiry on a guess.
+- **Ownership model (stage 3):** see `docs/design/renspace-ownership.md`.
+  - `RENORYS_OWNERSHIP_MODEL` (default `native`), `RENORYS_TECHNICAL_OWNERS`, `RENORYS_OWNERSHIP_PILOT_WORKSPACES`. Identities only; no credential is configured or stored.
+  - Enforced only when the model is `business` and a technical owner is configured. Otherwise the API and the panel say native ownership is not separated. An unknown model value is `native`.
+  - When enforced: a new workspace's group is created with the technical identities as owners and the Business Owners as members; granting Owner adds a member. If a technical identity can't be resolved, provisioning fails rather than quietly making the Business Owners native owners.
+  - Existing workspaces are never changed by deployment or by reading. `ownership_service.reconcile` runs only for an administrator, only for a designated workspace, and adds and confirms the technical owner before removing any Business Owner's native ownership. Each step is audited; a failure stops it.
+  - The last-owner and minimum-owner rules count Business Owners under either model (`ownership.present`), and a technical owner doesn't count towards the minimum.
+  - **Rejected:** removing native owners from existing workspaces when the setting is switched on (the specification forbids it); a hardcoded technical account; a scheduled or bulk reconciliation in V1; a service principal as the technical owner (Teams and SharePoint don't treat it as an owner consistently).
+  - **Defect fixed on the way:** `access_service.grant` and `revoke` returned a snapshot ruled on the workspace as it was before the change. Harmless under the native model, wrong under the business model.
+  - **Known limit:** the Reconcile button appears where the person can open the workspace. An administrator who isn't one of its owners doesn't see it in Manage Workspaces (the frozen inventory is per person) and uses the API route.
+- **Requests, approvals, reviews (stage 4):** engines untouched. My Requests gains Service, Submitted and Pending action; Access Reviews gains Classification and Review due; the approval card's three decisions wrap on a narrow screen (Approve ran off the card at 390 px).
+  - "Ask for more information" was checked at 1280, 820 and 390 px in both themes: no overlap, text readable, the count and buttons reachable. No change was needed to the dialog itself.
+- **Browser tests changed, and why:**
+  - `personalised-access.spec.ts`: Migrations is now under Operations.
+  - `find-access.spec.ts`: the second "ask for information" round switched user before the question had been saved. It now waits for the question to appear, as the first round always did.
+- **UAT deployment:** a new `deploy/uat/deploy-uat-image.sh` replaces the two images and nothing else. It reads no secret and no production resource.
+  - **Why:** `deploy-uat.sh` copies production's secrets into the operator's shell on every run, which is the weakness the credential isolation workstream exists to remove. RenSpace V1 adds no setting, so there is no reason to handle them.
+  - **Rejected:** changing `deploy-uat.sh` to UAT-only credentials here. That needs the owner's Neon role and Entra registration (isolation steps I-1 and I-2), which are not approved.
+- **Follow-ups (owner decisions):**
+  - The rest of the specification: section 14 after "Where supported, review:", Guest Access, and anything after it.
+  - The service and role names in Administration.
+  - A technical ownership identity and designated test workspaces for UAT, to validate the ownership model against Microsoft 365.
+  - An ownership-change request workflow (My Requests lists "Ownership changes"; none exists today: an owner adds or removes a Business Owner directly, audited and protected by the minimum-owner rule).
+  - Standalone (non-group) SharePoint sites and channel owners under the ownership model.
+
 ### 2026-12-07 · SaaS Administration V1 finalisation: items A–I (`7f2256a`), feature register, baseline
 
 - **Why:** the user's "Finalise, Freeze and Progress" instruction. Complete only items A–I, freeze what is done, record it in `docs/FEATURE-COMPLETION-REGISTER.md`, and establish a development baseline before RenSpace V1.
