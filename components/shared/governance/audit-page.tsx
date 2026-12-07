@@ -23,6 +23,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { isServiceAdmin, useEntitlements } from '@/hooks/use-entitlements'
+import { AdministrationAudit } from '@/components/shared/administration/administration-audit'
 import { ExportButton, ListSearch } from '@/components/shared/list-page'
 import type { Navigate } from '@/components/shared/views'
 import {
@@ -82,6 +85,8 @@ function Picker({
 
 export function AuditPage(_: { navigate: Navigate }) {
   const { data, error, loading, reload } = useLoad((signal) => getAuditLog(1000, signal))
+  const admin = isServiceAdmin(useEntitlements())
+  const [tab, setTab] = useState('activity')
   const [query, setQuery] = useState('')
   const [actor, setActor] = useState(ANY)
   const [action, setAction] = useState(ANY)
@@ -135,6 +140,18 @@ export function AuditPage(_: { navigate: Navigate }) {
       error={error}
       testId="audit-page"
     >
+      {admin && (
+        <Tabs value={tab} onValueChange={(v) => setTab(v as string)}>
+          <TabsList>
+            <TabsTrigger value="activity">Activity</TabsTrigger>
+            <TabsTrigger value="administration" data-testid="audit-tab-administration">Administration</TabsTrigger>
+          </TabsList>
+          <TabsContent value="administration" className="flex flex-col gap-3 pt-2">
+            <AdministrationAudit />
+          </TabsContent>
+        </Tabs>
+      )}
+      {tab === 'activity' && (<>
       <div className="flex flex-wrap items-center gap-2">
         <ListSearch value={query} onChange={(v) => { setQuery(v); setLimit(PAGE) }} label="Search the audit log" placeholder="Search actor, action, workspace…" />
         <Picker label="Actor" value={actor} options={actors} onChange={(v) => { setActor(v); setLimit(PAGE) }} />
@@ -208,6 +225,7 @@ export function AuditPage(_: { navigate: Navigate }) {
           Show {Math.min(PAGE, shown.length - limit)} more
         </Button>
       )}
+      </>)}
     </GovernancePage>
   )
 }

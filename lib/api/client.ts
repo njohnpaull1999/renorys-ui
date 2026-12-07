@@ -133,6 +133,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly detail?: string,
+    /** The error's JSON body, when it had one (e.g. a confirmation the server asks for). */
+    readonly body?: unknown,
   ) {
     super(displayText(message))
     this.name = 'ApiError'
@@ -195,13 +197,16 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   if (!response.ok) {
     let detail: string | undefined
+    let payload: unknown
     try {
-      const payload = await response.json()
-      detail = typeof payload?.detail === 'string' ? payload.detail : undefined
+      payload = await response.json()
+      const d = (payload as { detail?: unknown })?.detail
+      detail = typeof d === 'string' ? d
+        : typeof (d as { message?: unknown })?.message === 'string' ? (d as { message: string }).message : undefined
     } catch {
       // Error bodies are not always JSON; the status alone still tells us enough.
     }
-    throw new ApiError(detail ?? fallbackMessage(response.status), response.status, detail)
+    throw new ApiError(detail ?? fallbackMessage(response.status), response.status, detail, payload)
   }
 
   if (response.status === 204) return undefined as T
@@ -767,3 +772,32 @@ export async function downloadDmsFile(workspaceId: string, itemId: string): Prom
   return filename
 }
 
+
+/** Download a file the API serves (an export), with the signed-in person's token; returns its name. */
+export async function downloadFile(path: string): Promise<string> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { headers: await authHeaders(), cache: 'no-store' })
+  } catch (cause) {
+    throw new ApiError('Could not reach the RENORYS API to download the file.', 0, String(cause))
+  }
+  if (!response.ok) {
+    let detail: string | undefined
+    try {
+      detail = (await response.json())?.detail
+    } catch {
+      // not JSON
+    }
+    throw new ApiError(typeof detail === 'string' ? detail : 'The file could not be downloaded.', response.status)
+  }
+  const filename = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'export.csv'
+  const url = URL.createObjectURL(await response.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return filename
+}

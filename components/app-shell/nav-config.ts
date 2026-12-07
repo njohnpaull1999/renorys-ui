@@ -3,15 +3,18 @@ import type { ComponentType } from 'react'
 import { ConceptIcon as I } from '@/lib/icons'
 import {
   BrainCircuit,
-  PlayCircle,
   CalendarClock,
+  CreditCard,
   FolderPlus,
   KeyRound,
   LayoutDashboard,
   PackagePlus,
+  PlayCircle,
   Search,
   ShieldAlert,
+  ToggleRight,
   UserCheck,
+  UsersRound,
 } from 'lucide-react'
 
 import {
@@ -167,14 +170,18 @@ export const navGroups: NavGroup[] = [
     collapsible: true,
     mark: 'administration',
     items: [
-      { id: 'templates', label: 'Templates', icon: I.template },
+      { id: 'administration', label: 'Overview', icon: LayoutDashboard },
+      { id: 'service-management', label: 'Service Management', icon: ToggleRight },
+      { id: 'users-access', label: 'Users & Access', icon: UsersRound },
+      { id: 'licence-management', label: 'Licensing', icon: CreditCard },
+      { id: 'audit', label: 'Audit', icon: I.audit },
+      { id: 'templates', label: 'Templates', icon: I.template, heading: 'Workspace Governance' },
       { id: 'policies', label: 'Policies', icon: I.policy },
       { id: 'workspace-registration', label: 'Workspace Registration', icon: FolderPlus },
       { id: 'access-governance', label: 'Access Governance', icon: I.accessGovernance },
-      { id: 'audit', label: 'Audit', icon: I.audit },
       { id: 'settings', label: 'Settings', icon: I.settings },
+      { id: 'licensing', label: 'Identity & Roles', icon: KeyRound, heading: 'Advanced' },
       { id: 'ai-platform-admin', label: 'AI & Platform', icon: I.createAgent },
-      { id: 'licensing', label: 'Identity, Roles & Licensing', icon: KeyRound },
     ],
   },
   {

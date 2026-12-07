@@ -1,5 +1,14 @@
 // Polaris Classic: the origin/master version of components/app-shell/nav-config.ts, kept for the Classic theme.
-import { FolderPlus, KeyRound, PlayCircle, Search } from 'lucide-react'
+import {
+  CreditCard,
+  FolderPlus,
+  KeyRound,
+  LayoutDashboard,
+  PlayCircle,
+  Search,
+  ToggleRight,
+  UsersRound,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 import { ConceptIcon as I } from '@/lib/icons'
@@ -108,14 +117,18 @@ export const navGroups: NavGroup[] = [
     id: 'administration',
     label: 'Administration',
     items: [
+      { id: 'administration', label: 'Overview', icon: LayoutDashboard },
+      { id: 'service-management', label: 'Service Management', icon: ToggleRight },
+      { id: 'users-access', label: 'Users & Access', icon: UsersRound },
+      { id: 'licence-management', label: 'Licensing', icon: CreditCard },
+      { id: 'audit', label: 'Audit', icon: I.audit },
       { id: 'templates', label: 'Templates', icon: I.template },
       { id: 'policies', label: 'Policies', icon: I.policy },
       { id: 'workspace-registration', label: 'Workspace Registration', icon: FolderPlus },
       { id: 'access-governance', label: 'Access Governance', icon: I.accessGovernance },
-      { id: 'audit', label: 'Audit', icon: I.audit },
       { id: 'settings', label: 'Settings', icon: I.settings },
+      { id: 'licensing', label: 'Identity & Roles', icon: KeyRound },
       { id: 'ai-platform-admin', label: 'AI & Platform', icon: I.createAgent },
-      { id: 'licensing', label: 'Identity, Roles & Licensing', icon: KeyRound },
     ],
   },
   {
