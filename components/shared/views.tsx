@@ -39,6 +39,7 @@ import {
   ServiceManagementPage,
 } from '@/components/shared/administration/service-management-page'
 import { UsersAccessPage } from '@/components/shared/administration/users-access-page'
+import { OwnershipReconciliationPage } from '@/components/shared/administration/ownership-reconciliation-page'
 import { LicenceManagementPage } from '@/components/shared/administration/licence-management-page'
 import { WorkspaceRegistrationPage } from '@/components/shared/governance/workspace-registration-page'
 import {
@@ -146,6 +147,8 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <UsersAccessPage navigate={navigate} />
     case 'licence-management':
       return <LicenceManagementPage navigate={navigate} />
+    case 'ownership-reconciliation':
+      return <OwnershipReconciliationPage navigate={navigate} />
     case 'workspace-registration':
       return <WorkspaceRegistrationPage navigate={navigate} />
     case 'access-governance':

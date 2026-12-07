@@ -20,6 +20,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { StatusIndicator } from '@/components/shared/status'
 import { formatWhen } from '@/components/shared/governance/kit-page'
+import { ChangeRequestDialog, WorkspaceChangeList } from '@/components/shared/renspace/workspace-changes'
 
 const STATE: Record<WorkspaceOwnership['state'], { tone: 'success' | 'warning' | 'neutral'; label: string }> = {
   compliant: { tone: 'success', label: 'Separated: native ownership is held by the technical ownership identity' },
@@ -35,11 +36,18 @@ export function OwnershipSummary({
   /** Changes when the access list changes, so the summary is read again. */
   revision = 0,
   onChanged,
+  canRequest = false,
+  workspaceName,
 }: {
   workspaceId: string
   revision?: number
   onChanged?: () => void
+  /** The viewer is a Business Owner of this workspace: may ask for an ownership change. */
+  canRequest?: boolean
+  workspaceName?: string
 }) {
+  const [asking, setAsking] = useState(false)
+  const [requests, setRequests] = useState(0)
   const [data, setData] = useState<WorkspaceOwnership | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -52,7 +60,7 @@ export function OwnershipSummary({
       // Older API, or not theirs to see: the access list below still stands.
       .catch(() => !controller.signal.aborted && setData(null))
     return () => controller.abort()
-  }, [workspaceId, revision])
+  }, [workspaceId, revision, requests])
 
   const reconcile = useCallback(async () => {
     setBusy(true)
@@ -82,7 +90,14 @@ export function OwnershipSummary({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 id="ownership-heading" className="text-sm font-semibold text-foreground">Ownership</h4>
-        <StatusIndicator tone={state.tone} pill className="whitespace-normal">{state.label}</StatusIndicator>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusIndicator tone={state.tone} pill className="whitespace-normal">{state.label}</StatusIndicator>
+          {canRequest && (
+            <Button size="sm" variant="outline" onClick={() => setAsking(true)} data-testid="request-ownership-change">
+              Request ownership change
+            </Button>
+          )}
+        </div>
       </div>
 
       <dl className="grid gap-3 sm:grid-cols-2">
@@ -121,6 +136,29 @@ export function OwnershipSummary({
           </dd>
         </div>
       </dl>
+
+      <p className="text-[13px] text-muted-foreground" data-testid="ownership-by-request">
+        Business Owners are added, replaced, removed and transferred by request. The change is made when someone
+        other than the requester and the person concerned has approved it.
+      </p>
+      <WorkspaceChangeList
+        workspaceId={workspaceId}
+        family="ownership"
+        revision={requests + revision}
+        onChanged={() => {
+          setRequests((n) => n + 1)
+          onChanged?.()
+        }}
+      />
+      <ChangeRequestDialog
+        workspaceId={workspaceId}
+        workspaceName={workspaceName ?? 'This workspace'}
+        mode="ownership"
+        owners={[data.primaryOwner, ...data.secondaryOwners].filter((o): o is string => Boolean(o))}
+        open={asking}
+        onClose={() => setAsking(false)}
+        onDone={() => setRequests((n) => n + 1)}
+      />
 
       {data.notes.map((note) => (
         <p key={note} className="text-[13px] text-muted-foreground">{note}</p>

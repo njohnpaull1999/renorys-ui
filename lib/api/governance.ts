@@ -107,9 +107,30 @@ export interface AccessReviewRecord {
   outcome: string
   notes: string | null
   completedAt: string
+  /** The decision on each kind of access, and what couldn't be reviewed or changed in RenSpace. */
+  decisions?: { key: string; label: string; decision: ReviewDecision; note: string | null }[]
+  exceptions?: { category: string; reason: string; remediation: string }[]
+}
+
+export type ReviewDecision = 'confirmed' | 'changes-required' | 'exception-acknowledged'
+
+/** One kind of access a review covers. An `exception` can't be reviewed or changed in RenSpace:
+ *  it is acknowledged or sent back for changes, never confirmed. */
+export interface ReviewCategory {
+  key: string
+  label: string
+  applicable: boolean
+  mandatory: boolean
+  count: number | null
+  summary: string
+  source: string
+  changeable: string | null
+  exception: { reason: string; remediation: string } | null
 }
 
 export interface AccessReviewItem extends WorkspaceRef {
+  /** What the review covers, kind by kind, from RENORYS's records. */
+  scope?: ReviewCategory[]
   externalSharing: string
   uniquePermissions: number | null
   guests: number | null
@@ -189,11 +210,23 @@ export const getAccessReviewHistory = (signal?: AbortSignal) =>
   request<AccessReviewRecord[]>(v1('/governance/access-reviews/history'), { signal })
 
 /** Owners, reviewers or a governance admin sign off a workspace's access. Audited. */
-export const completeAccessReview = (workspaceId: string, outcome: string, notes?: string) =>
+export const completeAccessReview = (
+  workspaceId: string,
+  outcome: string,
+  notes?: string,
+  decisions: Record<string, { decision: ReviewDecision; note?: string | null }> = {},
+) =>
   request<AccessReviewRecord>(v1(`/governance/access-reviews/${encodeURIComponent(workspaceId)}`), {
     method: 'POST',
-    body: { outcome, notes: notes || null },
+    body: { outcome, notes: notes || null, decisions },
   })
+
+/** What a review of this workspace covers, with native ownership read now where the model is enforced. */
+export const getAccessReviewScope = (workspaceId: string, signal?: AbortSignal) =>
+  request<{ workspaceId: string; workspaceName: string; categories: ReviewCategory[] }>(
+    v1(`/governance/access-reviews/${encodeURIComponent(workspaceId)}/scope`),
+    { signal },
+  )
 
 export const getAccessOverview = (signal?: AbortSignal) =>
   request<AccessRow[]>(v1('/governance/access'), { signal })

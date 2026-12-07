@@ -8,16 +8,19 @@
  * for the period the service reports.
  */
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ClipboardCheck, ExternalLink, ScanSearch } from 'lucide-react'
 
 import { scanAllPermissions } from '@/lib/api/client'
 import {
   completeAccessReview,
   getAccessReviewHistory,
+  getAccessReviewScope,
   getAccessReviews,
   type AccessReviewItem,
   type AccessReviewRecord,
+  type ReviewCategory,
+  type ReviewDecision,
 } from '@/lib/api/governance'
 import { Button } from '@/components/ui/button'
 import {
@@ -81,12 +84,39 @@ export function SignOffDialog({
   const [error, setError] = useState<string | null>(null)
   const needsNotes = requireNotes || outcome !== 'No changes needed'
 
+  // What the review covers: one decision for every kind of access the workspace has.
+  const workspaceId = item?.workspaceId ?? null
+  const [categories, setCategories] = useState<ReviewCategory[] | null>(null)
+  const [decisions, setDecisions] = useState<Record<string, { decision: ReviewDecision; note: string }>>({})
+  useEffect(() => {
+    setCategories(null)
+    setDecisions({})
+    if (!workspaceId) return
+    const controller = new AbortController()
+    getAccessReviewScope(workspaceId, controller.signal)
+      .then((r) => setCategories(r.categories))
+      .catch((cause) => !controller.signal.aborted && setError(errorText(cause, "Couldn't read what this review covers.")))
+    return () => controller.abort()
+  }, [workspaceId])
+  const mandatory = (categories ?? []).filter((c) => c.mandatory)
+  const clean = outcome === 'No changes needed' || outcome === 'Access removed'
+  const undecided = mandatory.filter((c) => !decisions[c.key])
+  const unexplained = mandatory.filter((c) => decisions[c.key]?.decision === 'changes-required' && !decisions[c.key].note.trim())
+  const changesAsked = mandatory.some((c) => decisions[c.key]?.decision === 'changes-required')
+  const decide = (key: string, decision: ReviewDecision) =>
+    setDecisions((d) => ({ ...d, [key]: { decision, note: d[key]?.note ?? '' } }))
+
   const submit = async () => {
     if (!item) return
     setBusy(true)
     setError(null)
     try {
-      await completeAccessReview(item.workspaceId, outcome, notes.trim())
+      await completeAccessReview(
+        item.workspaceId,
+        outcome,
+        notes.trim(),
+        Object.fromEntries(mandatory.map((c) => [c.key, { decision: decisions[c.key].decision, note: decisions[c.key].note.trim() || null }])),
+      )
       setNotes('')
       setOutcome(OUTCOMES[0].id)
       onDone()
@@ -99,7 +129,7 @@ export function SignOffDialog({
 
   return (
     <Dialog open={item !== null} onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Sign off access to {item?.workspaceTitle}</DialogTitle>
           <DialogDescription>
@@ -125,6 +155,74 @@ export function SignOffDialog({
               ))}
             </ul>
           </div>
+        )}
+        <fieldset className="flex flex-col gap-2" data-testid="review-scope">
+          <legend className="mb-1 text-xs font-medium text-foreground">
+            What you are reviewing. A decision is needed on each.
+          </legend>
+          {!categories && !error && <span className="text-xs text-muted-foreground">Reading what this review covers…</span>}
+          {(categories ?? []).map((c) => {
+            const d = decisions[c.key]
+            return (
+              <div
+                key={c.key}
+                className="flex flex-col gap-1.5 rounded-md border border-border px-3 py-2"
+                data-testid="review-category"
+                data-key={c.key}
+                data-exception={c.exception ? 'true' : 'false'}
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <span className="text-sm font-medium text-foreground">{c.label}</span>
+                  {!c.applicable ? (
+                    <span className="text-xs text-muted-foreground">Not applicable</span>
+                  ) : c.exception ? (
+                    <StatusIndicator tone="warning">Exception</StatusIndicator>
+                  ) : null}
+                </div>
+                <span className="text-xs text-muted-foreground">{c.summary}</span>
+                {c.exception && (
+                  <p className="rounded-md border border-warning/40 bg-warning-muted/40 px-2.5 py-1.5 text-xs text-foreground">
+                    <span className="font-medium">Can’t be fully reviewed or changed in RenSpace.</span> {c.exception.reason}{' '}
+                    <span className="font-medium">What to do:</span> {c.exception.remediation}
+                  </p>
+                )}
+                {c.mandatory && (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1" role="radiogroup" aria-label={`Decision on ${c.label}`}>
+                    {(c.exception
+                      ? ([['exception-acknowledged', 'Acknowledge exception'], ['changes-required', 'Changes required']] as const)
+                      : ([['confirmed', 'Confirmed correct'], ['changes-required', 'Changes required']] as const)
+                    ).map(([value, text]) => (
+                      <label key={value} className="flex cursor-pointer items-center gap-1.5 text-xs text-foreground">
+                        <input
+                          type="radio"
+                          name={`decision-${c.key}`}
+                          className="size-3.5 accent-primary"
+                          checked={d?.decision === value}
+                          onChange={() => decide(c.key, value)}
+                        />
+                        {text}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {d?.decision === 'changes-required' && (
+                  <input
+                    className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                    placeholder="What needs to change? (required)"
+                    aria-label={`What needs to change for ${c.label}`}
+                    maxLength={1000}
+                    value={d.note}
+                    onChange={(e) => setDecisions((all) => ({ ...all, [c.key]: { ...all[c.key], note: e.target.value } }))}
+                  />
+                )}
+              </div>
+            )
+          })}
+        </fieldset>
+        {changesAsked && clean && (
+          <p className="text-xs text-destructive" data-testid="review-needs-changes">
+            Something needs changes, so this can’t be signed off as fine. Choose Changes requested or Escalated.
+          </p>
         )}
         {item?.signOffBlock && (
           <p className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
@@ -160,7 +258,11 @@ export function SignOffDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={busy || (needsNotes && !notes.trim())}>
+          <Button
+            onClick={submit}
+            disabled={busy || !categories || undecided.length > 0 || unexplained.length > 0 || (changesAsked && clean) || (needsNotes && !notes.trim())}
+            title={undecided.length > 0 ? `A decision is needed on: ${undecided.map((c) => c.label).join(', ')}` : undefined}
+          >
             {busy ? 'Saving…' : 'Sign off'}
           </Button>
         </DialogFooter>

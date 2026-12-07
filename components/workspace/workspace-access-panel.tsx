@@ -146,11 +146,8 @@ export function WorkspaceAccessPanel({
   function blockedReason(entry: AccessEntry): string | null {
     if (isTechnical(entry)) return 'Set by your organisation’s RENORYS configuration'
     if (!entry.revocable) return 'Managed in SharePoint'
-    if (entry.role === 'Owner' && owners.size - 1 < access!.minimumOwners) {
-      return access!.minimumOwners > 1
-        ? `POL-003: needs ${access!.minimumOwners} owners. Add another owner first.`
-        : 'Every workspace needs an owner. Add another owner first.'
-    }
+    // Business Owners change by request and approval (Ownership, above), never directly.
+    if (entry.role === 'Owner') return 'Changed by an ownership change request'
     return null
   }
 
@@ -159,6 +156,7 @@ export function WorkspaceAccessPanel({
       <OwnershipSummary
         workspaceId={workspaceId}
         revision={access.entries.length}
+        canRequest={access.canManage}
         onChanged={() => {
           getWorkspaceAccess(workspaceId).then(setAccess).catch(() => undefined)
           onChanged?.()
@@ -306,7 +304,7 @@ export function WorkspaceAccessPanel({
           {access.minimumOwners > 1
             ? `POL-003: this workspace keeps at least ${access.minimumOwners} owners.`
             : 'Every workspace keeps at least one owner.'}{' '}
-          Changes apply in Microsoft 365 straight away and are audited.
+          Member and group changes apply in Microsoft 365 straight away and are audited. Business Owners change by request and approval.
         </span>
       </p>
       <GroupMembersDialog

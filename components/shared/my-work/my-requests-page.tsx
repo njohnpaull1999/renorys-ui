@@ -7,6 +7,7 @@
  * where the decision is made through that module's checks.
  */
 
+import { MyWorkspaceChanges } from '@/components/shared/renspace/workspace-changes'
 import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 
@@ -60,6 +61,9 @@ function pendingAction(i: WorkItem, approvals: boolean): string {
     case 'Approved':
     case 'Provisioning': return 'Being set up'
     case 'Failed': return 'Open it to retry or close'
+    case 'Completed': return 'None: applied'
+    case 'Rejected': return 'None: rejected'
+    case 'Cancelled': return 'None: cancelled'
     default: return 'None'
   }
 }
@@ -164,6 +168,7 @@ export function MyRequestsPage({ navigate }: { navigate: Navigate }) {
       {tab === 'requests' && requests.data && mine.length === 0 && <EmptyNote>You haven’t requested anything yet.</EmptyNote>}
       {tab === 'approvals' && approvals.data && waiting.length === 0 && <EmptyNote>Nothing is waiting on your decision.</EmptyNote>}
       {tab === 'requests' && mine.length > 0 && <WorkTable items={mine} navigate={navigate} approvals={false} />}
+      {tab === 'requests' && <MyWorkspaceChanges onChange={reload} />}
       {tab === 'requests' && <FailedWorkspaceRequests onChange={reload} />}
       {tab === 'approvals' && waiting.length > 0 && <WorkTable items={waiting} navigate={navigate} approvals />}
     </GovernancePage>

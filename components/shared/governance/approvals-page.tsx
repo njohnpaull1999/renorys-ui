@@ -7,6 +7,7 @@
  * mirrored here so the button explains itself rather than failing.
  */
 
+import { WorkspaceChangeApprovals } from '@/components/shared/renspace/workspace-changes'
 import { useState } from 'react'
 import { Check, ShieldAlert, X } from 'lucide-react'
 
@@ -236,7 +237,7 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
   return (
     <GovernancePage
       title="Approvals"
-      description="Workspace requests waiting for a decision. Approving starts provisioning; rejecting needs a reason."
+      description="Requests waiting for a decision: new workspaces, access, ownership changes and guest access. Rejecting needs a reason."
       actions={<RefreshButton onClick={reload} loading={loading} />}
       error={error}
       testId="approvals-page"
@@ -263,6 +264,8 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
       ))}
 
       <AccessApprovals />
+
+      <WorkspaceChangeApprovals />
 
       <FailedWorkspaceRequests onChange={reload} />
 

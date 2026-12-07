@@ -2,19 +2,36 @@
 
 /**
  * Guest Access (both themes): the guests who can reach the workspaces the
- * person owns, for an owner to review.
+ * person owns, for a Business Owner to review and act on.
  *
- * Read-only in this release. It shows what RENORYS already holds: each
- * workspace's sharing policy, and the guests in its owners, members and latest
- * permission scan. It never reads the tenant, and a workspace that hasn't been
- * scanned says so instead of claiming it has no guests. Removing a guest, or
- * signing the workspace's access off, happens where it already does: Manage
- * Workspaces and Access Reviews.
+ * For each workspace: its sharing policy, each guest with what they hold, how,
+ * its status, sponsor and end date, and what an owner can do: ask for an
+ * existing guest to be given access (approved before anything changes), remove
+ * a guest RENORYS manages, and review the workspace's access.
+ *
+ * It uses what RENORYS already holds (owners, members, the latest permission
+ * scan, its own requests). It never reads the tenant's guest directory, never
+ * invites, and never changes a sharing setting: where the workspace's policy
+ * doesn't allow guests it says why. A guest held through SharePoint
+ * permissions is shown as an exception with what to do, because RENORYS can't
+ * remove it. A workspace that hasn't been scanned says so.
  */
 
-import { ShieldAlert } from 'lucide-react'
+import { useState } from 'react'
+import { ShieldAlert, UserMinus, UserPlus } from 'lucide-react'
 
-import { getGuestAccess, type GuestAccessWorkspace } from '@/lib/api/renspace'
+import { cancelWorkspaceChange, getGuestAccess, requestWorkspaceChange, type GuestAccessGuest, type GuestAccessWorkspace } from '@/lib/api/renspace'
+import { ApiError } from '@/lib/api/client'
+import { ChangeRequestDialog } from '@/components/shared/renspace/workspace-changes'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -22,12 +39,14 @@ import { StatusIndicator } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import {
+  ActionError,
   EmptyNote,
   Figure,
   GovernancePage,
   LoadingRows,
   RefreshButton,
   formatWhen,
+  shortUpn,
   useLoad,
 } from '@/components/shared/governance/kit-page'
 
@@ -42,16 +61,186 @@ function GuestSummary({ w }: { w: GuestAccessWorkspace }) {
   return <StatusIndicator tone="success">No guests</StatusIndicator>
 }
 
+function RemoveGuestDialog({
+  target,
+  onClose,
+  onDone,
+}: {
+  target: { workspace: GuestAccessWorkspace; guest: GuestAccessGuest } | null
+  onClose: () => void
+  onDone: () => void
+}) {
+  const [why, setWhy] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function submit() {
+    if (!target) return
+    setBusy(true)
+    setError(null)
+    try {
+      const out = await requestWorkspaceChange(target.workspace.workspaceId, {
+        kind: 'guest-remove',
+        subject: target.guest.upn,
+        justification: why.trim(),
+      })
+      if (out.status === 'Failed') {
+        setError(out.error ?? 'The guest could not be removed.')
+      } else {
+        setWhy('')
+        onClose()
+      }
+      onDone()
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'The guest could not be removed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open={target !== null} onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent data-testid="remove-guest-dialog">
+        <DialogHeader>
+          <DialogTitle>Remove {target?.guest.name}’s access?</DialogTitle>
+          <DialogDescription>
+            {target?.workspace.name}. Their access to this workspace is removed now and recorded in the audit log. Their
+            guest account in your organisation’s directory is not changed.
+          </DialogDescription>
+        </DialogHeader>
+        <Textarea value={why} onChange={(e) => setWhy(e.target.value)} rows={3} maxLength={2000} aria-label="Reason" placeholder="Reason (at least 10 characters)" />
+        <ActionError message={error} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="destructive" onClick={submit} disabled={busy || why.trim().length < 10}>Remove access</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function WorkspaceGuests({
+  w,
+  onAsk,
+  onRemove,
+  onReview,
+  onOpen,
+  onChanged,
+}: {
+  w: GuestAccessWorkspace
+  onAsk: () => void
+  onRemove: (g: GuestAccessGuest) => void
+  onReview: () => void
+  onOpen: () => void
+  onChanged: () => void
+}) {
+  return (
+    <article className="flex flex-col gap-3 rounded-lg border border-border/70 bg-card p-4" data-testid="guest-access-row">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="truncate text-sm font-semibold text-foreground" title={w.name}>{w.name}</h2>
+          <p className="text-xs text-muted-foreground">
+            {w.type} · {w.sensitivity} · {w.sharing} · Last checked {w.scannedAt ? formatWhen(w.scannedAt) : 'never'}
+            {w.reviewDue ? ` · Review due ${w.reviewDue}` : ''}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <GuestSummary w={w} />
+          <Button size="sm" variant="outline" onClick={onOpen}>Open</Button>
+          {w.canReview && (
+            <Button size="sm" variant="outline" onClick={onReview}>Review access</Button>
+          )}
+          {w.canRequestGuest && (
+            <Button size="sm" onClick={onAsk} data-testid="request-guest-access">
+              <UserPlus className="size-4" aria-hidden /> Request guest access
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {w.canManage && w.guestBlock && (
+        <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-[13px] text-foreground/90" data-testid="guest-block">
+          Guests can’t be given access to this workspace: {w.guestBlock}
+        </p>
+      )}
+
+      {w.guests.length > 0 && (
+        <div className="overflow-x-auto rounded-md border border-border/70">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Guest</TableHead>
+                <TableHead>Access</TableHead>
+                <TableHead className="hidden md:table-cell">Held through</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden sm:table-cell">Sponsor</TableHead>
+                <TableHead className="hidden sm:table-cell">Ends</TableHead>
+                <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {w.guests.map((g) => (
+                <TableRow key={g.upn} data-testid="guest-row">
+                  <TableCell className="max-w-[14rem]">
+                    <span className="block truncate font-medium" title={g.upn}>{g.name}</span>
+                  </TableCell>
+                  <TableCell>{g.access}</TableCell>
+                  <TableCell className="hidden md:table-cell">{g.via}</TableCell>
+                  <TableCell>
+                    <StatusIndicator tone={g.status === 'Active' ? 'success' : 'danger'}>{g.status}</StatusIndicator>
+                  </TableCell>
+                  <TableCell className="hidden sm:table-cell">{g.sponsor ? shortUpn(g.sponsor) : 'Not recorded'}</TableCell>
+                  <TableCell className="hidden tabular-nums sm:table-cell">{g.expiresAt ? g.expiresAt.slice(0, 10) : 'No end date'}</TableCell>
+                  <TableCell className="text-right">
+                    {w.canManage && g.removable ? (
+                      <Button size="sm" variant="outline" onClick={() => onRemove(g)} data-testid="remove-guest">
+                        <UserMinus className="size-4" aria-hidden /> Remove
+                      </Button>
+                    ) : g.exception ? (
+                      <span className="block max-w-[18rem] text-left text-xs text-muted-foreground" data-testid="guest-exception">
+                        {g.exception}
+                      </span>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {w.pending.length > 0 && (
+        <ul className="flex flex-col gap-1.5" aria-label="Open guest requests" data-testid="guest-pending">
+          {w.pending.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-[13px]">
+              <span className="min-w-0 break-words text-foreground">
+                {r.kind === 'guest-add' ? 'Access requested for' : 'Removal of'} {r.subjectName ?? r.subject} ·{' '}
+                <span className="font-medium">{r.status}</span> · asked by {shortUpn(r.requester)}
+                {r.error ? ` · ${r.error}` : ''}
+              </span>
+              {r.canCancel && (
+                <Button size="sm" variant="ghost" onClick={() => cancelWorkspaceChange(r.id).then(onChanged).catch(onChanged)}>
+                  Cancel request
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
+  )
+}
+
 export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
   const { data, error, loading, reload } = useLoad(getGuestAccess)
   const openWorkspace = useOpenWorkspace()
+  const [asking, setAsking] = useState<GuestAccessWorkspace | null>(null)
+  const [removing, setRemoving] = useState<{ workspace: GuestAccessWorkspace; guest: GuestAccessGuest } | null>(null)
   const rows = data?.workspaces ?? []
   const breaches = rows.filter((w) => w.guests.length > 0 && !w.guestsAllowed)
 
   return (
     <GovernancePage
       title="Guest Access"
-      description="People from outside your organisation who can reach the workspaces you own."
+      description="People from outside your organisation who can reach the workspaces you own: who they are, what they hold, and what you can do about it."
       actions={<RefreshButton onClick={reload} loading={loading} />}
       error={error}
       testId="guest-access-page"
@@ -71,6 +260,12 @@ export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
         />
       </div>
 
+      <p className="text-[13px] text-muted-foreground" data-testid="guest-access-scope">
+        You can ask for a guest who already exists in your organisation’s directory to be given access, where the
+        workspace’s sharing policy allows it; the request is approved before anything changes. RenSpace does not
+        invite new guests or change sharing settings.
+      </p>
+
       {breaches.length > 0 && (
         <Alert variant="destructive" data-testid="guest-access-breach">
           <ShieldAlert />
@@ -78,8 +273,8 @@ export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
             {breaches.length === 1 ? '1 workspace has' : `${breaches.length} workspaces have`} guests its policy doesn’t allow
           </AlertTitle>
           <AlertDescription>
-            External sharing is off for {breaches.length === 1 ? 'this workspace' : 'these workspaces'}. Open each one to
-            remove the guest, or review it in Policy Violations.
+            External sharing is off for {breaches.length === 1 ? 'this workspace' : 'these workspaces'}. Remove the guest
+            below where you can, or review it in Policy Violations.
           </AlertDescription>
         </Alert>
       )}
@@ -88,69 +283,29 @@ export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
       {data && rows.length === 0 && (
         <EmptyNote>You don’t own a workspace, so there is no guest access for you to review.</EmptyNote>
       )}
-      {rows.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Workspace</TableHead>
-                <TableHead className="hidden md:table-cell">Sharing policy</TableHead>
-                <TableHead>Guests</TableHead>
-                <TableHead className="hidden lg:table-cell">Who and how</TableHead>
-                <TableHead className="hidden xl:table-cell">Last checked</TableHead>
-                <TableHead className="text-right">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((w) => (
-                <TableRow key={w.workspaceId} data-testid="guest-access-row">
-                  <TableCell>
-                    <span className="block max-w-[16rem] truncate font-medium" title={w.name}>{w.name}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {w.type} · {w.sensitivity}
-                    </span>
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">{w.sharing}</TableCell>
-                  <TableCell>
-                    <GuestSummary w={w} />
-                  </TableCell>
-                  <TableCell className="hidden lg:table-cell">
-                    {w.guests.length === 0 ? (
-                      <span className="text-muted-foreground">—</span>
-                    ) : (
-                      <ul className="flex max-w-md flex-col gap-0.5">
-                        {w.guests.map((g) => (
-                          <li key={g.upn} className="truncate text-xs" title={`${g.name} (${g.upn})`}>
-                            <span className="font-medium text-foreground">{g.name}</span>
-                            <span className="text-muted-foreground"> · {g.access} · {g.via}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </TableCell>
-                  <TableCell className="hidden tabular-nums xl:table-cell">
-                    {w.scannedAt ? formatWhen(w.scannedAt) : 'Never'}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="outline" onClick={() => openWorkspace(w.workspaceId)}>
-                        Open
-                      </Button>
-                      {w.canReview && w.guests.length > 0 && (
-                        <Button size="sm" variant="ghost" className="text-primary" onClick={() => navigate('access-reviews')}>
-                          Review access
-                        </Button>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+      {rows.map((w) => (
+        <WorkspaceGuests
+          key={w.workspaceId}
+          w={w}
+          onAsk={() => setAsking(w)}
+          onRemove={(guest) => setRemoving({ workspace: w, guest })}
+          onReview={() => navigate('access-reviews')}
+          onOpen={() => openWorkspace(w.workspaceId)}
+          onChanged={reload}
+        />
+      ))}
+
+      <ChangeRequestDialog
+        workspaceId={asking?.workspaceId ?? ''}
+        workspaceName={asking?.name ?? ''}
+        mode="guest"
+        owners={[]}
+        approvedDomains={asking?.approvedDomains ?? []}
+        open={asking !== null}
+        onClose={() => setAsking(null)}
+        onDone={reload}
+      />
+      <RemoveGuestDialog target={removing} onClose={() => setRemoving(null)} onDone={reload} />
     </GovernancePage>
   )
 }

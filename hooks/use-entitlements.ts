@@ -92,6 +92,7 @@ const ADMIN_PAGES: Record<string, ModuleId | 'platform'> = {
   templates: 'workspace',
   policies: 'workspace',
   'workspace-registration': 'workspace',
+  'ownership-reconciliation': 'workspace',
   'access-governance': 'workspace',
   'ai-platform-admin': 'agents',
   audit: 'platform',
