@@ -115,7 +115,15 @@ export function useInventoryCounts() {
   return { counts, discoveredAt, refresh }
 }
 
-/** One view's rows, a page at a time; refetched when the view or filters change (search debounced). */
+/** Rows loaded at once: the whole authorised set, so the table holds what its counter says. */
+const AUTO_LOAD_LIMIT = 2000
+const AUTO_PAGE = 100
+
+/**
+ * One view's rows: every page of the person's authorised set is loaded (up to AUTO_LOAD_LIMIT), so the
+ * rows equal the tab's counter; Load more remains only beyond that. Refetched when the view or filters
+ * change (search debounced).
+ */
 export function useInventoryList(view: InventoryView | null, filters: InventoryFilters) {
   const [items, setItems] = useState<InventoryItem[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
@@ -140,10 +148,20 @@ export function useInventoryList(view: InventoryView | null, filters: InventoryF
     const gen = ++generation.current
     setLoading(true)
     setError(null)
-    listMyInventory(view, { ...JSON.parse(key) }, null, controller.signal)
-      .then((page) => {
+    const load = async () => {
+      const f = { ...JSON.parse(key) }
+      let page = await listMyInventory(view, f, null, controller.signal, AUTO_PAGE)
+      let rows = page.items
+      while (page.nextCursor && rows.length < AUTO_LOAD_LIMIT && gen === generation.current) {
+        page = await listMyInventory(view, f, page.nextCursor, controller.signal, AUTO_PAGE)
+        rows = [...rows, ...page.items]
+      }
+      return { page, rows }
+    }
+    load()
+      .then(({ page, rows }) => {
         if (gen !== generation.current) return
-        setItems(page.items)
+        setItems(rows)
         setCursor(page.nextCursor)
         setMembershipResolved(page.membershipResolved)
         setTotal(page.total ?? null)

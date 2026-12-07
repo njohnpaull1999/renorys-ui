@@ -101,9 +101,10 @@ const ADMIN_PAGES: Record<string, ModuleId | 'platform'> = {
 /** RENORYS Administration: the customer's Service Administrators (the API checks each request). */
 const SERVICE_ADMIN_PAGES = ['administration', 'service-management', 'users-access', 'licence-management']
 
-/** A RENORYS Service Administrator (or a platform administrator named in the deployment). */
+/** A RENORYS Service Administrator: an explicit assignment only. Deployment administrators
+ *  (GOVERNANCE_ADMINS, provider level) are not Service Administrators by being listed (the API agrees). */
 export function isServiceAdmin(e: MyEntitlements | null): boolean {
-  return !!e && (e.platformAdmin || !!e.serviceAdmin)
+  return !!e?.serviceAdmin
 }
 
 /** Power Platform governance across the tenant: Environment Governance administrators (the API agrees). */

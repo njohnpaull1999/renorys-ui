@@ -320,7 +320,7 @@ function NotificationsPanel({ data, canManage, onSaved }: { data: LicensingRespo
         <span>
           <span className="font-medium">REN-IT commercial team: </span>
           <span className="text-muted-foreground" data-testid="commercial-recipient">
-            {c.configured ? `set by ${c.controlledBy}` : 'not configured'} · read-only. REN-IT receives only your
+            {c.configured ? `set by ${c.controlledBy}` : `configuration pending (${c.controlledBy})`} · read-only. REN-IT receives only your
             organisation name, the service, licences purchased and used, and the threshold reached.
           </span>
         </span>

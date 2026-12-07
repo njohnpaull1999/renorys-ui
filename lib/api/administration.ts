@@ -157,7 +157,17 @@ export interface LicensingResponse {
   notifications: {
     thresholds: { percent: number; label: string; customer: boolean; commercial: boolean }[]
     customerRecipients: number
-    commercial: { enabled: boolean; configured: boolean; recipientCount: number; thresholds: number[]; delivery: string; controlledBy: string }
+    commercial: {
+      enabled: boolean
+      configured: boolean
+      /** 'pending' until REN-IT supplies a valid recipient (a deployment secret). */
+      configuration: 'configured' | 'pending'
+      recipientCount: number
+      rejectedRecipients: number
+      thresholds: number[]
+      delivery: string
+      controlledBy: string
+    }
     canManage: boolean
   }
 }

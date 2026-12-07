@@ -11,6 +11,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 const GOV = 'gov.admin@cloudaventa.onmicrosoft.com'
 const TOM = 'tom.beckett@cloudaventa.onmicrosoft.com'
+const ELEANOR = 'eleanor.vance@cloudaventa.onmicrosoft.com'
 const API = process.env.API_URL ?? 'http://localhost:8000'
 const SHOTS = process.env.SHOTS_DIR ?? 'test-results/administration'
 const as = (upn: string) => ({ 'x-polaris-user': upn })
@@ -41,6 +42,14 @@ test.describe.serial('RENORYS Administration', () => {
   test.beforeAll(async ({ request }) => {
     id = await userId(request, 'tom.beckett')
     hannah = await userId(request, 'hannah')
+    // A deployment administrator (GOVERNANCE_ADMINS) isn't a Service Administrator by being listed:
+    // gov.admin is appointed explicitly, by a licensing administrator (409 if already appointed).
+    const appoint = await request.post(`${API}/api/v1/identity/assignments/batch`, {
+      headers: as(ELEANOR),
+      data: { roles: [{ roleId: 'builtin:service-administrator', scope: 'tenant' }],
+              principals: [{ type: 'user', id: await userId(request, 'gov.admin') }], justification: 'e2e: administration' },
+    })
+    expect([201, 409], await appoint.text()).toContain(appoint.status())
     await clearUser(request, id)
     await clearUser(request, hannah)
     // Enforcement needs someone with a module first (its safety check): Hannah, for the run.
