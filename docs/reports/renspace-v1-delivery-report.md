@@ -1,6 +1,6 @@
 # RenSpace V1: consolidated delivery report
 
-**Date:** 7 December 2026 · **Branch:** `feature/renspace-v1` (not merged, not pushed) · **UAT version:** `{{UAT_TAG}}`
+**Date:** 7 December 2026 · **Branch:** `feature/renspace-v1` (not merged, not pushed) · **UAT version:** `4c3cff3`
 
 **Status: Implemented — Pending UAT Acceptance.** Nothing in this report is production-ready.
 Production was not changed, and production deployment is not authorised.
@@ -72,9 +72,9 @@ this work, so every signed-in check is "Pending: checklist section N".
 
 | Suite | Result |
 |---|---|
-| API (`pytest`) | **{{API_PASS}} passed, 27 skipped** |
-| The 27 skipped, run against a throwaway local Postgres | **{{PG_RESULT}}** |
-| Browser (Playwright, both themes) | **{{E2E_RESULT}}** |
+| API (`pytest`) | **1331 passed, 27 skipped** |
+| The 27 skipped, run against a throwaway local Postgres | **27 passed** |
+| Browser (Playwright, both themes) | **70 tests: 68 passed, 2 skipped (explained below)** |
 | Type check | Clean |
 | Design-system check | 2 findings, both in `components/shared/restore-jobs.tsx`, both older than RenSpace |
 
@@ -88,7 +88,7 @@ All 27 skip for one reason: they need a PostgreSQL database, and the default run
 | `test_inventory_pg.py` | 1 | Postgres inventory gives the same answers as the in-memory one, including who can see which site | **Yes:** per-person visibility |
 | `test_directory_pg.py` | 1 | Postgres directory index matches the in-memory one | Indirectly: identity lookups |
 
-They were run locally against a throwaway database with the schema at head: {{PG_RESULT}}. So these controls are
+They were run locally against a throwaway database with the schema at head: all 27 passed. So these controls are
 verified on local Postgres. They are **not** verified against the UAT database, and nothing was run against it.
 
 ### The 2 skipped browser tests
@@ -159,8 +159,8 @@ verified on local Postgres. They are **not** verified against the UAT database, 
 | | |
 |---|---|
 | Mechanism | `deploy/uat/deploy-uat-image.sh` (image only) |
-| Version | `{{UAT_TAG}}` |
-| Health | {{UAT_HEALTH}} |
+| Version | `4c3cff3` |
+| Health | `status: ok`, `storage: postgres`, `databaseReady: true`, `graphConfigured: true`, `authMode: required` |
 | Without a token | API returns 401 |
 | Settings and secrets | Unchanged: same names before and after. None of the ownership settings is set |
 | Rollback | `deploy/uat/deploy-uat-image.sh 91d1072` (or `552fac8`) |

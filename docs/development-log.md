@@ -279,6 +279,45 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-07 · RenSpace V1, Part 2: outstanding implementation and UAT acceptance (`b3617cf` to `4c3cff3`)
+
+- **Why:** the owner's "Outstanding Implementation and UAT Acceptance" instruction, saved verbatim as Part 2 of `docs/specs/RENSPACE-V1-SPECIFICATION.md` (`8919003`). Status of everything below: **Implemented — Pending UAT Acceptance.** Not production-ready.
+- **Navigation and labels (`b3617cf`):**
+  - Migrations and Archive & Restore are back where they were before RenSpace, under their "Operations" heading.
+  - Administration now says "RenSpace" for the service and its roles. Display names only: role ids, entitlement ids, routes, tables and assignments are untouched.
+  - **Rejected:** renaming the identifiers. They are commercial and contractual keys, and the instruction says to keep them.
+- **Ownership and guest changes by request and approval (`8748895`, `385f711`):**
+  - One service, `workspace_change_service.py`, for add, replace, remove and transfer of Business Owners and for adding or removing a guest. It reuses the approval engine and the approval-authority policy.
+  - Nothing is applied until the last approval; the workspace is re-checked at that moment.
+  - The requester, the person being added or removed, and the person being replaced can't approve. With no one else left it goes to a delegated Workspace Approver, or is refused at submission.
+  - Direct owner grants and revocations through the access panel are closed, and refusals are audited.
+  - The administrator exception exists but is off (`RENORYS_ADMIN_OWNERSHIP_CHANGES`).
+  - Guest requests are for guests already in the directory. RENORYS never invites and never changes a sharing setting.
+  - Guest removal applies at once: it only reduces access, and waiting for approval would leave an unwanted guest in place.
+  - **Rejected:** a separate approval mechanism for ownership (a second engine to secure and audit); letting an administrator approve by default (business approval belongs to owners; administrators have the audited exception); inventing an extra approval stage for Confidential guest requests (not in the configured policy, so removed).
+  - **Known consequence:** a workspace with one owner and no delegated approver can't change its owner. Owner decision D2.
+- **Access reviews (`694506c`):** a review now asks for a decision on each kind of access present, and lists what it can't review with the reason. Completion is refused while a mandatory decision is missing.
+  - **Rejected:** hiding kinds RENORYS can't read. The instruction says not to exclude them silently.
+- **Ownership preview, rollback, standalone assessment, administrator page (`439d8ca`, `385f711`):**
+  - Preview changes nothing and shows the rollback actions. Each run stores its steps and the state before it; rollback restores Business Owners' native ownership before removing the technical identity.
+  - Standalone sites get an assessment only. They are not treated as group-connected.
+  - **Rejected:** bulk or scheduled reconciliation (too much blast radius before a single live run has been proven).
+- **Enforcement stays off everywhere.** The Microsoft 365 validation plan is written in `docs/design/renspace-ownership.md` and has not been run: it needs the UAT technical identity and test workspaces from the owner.
+- **Old UAT deployment script (`731840f`):**
+  - `deploy/uat/deploy-uat.sh` reads production secrets. Recorded as a high-severity finding in `docs/security/credential-rotation-procedure.md`, section 7, with a retirement proposal.
+  - It now refuses to run unless `RENORYS_UAT_ALLOW_PRODUCTION_SECRET_READ=owner-approved`.
+  - **Rejected:** deleting it now (it is the only way to rebuild UAT's settings until UAT-only credentials exist); rewriting it to read UAT-only credentials (they don't exist yet, and creating them needs approval).
+  - The guard is not an access control. The control is removing UAT deployers' right to read production settings (R-2).
+- **Scale (`731840f`):** with 30,000 registered workspaces an administrator's Guest Access answer was 13.5 MB. It is now bounded to 100 workspaces with a server-side search; the totals still cover everything.
+  - **Rejected:** paging in the browser only (the answer would still be 13.5 MB).
+- **Teams channels:** assessed and documented. Private and shared channel owners are not read or changed; adding that needs new Graph permissions and approval.
+- **Follow-ups:**
+  - Owner: D1 technical identity and test workspaces; D2 single-owner workspaces; D3 retirement of the old script; D4 standalone sites and channels.
+  - Audit refusals made by the shared entitlement guard (today 403 without an audit entry; in a frozen area).
+  - Cache or count the administrator's landing figures before production (1.5 s at 30,000 registered workspaces, in memory).
+  - Run the 27 Postgres-only tests in CI.
+  - `tests/test_repositories.py` still needs Postgres to run; the live external-collaboration browser test remains opt-in and unrun.
+
 ### 2026-12-07 · RenSpace V1: branding and navigation, landing page, ownership model, requests and reviews (`8fff5e0`, `25da678`, `e5d34a0`)
 
 - **Why:** the RenSpace V1 specification (`docs/specs/RENSPACE-V1-SPECIFICATION.md`). RenSpace is the customer-facing name of the workspace governance service inside RENORYS; not a new platform, database or licence.
@@ -7631,6 +7670,38 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-07 · RenSpace V1, Part 2: outstanding implementation, UAT rollback drill, deployed to UAT (`4c3cff3`)
+
+**Prompt:** "RenSpace V1 — Outstanding Implementation and UAT Acceptance": continue from UAT `91d1072` on `feature/renspace-v1`; 18 sections; deploy to UAT with the isolated mechanism; no production change; no global ownership enforcement; consolidated report with screenshots.
+
+- **Specification:** Part 2 saved verbatim in `docs/specs/RENSPACE-V1-SPECIFICATION.md` (`8919003`); status note added at the top.
+- **Code, committed locally on `feature/renspace-v1` (nothing pushed, nothing merged):**
+  - `b3617cf` stage 5: previous navigation hierarchy restored; RenSpace display labels in Administration.
+  - `8748895` stage 6: `workspace_change_service.py` and routes; direct owner changes closed; `RENORYS_ADMIN_OWNERSHIP_CHANGES` (default off).
+  - `694506c` stage 7: `review_scope_service.py`; review decisions; changes in My Requests, Approvals, Guest Access; guest expiry lapse in the reconcile loop.
+  - `439d8ca` stage 8: ownership preview, run records, rollback, standalone assessment, administrator routes.
+  - `385f711` stage 9: UI for change requests, Guest Access, review decisions, Ownership Reconciliation; `e2e/tests/renspace-governed-changes.spec.ts`.
+  - `731840f` stage 10: guard on `deploy/uat/deploy-uat.sh`; bounded Guest Access; security finding; ownership design document; UAT README.
+  - `4c3cff3` stage 11: notification visibility test; `e2e/tests/renspace-evidence.spec.ts` (opt-in, `EVIDENCE=1`) and its exclusion from the default suite; acceptance checklist; register; delivery report and screenshots; this log.
+- **Tests (final tree):**
+  - API: 1331 passed, 27 skipped.
+  - The 27 skipped, against a throwaway local Postgres database (`renorys_skiptest` in the local `polaris-bench` container, created and dropped by the run): 27 passed.
+  - Browser: 70 tests: 68 passed, 2 skipped (explained below).
+  - Type check clean. Design check: 2 findings, both in `components/shared/restore-jobs.tsx`, older than this work.
+  - Scale check: `renspace_scale.py` (scratch, not committed) with 30,000 registered workspaces in memory; figures in the delivery report.
+- **Failures and corrections along the way:**
+  - A command that would have run `deploy/uat/deploy-uat.sh` to demonstrate its new refusal was blocked by the session's safety classifier before anything ran. The guard was then checked by reading it and with `bash -n` only. **The script was never executed.**
+  - One browser test failed in the first full run because a page was edited while the suite was running (hot reload). It passed on re-run and in the final full run.
+  - The first evidence run asserted the wrong sidebar labels and the wrong landing view id; corrected. Classic sidebar pictures were retaken in a taller window so the whole navigation fits.
+  - New test for the bounded guest list assumed seed guests that the fixture doesn't have; rewritten.
+- **Azure (UAT only), account `CloudAventa@CloudAventa.onmicrosoft.com`, subscription "Subscription Polaris":**
+  - Read: image names, revision names, setting **names** and secret **names** of `ca-renorys-uat-api` and `ca-renorys-uat-web`; registry tags. No value of any secret or setting was read.
+  - **Rollback drill** with `deploy/uat/deploy-uat-image.sh`: `91d1072` → `552fac8` (22:00 to 22:02 UTC; revisions `ca-renorys-uat-api--0000018`, `ca-renorys-uat-web--0000016`) → `91d1072` (22:02 to 22:04 UTC; revisions `--0000019`, `--0000017`). After each: `/health` ok with `databaseReady`, `graphConfigured`, `authMode: required`; web 200; API 401 without a token; setting names and secret names identical. Signed-in behaviour was not checked.
+  - **Deployment:** `bash deploy/uat/deploy-uat-image.sh 4c3cff3`, 22:28 to 22:34 UTC. Images `renorys-uat-api:4c3cff3` and `renorys-uat-web:4c3cff3`; revisions `ca-renorys-uat-api--0000020`, `ca-renorys-uat-web--0000018`. Validated without signing in: `/health` ok (`databaseReady`, `graphConfigured`, `authMode: required`); web 200; seven RenSpace API paths, including the new ones and one with a forged identity header, all 401; setting names and secret names identical to before; none of the ownership settings present. Rollback: the same script with `91d1072`.
+- **Not done, by instruction:** no production resource read for secrets or changed; no credential rotated; no Microsoft 365 object created or changed; ownership enforcement not enabled anywhere; nothing published in Teams; MFA not bypassed (no signed-in UAT check was made).
+- **Local only:** entitlement enforcement was switched on and off, and one demo person given and stripped of roles, by the evidence spec against the local database. Left off and cleared.
+- **Secrets:** none read, printed or written. API start-up output was passed through a filter that redacts connection strings.
+
 ### 2026-12-07 · RenSpace V1: specification received; stages 1 to 4 implemented; deployed to UAT (`91d1072`)
 
 Prompt: the RenSpace V1 specification (sections 2 to 14; section 14 cut off at "Where supported, review:"), with authorisation to implement, test and deploy to UAT, not production. Every action:
