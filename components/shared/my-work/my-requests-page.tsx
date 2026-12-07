@@ -49,6 +49,21 @@ const moduleName: Record<WorkItem['module'], string> = {
   migration: 'Migration',
 }
 
+/** What the request is waiting for, in words (never the status colour alone). */
+function pendingAction(i: WorkItem, approvals: boolean): string {
+  if (approvals) return i.canDecide ? 'Your decision' : 'Nothing from you'
+  switch (i.status) {
+    case 'Draft': return 'Not submitted yet'
+    case 'Awaiting Approval': return 'Waiting for a decision'
+    case 'More Information Requested': return 'Your answer is needed'
+    case 'Blocked': return 'Open it to see what is blocking'
+    case 'Approved':
+    case 'Provisioning': return 'Being set up'
+    case 'Failed': return 'Open it to retry or close'
+    default: return 'None'
+  }
+}
+
 function WorkTable({ items, navigate, approvals }: { items: WorkItem[]; navigate: Navigate; approvals: boolean }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
@@ -56,8 +71,10 @@ function WorkTable({ items, navigate, approvals }: { items: WorkItem[]; navigate
         <TableHeader>
           <TableRow>
             <TableHead>Request</TableHead>
-            <TableHead className="hidden sm:table-cell">Module</TableHead>
+            <TableHead className="hidden sm:table-cell">Service</TableHead>
+            <TableHead className="hidden xl:table-cell">Submitted</TableHead>
             <TableHead>Status</TableHead>
+            <TableHead className="hidden lg:table-cell">Pending action</TableHead>
             {approvals && <TableHead className="hidden md:table-cell">Requested by</TableHead>}
             <TableHead className="hidden md:table-cell">Updated</TableHead>
             <TableHead className="text-right">
@@ -79,6 +96,7 @@ function WorkTable({ items, navigate, approvals }: { items: WorkItem[]; navigate
                 </span>
               </TableCell>
               <TableCell className="hidden sm:table-cell">{moduleName[i.module] ?? i.module}</TableCell>
+              <TableCell className="hidden tabular-nums xl:table-cell">{formatWhen(i.createdAt, false)}</TableCell>
               <TableCell>
                 {i.moduleStatus !== i.status ? (
                   <WithTip tip={`${moduleName[i.module]}: ${i.moduleStatus}`}>
@@ -87,6 +105,9 @@ function WorkTable({ items, navigate, approvals }: { items: WorkItem[]; navigate
                 ) : (
                   <StatusIndicator tone={tone[i.status] ?? 'neutral'}>{i.status}</StatusIndicator>
                 )}
+              </TableCell>
+              <TableCell className="hidden text-[13px] text-muted-foreground lg:table-cell" data-testid="pending-action">
+                {pendingAction(i, approvals)}
               </TableCell>
               {approvals && <TableCell className="hidden md:table-cell">{shortUpn(i.requester)}</TableCell>}
               <TableCell className="hidden tabular-nums md:table-cell">{formatWhen(i.updatedAt)}</TableCell>

@@ -308,7 +308,9 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Workspace</TableHead>
+                <TableHead className="hidden lg:table-cell">Classification</TableHead>
                 <TableHead>Why it needs review</TableHead>
+                <TableHead className="hidden md:table-cell">Review due</TableHead>
                 <TableHead>Risk</TableHead>
                 <TableHead className="hidden md:table-cell">Last review</TableHead>
                 <TableHead className="text-right">Action</TableHead>
@@ -329,6 +331,7 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
                       {r.workspaceName} · <WithTip tip={r.owners.join(', ') || 'No owner'}>{shortUpn(r.owners[0])}</WithTip>
                     </span>
                   </TableCell>
+                  <TableCell className="hidden lg:table-cell" data-testid="review-classification">{r.sensitivity}</TableCell>
                   <TableCell className="max-w-sm whitespace-normal">
                     <ul className="flex flex-col gap-0.5 text-sm">
                       {r.reasons.map((reason) => (
@@ -337,6 +340,21 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
                     </ul>
                     {r.uniquePermissions == null && (
                       <span className="text-xs text-muted-foreground">Not scanned yet</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell" data-testid="review-due">
+                    {r.certificationDue ? (
+                      <>
+                        <span className="block tabular-nums">{formatWhen(r.certificationDue, false)}</span>
+                        {/* In words as well as colour. */}
+                        {r.certificationDays != null && r.certificationDays < 0 && (
+                          <span className="block text-xs font-medium text-destructive">
+                            Overdue by {-r.certificationDays} day{r.certificationDays === -1 ? '' : 's'}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">Not scheduled</span>
                     )}
                   </TableCell>
                   <TableCell>

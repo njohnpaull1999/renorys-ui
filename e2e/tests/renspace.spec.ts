@@ -130,6 +130,24 @@ for (const theme of ['modern', 'classic'] as const) {
       await page.screenshot({ path: `${SHOTS}/${theme}-ownership.png` })
     })
 
+    test('My Requests says what each request is waiting for; Access Reviews shows classification and due date', async ({ page }) => {
+      await openAs(page, ELEANOR, theme, 'my-requests')
+      const requests = page.getByTestId('my-requests-page')
+      await expect(requests).toBeVisible()
+      for (const column of ['Request', 'Service', 'Submitted', 'Status', 'Pending action', 'Updated']) {
+        await expect(requests.getByRole('columnheader', { name: column, exact: true })).toBeVisible()
+      }
+      await expect(requests.getByTestId('pending-action').first()).not.toBeEmpty()
+
+      await page.goto('/?view=access-reviews')
+      await expect(page.getByRole('columnheader', { name: 'Classification' })).toBeVisible()
+      await expect(page.getByRole('columnheader', { name: 'Review due' })).toBeVisible()
+      const row = page.getByTestId('access-review-row').first()
+      await expect(row.getByTestId('review-classification')).toHaveText(/Internal|Confidential|Public/)
+      await expect(row.getByTestId('review-due')).not.toBeEmpty()
+      await page.screenshot({ path: `${SHOTS}/${theme}-access-reviews.png` })
+    })
+
     test('existing deep links still open, and RenSpace’s colours stay off Administration', async ({ page }) => {
       await openAs(page, ELEANOR, theme, 'my-workspaces')
       await expect(page.getByTestId('my-workspaces-panel')).toBeVisible()

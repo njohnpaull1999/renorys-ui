@@ -841,7 +841,8 @@ function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDone: () 
           {item.stages.find((s) => s.current)?.label ?? ''} · {approverText(item)}
         </p>
         {item.canDecide ? (
-          <div className="flex gap-2">
+          // Wraps on a narrow screen: the three decisions never run off the card.
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => setDialog('info')}>
               <MessageCircleQuestion className="size-4" /> Ask for information
             </Button>
