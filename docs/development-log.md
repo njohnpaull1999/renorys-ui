@@ -279,6 +279,30 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-07 · SaaS Administration V1: security review fixes (`53baebb`)
+
+- **Why:** the user asked for every outstanding security investigation to be completed before manual acceptance. An independent review of `e27d0b1..3c5dbce` found the following, and each was confirmed in the code.
+- **High: saving reveals a person to anyone.** `PUT /administration/principals/{kind}/{id}` had no administration check of its own. With no change in the body it returned the person's full detail: department, roles, assignment ids and effective access. That worked for any signed-in user.
+  - **Fix:** the route and `user_access_service.save` now call `require_service_admin` before reading anyone. Someone without the right also no longer gets the 409 confirmation text.
+- **Medium: an RBAC Administrator could use Users & Access.** Saving relied on `rbac_service`'s own authority, so a tenant RBAC Administrator could switch services on, which allocates licences. Reads also admitted anyone holding `platform.identity.view` at any scope, including the exports and directory search.
+  - **Fix:** every administration route needs a Service Administrator. The only exception is the administration audit, which also admits a *tenant-wide* Auditor.
+  - **Rejected:** keeping Auditor read access to the users list and exports. The specification restricts RENORYS Administration to Service Administrators.
+  - The UI already showed these pages only to Service Administrators, so no UI change was needed.
+- **Medium: CSV formula injection.** Names come from Entra ID. Export cells starting `= + - @ tab CR` are now prefixed with `'`.
+- **Medium: the last Service Administrator could be lost in a race.** Two administrators removing each other at the same time could both succeed.
+  - **Fix:** a Service Administrator removal now runs under one lock: re-read the assignment, check authority, check it isn't the last one, delete.
+  - **Limit:** the lock is per process. UAT runs a single API replica. Several replicas would need a database-level guard, which is a follow-up.
+- **Low: a refused save wasn't atomic.** It added roles before finding that the remove of the last administrator was refused. The last-administrator check now runs before anything is saved.
+- **Low: bootstrap with no tenant configured.** It now fails closed ("tenant unknown") instead of skipping the tenant check.
+- **Low: commercial confidentiality.**
+  - The message no longer carries subscription status or renewal date, matching the documented fields (organisation, service, purchased, used, threshold).
+  - Delivery failures record only the error kind. The provider's text can name recipients, and customers can read this audit.
+- **Left for the owner** (recorded in the remediation plan and the report):
+  - `GOVERNANCE_ADMINS` counts as Service Administrator, which combines provider and customer privileges if provider staff are listed there.
+  - A Service Administrator can give themselves service access.
+- **Tests:** 8 new API tests in `SecurityReviewTests` and `CommercialConfidentialityTests` (`test_user_access.py`), plus a bootstrap test in `test_service_admin.py`. No existing assertion was changed.
+- **Production remediation plan:** `docs/reports/production-security-remediation-plan.md`. Each step needs approval, and nothing was done in production.
+
 ### 2026-12-07 · SaaS Administration V1: Service Administrator, service activation, Users & Access, Licensing, licence notifications
 
 - **Why:** the user's "Final SaaS Administration Implementation Specification" (stages 1–6), after a UAT report that John Smith (a new directory user with no RENORYS role) could use every module.
@@ -7529,6 +7553,43 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-07 · Independent execution, deferred manual acceptance: security review, fixes, UAT deploy `53baebb`
+
+Prompt: complete every outstanding correction, security investigation and regression check that can safely be done, deploy to UAT only, and report back. Manual acceptance and production stay unapproved until the user confirms. Every action:
+
+- **Security review:** an independent reviewer read `git diff e27d0b1..3c5dbce`, read-only. It reported 9 findings, all confirmed in the code. 7 were fixed (see Decisions, "security review fixes"), and 2 are left as owner decisions.
+- **Code (commit `53baebb`, local):**
+  - `administration.py`, `user_access_service.py`, `rbac_service.py`, `service_admin_service.py`, `licence_monitor.py`;
+  - tests in `test_user_access.py` and `test_service_admin.py`;
+  - `e2e/tests/administration.spec.ts`: Users & Access and the user panel, both themes;
+  - `docs/reports/production-security-remediation-plan.md`.
+- **Tests:**
+  - **API:** 1238 passed, 26 skipped (13 more than before; no existing assertion changed). The 45 administration tests pass.
+  - **e2e `administration.spec.ts`:** 5 passed.
+  - **Regression specs:** 28 of 30 passed in the combined run.
+    - `find-access` failed once in the combined run, then passed 5 of 5 on its own.
+    - `my-workspaces`: 2 failures, both caused by local test data and existing behaviour, not by this change:
+      - "a site just created is in Sites I Own at once" is an existing race. `workspace_service._execute` saves the request as Completed before the workspace and its inventory entry exist. Reproduced directly against the API on the pre-SaaS code (`e27d0b1`, run from a temporary worktree, since removed). Left for a separate change to the provisioning path.
+      - "every counter is its rows": my 4 probe workspaces, with Amara as second owner, took her to 51 sites in the long-lived local `renorys_e2e` database. The list pages at 50, with Load more, and the spec assumes a single page. Test data growth; the test was not changed.
+  - `tsc` clean.
+- **Local:** stopped and restarted my own local API on port 8000 three times: to load the fixes, to run the `e27d0b1` comparison, and to return to the current code.
+- **UAT backup:** `C:\Users\renjp\RENORYS-UAT-backups\uat-20261207\renorys_uat-20261207-pre-security-fixes.dump` (`pg_dump -Fc`, Alembic `0025`). No migration was needed.
+- **UAT deploy:** `bash deploy/uat/deploy-uat.sh 53baebb` (ACR runs db4b and db4c). API revision `ca-renorys-uat-api--0000015`, web `ca-renorys-uat-web--0000013`, both `:53baebb`. No settings changed.
+- **UAT checks:**
+  - `/health` ok and web 200.
+  - Every administration route returns 401 to unauthenticated callers, including PUT, and to a header-only identity.
+  - **In-process with UAT's settings** (`uat/saas_validate.py read`, `uat/sec_validate.py`):
+    - Cloud Aventa is the only Service Administrator. Enforcement is on and all five services are ON.
+    - jp.krish (2) and nithish (4) assignments are unchanged. John Smith and Arjun Patel have no access.
+    - John Smith and Arjun Patel are refused saving, both with no change and when removing an administrator, before any confirmation. This wrote 4 "refused privileged operation" audit events in UAT.
+    - Cloud Aventa removing itself asks for confirmation and changed nothing.
+- **Production (read-only):** the image is still `polaris-api-func:addaf626…` and `/health` ok. `/administration/services` returns 404, since the route doesn't exist there. Nothing was changed.
+- **Incident: credentials printed to this session's output.**
+  - A malformed shell command (an `export` with no arguments) printed the environment after `uat/env.sh` had loaded it into memory. That included the UAT `DATABASE_URL` (Neon owner credential), `AZURE_CLIENT_SECRET` and a local session token.
+  - The values went only into this session's output and local transcript. They were not written to Git, logs, reports or any external service.
+  - Reported to the user with a recommendation to rotate. The Neon owner and the app registration secret are shared with production, so rotation is the owner's decision.
+- **Not done:** no production change; no Microsoft 365, Entra or app-setting change; no change to approved UI designs or service activation settings.
+
 ### 2026-12-07 · SaaS Administration V1 (unattended run): stages 1–6, deployed to UAT `d7e56a5`
 
 The user's final SaaS Administration specification, to implement and test in UAT only, with production unchanged. Every action:
