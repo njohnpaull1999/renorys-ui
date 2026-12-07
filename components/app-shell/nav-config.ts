@@ -64,7 +64,7 @@ export interface NavSubItem {
 }
 
 /** Which Microsoft 365 product mark a group shows beside its name. */
-export type NavGroupMark = 'renspace' | 'operations' | 'environments' | 'agents' | 'administration' | 'training'
+export type NavGroupMark = 'renspace' | 'workspaces' | 'environments' | 'agents' | 'administration' | 'training'
 
 export interface NavGroup {
   id: string
@@ -76,6 +76,9 @@ export interface NavGroup {
   /** The group's own page: its header opens it (RenSpace opens the landing page),
    *  so there is no "Home" entry underneath. */
   home?: string
+  /** What the group is called and marked for someone who can't open its own page
+   *  (no RenSpace) but is entitled to other services listed in it. */
+  fallback?: { label: string; mark: NavGroupMark }
   items: NavItem[]
 }
 
@@ -92,6 +95,8 @@ export const navGroups: NavGroup[] = [
     collapsible: true,
     mark: 'renspace',
     home: RENSPACE_HOME,
+    // Before RenSpace this group was "Workspaces"; it still is for someone without RenSpace.
+    fallback: { label: 'Workspaces', mark: 'workspaces' },
     items: [
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: FolderPlus },
@@ -100,32 +105,26 @@ export const navGroups: NavGroup[] = [
       { id: 'approvals', label: 'Approvals', icon: I.approval, metricId: 'm-approvals', capability: 'approvals' },
       { id: 'access-reviews', label: 'Access Reviews', icon: UserCheck, metricId: 'm-reviews', capability: 'accessReviews' },
       { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestAccess' },
+      // Migration and Archive & Restore are RENORYS services of their own, entitled separately.
+      // They keep the place and the "Operations" heading they had before RenSpace (Part 2, section 4).
+      {
+        id: 'migrations',
+        label: 'Migrations',
+        icon: I.migration,
+        heading: 'Operations',
+        children: [
+          { id: 'migrations', label: 'New Migration' },
+          { id: 'migration-assessment', label: 'Pre-Migration Assessment' },
+          { id: 'migration-history', label: 'Migration History' },
+          { id: 'rot-detection', label: 'ROT Detection' },
+        ],
+      },
+      { id: 'archive-restore', label: 'Archive & Restore', icon: AzureStorageArt },
       // Existing governance pages, kept where their links and badges already point.
       { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage, heading: 'Governance' },
       { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
       { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true },
       { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
-    ],
-  },
-  {
-    // Migration and Archive & Restore are RENORYS services of their own, not part of RenSpace.
-    id: 'operations',
-    label: 'Operations',
-    collapsible: true,
-    mark: 'operations',
-    items: [
-      {
-        id: 'migrations',
-        label: 'Migrations',
-        icon: I.migration,
-        children: [
-          { id: 'migrations', label: 'New Migration' },
-          { id: 'migration-assessment', label: 'Pre-Migration Assessment' },
-          { id: 'rot-detection', label: 'AI-Driven ROT Detection' },
-          { id: 'migration-history', label: 'Migration History' },
-        ],
-      },
-      { id: 'archive-restore', label: 'Archive & Restore', icon: AzureStorageArt },
     ],
   },
   {
@@ -195,7 +194,7 @@ export const navGroups: NavGroup[] = [
       { id: 'users-access', label: 'Users & Access', icon: UsersRound },
       { id: 'licence-management', label: 'Licensing', icon: CreditCard },
       { id: 'audit', label: 'Audit', icon: I.audit },
-      { id: 'templates', label: 'Templates', icon: I.template, heading: 'Workspace Governance' }, // Administration keeps the entitlement's name
+      { id: 'templates', label: 'Templates', icon: I.template, heading: 'RenSpace' },
       { id: 'policies', label: 'Policies', icon: I.policy },
       { id: 'workspace-registration', label: 'Workspace Registration', icon: FolderPlus },
       { id: 'access-governance', label: 'Access Governance', icon: I.accessGovernance },

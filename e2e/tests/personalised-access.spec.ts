@@ -116,11 +116,6 @@ test.describe.serial('personalised access under enforcement', () => {
         for (const g of ['Power Platform', 'AI & Agents', 'Administration']) await expect(nav, g).not.toContainText(g)
       }
       await expect(nav).toContainText('Find & Request Access')
-      if (theme === 'modern') {
-        // Migrations sits in Operations since RenSpace V1; one group is open at a time.
-        const ops = nav.getByTestId('nav-group-operations')
-        if ((await ops.getAttribute('aria-expanded')) !== 'true') await ops.click()
-      }
       await expect(nav).toContainText('Migrations')
       for (const hidden of ['Archive & Restore', 'AI Document Generator', 'Copilot', 'Create Environment', 'Create Agent',
                             'Templates', 'Policies', 'Identity, Roles & Licensing']) {

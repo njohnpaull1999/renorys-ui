@@ -40,7 +40,7 @@ test.describe('workspace registration', () => {
       await as(page, GOV)
       await page.goto('/?view=workspace-registration')
       await expect(page.getByRole('heading', { level: 1, name: 'Workspace Registration' })).toBeVisible()
-      await expect(page.getByTestId('registration-stats')).toContainText('In Workspace Governance')
+      await expect(page.getByTestId('registration-stats')).toContainText('In RenSpace')
 
       // Validation: a site that doesn't exist is reported, nothing is added.
       await page.getByTestId('registration-ref').fill('https://cloudaventa.sharepoint.com/sites/NoSuchSite')

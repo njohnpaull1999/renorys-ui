@@ -263,7 +263,7 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
       <div className="flex flex-col gap-1">
         <h1 className="text-[26px] leading-8 font-semibold tracking-tight text-foreground">Workspace Registration</h1>
         <p className="text-sm text-muted-foreground">
-          Add existing SharePoint sites and Teams to Workspace Governance. Workspaces created through RENORYS are
+          Add existing SharePoint sites and Teams to RenSpace. Workspaces created through RENORYS are
           included automatically.
         </p>
       </div>
@@ -277,7 +277,7 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
       {denied && (
         <Alert data-testid="registration-denied">
           <AlertTitle>Administrators only</AlertTitle>
-          <AlertDescription>Only a Workspace Governance administrator can register workspaces.</AlertDescription>
+          <AlertDescription>Only a RenSpace administrator can register workspaces.</AlertDescription>
         </Alert>
       )}
       {error && (
@@ -289,7 +289,7 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
       {!denied && isApiConfigured && (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="registration-stats">
-            <Stat label="In Workspace Governance" value={stats ? stats.sites.toLocaleString() : '—'} hint="Registered workspaces" />
+            <Stat label="In RenSpace" value={stats ? stats.sites.toLocaleString() : '—'} hint="Registered workspaces" />
             <Stat label="Managed by RENORYS" value={stats ? stats.managed.toLocaleString() : '—'} hint="Created or governed" />
             <Stat
               label="Added by administrators"

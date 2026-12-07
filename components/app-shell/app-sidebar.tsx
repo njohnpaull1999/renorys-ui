@@ -211,7 +211,7 @@ export function AppSidebar({
 
 /** The Microsoft 365 product mark beside a group name. */
 const GROUP_ART: Record<Exclude<NavGroupMark, 'administration' | 'renspace'>, BrandArt> = {
-  operations: 'migration',
+  workspaces: 'sharepoint-365',
   environments: 'power-platform',
   agents: 'ai-agent',
   training: 'knowledge',

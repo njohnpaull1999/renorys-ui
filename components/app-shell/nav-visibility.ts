@@ -1,4 +1,4 @@
-import { canSeePage } from '@/hooks/use-entitlements'
+import { canSeePage, moduleOfPage } from '@/hooks/use-entitlements'
 import { hasCapability, type NavCapability } from '@/hooks/use-renspace'
 import type { MyEntitlements } from '@/lib/api/entitlements'
 import type { RenSpaceSummary } from '@/lib/api/renspace'
@@ -12,6 +12,9 @@ interface Item {
 interface Group<I extends Item> {
   id: string
   home?: string
+  label?: string
+  mark?: unknown
+  fallback?: { label: string; mark: unknown }
   items: I[]
 }
 
@@ -20,10 +23,9 @@ interface Group<I extends Item> {
  * that their entitlements allow and, for Approvals, Access Reviews and Guest
  * Access, that they hold the responsibility for.
  *
- * A group with a page of its own (RenSpace) is offered only with that page.
- * Someone without the service still has requests in other services, so the
- * entries left over (My Requests) move up beside Home instead of sitting
- * under a RenSpace header that would open a page they can't use.
+ * A group with a page of its own (RenSpace) carries that name only for someone
+ * who has the service. Without it, My Requests moves up beside Home, and any
+ * other service's entries stay in the group under its earlier name.
  */
 export function visibleGroups<I extends Item, G extends Group<I>>(
   groups: G[],
@@ -37,7 +39,15 @@ export function visibleGroups<I extends Item, G extends Group<I>>(
       (i) => canSeePage(i.id, entitlements) && hasCapability(renspace, i.capability),
     )
     if (group.home && !canSeePage(group.home, entitlements)) {
-      orphans.push(...items.map((i) => ({ ...i, heading: undefined })))
+      // Entries that belong to no service (My Requests) move beside Home. Other services'
+      // entries (Migration, Archive & Restore) stay where they were, under the group's
+      // earlier name, without a header that opens a page the person can't use.
+      const shared = items.filter((i) => moduleOfPage(i.id) === null)
+      const others = items.filter((i) => moduleOfPage(i.id) !== null)
+      orphans.push(...shared.map((i) => ({ ...i, heading: undefined })))
+      if (others.length > 0 && group.fallback) {
+        out.push({ ...group, home: undefined, label: group.fallback.label, mark: group.fallback.mark, items: others })
+      }
       continue
     }
     if (items.length > 0 || group.home) out.push({ ...group, items })

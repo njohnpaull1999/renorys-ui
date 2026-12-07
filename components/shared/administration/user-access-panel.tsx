@@ -242,7 +242,7 @@ export function UserAccessPanel({ kind, id, canManage, onClose, onSaved }: {
                   ) : (
                     <p className="text-muted-foreground">
                       Can use {SERVICE_ORDER.filter((sid) => detail.services[sid]?.effective).map((sid) => SERVICE_SHORT[sid]).join(', ')}.
-                      {detail.effective.adminModules.length > 0 && ' Administers Workspace Governance.'}
+                      {detail.effective.adminModules.length > 0 && ' Administers RenSpace.'}
                     </p>
                   )}
                   {detail.effective.noSeat.length > 0 && (

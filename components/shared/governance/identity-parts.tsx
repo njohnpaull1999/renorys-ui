@@ -43,7 +43,7 @@ import { ToneBadge, type Tone } from '@/components/shared/status'
 import { ActionError, EmptyNote, LoadingRows, errorText, formatWhen, shortUpn, useLoad } from '@/components/shared/governance/kit-page'
 
 export const MODULE_LABEL: Record<string, string> = {
-  workspace: 'Workspace Governance',
+  workspace: 'RenSpace',
   migration: 'Migration',
   archive: 'Archive & Restore',
   copilot: 'Copilot Governance',

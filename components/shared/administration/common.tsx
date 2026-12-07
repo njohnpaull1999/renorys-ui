@@ -22,7 +22,7 @@ export const SERVICE_ART: Record<ServiceId, BrandArt> = {
 }
 
 export const SERVICE_SHORT: Record<ServiceId, string> = {
-  workspace: 'Workspace Governance',
+  workspace: 'RenSpace',
   archive: 'Archive & Restore',
   migration: 'Migration',
   environments: 'Environment Governance',
