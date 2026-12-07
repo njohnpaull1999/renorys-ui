@@ -279,6 +279,51 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-07 · SaaS Administration V1: Service Administrator, service activation, Users & Access, Licensing, licence notifications
+
+- **Why:** the user's "Final SaaS Administration Implementation Specification" (stages 1–6), after a UAT report that John Smith (a new directory user with no RENORYS role) could use every module.
+- **Root cause of John Smith's access (confirmed, read-only):**
+  - John Smith signed in to **production**, not UAT. His `principals` row was created 2026-12-06 22:08 UTC.
+  - Production runs with entitlement enforcement off, in development licence mode, with 0 role assignments. So `baseline_grants` gives every signed-in user every licensed module. That is the documented pre-enforcement behaviour, not a code defect. It is reported to the user as a production security concern, and nothing was changed in production.
+  - UAT has enforcement on and the API denied him every module. A secondary UAT defect was fixed in stage 2: the navigation failed open when the entitlements read failed (it showed every page, and the failure was cached).
+  - Identity → Users didn't list him because the directory index is only synchronised manually (last 2026-12-04).
+- **Stage 1 (`4ac5b5d`):** one governance vocabulary ("Managed by RENORYS", "Not managed by RENORYS", "Enrolment pending") in Find & Request Access and the inventory API.
+- **Stage 2 (`7dc4344`):**
+  - **Role:** a built-in Service Administrator role (`builtin:service-administrator`, permission `platform.services.manage`, tenant scope, users only, no end date). It manages RENORYS only: no module and no Microsoft 365 content permission.
+  - **Last administrator:** removing the last valid Service Administrator is refused and audited.
+  - **Onboarding bootstrap:** `RENORYS_INITIAL_SERVICE_ADMIN` (`<tenant id>:<object id>`). It runs once at start-up, checks the tenant, writes a marker record, and never re-creates the role after a removal. There is no endpoint, no first-user rule, and nothing based on Microsoft 365 roles.
+  - **Service activation:** a `service-activation` record per service. A switched-off service is refused by `require_module` ("… is disabled for your organisation"), removed from entitlements and navigation, and its background work pauses.
+  - **Navigation fails closed:** it shows nothing until entitlements are known, and retries.
+- **Stages 3–5, API (`9f9fc1c`):** `app/api/routes/administration.py`, `app/services/user_access_service.py`, `app/services/licence_monitor.py`.
+  - **Users & Access:**
+    - A list of people who hold a RENORYS role, with filters, CSV export and directory search.
+    - A per-person and per-group panel. Service switches map to the existing built-in roles: no new RBAC framework, and specialist roles are untouched.
+    - Workspace Governance role is User (`workspace-user`, own scope) or Administrator (`workspace-administrator`, tenant scope).
+    - Every change goes through `rbac_service.assign_many` / `remove` (same checks and audit). Removals and administrator changes need confirmation.
+    - Capacity is checked under a lock before any licence is allocated; at 100 % the change is refused and audited.
+  - **Licensing:** subscription, per-service utilisation, entitlements, consumption (CSV), and the customer's threshold settings (75/85/95/100 %).
+  - **Licence monitor:** runs every 15 minutes and after access changes. Each threshold notifies once per episode and re-arms 5 % below. Lifecycle notices cover renewal at 90/60/30 days, trial end at 14/7/1 days, expiry, a new entitlement and a capacity increase.
+  - **Commercial notifications** (85/95/100 %) go only to `RENORYS_COMMERCIAL_RECIPIENTS`, a deployment setting the customer can't see or change. They contain only the organisation, service, purchased, used and threshold. They are queued in an outbox with retry (5 attempts, exponential back-off) and stay off unless `RENORYS_COMMERCIAL_NOTIFICATIONS` is true.
+  - **Audit:** events under correlations `administration`, `identity`, `licensing` and `commercial`, with previous value, new value and outcome; refusals are audited.
+- **Stages 3–5, UI (`c09d943`), shared by both themes** (`components/shared/administration/`):
+  - RENORYS Administration overview (four rows);
+  - Service Management (counters, five rows with the approved service artwork, green switches, a lock for services outside the subscription, a confirmation before switching off);
+  - Users & Access (list, Groups tab, Add user or group, the access panel);
+  - Licensing (subscription, capacity monitoring with 75/85/95 marks and a Capacity reached card, entitlements, consumption, Licence notifications);
+  - Audit → Administration tab.
+  - The approved screenshots for Service Management, Users & Access and the user panel were not supplied in this session, so those pages follow the specification text and the existing design system. They need the user's visual sign-off.
+- **UAT deploy settings (`d7e56a5`):** `RENORYS_INITIAL_SERVICE_ADMIN` for Cloud Aventa, plus the customer name and plan for display. Commercial notifications are off and no commercial recipients are set in UAT.
+- **Alternatives rejected:**
+  - Making the deployment's `GOVERNANCE_ADMINS` the Service Administrator: provider configuration would then grant customer privileges, and those can't be audited or removed in the product.
+  - A bootstrap endpoint: publicly reachable.
+  - Separate per-service licence records: duplicates the licence.
+  - Letting customers edit the commercial recipients: forbidden by the specification.
+- **Follow-ups:**
+  - Production still has enforcement off; the user must decide on enabling it.
+  - In UAT, Cloud Aventa is also a deployment administrator (`GOVERNANCE_ADMINS`), which was kept to preserve existing behaviour. Separating provider-level from customer-level privileges needs that setting reviewed.
+  - The directory index is synchronised manually.
+  - Home's workspace card still summarises RENORYS workspace records.
+
 ### 2026-12-06 · Manage Workspaces: one registered-workspace list, the same seven views as My Workspaces
 
 - **Why:** the user saw "RENORYS workspaces (0)" next to "All Workspaces (1)" in Manage Workspaces. That entry, the page's default, was the pre-inventory list: it read `/workspaces`, the RENORYS workspace store, not the registered inventory (`/me/workspaces`). So it had its own counter, and the inventory views sat under a separate "My sites and Teams" heading. The inventory simplification had changed My Workspaces but left this picker.
@@ -7484,6 +7529,66 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-07 · SaaS Administration V1 (unattended run): stages 1–6, deployed to UAT `d7e56a5`
+
+The user's final SaaS Administration specification, to implement and test in UAT only, with production unchanged. Every action:
+
+- **Investigated (read-only):**
+  - **UAT** (`renorys_uat`, through the probe scripts in the scratchpad `uat/`):
+    - entitlement config, every role assignment, and John Smith's and others' effective access;
+    - Log Analytics: no 403s for him in 7 days.
+  - **Production** (read-only):
+    - Function App `func-polapi-perrm346wmhua` app settings, names and non-secret values only. There are no `RENORYS_*` settings, and `GOVERNANCE_ADMINS` is set.
+    - The `neondb` database, through a `postgres:18` container in a read-only transaction:
+      - no `entitlement-config` record (so enforcement is off), no `rbac-assignment` records, 10 principals, Alembic `0025`;
+      - John Smith's `principals` row was created 2026-12-06 22:08 UTC.
+  - **Root cause:** see Decisions.
+- **Code and commits (local, branch `feature/licensing-entitlements`):**
+  - `4ac5b5d` stage 1;
+  - `7dc4344` stage 2;
+  - `9f9fc1c` stages 3–5 API;
+  - `c09d943` stages 3–5 UI with `e2e/tests/administration.spec.ts`;
+  - `d7e56a5` UAT deploy settings.
+  - See Decisions, "SaaS Administration V1".
+- **Tests:**
+  - **API:** `pytest tests` gave 1225 passed, 26 skipped, three runs in a row. It includes `tests/test_service_admin.py` (15) and `tests/test_user_access.py` (17).
+  - **The earlier failure:** one run had failed `test_my_requests::test_notifications_follow_module_entitlements`. A certification reminder appeared in the test's notification store. It did not reproduce: that file alone, all files up to it, and three full runs all passed. Recorded as an intermittent ordering issue. The assertion was not changed.
+  - **Front end:** `tsc` clean. `check:design` shows only the 2 known `restore-jobs.tsx` findings.
+  - **Playwright, local** (`renorys_e2e`, API restarted on the new code):
+    - `administration.spec.ts`: 5 passed, in both themes. It covers:
+      - refusal for a non-administrator;
+      - the overview, Service Management, the switch-off dialog, Licensing, and the Audit → Administration tab;
+      - each service off with confirmation and on again; while Workspace Governance is off, its user is refused with "disabled for your organisation";
+      - Tom given Workspace Governance User in the panel, then removed with confirmation.
+    - Regression: personalised-access, identity, find-access, my-workspaces, my-requests and workspace-governance specs, 25 passed.
+    - Local test data was restored (enforcement off, assignments removed, services on).
+    - To restart the API, I stopped my own stale local `uvicorn` process (PID 50172) on port 8000.
+  - **Screenshots** (local): `e2e/test-results/administration/`, which is untracked:
+    - overview, Service Management, the switch-off dialog, Licensing and Audit in both themes;
+    - Tom before and after;
+    - the access panel and the removal confirmation.
+- **UAT backup:** taken before the deploy, in `C:\Users\renjp\RENORYS-UAT-backups\uat-20261207\`, outside Git:
+  - `renorys_uat-20261207-pre-saas-admin.dump` (`pg_dump -Fc`, Alembic `0025`);
+  - `pre-deploy-record-counts.txt`;
+  - `alembic.txt`.
+  - No migration was needed: the new state is stored as `app_records`.
+  - **Rollback:** redeploy `e27d0b1` with `deploy-uat.sh`. Delete the `service-activation`, `service-admin-bootstrap`, `licence-notification-settings`, `licence-monitor` and `commercial-notification` records and the Service Administrator assignment, or restore the dump.
+- **UAT deploy:**
+  - `bash deploy/uat/deploy-uat.sh d7e56a5` (ACR builds db49 and db4a). API revision `ca-renorys-uat-api--0000013`, web `ca-renorys-uat-web--0000011`, both `:d7e56a5`.
+  - New env vars, none of them secrets: `RENORYS_INITIAL_SERVICE_ADMIN` (Cloud Aventa's tenant and object id), `RENORYS_CUSTOMER_NAME`, `RENORYS_SUBSCRIPTION_PLAN`, `RENORYS_COMMERCIAL_NOTIFICATIONS=false`. No commercial recipients are set.
+  - `/health` ok (postgres, Graph configured, email not configured). Unauthenticated `/administration/services` returns 401; web 200.
+  - Log: "Initial Service Administrator: provisioned". No errors in Log Analytics afterwards.
+- **UAT validation** (server-side probe `uat/saas_validate.py`, run against `renorys_uat` with Cloud Aventa as the acting Service Administrator, so the audit shows Cloud Aventa as actor):
+  - **Bootstrap:** provisioned once (assignment `7e83158…`, marker record written). Cloud Aventa is the only valid Service Administrator.
+  - **Kept:** enforcement on, seat policy report. jp.krish's (2) and nithish's (4) assignments are unchanged. jp.krish's Workspace Governance User assignment ends 2026-12-07 23:59 UTC, as the user set it.
+  - **People:** John Smith and Arjun Patel have no modules; jp.krish has Migration and Workspace.
+  - **Services:** each of the five switched off (confirmation required), then on. While Workspace Governance was off, jp.krish lost Workspace. All five are restored ON, the original state. 10 audit events.
+  - **John Smith:** given Workspace Governance User through the Users & Access save path, so his effective access was Workspace only. Then removed after confirmation, so he has no access again, ready for the user's manual UI test. Audited ("allocated licences", role assignment and removal events).
+- **Not done:**
+  - No interactive sign-in to UAT as Cloud Aventa or John Smith, because no credentials were available. UAT screenshots of both themes are therefore still a manual step; the local screenshots cover both themes.
+  - No commercial email was sent: delivery is off and there are no recipients.
+- **Production:** unchanged. Read-only checks only.
+
 ### 2026-12-06 · Manage Workspaces: removed the "RENORYS workspaces" category
 
 The user asked for a UI-only correction: remove "RENORYS workspaces" and the "My sites and Teams" heading, open on All Workspaces, use the same seven views and counters as My Workspaces, show governance status rather than separate inventories, keep every restriction, and add no tenant scanning. Production stays unchanged. Every action:
