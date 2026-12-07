@@ -17,7 +17,7 @@
  * remove it. A workspace that hasn't been scanned says so.
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ShieldAlert, UserMinus, UserPlus } from 'lucide-react'
 
 import { cancelWorkspaceChange, getGuestAccess, requestWorkspaceChange, type GuestAccessGuest, type GuestAccessWorkspace } from '@/lib/api/renspace'
@@ -32,6 +32,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -230,7 +231,18 @@ function WorkspaceGuests({
 }
 
 export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
-  const { data, error, loading, reload } = useLoad(getGuestAccess)
+  const [query, setQuery] = useState('')
+  const { data, error, loading, reload } = useLoad((signal) => getGuestAccess(query.trim(), signal))
+  // Search on the server: the list is the first of the caller's workspaces, not all of them.
+  const [searched, setSearched] = useState('')
+  useEffect(() => {
+    if (query.trim() === searched) return
+    const timer = setTimeout(() => {
+      setSearched(query.trim())
+      reload()
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [query, searched, reload])
   const openWorkspace = useOpenWorkspace()
   const [asking, setAsking] = useState<GuestAccessWorkspace | null>(null)
   const [removing, setRemoving] = useState<{ workspace: GuestAccessWorkspace; guest: GuestAccessGuest } | null>(null)
@@ -279,8 +291,31 @@ export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
         </Alert>
       )}
 
+      {data && (data.total > rows.length || searched !== '') && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor="guest-access-search" className="text-sm font-medium text-foreground">
+            Find a workspace or a guest
+          </label>
+          <Input
+            id="guest-access-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Name of a workspace or a guest"
+            className="max-w-md"
+            data-testid="guest-access-search"
+          />
+          <p className="text-xs text-muted-foreground" data-testid="guest-access-shown">
+            Showing {rows.length} of {data.total} workspaces, those with guests first. The figures above cover all of
+            them.
+          </p>
+        </div>
+      )}
+
       {loading && !data && <LoadingRows rows={3} />}
-      {data && rows.length === 0 && (
+      {data && rows.length === 0 && searched !== '' && (
+        <EmptyNote>No workspace or guest matches “{searched}”.</EmptyNote>
+      )}
+      {data && rows.length === 0 && searched === '' && (
         <EmptyNote>You don’t own a workspace, so there is no guest access for you to review.</EmptyNote>
       )}
       {rows.map((w) => (

@@ -168,20 +168,20 @@ for (const theme of ['modern', 'classic'] as const) {
       const n = await exceptions.count()
       for (let i = 0; i < n; i++) {
         await expect(exceptions.nth(i)).toContainText('What to do:')
-        await expect(exceptions.nth(i).getByLabel('Confirmed correct')).toHaveCount(0)
-        await exceptions.nth(i).getByLabel('Acknowledge exception').check()
+        await expect(exceptions.nth(i).getByText('Confirmed correct', { exact: true })).toHaveCount(0)
+        await exceptions.nth(i).getByText('Acknowledge exception', { exact: true }).click()
       }
-      const plain = scope.locator('[data-testid="review-category"][data-exception="false"]').filter({ has: page.getByLabel('Confirmed correct') })
+      const plain = scope.locator('[data-testid="review-category"][data-exception="false"]').filter({ has: page.getByText('Confirmed correct', { exact: true }) })
       const m = await plain.count()
       expect(m).toBeGreaterThan(0)
-      for (let i = 0; i < m - 1; i++) await plain.nth(i).getByLabel('Confirmed correct').check()
+      for (let i = 0; i < m - 1; i++) await plain.nth(i).getByText('Confirmed correct', { exact: true }).click()
       await expect(signOff).toBeDisabled() // one still undecided
       // "Changes required" on a category can't be signed off as fine.
-      await plain.nth(m - 1).getByLabel('Changes required').check()
+      await plain.nth(m - 1).getByText('Changes required', { exact: true }).click()
       await plain.nth(m - 1).getByRole('textbox').fill('Remove the two people who left the deal team.')
       await expect(dialog.getByTestId('review-needs-changes')).toBeVisible()
       await expect(signOff).toBeDisabled()
-      await plain.nth(m - 1).getByLabel('Confirmed correct').check()
+      await plain.nth(m - 1).getByText('Confirmed correct', { exact: true }).click()
       await expect(signOff).toBeEnabled()
       await page.screenshot({ path: `${SHOTS}/${theme}-access-review-decisions.png` })
       // Nothing is recorded by this test.

@@ -187,23 +187,22 @@ export function SignOffDialog({
                   </p>
                 )}
                 {c.mandatory && (
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1" role="radiogroup" aria-label={`Decision on ${c.label}`}>
+                  <RadioGroup
+                    value={d?.decision ?? ''}
+                    onValueChange={(v) => decide(c.key, v as ReviewDecision)}
+                    aria-label={`Decision on ${c.label}`}
+                    className="flex flex-row flex-wrap items-center gap-x-4 gap-y-1"
+                  >
                     {(c.exception
                       ? ([['exception-acknowledged', 'Acknowledge exception'], ['changes-required', 'Changes required']] as const)
                       : ([['confirmed', 'Confirmed correct'], ['changes-required', 'Changes required']] as const)
                     ).map(([value, text]) => (
                       <label key={value} className="flex cursor-pointer items-center gap-1.5 text-xs text-foreground">
-                        <input
-                          type="radio"
-                          name={`decision-${c.key}`}
-                          className="size-3.5 accent-primary"
-                          checked={d?.decision === value}
-                          onChange={() => decide(c.key, value)}
-                        />
+                        <RadioGroupItem value={value} />
                         {text}
                       </label>
                     ))}
-                  </div>
+                  </RadioGroup>
                 )}
                 {d?.decision === 'changes-required' && (
                   <input

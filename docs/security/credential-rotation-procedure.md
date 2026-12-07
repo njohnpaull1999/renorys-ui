@@ -83,3 +83,55 @@ The blocker is lifted when all of the following are done:
 - Section 4, both rotations, with the old Entra secret deleted.
 
 Record each step, with date and actor and without values, in `docs/development-log.md`.
+
+## 7. Finding: the original UAT deployment script reads production secrets
+
+**Severity: high. Status: restricted on 7 December 2026; retirement proposed, awaiting owner approval.**
+Recorded during RenSpace V1 (outstanding implementation and UAT acceptance). No value was read, printed or copied to produce this section: it is written from the script's source alone.
+
+### 7.1 What the script does
+
+`deploy/uat/deploy-uat.sh` builds UAT's configuration by reading the **production** Function App's application settings (`az functionapp config appsettings list` on `func-polapi-perrm346wmhua`) and writing them into the UAT Container App.
+
+| Read from production | Kind | Written to UAT as |
+|---|---|---|
+| `DATABASE_URL` | Secret: database owner credential. The UAT URL is derived by replacing the database name. | Container App secret |
+| `AZURE_CLIENT_SECRET` | Secret: app registration credential | Container App secret |
+| `SHAREPOINT_CERT_PEM`, `SHAREPOINT_KEY_PEM` | Secret: certificate and private key | Container App secrets |
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `ENTRA_TENANT_DOMAIN`, `SHAREPOINT_HOST` | Identifiers | Plain settings and web build arguments |
+| `RETENTION_LABELS`, `SITE_COLLECTION_ADMINS`, `FOUNDRY_SUBSCRIPTIONS`, `COPILOT_STUDIO_ENVIRONMENTS` and similar | Configuration | Plain settings |
+
+### 7.2 Why this is a finding
+
+1. **A routine UAT deployment needs production secret access.** Whoever deploys UAT must be able to list the production Function App's settings, which returns every production secret in clear text. UAT work should need no right on any production resource.
+2. **Production secrets pass through the operator's shell.** They are held in shell variables for the length of the run. Any mistake in that shell can disclose them, which is how the incident in Section 1 happened.
+3. **UAT holds production's credentials.** A compromise of UAT, a less protected environment by design, is a compromise of production's database owner role, Graph application identity and SharePoint certificate.
+4. **Rotation is coupled.** Production's credentials can't be rotated without breaking UAT until Section 3 is done.
+5. **The database separation is by name only.** UAT connects with the role that owns production's database; only the database name in the connection string differs.
+
+### 7.3 What has been done (UAT only, no production change)
+
+- **Image-only deployment is the normal mechanism.** `deploy/uat/deploy-uat-image.sh` replaces the two images and nothing else. It reads no secret and no production resource: only the registry, the Container Apps environment's domain, and two identifiers (client id and tenant id) from the UAT API's own plain settings. A secret reference has no readable value through that query. All RenSpace V1 UAT deployments use it.
+- **The original script refuses to run by default.** It exits before any Azure call unless the operator sets `RENORYS_UAT_ALLOW_PRODUCTION_SECRET_READ=owner-approved`. The refusal message points here. This guards against accident; it is not an access control. The access control is R-2 below.
+- **Rollback was exercised with the image-only script.** See the development log entry for 7 December 2026.
+
+### 7.4 Proposal: retire the original script
+
+Each step needs owner approval. None changes production configuration; R-2 changes who may read it.
+
+| Step | Action | Depends on | Production impact |
+|---|---|---|---|
+| R-1 | Complete Section 3 (I-1, I-2): a UAT-only database role and a UAT-only app registration credential. | Owner approval | None |
+| R-2 | Remove the right to list production Function App settings from every identity used for UAT deployment. Give UAT deployers a role scoped to the two UAT Container Apps, with push rights on the two `renorys-uat-*` repositories only. Better: move UAT to its own resource group, so the scope is the group. | Owner approval (Azure RBAC) | None to the running service; narrows access |
+| R-3 | Replace the settings path with a `deploy/uat/configure-uat.sh` that takes UAT values from a UAT Key Vault (Container App Key Vault references with the app's managed identity), so no secret passes through a shell. Non-secret configuration moves to a committed `deploy/uat/uat.env`. | R-1 | None |
+| R-4 | Delete `deploy/uat/deploy-uat.sh` and its `prod_setting` function. Update `deploy/uat/README.md`. | R-3 verified on UAT | None |
+| R-5 | Rotate production's credentials (Section 4). After this, the values UAT once held are worthless. | R-1 to R-4 | Planned cutover, Section 4 |
+
+**Until R-4:** use the original script only for a change that adds or alters a UAT setting, only with owner approval for that run, in a fresh shell, and never inside an AI-assisted session.
+
+**A setting change that can't wait for R-3** needs neither the original script nor production: `az containerapp update --set-env-vars NAME=value` for a plain setting, or `az containerapp secret set` with a UAT-only value for a secret, both on the UAT app alone.
+
+### 7.5 What this finding does not claim
+
+- It does not claim that any credential was misused. The access log review in Section 2, step 2 is the check for that, and it remains the owner's action.
+- It does not close the incident. Section 6 still applies, and R-5 is the same action as Section 4.

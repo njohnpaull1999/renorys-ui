@@ -113,9 +113,12 @@ export interface GuestAccessWorkspace {
 export interface GuestAccess {
   workspaces: GuestAccessWorkspace[]
   totals: { workspaces: number; withGuests: number; guests: number; notScanned: number }
+  /** Workspaces in scope (matching the search, when there is one); `workspaces` holds the first of them. */
+  total: number
 }
 
-export const getGuestAccess = (signal?: AbortSignal) => request<GuestAccess>(v1('/me/renspace/guests'), { signal })
+export const getGuestAccess = (query?: string, signal?: AbortSignal) =>
+  request<GuestAccess>(v1(`/me/renspace/guests${query ? `?q=${encodeURIComponent(query)}` : ''}`), { signal })
 
 /* ---------------------------------------------------------------- ownership */
 
