@@ -321,11 +321,70 @@ function RejectDialog({ item, onClose, onDone }: { item: WorkspaceChange | null;
   )
 }
 
+/** Approving an administrator exception: only with a business justification, which is recorded and audited. */
+function ExceptionDialog({ item, onClose, onDone }: { item: WorkspaceChange | null; onClose: () => void; onDone: () => void }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    setText('')
+    setError(null)
+  }, [item?.id])
+  const min = item?.minExceptionJustification ?? 20
+  async function submit() {
+    if (!item) return
+    setBusy(true)
+    setError(null)
+    try {
+      await approveWorkspaceChange(item.id, text.trim())
+      onDone()
+      onClose()
+    } catch (cause) {
+      setError(message(cause, 'The request could not be approved.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open={item !== null} onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent data-testid="exception-dialog">
+        <DialogHeader>
+          <DialogTitle>Approve as an administrator exception?</DialogTitle>
+          <DialogDescription>
+            No other Business Owner or delegated Workspace Approver can decide this request, so it has come to you.
+            Your decision and justification are recorded against the workspace and in the audit log.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="exception-justification" className="text-sm font-medium text-foreground">Business justification</label>
+          <Textarea
+            id="exception-justification"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={4}
+            maxLength={2000}
+            placeholder="Why this change should be made without another owner’s approval"
+          />
+          <span className="text-xs text-muted-foreground">At least {min} characters.</span>
+        </div>
+        <ActionError message={error} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button onClick={submit} disabled={busy || text.trim().length < min} data-testid="confirm-exception">
+            Approve as an exception
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /** One request, with what it does, where it stands, and the actions this person may take. */
 export function ChangeCard({ item, onDone, compact = false }: { item: WorkspaceChange; onDone: () => void; compact?: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState(false)
+  const [excepting, setExcepting] = useState(false)
 
   async function act(call: () => Promise<WorkspaceChange>, fallback: string) {
     setBusy(true)
@@ -356,6 +415,7 @@ export function ChangeCard({ item, onDone, compact = false }: { item: WorkspaceC
           <p className="text-xs text-muted-foreground">
             Asked by {shortUpn(item.requester)} · {formatWhen(item.createdAt)}
             {item.administrative ? ' · Exceptional administrative change' : ''}
+            {item.exception ? ' · Approved as an administrator exception' : ''}
           </p>
         </div>
         <StatusIndicator tone={TONE[item.status]}>{item.status}</StatusIndicator>
@@ -388,10 +448,15 @@ export function ChangeCard({ item, onDone, compact = false }: { item: WorkspaceC
               <Button
                 size="sm"
                 disabled={busy}
-                onClick={() => act(() => approveWorkspaceChange(item.id), 'The request could not be approved.')}
+                onClick={() =>
+                  item.exceptionPending
+                    ? setExcepting(true)
+                    : act(() => approveWorkspaceChange(item.id), 'The request could not be approved.')
+                }
                 data-testid="approve-change"
               >
-                {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" />} Approve
+                {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" />}{' '}
+                {item.exceptionPending ? 'Approve as an exception' : 'Approve'}
               </Button>
             </>
           )}
@@ -412,6 +477,7 @@ export function ChangeCard({ item, onDone, compact = false }: { item: WorkspaceC
       </div>
       <ActionError message={error} />
       <RejectDialog item={rejecting ? item : null} onClose={() => setRejecting(false)} onDone={onDone} />
+      <ExceptionDialog item={excepting ? item : null} onClose={() => setExcepting(false)} onDone={onDone} />
     </article>
   )
 }

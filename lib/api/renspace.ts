@@ -113,12 +113,20 @@ export interface GuestAccessWorkspace {
 export interface GuestAccess {
   workspaces: GuestAccessWorkspace[]
   totals: { workspaces: number; withGuests: number; guests: number; notScanned: number }
-  /** Workspaces in scope (matching the search, when there is one); `workspaces` holds the first of them. */
+  /** Workspaces in scope (matching the search, when there is one); `workspaces` holds one page of them. */
   total: number
+  /** Where this page starts, and the most rows a page holds. The server pages; the browser never holds the rest. */
+  offset: number
+  limit: number
 }
 
-export const getGuestAccess = (query?: string, signal?: AbortSignal) =>
-  request<GuestAccess>(v1(`/me/renspace/guests${query ? `?q=${encodeURIComponent(query)}` : ''}`), { signal })
+export const getGuestAccess = (query?: string, offset = 0, signal?: AbortSignal) => {
+  const params = new URLSearchParams()
+  if (query) params.set('q', query)
+  if (offset > 0) params.set('offset', String(offset))
+  const qs = params.toString()
+  return request<GuestAccess>(v1(`/me/renspace/guests${qs ? `?${qs}` : ''}`), { signal })
+}
 
 /* ---------------------------------------------------------------- ownership */
 
@@ -186,22 +194,62 @@ export interface OwnershipPreview {
   notes: string[]
   lastRun: { id: string; actor: string; startedAt: string; finishedAt: string | null; outcome: string; rolledBackAt: string | null } | null
   canRollBack: boolean
-  /** For a site with no Microsoft 365 group: an assessment only. */
+  /**
+   * For a standalone SharePoint site (no Microsoft 365 group): its privileged access as read
+   * from SharePoint. Null for a group-connected workspace, and for a site SharePoint can't be
+   * reached for.
+   */
   standalone: {
-    scanned: boolean
-    scannedAt: string | null
-    ownersGroups: string[]
-    membersGroups: string[]
-    directFullControl: string[]
-    businessOwnersWithFullControl: string[]
-    businessOwners: string[]
-    uniquePermissions: number | null
-    siteCollectionAdministrators: string[] | null
-    technicalAdministrators: { technicalOwners: string[]; configuredSiteCollectionAdministrators: string[] }
+    /** False: SharePoint couldn't be read, so the lists below are empty because nothing is known. */
+    read: boolean
+    ownersGroup: { title: string; members: StandalonePrincipal[] } | null
+    membersGroup: { title: string; count: number } | null
+    directFullControl: StandalonePrincipal[]
+    otherFullControlGroups: string[]
+    /** Null: they couldn't be read. Shown and never changed. */
+    siteCollectionAdministrators: StandalonePrincipal[] | null
+    businessOwnersInOwnersGroup: string[]
+    businessOwnersWithDirectFullControl: string[]
+    businessOwnersWhoAreSiteAdministrators: string[]
+    businessOwnersNotInMembersGroup: string[]
+    /** Privilege RENORYS reports and doesn't change, which stops the site being separated. */
+    undermining: string[]
+    requiredPermissions: string[]
     limitations: string[]
-    recommended: string[]
   } | null
 }
+
+export interface StandalonePrincipal {
+  name: string
+  upn: string | null
+  group: boolean
+}
+
+/** One configured technical ownership identity, checked against the directory (reads only). */
+export interface TechnicalIdentity {
+  configured: string
+  suppliedAs: 'UPN' | 'object ID'
+  /** Null: the directory couldn't be read. */
+  found: boolean | null
+  displayName: string | null
+  upn: string | null
+  objectId: string | null
+  accountEnabled: boolean | null
+  guest: boolean | null
+  problems: string[]
+}
+
+export interface TechnicalIdentities {
+  model: string
+  enforced: boolean
+  unenforcedReason: string | null
+  /** The deployment setting that holds the identities: a name, never a credential. */
+  setting: string
+  identities: TechnicalIdentity[]
+}
+
+export const getTechnicalIdentities = (signal?: AbortSignal) =>
+  request<TechnicalIdentities>(v1('/ownership/technical-identities'), { signal })
 
 export const getOwnershipPreview = (workspaceId: string, signal?: AbortSignal) =>
   request<OwnershipPreview>(`${ownershipUrl(workspaceId)}/preview`, { signal })
@@ -227,6 +275,8 @@ export interface OwnershipWorkspaces {
     primaryOwner: string | null
     businessOwners: number
     groupConnected: boolean
+    /** A SharePoint site with no Microsoft 365 group, whose own groups RENORYS can read. */
+    standalone: boolean
     designated: boolean
     archived: boolean
   }[]
@@ -264,6 +314,11 @@ export interface WorkspaceChange {
   status: 'Awaiting Approval' | 'Approved' | 'Completed' | 'Rejected' | 'Cancelled' | 'Failed'
   error: string | null
   administrative: boolean
+  /** The stage now waiting is an administrator exception: approving it needs a justification. */
+  exceptionPending: boolean
+  /** It was approved as an administrator exception. */
+  exception: boolean
+  minExceptionJustification: number
   stages: { key: string; label: string; decision: string | null; decidedBy: string | null; waitingOn?: string | null }[]
   events: { at: string; actor: string; action: string; detail: string }[]
   createdAt: string
