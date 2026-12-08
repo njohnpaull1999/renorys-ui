@@ -279,6 +279,50 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-08 · RenSpace V1, Part 3: final closure and UAT acceptance preparation (`6ff0eb5`, `452b842`)
+
+Instruction: "RenSpace V1 — Final Closure and UAT Acceptance Preparation" (saved verbatim as Part 3 of the specification; it was cut off at the end of section 10). Status stays **Implemented — Pending UAT Acceptance**.
+
+- **Refusals by the service-entitlement guard are audited (`6ff0eb5`).**
+  - What: `denial_audit.py`; the guard in `routes/entitlements.py` records every refusal branch, then answers 403 as before. Actor, tenant, operation (method and route template), reason code, time, correlation id.
+  - Why: the Part 2 review found the guard refused silently. A person probing services left no trace.
+  - Decided: the route **template** is stored, never the URL, so nothing typed into an address is kept. One event per person, operation and reason per 10 minutes, with a count of what was suppressed. The audit write can't change the answer.
+  - Rejected: auditing in a middleware on every 403 (it would record refusals that are already audited deeper in, twice, and would see the raw URL); a database-backed throttle (a write per refused request is what the throttle exists to avoid).
+  - Follow-up: the throttle is per API instance. Two instances can each record the same refusal once per window.
+- **Single-owner workspaces: an administrator exception as the last approver (`6ff0eb5`).**
+  - What: when a Business Owner change has no eligible Business Owner and no delegated approver, it is routed to one `administrator-exception` stage. Only `workspace.inventory.manage` at a scope that reaches the workspace may decide; a justification of at least 20 characters is mandatory; never the requester or the person concerned; the minimum-owner rule is re-checked when applied.
+  - Why: such a workspace could not change its owner at all (decision D2 of Part 2).
+  - Decided: precedence is structural, not a preference. The exception stage is created only when the first two have nobody, so an administrator is not an approver while an owner or delegate exists. Guest requests are not routed this way.
+  - Rejected: making every administrator an approver of every ownership request; switching on `RENORYS_ADMIN_OWNERSHIP_CHANGES` (a change with no request and no decision record).
+- **Standalone SharePoint site ownership is in V1 (`452b842`).**
+  - What: `domain/standalone_ownership.py` (the rule), `providers/standalone_sites.py` (SharePoint REST and an in-memory stand-in), `services/standalone_ownership_service.py` (preview, reconcile, rollback), wired into the existing ownership routes and page.
+  - Model: the technical identity in the site's Owners group; Business Owners in the Members group; a Business Owner's direct Full Control removed. Site collection administrators are shown and never changed.
+  - Decided: privilege RENORYS doesn't change (a Business Owner who is a site collection administrator, groups holding Full Control, other people) is reported as an exception and stops the site being called "Separated". A run that leaves such exceptions is "completed with exceptions".
+  - Decided: the technical identity is **not** made a site collection administrator. That would be more privilege than the model needs.
+  - Rejected: removing site collection administrators automatically (the instruction forbids it without an approved plan); expanding groups in the Owners group (it would need directory reads per site and could not be changed here anyway).
+  - **Not verified:** `SharePointStandaloneSites` has never run against a tenant. It is exercised only through the stand-in. Scenario S1 of the validation plan is its first real run.
+- **Technical ownership identity by UPN or object ID (`452b842`).**
+  - What: `GET /ownership/technical-identities` and a box on Ownership Reconciliation: for each configured identity, how it was supplied, whether the directory has it, and any problem. An object ID is resolved to a sign-in name before SharePoint is asked.
+  - Decided: the proposed UAT account `RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com` was not looked up, created or configured. The check exists so that its existence is observed, not assumed.
+  - Limitation: directory roles are not read (RENORYS does not hold that permission, and none was requested). "No administrator role" is confirmed by the owner in Entra.
+- **Teams channels deferred to V2.** Recorded in the register. A Team's preview now says that private and shared channels are not governed by reconciling the Team.
+- **Performance at 30,000 registered workspaces (`452b842`).**
+  - Found by measuring, not by reading: the administrator's landing page and sidebar counters did not finish. The cause was not in RenSpace: the AI-agent rule context asked for every workspace's permission scan one at a time (one query per registered workspace) on every page that counts policy violations.
+  - Fixed: that context reads the list of scans once; it is not built when there is no agent. The daily inventory refresh reads its rows once instead of once per workspace. Approvals no longer reads every workspace to build a history nobody asked for. Certification dates are parsed once per distinct text.
+  - Guest Access: PostgreSQL now filters, counts and pages (`scope_page`, `scope_counts`), from only the scans that mention a guest (`with_guests`). The old code built every row and cut the list.
+  - Non-administrators: figures are worked out from the person's own workspaces (`list_for_person`), not from the estate.
+  - Cache: `page_cache.py`. Landing figures and badge counts are kept per tenant, person and exact permission set, for 30 seconds, and go out of date on any successful change through the API. Figures that were slow to work out are shown once more while a fresh set is worked out.
+  - Decided: the cache key includes a fingerprint of the whole entitlement, so a change of role is a different entry by construction.
+  - Decided: invalidate everything on any change. Working out which person's figures a given change affects is where such caches go wrong; dropping all of them is cheap and can't be wrong.
+  - Rejected: a shared cache (Redis) for one page; caching the workspace list across requests (stale reads after a write on another instance); materialised counters (a schema change, and a second source of truth for figures that already have one).
+  - Migration `0026`: one index on `workspace_owners (lower(upn), workspace_id)`. Index only; images before and after run against a database with or without it. **Not applied to UAT**: the image-only deployment runs no migration.
+  - The administrator's Ownership Reconciliation list is found, counted and paged by PostgreSQL for a tenant-wide administrator (`scope_page` with `short_name` and `archived`). A scoped administrator still gets the per-workspace check: their scope is not expressible as one SQL filter here, and a wrong shortcut would show workspaces outside it.
+  - Measured before and after on the previous release as well, bounded to 90 seconds a page: the unbounded baseline never returned.
+  - Open: the administrator's first view after a restart is still slow at this scale, and the administrator's Access Reviews list returns every workspace in one response. Both are in the delivery report with their numbers.
+- **UAT deployment script: controlled retirement plan.** Written into the security document, section 7.4 (P-0 to P-7). Nothing was changed in Azure for it. The steps that change production RBAC or credentials are marked as needing separate approval. The shared container registry is called out as the one place where "UAT-only" is not automatic.
+- **Found by the suites, fixed before commit.** The new technical-identities route was not in the permission map; a search on the paged administrator list failed on PostgreSQL. Both are recorded in the audit entry.
+- **Follow-ups:** database-side counting for the administrator's landing figures; paging for the administrator's Access Reviews list (36 MB at 30,000 workspaces); a shared cache and throttle if more than one API instance is run; applying `0026` to UAT; the first live run of `SharePointStandaloneSites` (scenario S1).
+
 ### 2026-12-07 · RenSpace V1, Part 2: outstanding implementation and UAT acceptance (`b3617cf` to `4c3cff3`)
 
 - **Why:** the owner's "Outstanding Implementation and UAT Acceptance" instruction, saved verbatim as Part 2 of `docs/specs/RENSPACE-V1-SPECIFICATION.md` (`8919003`). Status of everything below: **Implemented — Pending UAT Acceptance.** Not production-ready.
@@ -7670,6 +7714,39 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-08 · RenSpace V1, Part 3: final closure and UAT acceptance preparation; deployed to UAT (`452b842`)
+
+**Prompt:** "RenSpace V1 — Final Closure and UAT Acceptance Preparation": continue from `4c3cff3` on `feature/renspace-v1`; ten sections (technical ownership identity, single-owner workspaces, standalone SharePoint sites, Teams channels deferred, audit of service-entitlement refusals, performance at 30,000 registered workspaces, UAT deployment security, live validation plan, acceptance checklist, remaining safe development). No production change; no global enforcement; no live ownership change. The instruction was cut off in its last sentence ("…identifying only completed outstanding items, genuine").
+
+- **Specification:** Part 3 appended verbatim to `docs/specs/RENSPACE-V1-SPECIFICATION.md`, with a note of the truncation.
+- **Code, committed locally on `feature/renspace-v1` (nothing pushed, nothing merged):**
+  - `6ff0eb5`: `denial_audit.py` and the guard in `routes/entitlements.py`; administrator-exception stage in `domain/approval.py` and `workspace_change_service.py`; exception dialog in `workspace-changes.tsx`; `lib/api/renspace.ts`; `docs/security/service-refusal-audit.md`; tests.
+  - `452b842`: `domain/standalone_ownership.py`, `providers/standalone_sites.py`, `services/standalone_ownership_service.py`, changes to `ownership_service.py`, `deps.py`, `routes/access.py`, `operation_permissions.py`; Ownership Reconciliation page. Performance: `agent_registry_service.py`, `inventory_service.py`, `governance_service.py`, `renspace_service.py`, `home_service.py`, `db/repositories.py`, new `page_cache.py`, `main.py`, `config.py`, `routes/home.py`, `routes/dashboard.py`; migration `0026_workspace_owner_lookup.py`; Guest Access pager; `scripts/bench/renspace_pg_bench.py` and its seed; tests.
+  - The commit after it: `e2e/tests/renspace-closure.spec.ts`, four screenshots, and the documents (specification, register, ownership design, acceptance checklist, security procedure sections 7.4 and 7.6, UAT README, delivery report, this log).
+- **Tests (final tree):**
+  - API: 1397 passed, 33 skipped (PostgreSQL only).
+  - The 33, against a throwaway local database (`renorys_skiptest` in the local `polaris-bench` container, created and dropped by the run, schema at `0026`): 33 passed.
+  - Browser: 76 tests, 74 passed, 2 skipped (the two opt-in tests explained in the delivery report).
+  - Type check clean. Design check: the same 2 older findings in `components/shared/restore-jobs.tsx`.
+- **Benchmark:** throwaway database `renorys_perf` in the same local container, 30,000 seeded workspaces; this release and, from a temporary git worktree of `1884aa6`, the previous one. Figures in the delivery report, section P3.2. The database was dropped and the worktree removed afterwards.
+- **Failures and corrections along the way:**
+  - The first benchmarks were wrong: a scheduled tenant sync ran inside the benchmark process and contended; benchmark processes left behind by stopped tasks (some from the previous day) were still running and skewed the timings. The sync is now disabled in the benchmark, and the stray processes were stopped.
+  - Git Bash rewrote request paths that began with `/` into Windows paths (404s). Paths are passed without the leading slash.
+  - An unbounded baseline run of the previous release did not return its first page in 20 minutes and was stopped. It was replaced by a bounded one (90 seconds a page, reporting the statements issued).
+  - The machine slept for about 100 minutes during a database test run; one test failed with a timeout. Re-run: 33 passed.
+  - Two edit scripts failed because a backslash was lost in a heredoc; the files were unchanged, and the edits were made directly.
+  - **Two defects in this phase's own work, found by the full suites and fixed before committing:** `GET /ownership/technical-identities` was missing from the permission map (`test_rbac.py`; it would have answered 403 under enforcement); and after the list was moved to database paging, a search on the administrator's list failed on PostgreSQL (a bind value set on one branch only), found by the browser test and the repository test.
+  - The local API (pre-Part-3 code) was stopped and restarted twice with the new code before the browser runs.
+- **Azure (UAT only), account `CloudAventa@CloudAventa.onmicrosoft.com`, subscription "Subscription Polaris":**
+  - Read: image names, revision names, setting **names** and secret **names** of `ca-renorys-uat-api` and `ca-renorys-uat-web`; recent registry runs. No value of any secret or setting was read.
+  - **Deployment:** `bash deploy/uat/deploy-uat-image.sh 452b842`. The first run built both images (registry runs `db4k`, `db4m`, about 15:49 to 15:55 UTC) and then **failed** on a local DNS error (`management.azure.com` not resolved) before either app was updated; UAT stayed on `4c3cff3`. Run again inside the drill at 16:06 UTC: revisions `ca-renorys-uat-api--0000021`, `ca-renorys-uat-web--0000019`.
+  - **Rollback drill for the current release:** the first drill began before it was known that the deployment had failed, so its "rollback" redeployed the release already running and proves nothing. Repeated: `452b842` → `4c3cff3` (16:09 to 16:14 UTC; `--0000022`, `--0000020`) → `452b842` (16:14 to 16:16 UTC; `--0000023`, `--0000021`). After each step: `/health` ok, API 401 without a token, setting-name fingerprint `a32a4ed498a3d114` and the same four secret names.
+  - Final state: both apps on `452b842`. New routes answer 401 without a token.
+  - **Not applied:** migration `0026` (the image-only script runs no migration).
+  - No identity, role assignment, secret or setting was created, changed or removed.
+- **Not done, by instruction:** `deploy/uat/deploy-uat.sh` was not executed; no production resource read or changed; no credential rotated; no Microsoft 365 object created or changed; the proposed technical ownership account was not looked up, created or configured; ownership enforcement not enabled anywhere; no channel owner or member changed; nothing published in Teams; MFA not bypassed (no signed-in UAT check was made).
+- **Secrets:** none read, printed or written. Local database passwords were read by scripts from the local container at run time and filtered from all output; scratch logs were deleted.
+
 ### 2026-12-07 · RenSpace V1, Part 2: outstanding implementation, UAT rollback drill, deployed to UAT (`4c3cff3`)
 
 **Prompt:** "RenSpace V1 — Outstanding Implementation and UAT Acceptance": continue from UAT `91d1072` on `feature/renspace-v1`; 18 sections; deploy to UAT with the isolated mechanism; no production change; no global ownership enforcement; consolidated report with screenshots.

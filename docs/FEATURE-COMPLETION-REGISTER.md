@@ -64,7 +64,7 @@ The permanent record of what is built, how it was validated, and what is still o
 ## RenSpace V1
 
 Branch `feature/renspace-v1`, from tag `saas-admin-v1-dev-baseline-2026-12-07`. Specification:
-[specs/RENSPACE-V1-SPECIFICATION.md](specs/RENSPACE-V1-SPECIFICATION.md) (Part 1, and Part 2 "Outstanding Implementation and UAT Acceptance").
+[specs/RENSPACE-V1-SPECIFICATION.md](specs/RENSPACE-V1-SPECIFICATION.md) (Part 1, Part 2 "Outstanding Implementation and UAT Acceptance", and Part 3 "Final Closure and UAT Acceptance Preparation").
 RenSpace is the customer-facing name of the workspace governance service. Internal identifiers
 (module `workspace`, routes, tables, entitlement and role ids) are unchanged, and so is the behaviour of SaaS Administration V1.
 
@@ -81,18 +81,31 @@ The requirement-by-requirement view, with evidence and limitations, is the trace
 | 5 | Previous navigation hierarchy restored (Migrations and Archive & Restore back in place); RenSpace display labels in Administration (service and role names only) | Implemented — Pending UAT Acceptance | `b3617cf` | `personalised-access.spec.ts`; `administration.spec.ts`; `renspace-evidence.spec.ts` (four sidebars) | Visual acceptance |
 | 6 | Business Owner changes (add, replace, remove, transfer primary) and guest access (add an existing guest, remove) by request and approval; no self-approval; direct owner changes closed; administrator exception off by default | Implemented — Pending UAT Acceptance | `8748895` | `tests/test_workspace_changes.py` (33); `tests/test_workspace_access.py` | Live approval against Microsoft 365 in UAT. Decision: single-owner workspaces with no delegated approver |
 | 7 | Access reviews decide every kind of access and name what can't be reviewed; requests in My Requests, Approvals and Guest Access; guest expiry lapses | Implemented — Pending UAT Acceptance | `694506c` | `tests/test_review_scope.py`; `tests/test_governance.py` | Channel membership is not reviewed (not read) |
-| 8 | Ownership preview, rollback, standalone-site assessment, administrator's reconciliation API | Implemented — Pending UAT Acceptance. **Reconcile and rollback against Microsoft 365 are unverified** | `439d8ca` | `tests/test_ownership.py` (preview, rollback, routes) | The validation plan |
+| 8 | Ownership preview, rollback, administrator's reconciliation API (standalone sites: see stage 13) | Implemented — Pending UAT Acceptance. **Reconcile and rollback against Microsoft 365 are unverified** | `439d8ca` | `tests/test_ownership.py` (preview, rollback, routes) | The validation plan |
 | 9 | UI: ownership change requests, actionable Guest Access, review decisions, Ownership Reconciliation page | Implemented — Pending UAT Acceptance | `385f711` | `renspace-governed-changes.spec.ts` (5 tests in each theme, including 390 and 820 px) | Visual acceptance. The approved guest path is covered by API tests, not in the browser |
 | 10 | Old UAT deployment script restricted; Guest Access bounded for large estates; ownership validation plan and limitations documented | Implemented — Pending UAT Acceptance | `731840f` | `tests/test_renspace.py::GuestAccessBoundTests`; UAT rollback drill (development log) | Owner approval of the script's retirement (security document, 7.4) |
 
-**Not implemented in V1, by decision or dependency:** native ownership changes for standalone SharePoint sites; reading or changing private and shared channel owners; inviting new guests; bulk or scheduled reconciliation.
+| 11 | Refusals by the service-entitlement guard are audited (disabled service, missing entitlement, no licence seat, unverified, missing permission), with repeats suppressed and nothing sensitive stored | Implemented — Pending UAT Acceptance. **Not yet observed in UAT with signed-in accounts** | `6ff0eb5` | `tests/test_denial_audit.py` (10) | Acceptance checklist, section 15. [security/service-refusal-audit.md](security/service-refusal-audit.md) |
+| 12 | Single-owner workspaces: approval precedence (another Business Owner, then a delegated Workspace Approver, then a scoped administrator as an audited exception with a mandatory justification); never self-approval; last owner protected | Implemented — Pending UAT Acceptance | `6ff0eb5` | `tests/test_workspace_changes.py` (45, including the exception over HTTP with the real permission check); `renspace-closure.spec.ts` | Acceptance checklist, 9.7 to 9.11 |
+| 13 | Standalone SharePoint site ownership: separation model (Owners group, Members group, direct Full Control, site collection administrators visible), exception reporting, preview, controlled execution, rollback | Implemented — Pending UAT Acceptance. **The SharePoint provider has never been run against a tenant; enforcement is off** | `452b842` | `tests/test_standalone_ownership.py` (27, in-memory stand-in); `renspace-closure.spec.ts` | Validation plan scenario S1, with the approved identity and test site |
+| 14 | Technical ownership identity supplied by UPN or object ID; readiness check in Ownership Reconciliation (found, member account, enabled). No name built in, no password held | Implemented — Pending UAT Acceptance. **The proposed UAT account has not been looked up or assumed to exist** | `452b842` | `tests/test_standalone_ownership.py::TechnicalIdentityTests` | The owner provisions the identity and confirms it holds no administrator role |
+| 15 | Guest Access paged and searched on the server (PostgreSQL filters, counts and pages; one page reaches the browser); landing figures and sidebar counters fast on a 30,000-workspace estate, with a tenant-, person- and permission-aware cache emptied on any change | Implemented — Pending UAT Acceptance | `452b842` | `tests/test_renspace.py`; `tests/test_page_cache.py` (17); `tests/test_repositories.py::TestScopePaging` (5, PostgreSQL); benchmark in the delivery report | Migration `0026` (an index only) is not applied to UAT: optional, see the delivery report |
+| 16 | Controlled retirement plan for the old UAT deployment script; rollback verified for the current release | Plan written and approved in principle. **Steps that touch production await separate approval** | Documentation only (the commit after `452b842`) | UAT deploy and rollback drill (development log, 8 December 2026) | [security/credential-rotation-procedure.md](security/credential-rotation-procedure.md), section 7.4 |
+
+### Deferred
+
+| Capability | Status | Why | Needs |
+|---|---|---|---|
+| **Active ownership enforcement for private and shared Teams channels** | **Deferred to RenSpace V2** (owner's decision, 8 December 2026) | A private or shared channel has its own owners, members and SharePoint site. Reconciling the parent Team does not govern them, and RenSpace V1 does not claim that it does. V1 reads no channel's owners or members and changes none | Graph `Channel.ReadBasic.All`, `ChannelMember.Read.All` and `ChannelMember.ReadWrite.All` (a tenant consent change), a last-channel-owner rule, and a decision on whether the technical identity may own a channel. Design note: [design/renspace-ownership.md](design/renspace-ownership.md), "Teams channels" |
+
+**Not in V1, by decision or dependency:** removing or changing site collection administrators; expanding groups that hold Full Control; inviting new guests; bulk or scheduled reconciliation.
 
 ## Separate workstreams (not features)
 
 | Workstream | Status | Reference |
 |---|---|---|
 | Credential exposure: containment, environment isolation, rotation | **Blocked** on owner approval of the cutover | [security/credential-rotation-procedure.md](security/credential-rotation-procedure.md) |
-| UAT deployment script that reads production secrets (finding, 7 December 2026) | **Restricted**; retirement proposed, awaiting owner approval | [security/credential-rotation-procedure.md](security/credential-rotation-procedure.md), section 7 |
+| UAT deployment script that reads production secrets (finding, 7 December 2026) | **Restricted**; controlled retirement approved in principle (8 December 2026). The steps that change production RBAC or credentials await separate approval | [security/credential-rotation-procedure.md](security/credential-rotation-procedure.md), section 7 |
 | Production security remediation (enforcement off in production) | **Blocked** on owner approval; read-only investigation permitted | [reports/production-security-remediation-plan.md](reports/production-security-remediation-plan.md) |
 
 ## Next phase

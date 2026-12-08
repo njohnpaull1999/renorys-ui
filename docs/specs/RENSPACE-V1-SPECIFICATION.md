@@ -8,9 +8,12 @@
 > Access, testing, deployment or acceptance requirements) are **not** in this
 > file. See the note at the end.
 >
-> **Implementation status (7 December 2026): Implemented — Pending UAT Acceptance.**
-> Not production-ready; production deployment is not authorised. Part 2 (at the
-> end of this file) supplied the missing Access Reviews list and Guest Access.
+> **Implementation status (8 December 2026): Implemented — Pending UAT Acceptance.**
+> Not production-ready; production deployment is not authorised. Part 2 (near the
+> end of this file) supplied the missing Access Reviews list and Guest Access. Part 3
+> (at the end) is the final closure instruction: single-owner approvals, standalone
+> SharePoint sites, channels deferred to V2, the refusal audit, performance and the
+> UAT deployment plan.
 > What was built against each requirement, with its evidence, limitations and
 > outstanding actions, is the traceability matrix in
 > [../reports/renspace-v1-delivery-report.md](../reports/renspace-v1-delivery-report.md).
@@ -1008,3 +1011,263 @@ Do not modify production.
 Do not merge into the production release branch.
 
 Provide the consolidated delivery report with screenshots of all main RenSpace pages in both themes.
+
+---
+
+> **Part 3 follows, saved verbatim as received** (headings moved down so they sit under this part;
+> section numbers are Part 3's own). Where Part 3 differs from Parts 1 and 2, Part 3 is the later
+> instruction and governs: in particular it brings standalone SharePoint site ownership **into** V1
+> (section 3), defers private and shared Teams channel ownership to V2 (section 4), and sets the
+> approval precedence for single-owner workspaces (section 2).
+>
+> **The text was cut off in transit at the end of section 10.** It ends mid-sentence at "Provide one
+> consolidated final report identifying only completed outstanding items, genuine". Nothing after
+> that was received, so what else the final report was to identify is not known and has not been
+> guessed at.
+>
+> **Status after Part 3 (8 December 2026): Implemented — Pending UAT Acceptance.** Not
+> production-ready. No live ownership change has been made.
+
+### Part 3 — Final Closure and UAT Acceptance Preparation (received 8 December 2026, after UAT `4c3cff3`)
+
+The Part 2 delivery at `4c3cff3` is acknowledged.
+
+Continue from the existing `feature/renspace-v1` branch.
+
+Do not repeat completed development, redesign existing pages or introduce additional unrelated functionality.
+
+The current status remains **Implemented — Pending UAT Acceptance**.
+
+### 1. Technical ownership identity
+
+The intended dedicated UAT technical ownership identity is:
+
+`RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com`
+
+This is a proposed account name. Do not assume the account exists until verified.
+
+The account will be provisioned separately.
+
+Requirements:
+
+- No Global Administrator role.
+- No SharePoint Administrator role.
+- No Teams Administrator role.
+- No unnecessary Azure administrative roles.
+- No production workspace access.
+- No account password stored in RENORYS.
+- No interactive sign-in dependency for normal RENORYS operations.
+
+The existing approved application identity must execute authorised Microsoft 365 governance operations.
+
+Do not enable technical ownership enforcement globally.
+
+Prepare the validation plan and configuration interface so the approved identity can be supplied by UPN or object ID.
+
+### 2. Single-owner workspaces
+
+Implement the following approval precedence for Business Owner changes:
+
+1. Another eligible Business Owner.
+2. An authorised delegated Workspace Approver within the applicable scope.
+3. An explicitly authorised governance administrator using the audited exception process.
+
+The administrator exception must require:
+
+- Appropriate scoped permissions.
+- Mandatory business justification.
+- Recorded approval decision.
+- Complete audit history.
+- Protection of the last mandatory Business Owner.
+- No self-approval.
+
+Do not automatically make every administrator a workspace approver.
+
+Do not allow ownership requests to become permanently blocked simply because a workspace has only one Business Owner.
+
+### 3. Standalone SharePoint sites
+
+Include standalone SharePoint site ownership within RenSpace V1.
+
+Implement the supported ownership separation model for:
+
+- SharePoint Owners group.
+- Members group.
+- Direct Full Control assignments.
+- Site collection administrator visibility.
+- RenSpace Business Owners.
+- Approved technical ownership identities.
+
+Business Owners must not receive unrestricted native ownership merely because they are Business Owners in RenSpace.
+
+Preserve legitimate collaboration permissions.
+
+Identify direct or inherited privileged permissions that would undermine the intended ownership separation.
+
+Do not remove site collection administrators or privileged assignments automatically without an approved reconciliation plan.
+
+Provide preview, exception reporting, controlled execution and rollback.
+
+Test locally before live Microsoft 365 validation.
+
+### 4. Teams channel ownership
+
+Defer active ownership enforcement for private and shared Teams channels to RenSpace V2.
+
+For V1:
+
+- Preserve the existing registered-workspace inventory rules.
+- Identify applicable channel-related ownership limitations.
+- Document exceptions.
+- Do not claim that parent Team ownership reconciliation governs separate private or shared channel ownership.
+- Do not modify channel owners or membership.
+
+Record the outstanding capability in the Feature Completion Register as deferred to V2.
+
+### 5. Security audit correction
+
+The reported absence of audit events for service-entitlement refusals must be corrected.
+
+Treat this as a narrowly scoped security remediation, not a redesign of SaaS Administration.
+
+Audit appropriate denied operations, including:
+
+- Disabled service.
+- Missing entitlement.
+- Invalid licence allocation, where required.
+- Unauthorised service access.
+
+Record the acting identity, tenant, requested operation, denial reason, timestamp and correlation identifier where available.
+
+Prevent excessive repetitive audit logging.
+
+Do not record secrets, tokens or sensitive request contents.
+
+Add appropriate regression tests.
+
+### 6. Performance optimisation
+
+Address the reported scalability concerns before production acceptance.
+
+#### Guest Access
+
+Confirm that the 100-record limit is implemented through server-side pagination and filtering rather than loading the entire result and truncating it afterwards.
+
+Validate search, pagination, authorisation and accurate result counts.
+
+#### Landing page
+
+Investigate administrator landing-page performance.
+
+Use efficient PostgreSQL queries, appropriate indexes and caching where justified.
+
+Ensure caches are tenant-aware and permission-aware.
+
+Invalidate affected cached data following relevant changes.
+
+#### Performance testing
+
+Test against a representative PostgreSQL dataset containing approximately 30,000 registered workspaces.
+
+Report actual measurements, including:
+
+- Response time.
+- Response payload size.
+- Database query count.
+- Cold-cache performance.
+- Warm-cache performance.
+
+Do not reintroduce tenant-wide discovery or scanning.
+
+### 7. UAT deployment security
+
+The controlled retirement of the obsolete UAT deployment script is approved in principle.
+
+Continue using the isolated image-only UAT deployment mechanism.
+
+Prepare the controlled retirement plan covering:
+
+- UAT-only deployment identity.
+- UAT-only permissions.
+- Removal of unnecessary production-secret access.
+- Validation of UAT deployment and rollback.
+- Retirement of the obsolete script.
+
+You may complete safe UAT-only changes.
+
+Do not modify production RBAC assignments, credentials, secrets or production deployment identities without separate explicit approval.
+
+Do not execute the old deployment script.
+
+Verify rollback compatibility for the current RenSpace release, not only the earlier image versions.
+
+### 8. Live Microsoft 365 validation
+
+Prepare the following controlled test scenarios:
+
+- New standalone SharePoint site.
+- New Microsoft 365 group-connected SharePoint site.
+- New Microsoft Teams workspace.
+- Existing disposable workspace for ownership reconciliation.
+
+Use only explicitly approved UAT test workspaces.
+
+Before any live ownership modification, provide:
+
+- Existing native ownership.
+- Existing Business Owners.
+- Proposed ownership.
+- Proposed membership changes.
+- Potential impact.
+- Required permissions.
+- Rollback procedure.
+
+Do not perform live ownership changes until I have supplied and approved the technical ownership identity and test workspace details.
+
+### 9. Final UAT acceptance
+
+Provide a concise manual acceptance checklist for me covering:
+
+- RenSpace branding.
+- Navigation.
+- Service activation.
+- Workspace creation.
+- My Workspaces.
+- Find and Request Access.
+- My Requests.
+- Approvals.
+- Business Owner change requests.
+- Guest Access.
+- Access Reviews.
+- Ownership reconciliation.
+- Service Administrator experience.
+- Ordinary user experience.
+- Unentitled user access denial.
+
+Include the UAT URL, required test roles, exact steps and expected results.
+
+Do not bypass sign-in or MFA.
+
+### 10. Completion and release boundaries
+
+Complete all remaining safe development and automated testing that does not require my interactive sign-in or approved Microsoft 365 test identities.
+
+Update the existing:
+
+- RenSpace specification.
+- Feature Completion Register.
+- Development log.
+- Delivery report.
+- Ownership design document.
+- UAT acceptance checklist.
+- Security remediation documentation.
+
+Do not revisit completed features unless regression testing identifies a genuine defect.
+
+Keep production unchanged.
+
+Do not merge into the production release branch.
+
+Do not mark RenSpace V1 as production-ready while live ownership validation, authenticated UAT acceptance or production security release blockers remain outstanding.
+
+Provide one consolidated final report identifying only completed outstanding items, genuine

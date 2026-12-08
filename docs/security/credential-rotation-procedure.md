@@ -86,7 +86,7 @@ Record each step, with date and actor and without values, in `docs/development-l
 
 ## 7. Finding: the original UAT deployment script reads production secrets
 
-**Severity: high. Status: restricted on 7 December 2026; retirement proposed, awaiting owner approval.**
+**Severity: high. Status: restricted on 7 December 2026; controlled retirement approved in principle on 8 December 2026 (plan in 7.4); the steps that touch production still await separate approval.**
 Recorded during RenSpace V1 (outstanding implementation and UAT acceptance). No value was read, printed or copied to produce this section: it is written from the script's source alone.
 
 ### 7.1 What the script does
@@ -115,23 +115,75 @@ Recorded during RenSpace V1 (outstanding implementation and UAT acceptance). No 
 - **The original script refuses to run by default.** It exits before any Azure call unless the operator sets `RENORYS_UAT_ALLOW_PRODUCTION_SECRET_READ=owner-approved`. The refusal message points here. This guards against accident; it is not an access control. The access control is R-2 below.
 - **Rollback was exercised with the image-only script.** See the development log entry for 7 December 2026.
 
-### 7.4 Proposal: retire the original script
+### 7.4 Controlled retirement plan
 
-Each step needs owner approval. None changes production configuration; R-2 changes who may read it.
+**Approved in principle by the owner on 8 December 2026.** Approval in principle covers the plan and the
+safe UAT-only steps. It does **not** cover any change to production RBAC assignments, credentials, secrets
+or production deployment identities: each of those steps is marked below and waits for separate, explicit
+approval. Until the plan is complete, UAT is deployed only with the image-only script, and the original
+script is not run.
 
-| Step | Action | Depends on | Production impact |
-|---|---|---|---|
-| R-1 | Complete Section 3 (I-1, I-2): a UAT-only database role and a UAT-only app registration credential. | Owner approval | None |
-| R-2 | Remove the right to list production Function App settings from every identity used for UAT deployment. Give UAT deployers a role scoped to the two UAT Container Apps, with push rights on the two `renorys-uat-*` repositories only. Better: move UAT to its own resource group, so the scope is the group. | Owner approval (Azure RBAC) | None to the running service; narrows access |
-| R-3 | Replace the settings path with a `deploy/uat/configure-uat.sh` that takes UAT values from a UAT Key Vault (Container App Key Vault references with the app's managed identity), so no secret passes through a shell. Non-secret configuration moves to a committed `deploy/uat/uat.env`. | R-1 | None |
-| R-4 | Delete `deploy/uat/deploy-uat.sh` and its `prod_setting` function. Update `deploy/uat/README.md`. | R-3 verified on UAT | None |
-| R-5 | Rotate production's credentials (Section 4). After this, the values UAT once held are worthless. | R-1 to R-4 | Planned cutover, Section 4 |
+**State on 8 December 2026:** steps P-0 and P-5 (for the current release) are done. Nothing else has been
+changed in Azure. No identity, role assignment, secret or setting was created, changed or removed.
 
-**Until R-4:** use the original script only for a change that adds or alters a UAT setting, only with owner approval for that run, in a fresh shell, and never inside an AI-assisted session.
+| Step | What | Scope | Needs | State |
+|---|---|---|---|---|
+| P-0 | Image-only deployment is the only mechanism in use. The original script refuses to run unless `RENORYS_UAT_ALLOW_PRODUCTION_SECRET_READ=owner-approved` is set. | Repository | Nothing | **Done** (7 December) |
+| P-1 | **UAT-only deployment identity.** A user-assigned managed identity, `id-renorys-uat-deploy`, in a UAT resource group, used through workload identity federation from the build pipeline. No client secret exists for it, so there is nothing to store or leak. Until a pipeline exists, a named person's own account with the P-2 roles and nothing else on production. | UAT only (a new identity; no production resource) | Owner to create, or to approve creation | Not started |
+| P-2 | **UAT-only permissions** for that identity, and nothing wider: `Container Apps Contributor` on `ca-renorys-uat-api` and `ca-renorys-uat-web` only (resource scope, not the resource group); `AcrPush` scoped to the repositories `renorys-uat-api` and `renorys-uat-web` (repository-scoped permission, or a separate UAT registry: see the note below); `Reader` on the Container Apps environment (to read its domain). No role on the production Function App, the production database server, the production Key Vault or the subscription. | UAT only, **except** that the registry is shared with production: see the note | Owner approval for the registry scope | Not started |
+| P-3 | **UAT's own secrets, held by UAT.** A UAT Key Vault; the four UAT secrets (`database-url`, `azure-client-secret`, `sharepoint-cert-pem`, `sharepoint-key-pem`) become Key Vault references read by the Container App's own managed identity. Their values are UAT-only: a UAT database role that owns only `renorys_uat` (I-1), a UAT app registration credential (I-2) and a UAT certificate. A `deploy/uat/configure-uat.sh` sets non-secret settings from a file in the repository. No secret passes through a shell. | UAT only. Creating the UAT database role is a change on the shared database **server**. | Owner approval for the database role (it is made on the server production also uses) | Not started |
+| P-4 | **Remove production-secret access from UAT deployment.** Remove from every identity used to deploy UAT the right to list the production Function App's settings (`Microsoft.Web/sites/config/list/action`, held through Contributor, Website Contributor or Owner at the resource group or subscription). | **Production RBAC.** | **Separate, explicit owner approval. Not covered by approval in principle.** | Not started |
+| P-5 | **Validate UAT deployment and rollback** with the image-only script and the P-1 identity: deploy the current release, check health, the unauthenticated refusals and that setting and secret **names** are unchanged; roll back to the previous release and forward again. Repeat for each release. | UAT only | Nothing | **Done for the current RenSpace release with the present account** (Section 7.6). To be repeated with the P-1 identity. |
+| P-6 | **Retire the original script.** Delete `deploy/uat/deploy-uat.sh` (and its `prod_setting` function); update `deploy/uat/README.md` and this document. | Repository | P-3 and P-5 verified; owner's go-ahead to delete | Not started |
+| P-7 | **Rotate production's credentials** (Section 4). After this the values UAT once held are worthless. | **Production.** | **Separate, explicit owner approval; planned cutover.** | Not started |
 
-**A setting change that can't wait for R-3** needs neither the original script nor production: `az containerapp update --set-env-vars NAME=value` for a plain setting, or `az containerapp secret set` with a UAT-only value for a secret, both on the UAT app alone.
+**Order and dependencies:** P-1 and P-2 first (they add, and take nothing away). P-3 next, verified with
+P-5. Only then P-4 (removing access the old path needed) and P-6 (removing the old path). P-7 last, so that
+no still-valid production credential is left in UAT.
+
+**The registry is shared.** UAT's images are built in the same Azure Container Registry as production's
+(`renorys-uat-*` repositories). `AcrPush` at registry scope would let the UAT identity overwrite a
+production image tag. P-2 therefore asks for repository-scoped permissions, or a separate UAT registry.
+Either is a decision for the owner; this is the one place where "UAT-only" is not automatic.
+
+**What stays true until P-6:** the original script is used only for a change that adds or alters a UAT
+setting, only with owner approval for that run, in a fresh shell, and never inside an AI-assisted session.
+A setting change that can't wait for P-3 needs neither the original script nor production:
+`az containerapp update --set-env-vars NAME=value` for a plain setting, or `az containerapp secret set` with
+a UAT-only value for a secret, both on the UAT Container App.
+
+**Rollback of the plan itself:** P-1 to P-3 add things and are undone by removing them. P-4 is undone by
+restoring the role assignment that was removed (record it before removing it). P-6 is undone from version
+control. P-7 is the cutover described in Section 4 and has its own rollback there.
 
 ### 7.5 What this finding does not claim
 
 - It does not claim that any credential was misused. The access log review in Section 2, step 2 is the check for that, and it remains the owner's action.
-- It does not close the incident. Section 6 still applies, and R-5 is the same action as Section 4.
+- It does not close the incident. Section 6 still applies, and P-7 is the same action as Section 4.
+
+### 7.6 Deployment and rollback evidence for the current RenSpace release (8 December 2026)
+
+Done with `deploy/uat/deploy-uat-image.sh` only. The original script was not run. Only setting **names** and
+secret **names** were read; no value was read.
+
+| Step | Time (UTC) | Images after | Revisions after | Health | Without a token |
+|---|---|---|---|---|---|
+| Before | 16:09 | `452b842` | — | ok | 401 |
+| Roll back to the previous release | 16:09 to 16:14 | `4c3cff3` | API `--0000022`, web `--0000020` | ok | 401 |
+| Roll forward to the current release | 16:14 to 16:16 | `452b842` | API `--0000023`, web `--0000021` | ok | 401 |
+
+- After every step the API's setting names had the same fingerprint (`a32a4ed498a3d114`) and the secret names
+  were the same four: `azure-client-secret`, `database-url`, `sharepoint-cert-pem`, `sharepoint-key-pem`. The web
+  app has no setting and no secret.
+- **Why the two releases are interchangeable:** `452b842` adds no required setting (`page_cache_seconds` and the
+  ownership settings have defaults and are unset in UAT), no secret, and no table or column. Its one migration
+  (`0026`) is an index, and it has **not** been applied to UAT: the image-only script runs no migration. Both
+  releases run against the database as it is.
+- **What this does not show:** a rollback after `0026` has been applied (the index is ignored by the older
+  release, so none is expected to be needed, but it was not exercised); and the same steps with the P-1
+  identity, which does not exist yet.
+- **One failure on the way:** the first deployment of `452b842` built both images and then stopped on a DNS
+  failure on the operator's machine (`management.azure.com` could not be resolved) before either app was
+  changed. UAT stayed on `4c3cff3`. The deployment was run again and completed. The first drill after that
+  therefore "rolled back" to the release already running, which proves nothing; it was repeated from
+  `452b842`, and the table above is the repeat.

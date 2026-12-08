@@ -1,11 +1,166 @@
 # RenSpace V1: consolidated delivery report
 
-**Date:** 7 December 2026 · **Branch:** `feature/renspace-v1` (not merged, not pushed) · **UAT version:** `4c3cff3`
+**Date:** 8 December 2026 (Part 3); 7 December 2026 (Part 2) · **Branch:** `feature/renspace-v1` (not merged, not pushed) · **UAT version:** `452b842`
 
 **Status: Implemented — Pending UAT Acceptance.** Nothing in this report is production-ready.
 Production was not changed, and production deployment is not authorised.
 
+## Part 3: final closure and UAT acceptance preparation (8 December 2026)
+
+This section reports the "Final Closure and UAT Acceptance Preparation" instruction. Sections 1 to 11 below
+are the Part 2 report as delivered on 7 December and are kept as the record of that phase; where Part 3
+changes something they say, it is corrected here. The instruction's last sentence arrived cut off ("Provide
+one consolidated final report identifying only completed outstanding items, genuine"); this section is
+written to what that sentence most plainly asks for: what was completed, and what is still open.
+
+**Commits (local, not pushed, not merged):** `6ff0eb5`, `452b842`, and the documentation commit that follows.
+**UAT:** `452b842`, image only.
+
+### P3.1 Completed
+
+| # | Instruction | What was done | Evidence |
+|---|---|---|---|
+| 1 | Technical ownership identity | The identity can be supplied by UPN or object ID. Ownership Reconciliation shows, for each configured identity, how it was supplied, whether the directory has it, and any problem. Enforcement is off everywhere. The proposed account was **not** looked up, created or configured | `tests/test_standalone_ownership.py`; `renspace-closure.spec.ts`; design document, "Technical ownership identity" |
+| 2 | Single-owner workspaces | Approval precedence is: another eligible Business Owner; then a delegated Workspace Approver in scope; then an administrator **exception**. The exception needs `workspace.inventory.manage` at a scope that reaches the workspace, a justification of at least 20 characters, is never the requester or the person concerned, records the decision, and re-checks the minimum-owner rule when applied. Administrators are not approvers while an owner or delegate exists | `tests/test_workspace_changes.py` (45); `renspace-closure.spec.ts` |
+| 3 | Standalone SharePoint sites | In V1. Model: the technical identity in the site's Owners group; Business Owners in the Members group; a Business Owner's direct Full Control removed. Site collection administrators are shown and never changed. Other privilege that undermines the separation is reported as an exception. Preview, controlled execution and rollback | `tests/test_standalone_ownership.py` (27), in-memory provider. **The SharePoint provider has never run against a tenant** |
+| 4 | Teams channels | Deferred to V2 and recorded in the register. A Team's preview says that private and shared channels are not governed by reconciling the Team. No channel owner or member is changed | `tests/test_ownership.py`; register, "Deferred" |
+| 5 | Security audit correction | Every refusal by the service-entitlement guard is audited: disabled service, missing entitlement, no licence seat, licence not valid, unauthorised service access. Recorded: actor, tenant, operation (method and route template), reason, time, correlation id. One event per person, operation and reason per 10 minutes, with a count of repeats. No URL, body, header or token is stored | `tests/test_denial_audit.py` (10); [../security/service-refusal-audit.md](../security/service-refusal-audit.md) |
+| 6 | Performance | See P3.2 | Benchmark, P3.2 |
+| 7 | UAT deployment security | Controlled retirement plan written (security document, section 7.4, steps P-0 to P-7). Rollback verified for the current release (section 7.6). No Azure identity, role, secret or setting was created or changed. The old script was not run | P3.4 |
+| 8 | Live Microsoft 365 validation | Plan only: four scenarios (S1 to S4), the seven items to be shown to you before any change, and the permissions needed. **No live change was made** | Design document, "Validation plan" |
+| 9 | Acceptance checklist | Rewritten: 15 sections, with the UAT URL, roles, exact steps and expected results. No step bypasses sign-in or MFA | [../RENSPACE-V1-ACCEPTANCE-CHECKLIST.md](../RENSPACE-V1-ACCEPTANCE-CHECKLIST.md) |
+
+Section 5's row "Audit of denied operations — Partial" is superseded by row 5 above: **Verified (local)**.
+Decisions D2 and D4 in section 9 are answered by rows 2, 3 and 4.
+
+### P3.2 Performance at 30,000 registered workspaces, PostgreSQL
+
+**Guest Access.** The limit is applied by PostgreSQL, not after loading. The database filters by the person's
+scope and the search text, counts every match and returns one page (100 by default, 200 at most). The count is
+of every match, so "Showing 1 to 100 of N" is exact. An owner's query can only return workspaces they own.
+The previous release built every row and cut the list afterwards.
+
+**Landing page.** Found by measuring: on the previous release the landing figures and the sidebar counters
+**did not finish**, for an administrator or for anyone else. The cause was outside RenSpace: the AI-agent rule
+context read each registered workspace's permission scan with its own query, on every page that counts policy
+violations. That is fixed (one read; not built when there is no agent). Figures for someone who is not an
+administrator are now worked out from their own workspaces. Landing figures and badge counts are cached for 30
+seconds per tenant, person and exact permission set, and are dropped on any successful change through the API.
+No page lists or scans the tenant.
+
+**Method.** A throwaway local PostgreSQL database at schema head with 30,000 registered workspaces, the API
+in-process, the scheduled tenant sync disabled so it does not contend. In this environment every SQL round
+trip costs about 0.1 s, so time is close to the statement count times 0.1 s; a deployment with the database
+alongside will be faster, in proportion. The database was dropped afterwards.
+
+*Before and after, one cold request in a fresh process (so each figure includes about 1.2 s of first-request
+start-up and 12 to 16 start-up statements):*
+
+| Page | Person | Previous release (`1884aa6`) | This release (`452b842`) |
+|---|---|---|---|
+| Landing figures | Administrator | Not finished after 90 s (566 statements so far) | 7.1 s, 30 statements, 1.5 KB |
+| Landing figures | Owner of 1% | Not finished after 90 s (499) | 3.7 s, 29 statements |
+| Landing figures | Owns nothing | Not finished after 90 s (800) | 3.6 s, 29 statements |
+| Sidebar counters | Administrator | Not finished after 90 s (588) | 5.0 s, 27 statements |
+| Sidebar counters | Owner of 1% | Not finished after 90 s (782) | 2.5 s, 27 statements |
+| Sidebar counters | Owns nothing | Not finished after 90 s (806) | 2.7 s, 26 statements |
+| Guest Access, first page | Administrator | 4.3 s, 17 statements, 46 KB | 2.9 s, 21 statements, 46 KB |
+| Guest Access, first page | Owner of 1% | 5.1 s, 16 statements | 2.3 s, 20 statements |
+| Ownership Reconciliation list | Administrator | 3.8 s, 15 statements, 13.6 KB | 1.4 s, 16 statements, 14.5 KB |
+
+An earlier, unbounded run of the previous release was stopped after 20 minutes without the first page
+returning; it was issuing about one statement per registered workspace.
+
+*This release, in a running process (cold: first request for that page and person; warm: best of five repeats):*
+
+| Page | Person | Cold | Warm | Payload |
+|---|---|---|---|---|
+| Landing figures | Administrator | 8.4 s, 31 statements | 6 ms, 0 statements (cached) | 1.5 KB |
+| Landing figures | Owner of 1% | 2.2 s, 20 | 4 ms, 0 | 1.5 KB |
+| Landing figures | Owns nothing | 2.4 s, 20 | 4 ms, 0 | 0.3 KB |
+| Sidebar counters | Administrator | 6.0 s, 14 | 4 ms, 0 | 70 B |
+| Sidebar counters | Owner of 1% | 1.3 s, 13 | 4 ms, 0 | 64 B |
+| Guest Access, first page | Administrator | 0.95 s, 9 | 0.94 s, 9 (not cached) | 46 KB |
+| Guest Access, first page | Owner of 1% | 0.87 s, 9 | 0.81 s, 9 | 46 KB |
+| Guest Access, page 5 | Administrator | 0.89 s, 9 | 0.91 s, 9 | 46 KB |
+| Guest Access, search | Administrator | 0.89 s, 9 | 0.88 s, 9 | 4.7 KB |
+| Guest Access | Owns nothing | 0.11 s, 1 | 0.10 s, 1 | 0.1 KB |
+| Access Reviews | Administrator | 5.1 s, 6 | 4.6 s, 5 | **36 MB** |
+| Access Reviews | Owner of 1% | 0.66 s, 7 | 0.48 s, 5 | 388 KB |
+| My Workspaces | Owner of 1% | 3.2 s, 8 | 3.2 s, 8 | 36 KB |
+| Approvals (ownership changes) | Anyone | 0.1 to 0.3 s, 1 | 0.1 s, 1 | 12 B |
+
+The running-process figures for the Ownership Reconciliation list (3.3 s cold, 2.9 s warm, 2 statements) were
+taken **before** that list was moved to database paging. After the change only the fresh-process figure above
+(1.4 s including start-up) was taken; the running-process figure was not re-measured.
+
+**Open performance findings (not fixed, not hidden):**
+
+1. **An administrator's first view after a restart or a change is slow at this scale** (5 to 8 s here): the
+   figures are still worked out from every registered workspace. The cache hides it for 30 seconds at a time.
+   Database-side counting is the fix; it was not done in this phase.
+2. **The administrator's Access Reviews list returns every workspace in one answer (36 MB at 30,000).** The page
+   is older than this phase and was not redesigned. It needs the same paging Guest Access now has.
+3. **My Workspaces for an owner of 300 workspaces takes 3.2 s.** Not investigated in this phase.
+4. **The cache and the audit throttle are per API instance.** With two instances a person can see figures up to
+   30 seconds old after a change made through the other instance, and a refusal can be recorded once per instance.
+5. **Migration `0026` (one index) is not applied to UAT.** The image-only deployment runs no migration. The
+   release works without it; owner lookups on a large estate are slower without it. Applying it is a schema
+   change to the UAT database and was left for your go-ahead.
+
+### P3.3 Tests
+
+| Suite | Result |
+|---|---|
+| API (`pytest`) | **1397 passed, 33 skipped** (the skipped need PostgreSQL) |
+| The 33 skipped, against a throwaway local PostgreSQL at migration `0026` | **33 passed** |
+| Browser (Playwright, both themes) | **76 tests: 74 passed, 2 skipped** (the same two opt-in tests as in section 4) |
+| Type check | Clean |
+| Design-system check | The same 2 older findings in `components/shared/restore-jobs.tsx` |
+
+Regression testing found two defects in this phase's own work, both fixed before the commit: the new
+technical-identities route was missing from the permission map (it would have answered 403 with enforcement
+on), and the administrator's list search failed on PostgreSQL after the paging change.
+
+### P3.4 UAT deployment and rollback
+
+| | |
+|---|---|
+| Mechanism | `deploy/uat/deploy-uat-image.sh` (image only). The old script was not run |
+| Version | `452b842`; revisions `ca-renorys-uat-api--0000023`, `ca-renorys-uat-web--0000021` |
+| Health | `status: ok`, `storage: postgres`, `databaseReady: true`, `authMode: required` |
+| Without a token | 401, including the new routes |
+| Settings and secrets | Names unchanged before and after. No value was read. No ownership setting is set |
+| Rollback, current release | `452b842` → `4c3cff3` → `452b842`, each about 2 to 5 minutes, healthy after each (security document, section 7.6) |
+| Not applied | Migration `0026` |
+
+The first attempt to deploy built both images and then failed on a DNS error on this machine before either
+app was changed; it was run again and completed.
+
+### P3.5 Still outstanding
+
+| | What | Waiting on |
+|---|---|---|
+| O1 | Signed-in UAT acceptance (the checklist) | You: it needs your sign-in and MFA |
+| O2 | Live Microsoft 365 ownership validation (S1 to S4), including the first real run of the standalone-site provider | You: the technical ownership identity (verified to exist, with no administrator role) and the approved test workspaces. Before each change you will be shown the seven items the instruction lists |
+| O3 | Retirement steps P-1 to P-3 and P-6 for the old UAT script | Your go-ahead (P-2: registry scope; P-3: a database role on the shared server) |
+| O4 | Steps P-4 and P-7 (production RBAC; production credential rotation) | **Separate, explicit approval.** Production release blockers |
+| O5 | Migration `0026` on the UAT database | Your go-ahead |
+| O6 | Performance findings 1 to 4 in P3.2 | A decision on whether they are in V1 |
+| O7 | Private and shared channel ownership | V2 |
+
+**RenSpace V1 is not production-ready.** O1, O2 and O4 are each enough to prevent that.
+
+### P3.6 Screenshots added
+
+| | Modern | Classic |
+|---|---|---|
+| Administrator exception | ![](renspace-v1/modern-administrator-exception.png) | ![](renspace-v1/classic-administrator-exception.png) |
+| Standalone site ownership and the technical identity check | ![](renspace-v1/modern-standalone-site-ownership.png) | ![](renspace-v1/classic-standalone-site-ownership.png) |
+
 ## 1. Summary
+
+_Sections 1 to 11: Part 2, as delivered on 7 December (UAT `4c3cff3` at the time)._
 
 Everything in the "Outstanding Implementation and UAT Acceptance" instruction that does not depend on
 something only you can supply is built, tested and on UAT.
