@@ -232,17 +232,23 @@ function WorkspaceGuests({
 
 export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
   const [query, setQuery] = useState('')
-  const { data, error, loading, reload } = useLoad((signal) => getGuestAccess(query.trim(), signal))
-  // Search on the server: the list is the first of the caller's workspaces, not all of them.
+  // The server searches and pages: the browser holds one page of the caller's workspaces, never all of them.
+  const [offset, setOffset] = useState(0)
+  const { data, error, loading, reload } = useLoad((signal) => getGuestAccess(query.trim(), offset, signal))
   const [searched, setSearched] = useState('')
   useEffect(() => {
     if (query.trim() === searched) return
     const timer = setTimeout(() => {
       setSearched(query.trim())
+      setOffset(0)
       reload()
     }, 300)
     return () => clearTimeout(timer)
   }, [query, searched, reload])
+  const go = (to: number) => {
+    setOffset(Math.max(0, to))
+    reload()
+  }
   const openWorkspace = useOpenWorkspace()
   const [asking, setAsking] = useState<GuestAccessWorkspace | null>(null)
   const [removing, setRemoving] = useState<{ workspace: GuestAccessWorkspace; guest: GuestAccessGuest } | null>(null)
@@ -305,8 +311,10 @@ export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
             data-testid="guest-access-search"
           />
           <p className="text-xs text-muted-foreground" data-testid="guest-access-shown">
-            Showing {rows.length} of {data.total} workspaces, those with guests first. The figures above cover all of
-            them.
+            {rows.length > 0
+              ? `Showing ${data.offset + 1} to ${data.offset + rows.length} of ${data.total} workspaces, those with guests first.`
+              : `Showing 0 of ${data.total} workspaces.`}{' '}
+            The figures above cover all of them.
           </p>
         </div>
       )}
@@ -329,6 +337,22 @@ export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
           onChanged={reload}
         />
       ))}
+
+      {data && data.total > data.limit && (
+        <nav className="flex flex-wrap items-center justify-between gap-2" aria-label="Pages of workspaces" data-testid="guest-access-pages">
+          <span className="text-xs tabular-nums text-muted-foreground">
+            Page {Math.floor(data.offset / data.limit) + 1} of {Math.max(1, Math.ceil(data.total / data.limit))}
+          </span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={loading || data.offset === 0} onClick={() => go(data.offset - data.limit)} data-testid="guest-access-prev">
+              Previous
+            </Button>
+            <Button size="sm" variant="outline" disabled={loading || data.offset + rows.length >= data.total} onClick={() => go(data.offset + data.limit)} data-testid="guest-access-next">
+              Next
+            </Button>
+          </div>
+        </nav>
+      )}
 
       <ChangeRequestDialog
         workspaceId={asking?.workspaceId ?? ''}

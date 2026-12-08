@@ -22,11 +22,14 @@ import { ApiError } from '@/lib/api/client'
 import {
   getOwnershipPreview,
   getOwnershipWorkspaces,
+  getTechnicalIdentities,
   getWorkspaceOwnership,
   reconcileWorkspaceOwnership,
   rollbackWorkspaceOwnership,
   type OwnershipPreview,
   type OwnershipWorkspaces,
+  type StandalonePrincipal,
+  type TechnicalIdentities,
   type WorkspaceOwnership,
 } from '@/lib/api/renspace'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -61,6 +64,99 @@ function Lines({ items, empty }: { items: string[]; empty: string }) {
     <ul className="list-disc pl-5">
       {items.map((x) => <li key={x} className="break-words">{x}</li>)}
     </ul>
+  )
+}
+
+const people = (items: StandalonePrincipal[]) => items.map((p) => (p.group ? `${p.name} (group)` : p.upn ? `${p.name} (${shortUpn(p.upn)})` : p.name))
+
+/** A standalone SharePoint site's privileged access, as read from SharePoint when the workspace was opened. */
+function StandaloneSite({ site }: { site: NonNullable<OwnershipPreview['standalone']> }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/40 p-3" data-testid="standalone-assessment">
+      <p className="text-[13px] font-medium text-foreground">
+        Standalone SharePoint site{site.read ? '' : ': SharePoint couldn’t be read, so nothing below is known'}
+      </p>
+      <p className="text-[13px] text-muted-foreground">
+        This site has no Microsoft 365 group. Its ownership is its Owners group, direct Full Control and site collection
+        administrators. Business Owners keep working through the Members group.
+      </p>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Block title={site.ownersGroup ? `Owners group: ${site.ownersGroup.title}` : 'Owners group'} testId="standalone-owners">
+          <Lines items={site.ownersGroup ? people(site.ownersGroup.members) : []} empty={site.read ? 'Nobody.' : 'Not read.'} />
+        </Block>
+        <Block title={site.membersGroup ? `Members group: ${site.membersGroup.title}` : 'Members group'} testId="standalone-members">
+          {site.membersGroup
+            ? `${site.membersGroup.count} member${site.membersGroup.count === 1 ? '' : 's'}`
+            : <span className="text-muted-foreground">{site.read ? 'This site has no associated Members group.' : 'Not read.'}</span>}
+        </Block>
+        <Block title="Full Control given directly" testId="standalone-direct">
+          <Lines items={[...people(site.directFullControl), ...site.otherFullControlGroups.map((g) => `${g} (SharePoint group)`)]} empty={site.read ? 'Nobody.' : 'Not read.'} />
+        </Block>
+        <Block title="Site collection administrators (shown, never changed)" testId="standalone-admins">
+          {site.siteCollectionAdministrators === null
+            ? <span className="text-muted-foreground">Couldn’t be read. Check them in the SharePoint admin centre.</span>
+            : <Lines items={people(site.siteCollectionAdministrators)} empty="None reported." />}
+        </Block>
+      </div>
+      {site.undermining.length > 0 && (
+        <Block title="Privilege that stops this site being separated (reported, not changed)" testId="standalone-undermining">
+          <Lines items={site.undermining} empty="" />
+        </Block>
+      )}
+      <Block title="What RENORYS needs to do this" testId="standalone-permissions"><Lines items={site.requiredPermissions} empty="None." /></Block>
+      <Block title="Limitations"><Lines items={site.limitations} empty="None." /></Block>
+    </div>
+  )
+}
+
+/** Whether each configured technical ownership identity exists and can be used. Reads the directory only. */
+function TechnicalIdentityCheck() {
+  const [data, setData] = useState<TechnicalIdentities | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    getTechnicalIdentities(controller.signal)
+      .then(setData)
+      .catch((cause) => !controller.signal.aborted && setError(message(cause, 'The technical ownership identities could not be checked.')))
+    return () => controller.abort()
+  }, [])
+  if (error) return <ActionError message={error} />
+  if (!data) return null
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4" data-testid="technical-identities" aria-labelledby="technical-identities-title">
+      <h3 id="technical-identities-title" className="text-sm font-semibold text-foreground">Technical ownership identity</h3>
+      <p className="text-[13px] text-muted-foreground">
+        Supplied to this environment by UPN or object ID in the deployment setting <code>{data.setting}</code>. It is an
+        identity only: RENORYS holds no password for it and nobody signs in as it. RENORYS’s own application makes
+        every change. Directory roles are not read here; confirm in Entra that it holds no administrator role.
+      </p>
+      {data.identities.length === 0 ? (
+        <p className="text-[13px] text-foreground" data-testid="technical-identities-none">
+          None is configured for this environment, so the ownership model can’t be enforced and nothing is changed.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {data.identities.map((t) => (
+            <li key={t.configured} className="flex flex-col gap-1 rounded-md bg-muted/40 px-3 py-2 text-[13px]" data-testid="technical-identity">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="break-all font-medium text-foreground">{t.configured}</span>
+                <span className="text-xs text-muted-foreground">supplied as {t.suppliedAs}</span>
+                <StatusIndicator tone={t.found && t.problems.length === 0 ? 'success' : t.found === null ? 'neutral' : 'warning'}>
+                  {t.found === null ? 'Not verified' : !t.found ? 'Not found in the directory' : t.problems.length > 0 ? 'Found, with a problem' : 'Found in the directory'}
+                </StatusIndicator>
+              </div>
+              {t.found && (
+                <span className="break-all text-muted-foreground">
+                  {t.displayName} · {t.upn ?? 'no sign-in name'} · object ID {t.objectId}
+                  {t.accountEnabled === null ? '' : t.accountEnabled ? ' · account enabled' : ' · account disabled'}
+                </span>
+              )}
+              {t.problems.map((x) => <span key={x} className="text-foreground">{x}</span>)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -175,37 +271,7 @@ function Detail({ workspaceId, onClose }: { workspaceId: string; onClose: () => 
 
           {preview.notes.map((n) => <p key={n} className="text-[13px] text-muted-foreground">{n}</p>)}
 
-          {preview.standalone && (
-            <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/40 p-3" data-testid="standalone-assessment">
-              <p className="text-[13px] font-medium text-foreground">
-                Standalone SharePoint site: assessed, not reconciled
-              </p>
-              <div className="grid gap-3 md:grid-cols-2">
-                <Block title="Owners groups (Full Control)">
-                  <Lines items={preview.standalone.ownersGroups} empty={preview.standalone.scanned ? 'None found.' : 'Not scanned.'} />
-                </Block>
-                <Block title="Members groups">
-                  <Lines items={preview.standalone.membersGroups} empty={preview.standalone.scanned ? 'None found.' : 'Not scanned.'} />
-                </Block>
-                <Block title="People with Full Control directly">
-                  <Lines items={preview.standalone.directFullControl} empty={preview.standalone.scanned ? 'None.' : 'Not scanned.'} />
-                </Block>
-                <Block title="Site collection administrators">
-                  <span className="text-muted-foreground">Not read by RENORYS. Check them in the SharePoint admin centre.</span>
-                </Block>
-                <Block title="Unique permissions">
-                  {preview.standalone.uniquePermissions ?? <span className="text-muted-foreground">Not scanned.</span>}
-                </Block>
-                <Block title="Last permission scan">
-                  {preview.standalone.scannedAt ? formatWhen(preview.standalone.scannedAt) : <span className="text-muted-foreground">Never.</span>}
-                </Block>
-              </div>
-              <Block title="Limitations"><Lines items={preview.standalone.limitations} empty="None." /></Block>
-              {preview.standalone.recommended.length > 0 && (
-                <Block title="Recommended, in SharePoint"><Lines items={preview.standalone.recommended} empty="" /></Block>
-              )}
-            </div>
-          )}
+          {preview.standalone && <StandaloneSite site={preview.standalone} />}
 
           <div className="flex flex-col gap-2 rounded-md border border-border p-3" data-testid="ownership-execute">
             {preview.blockedReason && (
@@ -217,7 +283,9 @@ function Detail({ workspaceId, onClose }: { workspaceId: string; onClose: () => 
               {confirming === 'reconcile' ? (
                 <>
                   <span className="text-[13px] text-foreground">
-                    This changes native owners in Microsoft 365 now, as previewed above.
+                    {preview.standalone
+                      ? 'This changes this site’s SharePoint groups and Full Control now, as previewed above.'
+                      : 'This changes native owners in Microsoft 365 now, as previewed above.'}
                   </span>
                   <Button size="sm" disabled={busy !== null} onClick={() => run('reconcile')} data-testid="confirm-reconcile">
                     {busy === 'reconcile' && <Loader2 className="animate-spin" aria-hidden />} Reconcile now
@@ -227,7 +295,7 @@ function Detail({ workspaceId, onClose }: { workspaceId: string; onClose: () => 
               ) : confirming === 'rollback' ? (
                 <>
                   <span className="text-[13px] text-foreground">
-                    This undoes the last reconciliation: the Business Owners it changed become native owners again.
+                    This undoes the last reconciliation: what it changed is put back as it was.
                   </span>
                   <Button size="sm" variant="destructive" disabled={busy !== null} onClick={() => run('rollback')} data-testid="confirm-rollback">
                     {busy === 'rollback' && <Loader2 className="animate-spin" aria-hidden />} Roll back now
@@ -317,6 +385,8 @@ export function OwnershipReconciliationPage(_: { navigate: Navigate }) {
         </Alert>
       )}
 
+      <TechnicalIdentityCheck />
+
       <div className="flex flex-col gap-1">
         <label htmlFor="ownership-search" className="text-sm font-medium text-foreground">Find a registered workspace</label>
         <Input
@@ -360,7 +430,7 @@ export function OwnershipReconciliationPage(_: { navigate: Navigate }) {
                     {w.primaryOwner ? shortUpn(w.primaryOwner) : 'None'}
                     <span className="block text-xs text-muted-foreground">{w.businessOwners} Business Owner{w.businessOwners === 1 ? '' : 's'}</span>
                   </TableCell>
-                  <TableCell className="hidden sm:table-cell">{w.groupConnected ? 'Microsoft 365 group' : 'Standalone site'}</TableCell>
+                  <TableCell className="hidden sm:table-cell">{w.groupConnected ? 'Microsoft 365 group' : w.standalone ? 'Standalone site' : 'Standalone site (not reachable)'}</TableCell>
                   <TableCell>
                     <StatusIndicator tone={w.designated ? 'info' : 'neutral'}>{w.designated ? 'Yes' : 'No'}</StatusIndicator>
                   </TableCell>
