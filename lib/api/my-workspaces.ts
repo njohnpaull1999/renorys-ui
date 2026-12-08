@@ -305,6 +305,10 @@ export const getTeamLink = (id: string) => request<{ url: string }>(`${site(id)}
 export const listEnrolments = (signal?: AbortSignal) =>
   request<EnrolmentItem[]>(v1('/inventory/enrolments'), { signal })
 
+/** The person's own enrolment requests only (My Requests): nobody else's is read. */
+export const listMyEnrolments = (signal?: AbortSignal) =>
+  request<EnrolmentItem[]>(v1('/inventory/enrolments?mine=true'), { signal })
+
 export const decideEnrolment = (
   id: string,
   decision: 'approve' | 'reject' | 'request-info',

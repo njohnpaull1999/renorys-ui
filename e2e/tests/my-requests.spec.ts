@@ -39,7 +39,8 @@ test.describe('my requests and approvals', () => {
     const row = page.getByTestId('my-requests-page').getByRole('row', { name: /Finance Legacy 2015/ }).first()
     await expect(row).toBeVisible()
     await row.getByRole('button', { name: /Decide/ }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'My Tasks' })).toBeVisible()
+    await expect(page.getByRole('tablist', { name: 'My tasks' }).getByRole('tab', { name: /^Approvals/ })).toHaveAttribute('aria-selected', 'true')
 
     await as(page, TOM)
     await page.goto('/?view=find-access')

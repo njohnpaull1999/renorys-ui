@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 
 /**
  * RenSpace V1: the customer-facing workspace governance service, in both
- * themes. The navigation group and its order, the landing page and its cards,
- * the responsibilities that decide who is offered Approvals, Access Reviews
- * and Guest Access, deep links, and the colour scope that keeps RenSpace's
+ * themes. The four-entry navigation and its order, the landing page and its
+ * cards, the responsibilities that decide who is offered the Approvals and
+ * Access Reviews tabs of My Tasks and the governance entries, deep links, and the colour scope that keeps RenSpace's
  * palette off Administration. Read-only: it creates and changes nothing.
  */
 
@@ -12,7 +12,9 @@ const ELEANOR = 'eleanor.vance@cloudaventa.onmicrosoft.com' // owns workspaces
 const NOBODY = 'renspace.e2e.nobody@cloudaventa.onmicrosoft.com' // owns nothing, requested nothing
 const SHOTS = 'test-results/renspace'
 
-const ORDER = ['My Workspaces', 'Create Workspace', 'Find & Request Access', 'My Requests', 'Approvals', 'Access Reviews', 'Guest Access']
+const ORDER = ['My Workspaces', 'Create Workspace', 'Find & Request Access', 'My Tasks']
+// What My Tasks took in: no longer entries of their own.
+const FOLDED = ['My Requests', 'Approvals', 'Access Reviews']
 
 async function openAs(page: Page, upn: string, theme: 'modern' | 'classic', view = '') {
   await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
@@ -41,6 +43,7 @@ for (const theme of ['modern', 'classic'] as const) {
       await expect(group).toHaveAttribute('aria-current', 'page')
       // No "Home" entry under RenSpace: the group itself is the landing page.
       for (const name of ORDER) await expect(navItem(page, name)).toBeVisible()
+      for (const name of FOLDED) await expect(navItem(page, name)).toHaveCount(0)
       const labels = await sidebar(page).getByRole('button').allInnerTexts()
       const positions = ORDER.map((name) => labels.findIndex((l) => l.replace(/\s*\d+$/, '').trim() === name))
       expect(positions.every((p) => p >= 0), JSON.stringify(labels)).toBe(true)
@@ -73,20 +76,18 @@ for (const theme of ['modern', 'classic'] as const) {
       await expect(page.getByTestId('renspace-reviews')).toBeVisible()
       await page.screenshot({ path: `${SHOTS}/${theme}-landing.png`, fullPage: true })
 
-      // "Sites I own" opens My Workspaces on that tab.
+      // "Sites I own" opens My Workspaces on Owned by Me.
       await page.getByTestId('renspace-card-sites-owned').click()
       await expect(page.getByTestId('my-workspaces-panel')).toBeVisible()
-      await expect(page.getByRole('tab', { name: /Sites I Own/ })).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tab', { name: /Owned by Me/ })).toHaveAttribute('aria-selected', 'true')
     })
 
-    test('someone who owns nothing is not offered Approvals, Access Reviews or Guest Access', async ({ page }) => {
+    test('someone who owns nothing gets My Tasks with My Requests only, and no governance entries', async ({ page }) => {
       await openAs(page, NOBODY, theme, 'renspace')
       await expect(page.getByTestId('renspace-landing')).toBeVisible()
       await expect(page.getByTestId('renspace-card-my-requests')).toBeVisible()
-      for (const name of ['My Workspaces', 'Create Workspace', 'Find & Request Access', 'My Requests']) {
-        await expect(navItem(page, name)).toBeVisible()
-      }
-      for (const name of ['Approvals', 'Access Reviews', 'Guest Access']) {
+      for (const name of ORDER) await expect(navItem(page, name)).toBeVisible()
+      for (const name of [...FOLDED, 'Guest Access', 'Manage Workspaces', 'Certifications & Policy Violations']) {
         await expect(navItem(page, name)).toHaveCount(0)
       }
       // No empty card or panel for a responsibility they don't hold.
@@ -94,6 +95,12 @@ for (const theme of ['modern', 'classic'] as const) {
       await expect(page.getByTestId('renspace-reviews')).toHaveCount(0)
       await expect(page.getByTestId('renspace-actions')).toContainText('Nothing is waiting on you.')
       await page.screenshot({ path: `${SHOTS}/${theme}-landing-no-responsibilities.png`, fullPage: true })
+
+      // My Tasks holds their requests, and no tab for a responsibility they don't hold.
+      await navItem(page, 'My Tasks').click()
+      const tasks = page.getByTestId('my-tasks-page')
+      await expect(tasks.getByRole('heading', { level: 1, name: 'My Tasks' })).toBeVisible()
+      await expect(tasks.getByRole('tablist', { name: 'My tasks' }).getByRole('tab')).toHaveText([/^My Requests/])
     })
 
     test('Guest Access lists the owner’s workspaces and says when one has not been checked', async ({ page }) => {
@@ -154,11 +161,23 @@ for (const theme of ['modern', 'classic'] as const) {
       await expect(page.locator('html')).toHaveAttribute('data-service', 'renspace')
 
       await page.goto('/?view=approvals')
-      await expect(page.getByRole('heading', { level: 1, name: /Approvals/ })).toBeVisible()
+      // The earlier addresses open My Tasks on their tab.
+      const tasks = page.getByTestId('my-tasks-page')
+      await expect(tasks.getByRole('heading', { level: 1, name: 'My Tasks' })).toBeVisible()
+      const taskTabs = tasks.getByRole('tablist', { name: 'My tasks' }).getByRole('tab')
+      await expect(taskTabs).toHaveText([/^My Requests/, /^Approvals/, /^Access Reviews/])
+      await expect(taskTabs.filter({ hasText: /^Approvals/ })).toHaveAttribute('aria-selected', 'true')
       await expect(page.locator('html')).toHaveAttribute('data-service', 'renspace')
+      // The one navigation entry is lit whichever of its tabs is open.
+      await expect(navItem(page, 'My Tasks')).toHaveAttribute('data-active')
 
+      await page.goto('/?view=access-reviews')
+      await expect(taskTabs.filter({ hasText: /^Access Reviews/ })).toHaveAttribute('aria-selected', 'true')
       await page.goto('/?view=my-requests')
+      await expect(taskTabs.filter({ hasText: /^My Requests/ })).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByTestId('my-requests-page')).toBeVisible()
+      await page.goto('/?view=my-tasks')
+      await expect(taskTabs.filter({ hasText: /^My Requests/ })).toHaveAttribute('aria-selected', 'true')
 
       // Home and Administration are RENORYS's own, not RenSpace's.
       await page.goto('/')

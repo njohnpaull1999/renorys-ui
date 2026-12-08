@@ -610,7 +610,8 @@ export function InventorySiteDetail({
           </a>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={toggleFavourite} disabled={busy !== null}>
+          {/* Not until the details have loaded: before that the star would act on the list's older state. */}
+          <Button variant="outline" size="sm" onClick={toggleFavourite} disabled={busy !== null || (!detail && !error)}>
             <Star className={cn(shown.isFavourite && 'fill-current text-warning')} aria-hidden />
             {shown.isFavourite ? 'Favourite' : 'Add to favourites'}
           </Button>

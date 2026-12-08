@@ -30,7 +30,7 @@ async function select(page: Page, name: string) {
 }
 
 test.describe('manage workspace', () => {
-  test('one registered-workspace list: All Workspaces first, the seven views, searches and filters', async ({ page }) => {
+  test('one registered-workspace list: All Workspaces first, the four views, searches and filters', async ({ page }) => {
     await openManage(page)
     const panel = list(page)
 
@@ -40,11 +40,8 @@ test.describe('manage workspace', () => {
     await picker.click()
     await expect(page.getByRole('menuitemradio')).toHaveText([
       /^All Workspaces/,
-      /^Sites I Own/,
-      /^Teams I Own/,
-      /^Sites I Have Access To/,
-      /^Teams I Belong To/,
-      /^Manage My Other Sites/,
+      /^Owned by Me/,
+      /^Shared with Me/,
       /^Favourites/,
     ])
     await expect(page.getByText('RENORYS workspaces')).toHaveCount(0)
@@ -58,7 +55,7 @@ test.describe('manage workspace', () => {
     expect(total).toBeGreaterThan(0)
     if (total <= 50) await expect(rows).toHaveCount(total)
     await expect(rows.first().getByTestId('inventory-row-governance')).toContainText(
-      /Managed by RENORYS|Not managed by RENORYS|Enrolment pending/,
+      /^(Managed|Registered only|Enrolment pending)/,
     )
 
     // By name.

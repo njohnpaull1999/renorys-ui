@@ -22,6 +22,7 @@ import {
   answerEnrolment,
   decideEnrolment,
   listEnrolments,
+  listMyEnrolments,
   type EnrolmentItem,
 } from '@/lib/api/my-workspaces'
 import { forgetCounters } from '@/hooks/use-counters'
@@ -435,7 +436,7 @@ const RECENT_MS = 30 * 86_400_000
  * `mine`: this person's own requests, with where each stands and anything they must answer.
  */
 export function EnrolmentRequests({ scope, onChange }: { scope: 'approvals' | 'mine'; onChange?: () => void }) {
-  const { data, error, loading, reload } = useLoad(listEnrolments)
+  const { data, error, loading, reload } = useLoad(scope === 'mine' ? listMyEnrolments : listEnrolments)
   const rows = (data ?? []).filter((r) => scope === 'approvals' || r.isOwnRequest)
   const shown = rows.filter(
     (r) => r.status === 'Pending' || Date.now() - Date.parse(r.decidedAt ?? r.createdAt) < RECENT_MS,

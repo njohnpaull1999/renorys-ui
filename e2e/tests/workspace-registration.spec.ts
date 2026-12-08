@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
  * Workspace Registration through the real UI: Workspace Governance covers
  * registered workspaces only. An administrator registers an existing site
  * (Legal Contracts Archive, which exists in the demo tenant but no one
- * registered); its owner then sees it in Manage My Other Sites, and removing
+ * registered); its owner then sees it in Owned by Me as Registered only, and removing
  * the registration takes it out again. Leaves the data as it found it.
  */
 
@@ -53,7 +53,7 @@ test.describe('workspace registration', () => {
       await expect(result).toContainText('Registered')
       await expect(result).toContainText('2 owners and 1 member read from Microsoft 365')
       const row = page.getByTestId('registered-site-row').filter({ hasText: 'Legal Contracts Archive' })
-      await expect(row).toContainText('Not managed by RENORYS')
+      await expect(row).toContainText('Registered only')
       expect(await otherSites(page, ELEANOR)).toContain('Legal Contracts Archive')
 
       // Twice is a duplicate.

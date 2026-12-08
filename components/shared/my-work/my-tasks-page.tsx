@@ -22,10 +22,9 @@ import { useState } from 'react'
 import { useMyCounters } from '@/hooks/use-counters'
 import { canSeePage, useEntitlements } from '@/hooks/use-entitlements'
 import { hasCapability, useRenSpace } from '@/hooks/use-renspace'
-import { getMyRequests } from '@/lib/api/my-work'
 import { CountTabs, type CountTab } from '@/components/shared/list-page'
 import type { Navigate } from '@/components/shared/views'
-import { EmbeddedPages, useLoad } from '@/components/shared/governance/kit-page'
+import { EmbeddedPages } from '@/components/shared/governance/kit-page'
 import { MyRequestsPage } from '@/components/shared/my-work/my-requests-page'
 import { ApprovalsPage } from '@/components/shared/governance/approvals-page'
 import { AccessReviewsPage } from '@/components/shared/governance/access-reviews-page'
@@ -43,7 +42,6 @@ export function MyTasksPage({ navigate, tab: asked = 'requests' }: { navigate: N
   const { summary } = useRenSpace()
   const entitlements = useEntitlements()
   const counters = useMyCounters()
-  const requests = useLoad(getMyRequests)
 
   // The same rule the navigation used for the Approvals and Access Reviews entries.
   const offers: Record<TaskTab, boolean> = {
@@ -55,7 +53,8 @@ export function MyTasksPage({ navigate, tab: asked = 'requests' }: { navigate: N
   const tab: TaskTab = offers[chosen] ? chosen : 'requests'
 
   const tabs: CountTab<TaskTab>[] = [
-    { id: 'requests', label: 'My Requests', count: requests.data?.open ?? 0 },
+    // The person's open requests, from the summary the navigation already loaded.
+    { id: 'requests', label: 'My Requests', count: summary?.counters?.myRequests ?? 0 },
     ...(offers.approvals
       ? [{ id: 'approvals' as const, label: 'Approvals', count: counters?.['m-approvals'] ?? 0, tone: 'warning' as const }]
       : []),
