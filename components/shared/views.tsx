@@ -11,7 +11,7 @@ import type { ReactNode } from 'react'
 import { AiOverviewPage, CreateAgentPage, ManageAgentsPage, MyAgentsPage } from '@/components/shared/ai/agents'
 import { TrainingVideoPage } from '@/components/shared/training-page'
 import { FindAccessPage } from '@/components/shared/access/find-access'
-import { MyRequestsPage } from '@/components/shared/my-work/my-requests-page'
+import { MyTasksPage, taskTabOf } from '@/components/shared/my-work/my-tasks-page'
 import { RenSpaceLandingPage } from '@/components/shared/renspace/landing-page'
 import { GuestAccessPage } from '@/components/shared/renspace/guest-access-page'
 import {
@@ -125,16 +125,16 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
     // Governance
     case 'taxonomy':
       return <TaxonomyPage navigate={navigate} />
+    // My Tasks: one page, three tabs. The three earlier addresses open it on their tab.
+    case 'my-tasks':
+    case 'my-requests':
+    case 'approvals':
     case 'access-reviews':
-      return <AccessReviewsPage navigate={navigate} />
+      return <MyTasksPage key={id} navigate={navigate} tab={taskTabOf(id)} />
     case 'policy-violations':
       return <PolicyViolationsPage navigate={navigate} />
-    case 'my-requests':
-      return <MyRequestsPage navigate={navigate} />
     case 'find-access':
       return <FindAccessPage navigate={navigate} />
-    case 'approvals':
-      return <ApprovalsPage navigate={navigate} />
     // Training Materials
     case 'training-create-workspace':
       return <TrainingVideoPage id={id} />

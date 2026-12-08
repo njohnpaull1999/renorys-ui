@@ -37,7 +37,7 @@ import {
   type SiteAccessOptions,
 } from '@/lib/api/access-requests'
 import { GOVERNANCE_LABELS, type GovernanceStatus } from '@/lib/api/my-workspaces'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -51,7 +51,8 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { StatusIndicator, ToneBadge, type Tone } from '@/components/shared/status'
-import { ProductChip } from '@/components/shared/my-workspaces/inventory'
+import { OpenTeamsButton, ProductChip } from '@/components/shared/my-workspaces/inventory'
+import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import type { Navigate } from '@/components/shared/views'
 import {
   ActionError,
@@ -219,8 +220,15 @@ function useAccessSearch(q: string) {
   return { items, loading, error }
 }
 
+/** Has access to a Team's SharePoint site without being in the Team. */
+const siteOnly = (item: AccessSearchItem) => item.product === 'teams' && item.teamMember === false
+
 function stateText(item: AccessSearchItem): { text: string; tone: Tone } {
-  if (item.accessState === 'has-access') return { text: `You have ${item.currentRole?.toLowerCase()} access`, tone: 'success' }
+  if (item.accessState === 'has-access') {
+    const role = item.currentRole?.toLowerCase()
+    // A Visitor of a Team's SharePoint site is not described as a member of the Team.
+    return { text: siteOnly(item) ? `You have ${role} access to its SharePoint site` : `You have ${role} access`, tone: 'success' }
+  }
   if (item.accessState === 'pending') return { text: 'Request open', tone: 'warning' }
   return { text: 'Request access', tone: 'neutral' }
 }
@@ -349,6 +357,7 @@ function OptionChoice({ options, value, onChange }: { options: AccessOption[]; v
 }
 
 function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDone: () => void; onClose: () => void }) {
+  const openWorkspace = useOpenWorkspace()
   const [data, setData] = useState<SiteAccessOptions | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [option, setOption] = useState('')
@@ -408,6 +417,48 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
           <X className="size-4" />
         </Button>
       </div>
+
+      {item.accessState === 'has-access' && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border/70 bg-muted/40 px-3 py-2"
+          data-testid="existing-access"
+        >
+          <p className="min-w-0 text-sm text-foreground">
+            {item.accessVia ?? `You have ${item.currentRole?.toLowerCase()} access`}
+            {item.product === 'teams' && (
+              <span className="block text-xs text-muted-foreground">
+                {item.teamMember
+                  ? 'You are in the Team.'
+                  : 'You are not in the Team: your access is to its SharePoint site only.'}
+              </span>
+            )}
+          </p>
+          <div className="flex flex-wrap items-start gap-2">
+            {item.currentRole === 'Owner' && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => (item.workspaceId ? openWorkspace(item.workspaceId) : openWorkspace(item.siteId, 'all'))}
+                data-testid="existing-access-manage"
+              >
+                {governanceOfItem(item) === 'managed' ? 'Manage' : 'Review'}
+              </Button>
+            )}
+            {item.url && (
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                data-testid="existing-access-sharepoint"
+              >
+                Open SharePoint
+              </a>
+            )}
+            {item.product === 'teams' && item.teamMember && <OpenTeamsButton siteId={item.siteId} />}
+          </div>
+        </div>
+      )}
 
       {loadError && <ActionError message={loadError} />}
       {!data && !loadError && <LoadingRows rows={2} />}

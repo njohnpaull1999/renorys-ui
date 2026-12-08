@@ -206,8 +206,34 @@ export const getApprovals = (signal?: AbortSignal) =>
 export const getAccessReviews = (signal?: AbortSignal) =>
   request<AccessReviewItem[]>(v1('/governance/access-reviews'), { signal })
 
+export interface AccessReviewPage {
+  items: AccessReviewItem[]
+  /** Every row matching the state and search, whatever the page size. */
+  total: number
+  /** The tabs' counts for the search, before the Due/Reviewed filter. */
+  counts: { all: number; due: number; reviewed: number }
+  offset: number
+  limit: number
+}
+
+/**
+ * One page of the Access Reviews list. Filtering, search and counting are the
+ * service's; a row carries what the list shows (what a review covers is read
+ * when it is opened).
+ */
+export function getAccessReviewsPage(
+  { state, q, offset = 0, limit = 50 }: { state?: 'due' | 'reviewed' | 'all'; q?: string; offset?: number; limit?: number },
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(limit) })
+  if (state && state !== 'all') params.set('state', state)
+  if (q?.trim()) params.set('q', q.trim())
+  return request<AccessReviewPage>(v1(`/governance/access-reviews/page?${params}`), { signal })
+}
+
+/** The most recent completed reviews (the page shows the latest; the audit log holds them all). */
 export const getAccessReviewHistory = (signal?: AbortSignal) =>
-  request<AccessReviewRecord[]>(v1('/governance/access-reviews/history'), { signal })
+  request<AccessReviewRecord[]>(v1('/governance/access-reviews/history?limit=50'), { signal })
 
 /** Owners, reviewers or a governance admin sign off a workspace's access. Audited. */
 export const completeAccessReview = (

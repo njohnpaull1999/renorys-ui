@@ -14,6 +14,12 @@ export interface RenSpaceCapabilities {
   accessReviews: boolean
   /** Owns or administers a workspace whose guests they may review. */
   guestAccess: boolean
+  /** Owns a registered workspace, or administers RenSpace: offered Manage Workspaces. */
+  manageWorkspaces?: boolean
+  /** Accountable for a workspace, or administers RenSpace: offered Certifications and Policy Violations. */
+  governance?: boolean
+  /** Administers RenSpace: offered the Guest Access list across workspaces. */
+  guestOversight?: boolean
   /** May ask for a workspace. */
   createWorkspace: boolean
 }

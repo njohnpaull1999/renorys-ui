@@ -6,7 +6,7 @@
  * administrator adds existing SharePoint sites and Teams here, one by URL or
  * ID or many from a CSV. Registering validates the site and reads its owners
  * and members; it changes no permission and applies no policy (the site is
- * "Not managed by RENORYS" until the enrolment workflow brings it in).
+ * "Registered only" until the enrolment workflow brings it in).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -290,7 +290,7 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="registration-stats">
             <Stat label="In RenSpace" value={stats ? stats.sites.toLocaleString() : '—'} hint="Registered workspaces" />
-            <Stat label="Managed by RENORYS" value={stats ? stats.managed.toLocaleString() : '—'} hint="Created or governed" />
+            <Stat label="Managed" value={stats ? stats.managed.toLocaleString() : '—'} hint="Created or governed" />
             <Stat
               label="Added by administrators"
               value={stats ? stats.registered.toLocaleString() : '—'}

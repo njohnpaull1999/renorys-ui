@@ -10,6 +10,7 @@ import { AppSidebar } from '@/components/app-shell/app-sidebar'
 import { TopBar } from '@/components/app-shell/top-bar'
 import { allNavPages, sectionLabelOf } from '@/components/app-shell/nav-config'
 import { renderSharedView } from '@/components/shared/views'
+import { navPageOf } from '@/lib/renspace'
 import { EntitlementGate } from '@/components/shared/entitlement-gate'
 import { useServiceScope } from '@/hooks/use-service-scope'
 import { NewMigrationPage } from '@/components/operations/new-migration-page'
@@ -175,11 +176,11 @@ export function AppShell({
           } as React.CSSProperties
         }
       >
-        <AppSidebar activeItem={activeItem} onNavigate={navigate} />
+        <AppSidebar activeItem={navPageOf(activeItem)} onNavigate={navigate} />
         {/* min-w-0: a wide table scrolls inside its own box instead of pushing
             the whole page sideways under the sidebar. */}
         <SidebarInset className="min-w-0 bg-canvas">
-          <TopBar title={titleFor(activeItem)} section={sectionLabelOf(activeItem)} />
+          <TopBar title={titleFor(navPageOf(activeItem))} section={sectionLabelOf(navPageOf(activeItem))} />
           <EntitlementGate pageId={activeItem}>{content}</EntitlementGate>
         </SidebarInset>
         {flow && (

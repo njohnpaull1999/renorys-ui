@@ -39,6 +39,7 @@ import { GroupMembersDialog } from '@/components/classic/workspace/group-members
 import { GroupNameButton, useEnhancedGroupView } from '@/components/shared/group-name-button'
 import { PrincipalIcon, PrincipalPicker } from '@/components/classic/workspace/principal-picker'
 import { OwnershipSummary } from '@/components/shared/renspace/ownership-summary'
+import { WorkspaceGuestAccess } from '@/components/shared/renspace/workspace-guest-access'
 import { displayText } from '@/lib/branding'
 
 const ROLE_HINT: Record<AccessRole, string> = {
@@ -157,6 +158,8 @@ export function WorkspaceAccessPanel({
           onChanged?.()
         }}
       />
+      {/* Guests are managed from the workspace by its owners; administrators also have the Guest Access list. */}
+      <WorkspaceGuestAccess workspaceId={workspaceId} canRequest={access.canManage} onChanged={onChanged} />
       {!access.live && (
         <Alert>
           <ShieldAlert aria-hidden />

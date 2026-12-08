@@ -68,7 +68,7 @@ export function AccessGovernancePage(_: { navigate: Navigate }) {
   return (
     <GovernancePage
       title="Access governance"
-      description="Who has access across every workspace: owners, members, external sharing, guests and unique permissions."
+      description="Who has access to each Managed workspace: owners, members, external sharing, guests and unique permissions. Registered-only workspaces are not governed, so they are not listed or counted here."
       actions={
         <>
           <RefreshButton onClick={reload} loading={loading} />

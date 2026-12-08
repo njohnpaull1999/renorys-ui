@@ -7,37 +7,65 @@ import { request, v1 } from '@/lib/api/client'
  * from what they actually hold. Other sites in the tenant are never listed.
  */
 
-export type InventoryView =
-  | 'sites-owned'
-  | 'teams-owned'
-  | 'sites-access'
-  | 'teams-member'
-  | 'other-sites'
-  | 'favourites'
-  | 'all'
+/** The four tabs. A workspace is in exactly one of Owned by Me and Shared with Me. */
+export type InventoryView = 'all' | 'owned' | 'shared' | 'favourites'
 
 /** My Workspaces' one row of tabs, All Workspaces first (the default). */
 export const INVENTORY_VIEWS: { id: InventoryView; label: string; hint: string }[] = [
   { id: 'all', label: 'All Workspaces', hint: 'Every registered site and Team you own, co-own or can open, once each' },
-  { id: 'sites-owned', label: 'Sites I Own', hint: 'SharePoint sites where you are an owner or co-owner' },
-  { id: 'teams-owned', label: 'Teams I Own', hint: 'Teams where you are an owner or co-owner' },
-  { id: 'sites-access', label: 'Sites I Have Access To', hint: 'SharePoint sites you can open but don’t own' },
-  { id: 'teams-member', label: 'Teams I Belong To', hint: 'Teams where you are a member but not an owner' },
-  {
-    id: 'other-sites',
-    label: 'Manage My Other Sites',
-    hint: 'Sites and Teams an administrator registered that you own and RENORYS doesn’t manage yet',
-  },
+  { id: 'owned', label: 'Owned by Me', hint: 'Sites and Teams where you are an owner or co-owner' },
+  { id: 'shared', label: 'Shared with Me', hint: 'Sites and Teams you can open but don’t own' },
   { id: 'favourites', label: 'Favourites', hint: 'Sites and Teams you have starred' },
 ]
 
-/** Managed by RENORYS, not managed, or an enrolment waiting or under way. */
+/** Managed, registered only, or an enrolment waiting for a decision. */
 export type GovernanceStatus = 'managed' | 'not-managed' | 'pending'
 
 export const GOVERNANCE_LABELS: Record<GovernanceStatus, string> = {
-  managed: 'Managed by RENORYS',
-  'not-managed': 'Not managed by RENORYS',
+  managed: 'Managed',
+  'not-managed': 'Registered only',
   pending: 'Enrolment pending',
+}
+
+/** What each governance status means, for the tooltip beside it. */
+export const GOVERNANCE_HINTS: Record<GovernanceStatus, string> = {
+  managed: 'Governed in RenSpace: Business Owners, policies, access reviews and certification apply.',
+  'not-managed':
+    'In the RenSpace inventory so it can be found and its access seen, but not governed. An owner can request enrolment.',
+  pending: 'An owner asked for this workspace to be governed. It stays registered only until an approver decides.',
+}
+
+export type RoleFilter = 'owner' | 'member' | 'visitor'
+
+export const ROLE_LABELS: Record<RoleFilter, string> = { owner: 'Owner', member: 'Member', visitor: 'Visitor' }
+
+/**
+ * A tab and the filters it opens with. The seven tabs My Workspaces used to
+ * have are still valid addresses (links, cards, bookmarks): each is one of the
+ * four tabs with a filter.
+ */
+export function resolveInventoryView(
+  asked: string | null | undefined,
+): { view: InventoryView; filters: Pick<InventoryFilters, 'product' | 'governance'> } | null {
+  switch (asked) {
+    case 'all':
+    case 'owned':
+    case 'shared':
+    case 'favourites':
+      return { view: asked, filters: {} }
+    case 'sites-owned':
+      return { view: 'owned', filters: { product: 'sharepoint' } }
+    case 'teams-owned':
+      return { view: 'owned', filters: { product: 'teams' } }
+    case 'sites-access':
+      return { view: 'shared', filters: { product: 'sharepoint' } }
+    case 'teams-member':
+      return { view: 'shared', filters: { product: 'teams' } }
+    case 'other-sites':
+      return { view: 'owned', filters: { governance: 'not-managed' } }
+    default:
+      return null
+  }
 }
 
 /** A RENORYS workspace's governance columns on its row (null for sites RENORYS doesn't manage). */
@@ -60,8 +88,14 @@ export interface InventoryItem {
   product: 'sharepoint' | 'teams'
   kind: 'team' | 'group-site' | 'communication' | 'team-site' | 'classic' | 'channel'
   governance: 'managed' | 'not-managed' | 'onboarding' | 'excluded'
-  /** "Not Managed by RENORYS" for everything RENORYS doesn't manage. */
+  /** "Registered only" for everything RenSpace doesn't govern. */
   managedLabel: string | null
+  /** The effective role and how it is held ("Visitor — IT-Group", "Member — Multiple sources (2)"). */
+  accessVia?: string | null
+  /** How many distinct ways the person has access. */
+  accessPaths?: number | AccessPath[]
+  /** In the Team itself (its Microsoft 365 group), not only its SharePoint site. */
+  teamMember?: boolean
   workspaceId: string | null
   teamId: string | null
   lifecycle: 'active' | 'archived' | 'deleted'
@@ -78,7 +112,37 @@ export interface InventoryItem {
   workspace?: GovernedSummary | null
 }
 
-export interface InventoryDetail extends InventoryItem {
+/** One way a person has access to a site, as it was read from Microsoft 365. */
+export interface AccessPath {
+  source: string
+  role: string
+  levels: string[]
+  /** A few words: "Direct", the group's name, "Nested security group", "Microsoft 365 group"… */
+  label: string
+  direct: boolean
+  viaGroup: boolean
+  groupName: string | null
+  groupType: string | null
+  /** Through a group inside the named group (null: not read). */
+  nested: boolean | null
+  /** The groups the person is directly in that lead to the named group. */
+  through: string[]
+  sharePointGroup: string | null
+  everyone: boolean
+  m365Group: boolean
+  /** You → group(s) → SharePoint group → permission level. */
+  chain: string[]
+  scope: string
+}
+
+export interface InventoryDetail extends Omit<InventoryItem, 'accessPaths'> {
+  accessPaths: AccessPath[]
+  effectiveRole: string | null
+  permissionLevels: string[]
+  /** Set when group membership couldn't be read just now. */
+  accessNote: string | null
+  /** Set when the site has items with their own permissions (not shown here). */
+  itemLevelNote: string | null
   myGrants: { source: string; levels: string[]; role: string; viaGroup: boolean }[]
   lastError: string | null
   canRequestEnrolment: boolean
@@ -98,6 +162,52 @@ export interface EnrolmentRequest {
   decidedAt: string | null
 }
 
+/** What approving an enrolment would record, and anything mandatory still missing. */
+export interface OnboardingPlan {
+  businessOwners?: string[]
+  division?: string | null
+  divisionCode?: string | null
+  sensitivity?: string | null
+  personalData?: string | null
+  externalSharing?: string | null
+  workspaceType?: string
+  certificationDue?: string | null
+  policies?: string
+  unchanged?: string
+  missing: string[]
+  ready: boolean
+}
+
+/** An enrolment request as the signed-in person sees it (`GET /inventory/enrolments`). */
+export interface EnrolmentItem extends EnrolmentRequest {
+  comment: string | null
+  product: 'sharepoint' | 'teams' | null
+  division: string | null
+  governanceStatus: GovernanceStatus
+  requestedGovernance: GovernanceStatus
+  stage: string
+  requiredRole: string
+  /** People who could decide it (never the requester). */
+  approvers: string[]
+  /** Why nobody can decide it now, with the authorised way to fix that. */
+  blockedReason: string | null
+  nextAction: string
+  infoRequest: { by: string; at: string; comment: string; answeredAt: string | null; answer: string | null } | null
+  isOwnRequest: boolean
+  canDecide: boolean
+  cannotDecideReason: string | null
+  canAnswer: boolean
+  history: { at: string | null; actor: string | null; action: string; comment: string | null }[]
+  onboarding?: OnboardingPlan
+}
+
+export interface EnrolmentOnboarding {
+  division?: string
+  sensitivity?: string
+  personalData?: string
+  externalSharing?: string
+}
+
 export interface InventoryPage {
   items: InventoryItem[]
   nextCursor: string | null
@@ -115,6 +225,8 @@ export interface InventoryFilters {
   division?: string
   sensitivity?: string
   governance?: GovernanceStatus
+  /** The person's own role on the workspace. */
+  role?: RoleFilter
   /** Only RENORYS workspaces that need attention (certification due, violation, awaiting approval). */
   attention?: boolean
 }
@@ -134,12 +246,23 @@ export function listMyInventory(
   if (filters.division) params.set('division', filters.division)
   if (filters.sensitivity) params.set('sensitivity', filters.sensitivity)
   if (filters.governance) params.set('governance', filters.governance)
+  if (filters.role) params.set('role', filters.role)
   if (filters.attention) params.set('attention', 'true')
   if (cursor) params.set('cursor', cursor)
   return request<InventoryPage>(v1(`/me/workspaces?${params}`), { signal })
 }
 
-export interface InventoryCounts {
+/** Three different times: none of them stands in for another. */
+export interface InventoryTimes {
+  /** When this person last pressed Refresh. */
+  refreshedAt: string | null
+  /** When the registered workspaces were last synchronised with Microsoft 365 in the background. */
+  inventorySyncedAt: string | null
+  /** When this person's group memberships were last read (they decide what is listed). */
+  membershipCheckedAt: string | null
+}
+
+export interface InventoryCounts extends InventoryTimes {
   counts: Record<InventoryView, number>
   membershipResolved: boolean
   /** When the registered workspaces were last synchronised (daily; never a tenant listing). */
@@ -155,7 +278,7 @@ export const getMyInventoryCounts = (signal?: AbortSignal) =>
  * never a tenant scan), then returns the counts.
  */
 export const refreshMyWorkspaces = () =>
-  request<InventoryCounts & { refreshedAt: string; checked: number; throttled: boolean }>(
+  request<InventoryCounts & { checked: number; throttled: boolean }>(
     v1('/me/workspaces/refresh'),
     { method: 'POST' },
   )
@@ -175,13 +298,29 @@ export const setSiteFavourite = (id: string, on: boolean) =>
 export const requestEnrolment = (id: string, justification: string) =>
   request<EnrolmentRequest>(`${site(id)}/enrolment`, { method: 'POST', body: { justification } })
 
-export const listEnrolments = (signal?: AbortSignal) =>
-  request<EnrolmentRequest[]>(v1('/inventory/enrolments'), { signal })
+/** Where to open the Team in Microsoft Teams (members of the Team only; read from Microsoft 365). */
+export const getTeamLink = (id: string) => request<{ url: string }>(`${site(id)}/team-link`)
 
-export const decideEnrolment = (id: string, decision: 'approve' | 'reject', comment?: string) =>
-  request<EnrolmentRequest>(v1(`/inventory/enrolments/${encodeURIComponent(id)}/${decision}`), {
+/** The person's own enrolment requests and those in the scope of their approver roles. */
+export const listEnrolments = (signal?: AbortSignal) =>
+  request<EnrolmentItem[]>(v1('/inventory/enrolments'), { signal })
+
+export const decideEnrolment = (
+  id: string,
+  decision: 'approve' | 'reject' | 'request-info',
+  comment?: string,
+  onboarding: EnrolmentOnboarding = {},
+) =>
+  request<EnrolmentItem>(v1(`/inventory/enrolments/${encodeURIComponent(id)}/${decision}`), {
     method: 'POST',
-    body: { comment: comment ?? null },
+    body: { comment: comment?.trim() || null, ...onboarding },
+  })
+
+/** The requester's answer to an approver's request for more information. */
+export const answerEnrolment = (id: string, comment: string) =>
+  request<EnrolmentItem>(v1(`/me/workspaces/enrolments/${encodeURIComponent(id)}/answer`), {
+    method: 'POST',
+    body: { comment },
   })
 
 export interface InventoryStatus {

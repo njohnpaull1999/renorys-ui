@@ -7,7 +7,7 @@
  * explanatory pieces each page repeats.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { CircleAlert, Info, RefreshCw } from 'lucide-react'
 
 import { ApiError, isApiConfigured } from '@/lib/api/client'
@@ -19,6 +19,16 @@ import { DataSourceBanner } from '@/components/shared/data-source'
 import type { Tone } from '@/components/shared/status'
 
 /** The frame every page here uses: title, one line of context, actions, body. */
+/**
+ * True inside a page that shows other pages as its tabs (My Tasks): each of those keeps its
+ * own content and actions, without a second page heading or page padding.
+ */
+const EmbeddedPage = createContext(false)
+
+export function EmbeddedPages({ children }: { children: React.ReactNode }) {
+  return <EmbeddedPage.Provider value>{children}</EmbeddedPage.Provider>
+}
+
 export function GovernancePage({
   title,
   description,
@@ -35,6 +45,19 @@ export function GovernancePage({
   testId?: string
   children: React.ReactNode
 }) {
+  const embedded = useContext(EmbeddedPage)
+  if (embedded) {
+    return (
+      <section className="flex w-full flex-col gap-4" data-testid={testId} aria-label={title}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-[14rem] flex-1 text-sm text-muted-foreground">{description}</p>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+        <DataSourceBanner error={error} />
+        {children}
+      </section>
+    )
+  }
   return (
     <div className="flex w-full flex-1 flex-col gap-4 p-4 md:px-6 md:py-5" data-testid={testId}>
       <div className="flex flex-wrap items-end justify-between gap-3">

@@ -8,7 +8,8 @@ import { useApi } from '@/hooks/use-api'
 import { getMetrics, listMigrations, listMyWorkspaces, listPermissionScans, listWorkspaces } from '@/lib/api/client'
 import type { ApiWorkspace, MigrationJob, MigrationStatus } from '@/lib/api/types'
 import { listAgents } from '@/lib/api/agents'
-import { getAccessReviews, getApprovals, getViolations } from '@/lib/api/governance'
+import { getApprovals, getViolations } from '@/lib/api/governance'
+import { useMyCounters } from '@/hooks/use-counters'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { ToneBadge, type Tone } from '@/components/shared/status'
@@ -590,7 +591,8 @@ export function NeedsAttentionPanel() {
   const navigate = useShellNavigation()
   const violations = useApi(getViolations)
   const scans = useApi(listPermissionScans)
-  const reviews = useApi(getAccessReviews)
+  // The person's own count of reviews due (the sidebar's), not the whole list of reviews.
+  const counters = useMyCounters()
   const approvals = useApi(getApprovals)
   const metrics = useApi(getMetrics)
 
@@ -617,10 +619,10 @@ export function NeedsAttentionPanel() {
     {
       id: 'reviews',
       icon: <Users className="size-5 text-primary" aria-hidden />,
-      count: reviews.data ? reviews.data.filter((r) => r.state === 'Due' && r.canReview).length : null,
+      count: counters ? (counters['m-reviews'] ?? 0) : null,
       label: 'Access review pending',
       view: 'access-reviews',
-      loading: reviews.loading,
+      loading: false,
       tone: 'text-primary',
     },
     {

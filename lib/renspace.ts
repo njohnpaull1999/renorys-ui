@@ -40,6 +40,7 @@ const RENSPACE_PAGES: ReadonlySet<string> = new Set([
   'my-workspaces',
   'create-workspace',
   'find-access',
+  'my-tasks',
   'my-requests',
   'approvals',
   'access-reviews',
@@ -50,6 +51,17 @@ const RENSPACE_PAGES: ReadonlySet<string> = new Set([
   'policy-violations',
   'taxonomy',
 ])
+
+/**
+ * My Tasks holds what used to be three pages. Their addresses still open it (on the matching
+ * tab), and the navigation shows My Tasks as the current page for each of them.
+ */
+const TASK_PAGES: ReadonlySet<string> = new Set(['my-requests', 'approvals', 'access-reviews'])
+
+/** The navigation entry a page belongs under: itself, except the pages My Tasks now holds. */
+export function navPageOf(id: string): string {
+  return TASK_PAGES.has(id) ? 'my-tasks' : id
+}
 
 export function isRenSpacePage(id: string): boolean {
   return RENSPACE_PAGES.has(id)

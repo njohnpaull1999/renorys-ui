@@ -1,13 +1,15 @@
 'use client'
 
 /**
- * Approvals: workspace requests waiting for a decision. Approve starts
- * provisioning; Reject needs a reason, which the requester sees. Segregation
+ * Approvals: requests waiting for a decision (new workspaces, access,
+ * enrolment, ownership changes, guest access). Approving a workspace request
+ * starts provisioning; Reject needs a reason, which the requester sees. Segregation
  * of duties is enforced by the service (nobody approves their own request) and
  * mirrored here so the button explains itself rather than failing.
  */
 
 import { WorkspaceChangeApprovals } from '@/components/shared/renspace/workspace-changes'
+import { EnrolmentRequests } from '@/components/shared/renspace/enrolment-requests'
 import { useState } from 'react'
 import { Check, ShieldAlert, X } from 'lucide-react'
 
@@ -237,7 +239,7 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
   return (
     <GovernancePage
       title="Approvals"
-      description="Requests waiting for a decision: new workspaces, access, ownership changes and guest access. Rejecting needs a reason."
+      description="Requests waiting for a decision: new workspaces, access, enrolment, ownership changes and guest access. Rejecting needs a reason."
       actions={<RefreshButton onClick={reload} loading={loading} />}
       error={error}
       testId="approvals-page"
@@ -264,6 +266,8 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
       ))}
 
       <AccessApprovals />
+
+      <EnrolmentRequests scope="approvals" onChange={reload} />
 
       <WorkspaceChangeApprovals />
 

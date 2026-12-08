@@ -58,10 +58,8 @@ export const navGroups: NavGroup[] = [
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: I.create },
       { id: 'find-access', label: 'Find & Request Access', icon: Search },
-      { id: 'my-requests', label: 'My Requests', icon: ClipboardList },
-      { id: 'approvals', label: 'Approvals', icon: I.approval, metricId: 'm-approvals', capability: 'approvals' },
-      { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview, metricId: 'm-reviews', capability: 'accessReviews' },
-      { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestAccess' },
+      // My Requests, Approvals and Access Reviews are its three tabs; their addresses still open it.
+      { id: 'my-tasks', label: 'My Tasks', icon: ClipboardList, metricId: 'm-tasks' },
     ],
   },
   {
@@ -110,15 +108,18 @@ export const navGroups: NavGroup[] = [
     id: 'governance',
     label: 'Governance',
     items: [
-      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage },
-      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
+      // Offered by responsibility (see the Modern navigation for the rule).
+      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage, capability: 'manageWorkspaces' },
+      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governance' },
       {
         id: 'policy-violations',
         label: 'Policy Violations',
         icon: I.violation,
         metricId: 'm-violations',
         risk: true,
+        capability: 'governance',
       },
+      { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestOversight' },
       { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
     ],
   },

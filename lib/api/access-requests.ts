@@ -25,7 +25,7 @@ export interface AccessSearchItem {
   product: 'sharepoint' | 'teams'
   kind: string
   managed: boolean
-  /** Managed by RENORYS, not managed, or enrolment pending (older APIs: absent). */
+  /** Managed, registered only, or enrolment pending (older APIs: absent). */
   governance?: GovernanceStatus
   division: string | null
   /** Only for sites the person can already open. */
@@ -33,6 +33,13 @@ export interface AccessSearchItem {
   currentRole: string | null
   accessState: 'has-access' | 'pending' | 'can-request'
   pendingRequestId: string | null
+  /** How the access the person already has is held ("Visitor — IT-Group"). */
+  accessVia?: string | null
+  /** In the Team itself, not only its SharePoint site. */
+  teamMember?: boolean
+  isTeam?: boolean
+  /** The RENORYS workspace, for a site the person can already open. */
+  workspaceId?: string | null
 }
 
 export interface AccessOption {

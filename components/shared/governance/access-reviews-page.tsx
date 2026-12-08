@@ -8,7 +8,7 @@
  * for the period the service reports.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ClipboardCheck, ExternalLink, ScanSearch } from 'lucide-react'
 
 import { scanAllPermissions } from '@/lib/api/client'
@@ -16,7 +16,8 @@ import {
   completeAccessReview,
   getAccessReviewHistory,
   getAccessReviewScope,
-  getAccessReviews,
+  getAccessReviewsPage,
+  type AccessReviewPage,
   type AccessReviewItem,
   type AccessReviewRecord,
   type ReviewCategory,
@@ -35,7 +36,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { CountTabs, ExportButton, ListSearch } from '@/components/shared/list-page'
+import { CountTabs, ListSearch, downloadCsv } from '@/components/shared/list-page'
 import { StatusIndicator } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
@@ -306,25 +307,95 @@ function History({ records }: { records: AccessReviewRecord[] }) {
   )
 }
 
+/** Rows on a page of the list, and how an export reads the whole filtered list. */
+const PAGE_SIZE = 50
+const EXPORT_PAGE = 200
+const EXPORT_MAX = 20_000
+
+/** The list's current page; read again when the tab, the search or the page changes, and on `reload()`. */
+function useReviewPage(state: 'due' | 'reviewed' | 'all', q: string, offset: number) {
+  const [data, setData] = useState<AccessReviewPage | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    getAccessReviewsPage({ state, q, offset, limit: PAGE_SIZE }, controller.signal)
+      .then((d) => {
+        setData(d)
+        setError(null)
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) setError(errorText(cause, "Couldn't load this page."))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [state, q, offset, version])
+  const reload = useCallback(() => setVersion((v) => v + 1), [])
+  return { data, error, loading, reload }
+}
+
 export function AccessReviewsPage(_: { navigate: Navigate }) {
   const openWorkspace = useOpenWorkspace()
-  const reviews = useLoad(getAccessReviews)
   const history = useLoad(getAccessReviewHistory)
   const [tab, setTab] = useState<Tab>('Due')
   const [query, setQuery] = useState('')
+  const [search, setSearch] = useState('')
+  const [offset, setOffset] = useState(0)
+  const [exporting, setExporting] = useState(false)
   const [signing, setSigning] = useState<AccessReviewItem | null>(null)
   const [scanNote, setScanNote] = useState<string | null>(null)
   const [scanError, setScanError] = useState<string | null>(null)
 
-  const items = useMemo(() => reviews.data ?? [], [reviews.data])
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return items.filter(
-      (r) =>
-        (tab === 'all' || r.state === tab) &&
-        (!q || [r.workspaceName, r.workspaceTitle, r.division, ...r.owners, ...r.reasons].join(' ').toLowerCase().includes(q)),
-    )
-  }, [items, tab, query])
+  // The search is sent once typing pauses; a new search or tab starts at the first page.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(query)
+      setOffset(0)
+    }, 250)
+    return () => clearTimeout(t)
+  }, [query])
+  const state = tab === 'all' ? 'all' : tab === 'Due' ? 'due' : 'reviewed'
+  // One page at a time: the service filters, searches and counts.
+  const reviews = useReviewPage(state, search, offset)
+  const shown = reviews.data?.items ?? []
+  const counts = reviews.data?.counts
+  const total = reviews.data?.total ?? 0
+
+  /** Every row of the tab and search, read a page at a time (not just the page on screen). */
+  async function exportAll() {
+    setExporting(true)
+    try {
+      const rows: AccessReviewItem[] = []
+      for (let at = 0; at < EXPORT_MAX; at += EXPORT_PAGE) {
+        const page = await getAccessReviewsPage({ state, q: search, offset: at, limit: EXPORT_PAGE })
+        rows.push(...page.items)
+        if (at + page.items.length >= page.total || page.items.length === 0) break
+      }
+      downloadCsv(
+        'access-reviews.csv',
+        ['Workspace', 'Name', 'State', 'Risk', 'Why', 'Owners', 'Last review', 'Reviewer', 'Outcome'],
+        rows.map((r) => [
+          r.workspaceName,
+          r.workspaceTitle,
+          r.state,
+          r.risk,
+          r.reasons.join('; '),
+          r.owners.join('; '),
+          r.lastReview?.completedAt ?? '',
+          r.lastReview?.reviewer ?? '',
+          r.lastReview?.outcome ?? '',
+        ]),
+      )
+    } catch (cause) {
+      setScanError(errorText(cause, 'The list could not be exported.'))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const reload = () => {
     reviews.reload()
@@ -358,21 +429,15 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
             </TooltipContent>
           </Tooltip>
           <RefreshButton onClick={reload} loading={reviews.loading} />
-          <ExportButton
-            filename="access-reviews.csv"
-            header={['Workspace', 'Name', 'State', 'Risk', 'Why', 'Owners', 'Last review', 'Reviewer', 'Outcome']}
-            rows={shown.map((r) => [
-              r.workspaceName,
-              r.workspaceTitle,
-              r.state,
-              r.risk,
-              r.reasons.join('; '),
-              r.owners.join('; '),
-              r.lastReview?.completedAt ?? '',
-              r.lastReview?.reviewer ?? '',
-              r.lastReview?.outcome ?? '',
-            ])}
-          />
+          <Button
+            variant="outline"
+            className="h-9 bg-card shadow-xs"
+            onClick={exportAll}
+            disabled={exporting || total === 0}
+            data-testid="access-reviews-export"
+          >
+            Export
+          </Button>
         </>
       }
       error={reviews.error}
@@ -385,11 +450,14 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
         <CountTabs<Tab>
           label="Review state"
           value={tab}
-          onChange={setTab}
+          onChange={(next) => {
+            setTab(next)
+            setOffset(0)
+          }}
           tabs={[
-            { id: 'Due', label: 'Due', count: items.filter((r) => r.state === 'Due').length, tone: 'warning', dot: true },
-            { id: 'Reviewed', label: 'Reviewed', count: items.filter((r) => r.state === 'Reviewed').length, tone: 'success', dot: true },
-            { id: 'all', label: 'All', count: items.length },
+            { id: 'Due', label: 'Due', count: counts?.due ?? 0, tone: 'warning', dot: true },
+            { id: 'Reviewed', label: 'Reviewed', count: counts?.reviewed ?? 0, tone: 'success', dot: true },
+            { id: 'all', label: 'All', count: counts?.all ?? 0 },
           ]}
         />
         <div className="pb-2">
@@ -507,6 +575,38 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
             </TableBody>
           </Table>
         </div>
+      )}
+
+      {reviews.data && total > shown.length && (
+        <nav
+          className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground"
+          aria-label="Access review pages"
+          data-testid="access-reviews-pager"
+        >
+          <span>
+            {reviews.data.offset + 1}–{reviews.data.offset + shown.length} of {total}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={reviews.loading || reviews.data.offset === 0}
+              onClick={() => setOffset(Math.max(0, reviews.data!.offset - PAGE_SIZE))}
+              data-testid="access-reviews-prev"
+            >
+              Previous
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={reviews.loading || reviews.data.offset + shown.length >= total}
+              onClick={() => setOffset(reviews.data!.offset + PAGE_SIZE)}
+              data-testid="access-reviews-next"
+            >
+              Next
+            </Button>
+          </div>
+        </nav>
       )}
 
       <History records={history.data ?? []} />

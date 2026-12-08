@@ -14,7 +14,6 @@ import {
   Search,
   ShieldAlert,
   ToggleRight,
-  UserCheck,
   UserRoundSearch,
   UsersRound,
 } from 'lucide-react'
@@ -101,10 +100,8 @@ export const navGroups: NavGroup[] = [
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: FolderPlus },
       { id: 'find-access', label: 'Find & Request Access', icon: Search },
-      { id: 'my-requests', label: 'My Requests', icon: ClipboardList },
-      { id: 'approvals', label: 'Approvals', icon: I.approval, metricId: 'm-approvals', capability: 'approvals' },
-      { id: 'access-reviews', label: 'Access Reviews', icon: UserCheck, metricId: 'm-reviews', capability: 'accessReviews' },
-      { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestAccess' },
+      // My Requests, Approvals and Access Reviews are its three tabs; their addresses still open it.
+      { id: 'my-tasks', label: 'My Tasks', icon: ClipboardList, metricId: 'm-tasks' },
       // Migration and Archive & Restore are RENORYS services of their own, entitled separately.
       // They keep the place and the "Operations" heading they had before RenSpace (Part 2, section 4).
       {
@@ -120,10 +117,14 @@ export const navGroups: NavGroup[] = [
         ],
       },
       { id: 'archive-restore', label: 'Archive & Restore', icon: AzureStorageArt },
-      // Existing governance pages, kept where their links and badges already point.
-      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage, heading: 'Governance' },
-      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert' },
-      { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true },
+      // Governance: offered by responsibility, not to everyone. An owner manages workspaces (also
+      // reached from any workspace in My Workspaces); someone accountable for a workspace has
+      // Certifications and Policy Violations; an administrator has the Guest Access list across
+      // workspaces (owners manage guests from the workspace itself).
+      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage, heading: 'Governance', capability: 'manageWorkspaces' },
+      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governance' },
+      { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true, capability: 'governance' },
+      { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestOversight' },
       { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
     ],
   },
