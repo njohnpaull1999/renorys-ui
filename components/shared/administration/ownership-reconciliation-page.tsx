@@ -366,7 +366,7 @@ export function OwnershipReconciliationPage(_: { navigate: Navigate }) {
   return (
     <GovernancePage
       title="Ownership reconciliation"
-      description="Native Microsoft 365 ownership of registered workspaces: see it, preview a change, run it, undo it. For RenSpace administrators."
+      description="Native Microsoft 365 ownership of registered workspaces: see it, preview a change, run it, undo it. For Workspaces administrators."
       error={error}
       testId="ownership-reconciliation-page"
     >

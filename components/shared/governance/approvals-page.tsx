@@ -9,6 +9,7 @@
  */
 
 import { WorkspaceChangeApprovals } from '@/components/shared/renspace/workspace-changes'
+import { useCurrentUser } from '@/hooks/use-current-user'
 import { EnrolmentRequests } from '@/components/shared/renspace/enrolment-requests'
 import { useState } from 'react'
 import { Check, ShieldAlert, X } from 'lucide-react'
@@ -232,7 +233,9 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
 
 export function ApprovalsPage(_: { navigate: Navigate }) {
   const { data, error, loading, reload } = useLoad(getApprovals)
-  const pending = data?.pending ?? []
+  // Requests this person raised are on My Requests; here, what others asked for.
+  const pending = (data?.pending ?? []).filter((p) => !p.isOwnRequest)
+  const { user } = useCurrentUser()
   const recent = data?.recent ?? []
   const mine = pending.filter((p) => p.canDecide).length
 
@@ -271,7 +274,7 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
 
       <WorkspaceChangeApprovals />
 
-      <FailedWorkspaceRequests onChange={reload} />
+      <FailedWorkspaceRequests onChange={reload} exceptBy={user?.upn ?? null} />
 
       {recent.length > 0 && (
         <section className="flex flex-col gap-2" aria-label="Recent decisions">

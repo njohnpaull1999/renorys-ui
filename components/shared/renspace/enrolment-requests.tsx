@@ -430,14 +430,15 @@ export function EnrolmentCard({ item, onDone }: { item: EnrolmentItem; onDone: (
 const RECENT_MS = 30 * 86_400_000
 
 /**
- * `approvals`: every request in the scope of this person's approver or reviewer roles, and
- * their own (which they can never decide: the card says so, and who can), waiting ones and
- * those decided in the last 30 days.
+ * `approvals`: every request in the scope of this person's approver or reviewer roles that someone
+ * else raised, waiting ones and those decided in the last 30 days. Their own (which they can never
+ * decide) are on My Requests, where the card says who can.
  * `mine`: this person's own requests, with where each stands and anything they must answer.
  */
 export function EnrolmentRequests({ scope, onChange }: { scope: 'approvals' | 'mine'; onChange?: () => void }) {
   const { data, error, loading, reload } = useLoad(scope === 'mine' ? listMyEnrolments : listEnrolments)
-  const rows = (data ?? []).filter((r) => scope === 'approvals' || r.isOwnRequest)
+  // Each request is in one list: the person's own are on My Requests, never also on Approvals.
+  const rows = (data ?? []).filter((r) => (scope === 'approvals' ? !r.isOwnRequest : r.isOwnRequest))
   const shown = rows.filter(
     (r) => r.status === 'Pending' || Date.now() - Date.parse(r.decidedAt ?? r.createdAt) < RECENT_MS,
   )

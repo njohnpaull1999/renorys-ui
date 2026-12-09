@@ -37,8 +37,7 @@ import {
 } from '@/components/ui/sidebar'
 import { groupOf, navGroups, type NavGroupMark, type NavItem } from '@/components/app-shell/nav-config'
 import { visibleGroups } from '@/components/app-shell/nav-visibility'
-import { RenSpaceLettering, RenSpaceMark } from '@/components/shared/renspace/brand'
-import { RENSPACE } from '@/lib/renspace'
+import { RenSpaceMark } from '@/components/shared/renspace/brand'
 import { AdministrationIcon } from '@/components/shared/m365-icons'
 import { BrandImage, type BrandArt } from '@/components/shared/brand-image'
 
@@ -123,9 +122,7 @@ export function AppSidebar({
                   data-testid={`nav-group-${group.id}`}
                 >
                   {group.mark && <GroupMark mark={group.mark} />}
-                  <span className="flex-1 truncate">
-                    {group.label === RENSPACE.name ? <RenSpaceLettering tone="dark" /> : group.label}
-                  </span>
+                  <span className="flex-1 truncate">{group.label}</span>
                   {open ? (
                     <ChevronDown aria-hidden className="size-4 text-sidebar-foreground/55" />
                   ) : (

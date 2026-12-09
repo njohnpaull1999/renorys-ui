@@ -32,7 +32,7 @@ type Action = 'close' | 'discard'
 
 const stepTone = { Succeeded: 'success', Failed: 'danger', Skipped: 'warning', Pending: 'neutral', Running: 'info' } as const
 
-function FailedRequestCard({ request, onDone }: { request: ProvisioningRequest; onDone: () => void }) {
+export function FailedRequestCard({ request, onDone }: { request: ProvisioningRequest; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<Action | null>(null)
@@ -138,9 +138,14 @@ function FailedRequestCard({ request, onDone }: { request: ProvisioningRequest; 
   )
 }
 
-/** Failed workspace requests the person may act on; nothing is rendered when there are none. */
-export function FailedWorkspaceRequests({ onChange }: { onChange?: () => void }) {
-  const { data, reload } = useLoad((signal) => getRequests('Failed', signal))
+/**
+ * Failed workspace requests the person may act on; nothing is rendered when there are none.
+ * `exceptBy`: leave out requests this person raised (on Approvals: their own are in My Requests).
+ */
+export function FailedWorkspaceRequests({ onChange, exceptBy }: { onChange?: () => void; exceptBy?: string | null }) {
+  const { data: all, reload } = useLoad((signal) => getRequests('Failed', signal))
+  const mine = (r: ProvisioningRequest) => !!exceptBy && (r.requestedBy ?? '').toLowerCase() === exceptBy.toLowerCase()
+  const data = all?.filter((r) => !mine(r))
   if (!data || data.length === 0) return null
   const done = () => {
     reload()

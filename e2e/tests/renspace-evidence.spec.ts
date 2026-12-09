@@ -114,7 +114,7 @@ test.describe.serial('RenSpace V1 evidence', () => {
         const context = await browser.newContext({ viewport: { width: 1440, height: TALL[theme] } })
         const page = await context.newPage()
         await openAs(page, TOM, theme)
-        await expect(page.getByTestId('nav-group-workspaces')).toHaveText(/RenSpace/)
+        await expect(page.getByTestId('nav-group-workspaces')).toHaveText(/Workspaces/)
         await sidebarShots(page, theme, persona.key)
         for (const label of persona.sees) await expect(nav(page), label).toContainText(label)
         for (const label of persona.hidden) await expect(nav(page), label).not.toContainText(label)

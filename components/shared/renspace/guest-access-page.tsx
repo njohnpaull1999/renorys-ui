@@ -280,7 +280,7 @@ export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
 
       <p className="text-[13px] text-muted-foreground" data-testid="guest-access-scope">
         You can ask for a guest who already exists in your organisation’s directory to be given access, where the
-        workspace’s sharing policy allows it; the request is approved before anything changes. RenSpace does not
+        workspace’s sharing policy allows it; the request is approved before anything changes. RENORYS does not
         invite new guests or change sharing settings.
       </p>
 

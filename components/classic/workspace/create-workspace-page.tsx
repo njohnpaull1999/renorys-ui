@@ -20,14 +20,16 @@ import { isApiConfigured } from '@/lib/api/client'
  */
 export function CreateWorkspacePage({ onStart }: { onStart: () => void }) {
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8">
+    // Compact, like the Modern page: the box is as tall as what it says, not the whole window (it used
+    // to stretch to the bottom of the screen, which read as a long, empty form on a tall display).
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 md:p-6 lg:p-8">
       <SectionHeader
         title="Create a workspace"
         description="The same governed conversation as the task box on Home, started directly."
       />
       <DataSourceBanner />
 
-      <Empty className="flex-1 border border-dashed border-border bg-muted/30 py-20">
+      <Empty className="border border-dashed border-border bg-muted/30 py-8">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <Plus />

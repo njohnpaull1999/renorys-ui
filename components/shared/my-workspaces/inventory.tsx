@@ -684,7 +684,7 @@ export function InventorySiteDetail({
       {detail?.canRequestEnrolment && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 px-4 py-3">
           <p className="text-sm text-muted-foreground">
-            This workspace is registered only. Enrolling it brings it under RenSpace governance; nothing changes
+            This workspace is registered only. Enrolling it brings it under Workspaces governance; nothing changes
             until an authorised approver decides.
           </p>
           <Button size="sm" onClick={() => setEnrolOpen(true)}>

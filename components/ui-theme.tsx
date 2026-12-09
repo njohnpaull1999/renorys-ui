@@ -14,8 +14,8 @@ import {
  * The two PolarisX themes. Each is a full set of screens, not only colours:
  *
  * - **Polaris Classic**: the interface as released on polaris.renit.co.uk
- *   (`components/classic/`, the `origin/master` versions), the default.
- * - **Polaris Modern**: the redesign (`components/`).
+ *   (`components/classic/`, the `origin/master` versions).
+ * - **Polaris Modern**: the redesign (`components/`), the default.
  *
  * Both use the same API and data. The choice is a per-browser preference
  * (localStorage), and `<html data-ui>` carries it for the Classic colour
@@ -30,7 +30,10 @@ export const UI_THEMES: { id: UiTheme; label: string; hint: string }[] = [
 ]
 
 const KEY = 'polaris-ui-theme'
-const DEFAULT: UiTheme = 'classic'
+// Modern unless the browser has chosen otherwise (Workspaces V1 final refinements, section 6): a
+// browser that had never chosen opened Classic, so the same person saw a different, longer interface
+// on another computer, whoever signed in. A browser that chose Classic keeps it.
+const DEFAULT: UiTheme = 'modern'
 const listeners = new Set<() => void>()
 
 function read(): UiTheme {

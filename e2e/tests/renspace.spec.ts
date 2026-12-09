@@ -1,20 +1,27 @@
 import { expect, test, type Page } from '@playwright/test'
 
 /**
- * RenSpace V1: the customer-facing workspace governance service, in both
- * themes. The four-entry navigation and its order, the landing page and its
- * cards, the responsibilities that decide who is offered the Approvals and
- * Access Reviews tabs of My Tasks and the governance entries, deep links, and the colour scope that keeps RenSpace's
- * palette off Administration. Read-only: it creates and changes nothing.
+ * Workspaces (formerly shown as RenSpace): the customer-facing workspace governance service, in both
+ * themes. The navigation in the staging order the product owner chose (Workspaces V1 final
+ * refinements, section 3), the landing page and its cards, the responsibilities that decide who is
+ * offered the governance entries and the Approvals and Access Reviews tabs of My Tasks, deep links,
+ * and the colour scope that keeps the service's palette off Administration. Read-only.
  */
 
 const ELEANOR = 'eleanor.vance@cloudaventa.onmicrosoft.com' // owns workspaces
 const NOBODY = 'renspace.e2e.nobody@cloudaventa.onmicrosoft.com' // owns nothing, requested nothing
 const SHOTS = 'test-results/renspace'
 
-const ORDER = ['My Workspaces', 'Create Workspace', 'Find & Request Access', 'My Tasks']
+// Everyone with the service.
+const EVERYDAY = ['My Workspaces', 'Create Workspace', 'Find & Request Access', 'My Tasks']
+// An owner who reviews access (Eleanor): the agreed order, Manage Workspaces after Create Workspace and
+// the SharePoint & Teams Governance pages after My Tasks.
+const ORDER = [
+  'My Workspaces', 'Create Workspace', 'Manage Workspaces', 'Find & Request Access', 'My Tasks',
+  'Access Reviews', 'Certifications', 'Policy Violations', 'Taxonomy',
+]
 // What My Tasks took in: no longer entries of their own.
-const FOLDED = ['My Requests', 'Approvals', 'Access Reviews']
+const FOLDED = ['My Requests', 'Approvals']
 
 async function openAs(page: Page, upn: string, theme: 'modern' | 'classic', view = '') {
   await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
@@ -31,10 +38,11 @@ for (const theme of ['modern', 'classic'] as const) {
   test.describe(`RenSpace (${theme})`, () => {
     test.skip(!!process.env.PRODUCTION, 'local demo identities only')
 
-    test('the navigation group is RenSpace, in the agreed order, and opens the landing page', async ({ page }) => {
+    test('the navigation group is Workspaces, in the agreed order, and opens the landing page', async ({ page }) => {
       await openAs(page, ELEANOR, theme)
       const group = page.getByTestId('nav-group-workspaces')
-      await expect(group).toHaveText(/RenSpace/)
+      await expect(group).toHaveText(/^\s*Workspaces\s*$/)
+      await expect(sidebar(page)).not.toContainText('RenSpace')
       // The old customer-facing names are gone from the navigation.
       await expect(sidebar(page).getByText('My Requests & Approvals')).toHaveCount(0)
 
@@ -48,12 +56,20 @@ for (const theme of ['modern', 'classic'] as const) {
       const positions = ORDER.map((name) => labels.findIndex((l) => l.replace(/\s*\d+$/, '').trim() === name))
       expect(positions.every((p) => p >= 0), JSON.stringify(labels)).toBe(true)
       expect([...positions].sort((a, b) => a - b)).toEqual(positions)
+      // SharePoint & Teams Governance straight after Workspaces' own entries, then Operations.
+      const text = await sidebar(page).innerText()
+      const at = (s: string) => text.indexOf(s)
+      expect(at('SharePoint & Teams Governance')).toBeGreaterThan(at('My Tasks'))
+      expect(at('SharePoint & Teams Governance')).toBeLessThan(at('Access Reviews'))
+      if (at('Operations') >= 0) expect(at('Operations')).toBeGreaterThan(at('Taxonomy'))
+      await page.screenshot({ path: `${SHOTS}/${theme}-navigation.png` })
     })
 
     test('the landing page carries the brand, the person’s own figures, and cards that open the right page', async ({ page }) => {
       await openAs(page, ELEANOR, theme, 'renspace')
       const hero = page.getByTestId('renspace-hero')
-      await expect(hero).toContainText('RenSpace')
+      await expect(hero).toContainText('Workspaces')
+      await expect(hero).not.toContainText('RenSpace')
       await expect(hero).toContainText('Powered by RENORYS')
       await expect(hero).toContainText('Your workspaces. Every stage. One place.')
       await expect(hero).toContainText('Create, request, approve, manage, recertify and govern your Microsoft 365 workspaces.')
@@ -86,8 +102,8 @@ for (const theme of ['modern', 'classic'] as const) {
       await openAs(page, NOBODY, theme, 'renspace')
       await expect(page.getByTestId('renspace-landing')).toBeVisible()
       await expect(page.getByTestId('renspace-card-my-requests')).toBeVisible()
-      for (const name of ORDER) await expect(navItem(page, name)).toBeVisible()
-      for (const name of [...FOLDED, 'Guest Access', 'Manage Workspaces', 'Certifications & Policy Violations']) {
+      for (const name of EVERYDAY) await expect(navItem(page, name)).toBeVisible()
+      for (const name of [...FOLDED, 'Access Reviews', 'Guest Access', 'Manage Workspaces', 'Certifications', 'Policy Violations']) {
         await expect(navItem(page, name)).toHaveCount(0)
       }
       // No empty card or panel for a responsibility they don't hold.
@@ -171,8 +187,10 @@ for (const theme of ['modern', 'classic'] as const) {
       // The one navigation entry is lit whichever of its tabs is open.
       await expect(navItem(page, 'My Tasks')).toHaveAttribute('data-active')
 
+      // Access Reviews opens its SharePoint & Teams Governance page, the records My Tasks' tab shows.
       await page.goto('/?view=access-reviews')
-      await expect(taskTabs.filter({ hasText: /^Access Reviews/ })).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByTestId('access-reviews-page')).toBeVisible()
+      await expect(navItem(page, 'Access Reviews')).toHaveAttribute('data-active')
       await page.goto('/?view=my-requests')
       await expect(taskTabs.filter({ hasText: /^My Requests/ })).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByTestId('my-requests-page')).toBeVisible()

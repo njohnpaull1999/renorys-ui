@@ -125,12 +125,14 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
     // Governance
     case 'taxonomy':
       return <TaxonomyPage navigate={navigate} />
-    // My Tasks: one page, three tabs. The three earlier addresses open it on their tab.
+    // My Tasks: one page, three tabs. My Requests and Approvals open it on their tab.
     case 'my-tasks':
     case 'my-requests':
     case 'approvals':
-    case 'access-reviews':
       return <MyTasksPage key={id} navigate={navigate} tab={taskTabOf(id)} />
+    // SharePoint & Teams Governance: the Access Reviews page, the same records as My Tasks' tab.
+    case 'access-reviews':
+      return <AccessReviewsPage navigate={navigate} />
     case 'policy-violations':
       return <PolicyViolationsPage navigate={navigate} />
     case 'find-access':

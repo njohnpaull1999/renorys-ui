@@ -63,7 +63,7 @@ for (const theme of ['modern', 'classic'] as const) {
       await openAs(page, AMARA, theme, 'my-workspaces')
       await expect(panel(page).getByRole('tab')).toHaveText([/^All Workspaces/, /^Owned by Me/, /^Shared with Me/, /^Favourites/])
       for (const name of NAV) await expect(navItem(page, name)).toBeVisible()
-      for (const name of ['My Requests', 'Approvals', 'Access Reviews']) await expect(navItem(page, name)).toHaveCount(0)
+      for (const name of ['My Requests', 'Approvals']) await expect(navItem(page, name)).toHaveCount(0)
       await expect(panel(page).getByTestId('my-workspace-row').first()).toBeVisible()
       await page.screenshot({ path: `${SHOTS}/${theme}-my-workspaces-four-tabs.png` })
       await sidebar(page).screenshot({ path: `${SHOTS}/${theme}-navigation.png` })
@@ -181,9 +181,13 @@ for (const theme of ['modern', 'classic'] as const) {
         await expect(row(page, SITE.name).locator('[data-governance]')).toHaveText('Enrolment pending')
         await expect(row(page, SITE.name).getByTestId('workspace-action')).toHaveText(/View request/)
         await page.goto('/?view=my-requests')
-        // Her earlier requests for the site stay in the list as history; this is the open one.
-        const mine = page.getByTestId('enrolment-mine').getByTestId('enrolment-card')
-          .filter({ hasText: SITE.name }).filter({ hasText: 'Awaiting decision' })
+        // Her earlier requests for the site stay in the list as history; this is the open one, listed
+        // once, and opening it shows the request with where it stands.
+        const listed = page.getByTestId('my-requests-page').getByTestId('my-request-row')
+          .filter({ hasText: SITE.name }).filter({ hasText: 'Awaiting Approval' })
+        await expect(listed).toHaveCount(1)
+        await listed.getByRole('button', { name: /Open/ }).click()
+        const mine = page.getByTestId('request-details').getByTestId('enrolment-card')
         await expect(mine).toBeVisible()
         await expect(mine).toContainText('Awaiting decision')
         // She can't decide her own request.

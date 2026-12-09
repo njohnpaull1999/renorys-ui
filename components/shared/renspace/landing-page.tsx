@@ -74,7 +74,7 @@ export function RenSpaceLandingPage({ navigate }: { navigate: Navigate }) {
       {!loaded && <Skeleton className="h-20 w-full" />}
       {loaded && isApiConfigured && !summary && (
         <p className="rounded-lg border border-destructive/40 bg-card px-4 py-3 text-sm text-destructive" role="alert">
-          Your RenSpace summary couldn’t be loaded just now. The pages in the navigation still work.
+          Your Workspaces summary couldn’t be loaded just now. The pages in the navigation still work.
         </p>
       )}
 

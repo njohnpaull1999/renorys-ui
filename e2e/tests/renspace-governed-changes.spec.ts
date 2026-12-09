@@ -87,7 +87,10 @@ for (const theme of ['modern', 'classic'] as const) {
       await page.goto('/?view=my-requests')
       const mine = page.getByTestId('my-requests-page')
       await expect(mine.getByRole('row', { name: /Ownership change: add a Business Owner/ }).first()).toContainText('Awaiting Approval')
-      await expect(mine.getByTestId('my-workspace-changes').getByTestId('workspace-change-card').first()).toContainText(WORKSPACE)
+      // Listed once; opening it shows the request card, with its stages and actions.
+      await mine.getByRole('row', { name: /Ownership change: add a Business Owner/ }).first().getByRole('button', { name: /Open/ }).click()
+      await expect(page.getByTestId('request-details').getByTestId('workspace-change-card')).toContainText(WORKSPACE)
+      await page.keyboard.press('Escape')
 
       // Someone with no part in it sees nothing to decide.
       await as(page, PRIYA)
@@ -111,7 +114,7 @@ for (const theme of ['modern', 'classic'] as const) {
       expect((after as { displayName: string; owners?: string[] }[]).find((w) => w.displayName === WORKSPACE)?.owners).toEqual(ownersBefore)
       await as(page, ELEANOR)
       await page.goto('/?view=my-requests')
-      await expect(page.getByTestId('my-workspace-changes').getByTestId('workspace-change-card').first()).toHaveAttribute('data-status', 'Rejected')
+      await expect(page.getByTestId('my-requests-page').getByRole('row', { name: /Ownership change: add a Business Owner/ }).first()).toContainText('Rejected')
     })
 
     test('Guest Access lets an owner act, and says plainly where the policy does not allow guests', async ({ page }) => {

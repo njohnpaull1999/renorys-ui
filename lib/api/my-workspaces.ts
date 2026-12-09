@@ -29,9 +29,9 @@ export const GOVERNANCE_LABELS: Record<GovernanceStatus, string> = {
 
 /** What each governance status means, for the tooltip beside it. */
 export const GOVERNANCE_HINTS: Record<GovernanceStatus, string> = {
-  managed: 'Governed in RenSpace: Business Owners, policies, access reviews and certification apply.',
+  managed: 'Governed in Workspaces: Business Owners, policies, access reviews and certification apply.',
   'not-managed':
-    'In the RenSpace inventory so it can be found and its access seen, but not governed. An owner can request enrolment.',
+    'In the Workspaces inventory so it can be found and its access seen, but not governed. An owner can request enrolment.',
   pending: 'An owner asked for this workspace to be governed. It stays registered only until an approver decides.',
 }
 

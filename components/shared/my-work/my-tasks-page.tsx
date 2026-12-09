@@ -9,10 +9,12 @@
  *   ownership changes, guest access).
  * - Access Reviews: workspaces whose access they must review.
  *
- * Each tab is the page that was there before, unchanged: the same lists, the
- * same checks and the same decisions, made through the same service calls. The
- * earlier addresses (`my-requests`, `approvals`, `access-reviews`) open this
- * page on their tab, so links, notifications and bookmarks keep working.
+ * Each request is in one tab: the person's own on My Requests, others' waiting on them on
+ * Approvals. The tabs use the same lists, checks and service calls as the pages they replaced.
+ * The addresses `my-requests` and `approvals` open this page on their tab, so links,
+ * notifications and bookmarks keep working; `access-reviews` opens the Access Reviews page under
+ * SharePoint & Teams Governance, which reads the same records as this page's third tab. Only the
+ * open tab loads anything.
  * Approvals and Access Reviews are offered to people who hold that
  * responsibility, as their navigation entries were.
  */
@@ -24,7 +26,7 @@ import { canSeePage, useEntitlements } from '@/hooks/use-entitlements'
 import { hasCapability, useRenSpace } from '@/hooks/use-renspace'
 import { CountTabs, type CountTab } from '@/components/shared/list-page'
 import type { Navigate } from '@/components/shared/views'
-import { EmbeddedPages } from '@/components/shared/governance/kit-page'
+import { EmbeddedPages, LoadingRows } from '@/components/shared/governance/kit-page'
 import { MyRequestsPage } from '@/components/shared/my-work/my-requests-page'
 import { ApprovalsPage } from '@/components/shared/governance/approvals-page'
 import { AccessReviewsPage } from '@/components/shared/governance/access-reviews-page'
@@ -39,7 +41,7 @@ export function taskTabOf(view: string): TaskTab {
 }
 
 export function MyTasksPage({ navigate, tab: asked = 'requests' }: { navigate: Navigate; tab?: TaskTab }) {
-  const { summary } = useRenSpace()
+  const { summary, loaded } = useRenSpace()
   const entitlements = useEntitlements()
   const counters = useMyCounters()
 
@@ -50,6 +52,9 @@ export function MyTasksPage({ navigate, tab: asked = 'requests' }: { navigate: N
     reviews: canSeePage('access-reviews', entitlements) && hasCapability(summary, 'accessReviews'),
   }
   const [chosen, setChosen] = useState<TaskTab>(asked)
+  // Until the person's responsibilities are known, a tab other than My Requests can't be offered or
+  // refused yet: wait, instead of loading My Requests and then the tab that was asked for.
+  const waiting = !loaded && chosen !== 'requests'
   const tab: TaskTab = offers[chosen] ? chosen : 'requests'
 
   const tabs: CountTab<TaskTab>[] = [
@@ -75,7 +80,8 @@ export function MyTasksPage({ navigate, tab: asked = 'requests' }: { navigate: N
         <CountTabs label="My tasks" value={tab} onChange={setChosen} tabs={tabs} />
       </div>
       <EmbeddedPages>
-        {tab === 'requests' && <MyRequestsPage navigate={navigate} />}
+        {waiting && <LoadingRows rows={3} />}
+        {!waiting && tab === 'requests' && <MyRequestsPage navigate={navigate} />}
         {tab === 'approvals' && <ApprovalsPage navigate={navigate} />}
         {tab === 'reviews' && <AccessReviewsPage navigate={navigate} />}
       </EmbeddedPages>

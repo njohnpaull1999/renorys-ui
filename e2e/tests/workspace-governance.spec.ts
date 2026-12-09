@@ -48,7 +48,7 @@ test.describe('workspace governance', () => {
     await page.getByRole('tab', { name: 'Licences & Consumption' }).click()
     await page.getByRole('tab', { name: 'Module Readiness' }).click()
     const ready = page.getByTestId('module-readiness')
-    await expect(ready).toContainText('RenSpace')
+    await expect(ready).toContainText('Workspaces')
     await expect(ready).toContainText('Information Barriers')
     await expect(ready.getByText('Not available from Microsoft').first()).toBeVisible()
   })

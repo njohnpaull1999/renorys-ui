@@ -116,7 +116,7 @@ export function OwnershipSummary({
             )}
           </dd>
           <dd className="text-[13px] text-muted-foreground">
-            Accountable for the workspace: who has access, its reviews and its lifecycle, all through RenSpace.
+            Accountable for the workspace: who has access, its reviews and its lifecycle, all through Workspaces.
             In Microsoft 365 they are a {data.businessOwnerAccess}.
           </dd>
         </div>
@@ -131,7 +131,7 @@ export function OwnershipSummary({
           </dd>
           <dd className="text-[13px] text-muted-foreground">
             {data.enforced
-              ? 'Native ownership (Group Owner, SharePoint Full Control) is held by a designated technical ownership identity, so membership and settings change through RenSpace and its controls.'
+              ? 'Native ownership (Group Owner, SharePoint Full Control) is held by a designated technical ownership identity, so membership and settings change through Workspaces and its controls.'
               : 'A Business Owner is not the same as a Microsoft 365 owner. Here they are still both: native ownership has not been moved to a technical ownership identity, so owners can also change membership and settings directly in Teams and SharePoint.'}
           </dd>
         </div>

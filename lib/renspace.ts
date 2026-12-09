@@ -1,5 +1,9 @@
 /**
- * RenSpace: the customer-facing name of the RENORYS workspace governance service.
+ * The customer-facing name of the RENORYS workspace governance service: "Workspaces".
+ *
+ * It was shown as "RenSpace" for a time; the product owner deferred that branding (Workspaces V1
+ * final refinements, section 2), so the module is "Workspaces" again. The identifiers below
+ * (`RENSPACE`, `renspace`, `/me/renspace`) are internal and keep their names.
  *
  * RenSpace is a label and a visual identity, not a separate product: the
  * service behind it is still the `workspace` module, its roles are still the
@@ -13,7 +17,7 @@ import type { ModuleId } from '@/lib/api/entitlements'
 
 export const RENSPACE = {
   /** Always this capitalisation. */
-  name: 'RenSpace',
+  name: 'Workspaces',
   tagline: 'Your workspaces. Every stage. One place.',
   description: 'Create, request, approve, manage, recertify and govern your Microsoft 365 workspaces.',
   attribution: 'Powered by RENORYS',
@@ -53,10 +57,11 @@ const RENSPACE_PAGES: ReadonlySet<string> = new Set([
 ])
 
 /**
- * My Tasks holds what used to be three pages. Their addresses still open it (on the matching
- * tab), and the navigation shows My Tasks as the current page for each of them.
+ * My Tasks holds My Requests and Approvals. Their addresses still open it (on the matching tab), and
+ * the navigation shows My Tasks as the current page for each. Access Reviews is also a tab of My
+ * Tasks, but its address opens the Access Reviews page under SharePoint & Teams Governance.
  */
-const TASK_PAGES: ReadonlySet<string> = new Set(['my-requests', 'approvals', 'access-reviews'])
+const TASK_PAGES: ReadonlySet<string> = new Set(['my-requests', 'approvals'])
 
 /** The navigation entry a page belongs under: itself, except the pages My Tasks now holds. */
 export function navPageOf(id: string): string {

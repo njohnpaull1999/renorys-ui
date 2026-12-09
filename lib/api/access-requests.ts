@@ -137,6 +137,9 @@ export const raiseAccessRequest = (body: {
   durationDays: number | null
 }) => request<AccessRequest>(v1('/access-requests'), { method: 'POST', body })
 
+/** One request, with its stages and history: its requester, the people it's routed to, or an administrator. */
+export const getAccessRequest = (id: string, signal?: AbortSignal) => request<AccessRequest>(one(id), { signal })
+
 export const listMyAccessRequests = (signal?: AbortSignal) =>
   request<{ items: AccessRequest[] }>(v1('/access-requests/mine'), { signal })
 

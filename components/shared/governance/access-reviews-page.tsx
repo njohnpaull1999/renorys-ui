@@ -183,7 +183,7 @@ export function SignOffDialog({
                 <span className="text-xs text-muted-foreground">{c.summary}</span>
                 {c.exception && (
                   <p className="rounded-md border border-warning/40 bg-warning-muted/40 px-2.5 py-1.5 text-xs text-foreground">
-                    <span className="font-medium">Can’t be fully reviewed or changed in RenSpace.</span> {c.exception.reason}{' '}
+                    <span className="font-medium">Can’t be fully reviewed or changed in Workspaces.</span> {c.exception.reason}{' '}
                     <span className="font-medium">What to do:</span> {c.exception.remediation}
                   </p>
                 )}

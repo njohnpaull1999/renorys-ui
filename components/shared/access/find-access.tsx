@@ -90,7 +90,7 @@ function governanceOfItem(item: AccessSearchItem): GovernanceStatus {
   return item.governance ?? (item.managed ? 'managed' : 'not-managed')
 }
 
-function approverText(r: AccessRequest): string {
+export function approverText(r: AccessRequest): string {
   const stage = r.stages.find((s) => s.current) ?? r.stages[r.stages.length - 1]
   if (!stage) return '—'
   if (stage.resolve === 'site-owners') {
@@ -136,7 +136,7 @@ function actorText(actor: string): string {
 }
 
 /** A request's history, oldest first, with every question, answer and reason in full. */
-function RequestHistory({ request, only, label = 'Request history' }: { request: AccessRequest; only?: string[]; label?: string }) {
+export function RequestHistory({ request, only, label = 'Request history' }: { request: AccessRequest; only?: string[]; label?: string }) {
   const events = only ? request.events.filter((e) => only.includes(e.action)) : request.events
   if (events.length === 0) return null
   return (

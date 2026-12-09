@@ -10,8 +10,6 @@ import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
 import { useEntitlements } from '@/hooks/use-entitlements'
 import { useRenSpace } from '@/hooks/use-renspace'
 import { visibleGroups } from '@/components/app-shell/nav-visibility'
-import { RenSpaceLettering } from '@/components/shared/renspace/brand'
-import { RENSPACE } from '@/lib/renspace'
 import { useMyCounters } from '@/hooks/use-counters'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
@@ -98,7 +96,7 @@ export function AppSidebar({
                     className="font-medium text-sidebar-foreground/90 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground"
                   >
                     <LayoutGrid />
-                    <span>{group.label === RENSPACE.name ? <RenSpaceLettering tone="dark" /> : group.label}</span>
+                    <span>{group.label}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               </SidebarMenu>

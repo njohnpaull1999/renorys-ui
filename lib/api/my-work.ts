@@ -23,6 +23,8 @@ export interface WorkItem {
   id: string
   module: 'workspace' | 'environments' | 'migration'
   type: string
+  /** Which record it is, so its details are read from that record's own endpoint. */
+  family?: 'workspace' | 'access' | 'enrolment' | 'change' | 'environment' | 'migration'
   title: string
   status: WorkStatus
   /** The module's own word for it, when different. */

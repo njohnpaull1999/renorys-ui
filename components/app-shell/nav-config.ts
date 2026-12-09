@@ -14,6 +14,7 @@ import {
   Search,
   ShieldAlert,
   ToggleRight,
+  UserCheck,
   UserRoundSearch,
   UsersRound,
 } from 'lucide-react'
@@ -87,23 +88,43 @@ export const navGroups: NavGroup[] = [
     items: [{ id: 'home', label: 'Home', icon: I.home }],
   },
   {
-    // RenSpace: the customer-facing workspace governance service. The id stays
-    // `workspaces` (test ids, saved state); only what the customer reads changed.
+    // Workspaces: the customer-facing workspace governance service (the module `workspace`). The
+    // arrangement is the staging one the product owner chose (Workspaces V1 final refinements,
+    // section 3): the everyday entries, then "SharePoint & Teams Governance", then "Operations",
+    // each a sub-heading inside the group, with the icons each entry always had.
     id: 'workspaces',
     label: RENSPACE.name,
     collapsible: true,
-    mark: 'renspace',
+    mark: 'workspaces',
     home: RENSPACE_HOME,
-    // Before RenSpace this group was "Workspaces"; it still is for someone without RenSpace.
+    // For someone without the service, Migration and Archive & Restore stay here under this name.
     fallback: { label: 'Workspaces', mark: 'workspaces' },
     items: [
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: FolderPlus },
+      // Offered to an owner or administrator; also reached from any workspace in My Workspaces.
+      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage, capability: 'manageWorkspaces' },
       { id: 'find-access', label: 'Find & Request Access', icon: Search },
-      // My Requests, Approvals and Access Reviews are its three tabs; their addresses still open it.
+      // My Requests, Approvals and Access Reviews are its three tabs; the first two addresses open it.
       { id: 'my-tasks', label: 'My Tasks', icon: ClipboardList, metricId: 'm-tasks' },
-      // Migration and Archive & Restore are RENORYS services of their own, entitled separately.
-      // They keep the place and the "Operations" heading they had before RenSpace (Part 2, section 4).
+      // Governance pages, offered by responsibility: Access Reviews to someone who reviews access,
+      // Certifications and Policy Violations to someone accountable for a workspace, the tenant-wide
+      // Guest Access list to an administrator (owners manage guests from the workspace itself).
+      // When the first is hidden, the heading moves to the next one shown (`visibleGroups`).
+      {
+        id: 'access-reviews',
+        label: 'Access Reviews',
+        icon: UserCheck,
+        heading: 'SharePoint & Teams Governance',
+        metricId: 'm-reviews',
+        capability: 'accessReviews',
+      },
+      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governance' },
+      { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true, capability: 'governance' },
+      { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestOversight' },
+      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
+      // Migration and Archive & Restore are RENORYS services of their own, entitled separately: a
+      // Workspaces licence doesn't show them. Neither entitled, no "Operations" heading either.
       {
         id: 'migrations',
         label: 'Migrations',
@@ -117,15 +138,6 @@ export const navGroups: NavGroup[] = [
         ],
       },
       { id: 'archive-restore', label: 'Archive & Restore', icon: AzureStorageArt },
-      // Governance: offered by responsibility, not to everyone. An owner manages workspaces (also
-      // reached from any workspace in My Workspaces); someone accountable for a workspace has
-      // Certifications and Policy Violations; an administrator has the Guest Access list across
-      // workspaces (owners manage guests from the workspace itself).
-      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage, heading: 'Governance', capability: 'manageWorkspaces' },
-      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governance' },
-      { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true, capability: 'governance' },
-      { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestOversight' },
-      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
     ],
   },
   {
@@ -195,7 +207,7 @@ export const navGroups: NavGroup[] = [
       { id: 'users-access', label: 'Users & Access', icon: UsersRound },
       { id: 'licence-management', label: 'Licensing', icon: CreditCard },
       { id: 'audit', label: 'Audit', icon: I.audit },
-      { id: 'templates', label: 'Templates', icon: I.template, heading: 'RenSpace' },
+      { id: 'templates', label: 'Templates', icon: I.template, heading: 'Workspaces' },
       { id: 'policies', label: 'Policies', icon: I.policy },
       { id: 'workspace-registration', label: 'Workspace Registration', icon: FolderPlus },
       { id: 'ownership-reconciliation', label: 'Ownership Reconciliation', icon: KeyRound },

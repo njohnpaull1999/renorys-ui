@@ -78,7 +78,7 @@ const FEATURES: Feature[] = [
   {
     id: 'workspaces',
     // RenSpace: the customer-facing name of the workspace governance service (lib/renspace.ts).
-    title: 'RenSpace',
+    title: 'Workspaces',
     description: 'Create, request, approve, manage, recertify and govern your Microsoft 365 workspaces.',
     icon: <BrandImage name="sharepoint-365" size={56} className="size-14" />,
     availability: 'Available',

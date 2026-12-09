@@ -32,7 +32,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      data-ui="classic"
+      data-ui="modern"
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} bg-background`}
     >

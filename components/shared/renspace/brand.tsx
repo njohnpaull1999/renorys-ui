@@ -2,18 +2,14 @@ import { cn } from '@/lib/utils'
 import { RENSPACE } from '@/lib/renspace'
 
 /**
- * The RenSpace name as lettering: "Ren" in the surface's text colour, "Space"
- * in the brand accent. On dark surfaces the accent is Cyan (8:1 or better on
- * the navies); on light surfaces cyan is under 2:1, so it is Primary Blue.
- * One text node per half, so it is read and copied as "RenSpace".
+ * The service's name where a branded lettering used to be. The RenSpace lettering is deferred with
+ * the RenSpace branding (Workspaces V1 final refinements, section 2): the module is "Workspaces",
+ * written plainly in the surface's own text colour.
  */
 export function RenSpaceLettering({ tone, className }: { tone: 'light' | 'dark'; className?: string }) {
   return (
-    <span className={cn('font-semibold tracking-tight', className)} aria-label={RENSPACE.name}>
-      <span aria-hidden>Ren</span>
-      <span aria-hidden className={tone === 'dark' ? 'text-rs-cyan' : 'text-primary'}>
-        Space
-      </span>
+    <span className={cn('font-semibold tracking-tight', className)} data-tone={tone}>
+      {RENSPACE.name}
     </span>
   )
 }

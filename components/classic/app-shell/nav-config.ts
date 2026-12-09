@@ -50,16 +50,55 @@ export const navGroups: NavGroup[] = [
     items: [{ id: 'home', label: 'Home', icon: I.home }],
   },
   {
-    // RenSpace: the customer-facing workspace governance service.
+    // Workspaces: the customer-facing workspace governance service (module `workspace`), in the
+    // staging order (Workspaces V1 final refinements, section 3).
     id: 'workspaces',
     label: RENSPACE.name,
     home: RENSPACE_HOME,
     items: [
       { id: 'my-workspaces', label: 'My Workspaces', icon: I.workspaces },
       { id: 'create-workspace', label: 'Create Workspace', icon: I.create },
+      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage, capability: 'manageWorkspaces' },
       { id: 'find-access', label: 'Find & Request Access', icon: Search },
-      // My Requests, Approvals and Access Reviews are its three tabs; their addresses still open it.
+      // My Requests, Approvals and Access Reviews are its three tabs; the first two addresses open it.
       { id: 'my-tasks', label: 'My Tasks', icon: ClipboardList, metricId: 'm-tasks' },
+    ],
+  },
+  {
+    // Straight after Workspaces, offered by responsibility (see the Modern navigation for the rule).
+    id: 'governance',
+    label: 'SharePoint & Teams Governance',
+    items: [
+      { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview, metricId: 'm-reviews', capability: 'accessReviews' },
+      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governance' },
+      {
+        id: 'policy-violations',
+        label: 'Policy Violations',
+        icon: I.violation,
+        metricId: 'm-violations',
+        risk: true,
+        capability: 'governance',
+      },
+      { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestOversight' },
+      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
+    ],
+  },
+  {
+    id: 'operations',
+    label: 'Operations',
+    items: [
+      {
+        id: 'migrations',
+        label: 'Migrations',
+        icon: I.migration,
+        children: [
+          { id: 'migrations', label: 'New Migration' },
+          { id: 'migration-assessment', label: 'Pre-Migration Assessment' },
+          { id: 'rot-detection', label: 'AI-Driven ROT Detection' },
+          { id: 'migration-history', label: 'Migration History' },
+        ],
+      },
+      { id: 'archive-restore', label: 'Archive & Restore', icon: I.archive },
     ],
   },
   {
@@ -84,43 +123,6 @@ export const navGroups: NavGroup[] = [
       { id: 'agent-findings', label: 'Agent Policy Violations', icon: I.violation },
       { id: 'agent-recertification', label: 'Agent Recertification', icon: I.certification },
       { id: 'ai-document-generator', label: 'AI Document Generator', icon: I.documentGenerator },
-    ],
-  },
-  {
-    id: 'operations',
-    label: 'Operations',
-    items: [
-      {
-        id: 'migrations',
-        label: 'Migrations',
-        icon: I.migration,
-        children: [
-          { id: 'migrations', label: 'New Migration' },
-          { id: 'migration-assessment', label: 'Pre-Migration Assessment' },
-          { id: 'rot-detection', label: 'AI-Driven ROT Detection' },
-          { id: 'migration-history', label: 'Migration History' },
-        ],
-      },
-      { id: 'archive-restore', label: 'Archive & Restore', icon: I.archive },
-    ],
-  },
-  {
-    id: 'governance',
-    label: 'Governance',
-    items: [
-      // Offered by responsibility (see the Modern navigation for the rule).
-      { id: 'manage-workspace', label: 'Manage Workspaces', icon: I.manage, capability: 'manageWorkspaces' },
-      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governance' },
-      {
-        id: 'policy-violations',
-        label: 'Policy Violations',
-        icon: I.violation,
-        metricId: 'm-violations',
-        risk: true,
-        capability: 'governance',
-      },
-      { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestOversight' },
-      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
     ],
   },
   {
