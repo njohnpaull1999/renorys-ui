@@ -279,6 +279,32 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-09 · Workspaces V1, Part 5: final targeted UAT refinements (`7f0c77d`, `5f72fb9`)
+
+Instruction: "RENORYS — Workspaces V1: Final Targeted UAT Refinements" (saved verbatim as Part 5 of the specification). Continues from UAT `556f374`. Status stays **Implemented — Pending UAT Acceptance**. Technical ownership enforcement stays OFF. Full account: delivery report, Part 5.
+
+- **"Workspaces" is the customer-facing name again; only strings changed.**
+  - What: `RENSPACE.name`, the sidebar group (plain text, no lettering component), landing page, Administration and licensing labels, built-in role display names (Workspaces User, Workspaces Reviewer, Workspaces Administrator) and API messages.
+  - Why: §2 restores the name and forbids renaming internal services, endpoints, entities, routes or permission identifiers.
+  - Rejected: renaming files, components (`renspace/*`), the `RENSPACE` constant or the module id `workspace` (internal; churn with no customer effect). Role names live in code (`rbac.BUILTIN`), so no migration.
+- **Staging navigation, with headings that follow visibility.**
+  - What: both `nav-config.ts` files reordered to the §3 arrangement; Access Reviews moved back to a governance entry (`?view=access-reviews` opens the governance page again); new `shown()` in `nav-visibility.ts` carries a section heading to its first visible entry and drops it when the whole section is hidden.
+  - Why: §3 requires Operations to disappear when neither Migration nor Archive & Restore is available, without a redesign. Before, a heading sat on its first entry and vanished with that entry even when the rest of the section was visible.
+  - Rejected: separate collapsible groups for each section (a sidebar redesign, which §3 forbids); hard-coding the Operations case.
+  - Icons: none changed (checked entry by entry against `452b842`).
+- **My Requests is one list; details are read on opening.**
+  - What: `my-requests-page.tsx` shows `/me/requests` only, with "Open" on each row; the new `request-details.tsx` reads the request's own record through the endpoint its page uses (access request, workspace request with its approval stages, enrolment, ownership or guest change) and shows the existing enrolment and change cards. `WorkItem.family` (API `my_work_service.py`) says which record to read. Approvals and the enrolment approver list leave out the person's own requests.
+  - Why: §4 found the same request in the list, the nested tabs and the sections below; it asks for each request once and for the request's facts in one place, from the same authoritative records.
+  - Rejected: a combined details endpoint (a second read model of every request type); loading every request's details with the list (cost on every visit for rows nobody opens); keeping the nested tabs hidden.
+- **My Tasks waits for the capabilities instead of loading My Requests first.** Found in the performance investigation: the page drew the My Requests tab (five calls) before it knew whether the person had Approvals, then drew Approvals as well.
+- **Default theme Modern.**
+  - Found: the theme is per browser (local storage); a browser with no saved choice got Classic. That was the whole "longer and different on another computer" report: the page's code, calls and data were identical across 14 captures.
+  - What: default `modern` in `ui-theme.tsx` and the first paint in `app/layout.tsx`; Classic's start box no longer fills the window.
+  - Rejected: storing the theme on the server per account (new setting and API, outside the scope); forcing Modern for everyone (removes a choice people have made).
+- **Performance: measured, not assumed.** Production builds of `452b842` and `556f374` (and of this release) against the same local database; cold start separated from warm; UAT cold starts measured from Log Analytics. No change was made to caching, security checks or tenant isolation. Min replicas for UAT recommended, not changed (cost and configuration need approval).
+- **Enrolment authority: investigated, recommendation only.** No change to who may approve, no role granted, no self-approval path. The administrative enrolment route in the delivery report (P5.4) needs product owner approval before any work.
+- **Follow-ups:** signed-in UAT retest (acceptance checklist, section 17); the decision on administrative enrolment; the decision on UAT min replicas; `/me/home` is about 26 sequential queries and misses 2 s in both releases.
+
 ### 2026-12-08 · RenSpace V1, Part 4: consolidated UAT findings and targeted refinement (`58951e5`, `76f834b`, `556f374`)
 
 Instruction: "RenSpace V1 Consolidated UAT Findings and Targeted Refinement" (saved verbatim as Part 4 of the specification). A refinement of the Part 3 baseline, not a new cycle. Status stays **Implemented — Pending UAT Acceptance**. Technical ownership enforcement stays OFF. Full account: delivery report, Part 4.
@@ -7749,6 +7775,38 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-09 · Workspaces V1, Part 5: final targeted UAT refinements; deployed to UAT (`5f72fb9`)
+
+**Prompt:** "RENORYS — Workspaces V1: Final Targeted UAT Refinements" (15 sections): restore the Workspaces name; the staging navigation with every icon kept; My Tasks with three tabs, no nested tabs and each request once, with request details; keep the four-tab My Workspaces; investigate and fix the Create Workspace difference on another computer; investigate the performance regression with measurements only; investigate enrolment authority (Nithish, platform administrators, Service Administrator) and recommend, not implement, an administrative route; full browser suite; commit locally; image-only UAT deployment; an 18-item report. No production change; no push or merge; no migration; enforcement OFF.
+
+- **State verified first:** branch `feature/renspace-v1` at `b8978e8`, nothing pushed; UAT on `556f374` (API `--0000024`, web `--0000022`).
+- **Specification:** Part 5 appended verbatim to `docs/specs/RENSPACE-V1-SPECIFICATION.md`.
+- **Code, committed locally (nothing pushed, nothing merged):**
+  - `7f0c77d`: the name in UI and API strings (about 30 files, strings only); both `nav-config.ts`, `nav-visibility.ts` (`shown`), both sidebars; `my-requests-page.tsx` (one list), new `request-details.tsx`, `my-tasks-page.tsx`, `approvals-page.tsx`, `enrolment-requests.tsx`, `failed-requests.tsx`, `find-access.tsx` (exports); `my_work_service.py` (`family`); `lib/api/my-work.ts`, `lib/api/access-requests.ts`; default theme in `ui-theme.tsx` and `app/layout.tsx`; Classic `create-workspace-page.tsx`; API and browser tests.
+  - `5f72fb9`: three browser specs still expecting "RenSpace".
+  - The commit after it: 16 screenshots (`docs/reports/renspace-v1/final-*`), the documents (specification, delivery report Part 5, register rows 23 to 27, acceptance checklist section 17 and N5–N6, this log) and a comment in `e2e/playwright.config.ts`.
+- **Tests (final tree):** API 1409 passed, 33 skipped (PostgreSQL only). Browser, the full suite from start to finish: 77 passed, 2 failed, 2 skipped, 5 did not run; the failures and the 5 were old-name expectations in two files, which after `5f72fb9` pass (8 tests), so 84 passed and 2 skipped overall. Type check clean. Design check: the same 2 older findings in `restore-jobs.tsx`.
+- **Investigation, local only:**
+  - Two temporary git worktrees beside the repository (`polaris-perf-old`, `polaris-perf-new`) with `node_modules` linked as a junction, built with `next build --webpack` and served on ports 3101 and 3102: first `452b842` against `556f374`, later `556f374` against `5f72fb9`. Removed at the end (junctions deleted first, then `git worktree remove`; the repository's own `node_modules` checked intact).
+  - The local API (port 8000) was restarted with a local `CORS_ORIGINS` that allows those two ports, and with the local licensing administrators; local only.
+  - Measurement and capture scripts in `e2e/perf/` (not committed) and a profiling script in the scratch directory. Their output went to the scratch directory.
+- **Azure (UAT only; subscription "Polaris", resource group `rg-polaris-api`):**
+  - Read: images, revisions, scale, environment-setting **names** and secret **names** of `ca-renorys-uat-api` and `ca-renorys-uat-web`; the values of the non-secret settings `GOVERNANCE_ADMINS` and `RENORYS_LICENSING_ADMINS`, to check whether Nithish is listed (not reproduced in any document); 7 days of the UAT Log Analytics workspace (container start, scale and probe events), queried with `az rest` against the Log Analytics query API.
+  - Changed: `bash deploy/uat/deploy-uat-image.sh 5f72fb9`, once. ACR runs `db4q` and `db4r` Succeeded; API `--0000024` to `--0000025`, web `--0000022` to `--0000023`.
+  - Verified after: both apps Running on `5f72fb9`; the new revisions Healthy with 100% of traffic (the web revision reported its health once its first replica started); `/health` ok; three `/api/v1/me/*` endpoints 401 without sign-in; the web 200 with the Modern default; setting names (35, same fingerprint) and secret names unchanged; no `RENORYS_OWNERSHIP_MODEL`, so enforcement OFF; min replicas still 0. No secret value was read.
+  - Not run: `deploy/uat/deploy-uat.sh`; any migration (`0026` still not applied to UAT); any rollback exercise; any change of scale settings.
+- **Failures and corrections along the way:**
+  - Turbopack refused to build in a worktree whose `node_modules` is a junction outside its root; both builds used `--webpack`.
+  - The browser on ports 3101 and 3102 was refused by the local API's CORS rule until the API was restarted with those origins. Stopping the API's task did not free port 8000; the process was stopped by port.
+  - `az monitor log-analytics query` failed with a permission error in its extension, and Git Bash rewrote resource ids as paths; the queries were made with `az rest` from PowerShell instead.
+  - An edit to `my-requests.spec.ts` matched its end anchor too early and inserted text in many places; the file was restored from git and edited again with a start offset (the file has CRLF line ends).
+  - In a spec, the dialog's Close button matched two elements; the test presses Escape instead. A type error (`AccessRequest.open` does not exist) was corrected to the status check.
+  - Two API tests expected the old role names, and browser specs expected the old names or the old My Requests layout; updated in `7f0c77d` (six specs) and `5f72fb9` (three more, found by the full run).
+  - The full browser run cleared `e2e/test-results`, which held the first before-and-after captures and timing files. They were made again (into the scratch directory) on production builds of `556f374` and `5f72fb9`. A first set of "after" captures taken on the development server was replaced, because its timings are not comparable with a production build.
+  - A screenshot suggested an ordinary user saw more of the sidebar after the change. Checked: the local person holds those capabilities and every entitlement (local enforcement is off); in `556f374` the same entries sat below the fold. No change in who may see what.
+- **Not touched:** production (no resource, setting, secret or database); Microsoft 365 (no permission, ownership, group, site or Team; no live reconciliation); the pending `NonRenSpaceTeams` request; Nithish's and John Smith's permissions; Entra roles and RBAC assignments; service ON/OFF configuration; technical ownership enforcement (OFF); UAT scale settings.
+- **Not done:** signed-in UAT validation; the administrative enrolment route (recommendation only); min replicas for UAT (decision needed).
+
 ### 2026-12-08 · RenSpace V1, Part 4: consolidated UAT findings and targeted refinement; deployed to UAT (`556f374`)
 
 **Prompt:** "RENORYS — RenSpace V1 Consolidated UAT Findings and Targeted Refinement" (17 sections): continue from the baseline on `feature/renspace-v1`; implement the consolidated UAT improvements only (four-tab My Workspaces, simplified navigation and My Tasks, governance wording, access sources, Teams against SharePoint-only access, Find & Request Access, synchronisation times, enrolment approval, Access Governance scope, performance at 10,000 to 15,000 workspaces); keep enforcement OFF; no production change; no push or merge; image-only UAT deployment; one final report.

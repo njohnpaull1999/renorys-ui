@@ -2156,3 +2156,572 @@ No additional development outside this scope is authorised.
 
 > **Status after Part 4 (8 December 2026): Implemented — Pending UAT Acceptance.** Not
 > production-ready. Technical ownership enforcement is OFF; no live ownership change has been made.
+
+---
+
+### Part 5 — Workspaces V1: Final Targeted UAT Refinements (received 9 December 2026, after UAT `556f374`)
+
+### 1. Objective and scope
+
+Continue from the latest UAT release `556f374`, subject to verifying the current development and deployment state.
+
+The product owner's immediate priority is to complete Workspaces V1, resolve the remaining UAT findings and achieve functional acceptance.
+
+This is a targeted refinement exercise, not a new development cycle or platform-wide redesign.
+
+Preserve all completed, tested and accepted functionality.
+
+Review the existing implementation before making changes. Reuse existing components, services, APIs, database structures and authorisation mechanisms.
+
+Do not undertake development outside the scope of this instruction.
+
+### 2. Restore Workspaces as the module name
+
+The product owner has decided to defer the RenSpace branding decision.
+
+Restore **Workspaces** as the customer-facing top-level module name.
+
+Update the relevant navigation labels, breadcrumbs and customer-facing references consistently.
+
+Do not unnecessarily rename internal services, API endpoints, database entities, technical routes or permission identifiers.
+
+RenSpace branding, customer-specific naming and white-labelling are deferred for future consideration.
+
+### 3. Final agreed navigation arrangement
+
+The product owner prefers the previous staging navigation arrangement shown in the supplied reference screenshot.
+
+Implement the following menu order:
+
+**Home**
+
+**Workspaces**
+- My Workspaces
+- Create Workspace
+- Manage Workspaces
+- Find & Request Access
+- My Tasks
+
+**SharePoint & Teams Governance**
+- Access Reviews
+- Certifications
+- Policy Violations
+- Guest Access
+- Taxonomy
+
+**Operations**
+- Migrations
+- Archive & Restore
+
+**Environments**
+
+**Agents**
+
+**Administration**
+
+**Training Materials**
+
+Place SharePoint & Teams Governance immediately after Workspaces, followed by Operations.
+
+Preserve existing submenus and functionality within the other modules.
+
+#### Mandatory visual requirements
+
+- Retain ALL existing menu icons.
+- Retain the original Migration and Archive & Restore icons.
+- Retain the existing colours, branding, typography, spacing, badges and visual styling.
+- Preserve Modern and Classic themes.
+- Use the previous staging screenshot as the navigation design reference.
+- Do not introduce alternative icons or redesign the sidebar.
+- Maintain consistent indentation, alignment and menu expansion behaviour.
+
+This is primarily a naming, ordering and grouping exercise.
+
+#### Menu visibility and security
+
+Preserve the existing role-based access, commercial entitlements, licence allocation and service ON/OFF controls.
+
+Users must only see services and functionality they are authorised to access.
+
+A Workspaces licence must not automatically provide access to Migration or Archive & Restore.
+
+Where neither Migration nor Archive & Restore is available to the signed-in user, hide the Operations section.
+
+Preserve existing authorisation enforcement at both UI and API levels.
+
+Do not change the commercial licensing model of Migration, Archive & Restore or any other service during this exercise.
+
+Do not enable disabled services.
+
+### 4. Retain My Tasks under Workspaces
+
+The product owner has decided that My Tasks will remain under Workspaces for now.
+
+Do not move My Tasks next to Home.
+
+Retain exactly three primary internal tabs:
+
+- My Requests
+- Approvals
+- Access Reviews
+
+My Tasks must provide a clean and consistent workspace request and approval experience.
+
+#### Remove duplication
+
+The current implementation contains overlapping request and approval tabs and separate sections that repeat enrolment request information.
+
+Remove unnecessary nested tabs and duplicate request displays.
+
+Each request must appear once in the relevant list.
+
+Opening a request should provide its complete details, including:
+
+- Request type.
+- Workspace.
+- Requester.
+- Submission date.
+- Current status.
+- Eligible approver or required approval role.
+- Current approval stage.
+- Next action.
+- Request and decision history.
+
+Preserve existing request identifiers, workflow functionality, audit history and deep links.
+
+My Tasks is the user's central workspace task inbox. The separate governance pages remain available for authorised operational and administrative activities.
+
+Both must use the same authoritative underlying records.
+
+Do not create parallel request or approval mechanisms.
+
+Platform-wide My Tasks, service filters and cross-service task aggregation are deferred until the other RENORYS services mature.
+
+### 5. Preserve the four-tab My Workspaces experience
+
+Retain the recently implemented four primary tabs:
+
+1. All Workspaces
+2. Owned by Me
+3. Shared with Me
+4. Favourites
+
+Do not restore the previous seven-tab arrangement.
+
+Retain existing filters for:
+
+- SharePoint and Teams.
+- Managed, Registered only and Enrolment pending.
+- Role.
+- Division.
+- Sensitivity.
+- Other existing useful filters.
+
+Manage My Other Sites must remain accessible through Owned by Me and the Registered only governance filter.
+
+Preserve:
+
+- Search, sorting and pagination.
+- Accurate workspace counters.
+- Favourites.
+- Refresh functionality.
+- Access via information.
+- Actual permission-source details.
+- Direct and indirect permissions.
+- AD security group and nested group access.
+- Microsoft 365 group membership.
+- Multiple permission paths.
+- Teams membership versus SharePoint-only access.
+- Contextual workspace management actions.
+- Existing access removal behaviour.
+
+Do not rewrite the existing permission-resolution engine.
+
+### 6. Investigate and correct Create Workspace presentation
+
+The product owner observed that the Create Workspace experience appears unusually long or different when accessed from another computer as a user.
+
+Logging out and refreshing did not resolve the issue.
+
+Investigate the root cause before making changes.
+
+Compare the current UAT experience with the previous working version.
+
+Check:
+
+- Role-specific presentation.
+- Form length and layout.
+- Responsive behaviour.
+- Screen resolution and browser zoom.
+- Browser-specific rendering.
+- Modern and Classic themes.
+- Persisted user interface preferences.
+- Conditional and template-dependent fields.
+- Duplicate or unnecessarily repeated sections.
+- Loading delays and API requests.
+- Differences between administrator and ordinary user experiences.
+
+Do not assume that this is merely a browser caching issue.
+
+Restore a compact, consistent and user-friendly Create Workspace experience, using the previous working experience as the reference.
+
+Preserve all mandatory creation functionality, including:
+
+- Workspace templates.
+- Naming conventions.
+- Division.
+- Ownership.
+- Sensitivity classification.
+- Personal data and GDPR requirements.
+- External sharing.
+- Approval requirements.
+
+Do not remove required governance fields simply to shorten the form.
+
+Do not redesign the workspace provisioning engine.
+
+Validate the experience across representative user roles, screen sizes and both supported themes.
+
+Provide before-and-after screenshots and explain the actual cause identified.
+
+### 7. Investigate and resolve the performance regression
+
+The product owner reports that the latest UAT release feels noticeably slower than the previous version.
+
+This is a priority UAT concern.
+
+Do not rely solely on the previous synthetic PostgreSQL performance tests.
+
+Investigate actual browser and API behaviour in UAT.
+
+Use the previous stable release `452b842` as a comparison baseline where practical, without unnecessarily rolling back the active UAT environment.
+
+Measure comparable scenarios under consistent conditions.
+
+Investigate:
+
+- Initial application loading.
+- Sign-in to usable landing page.
+- Navigation between pages.
+- My Workspaces initial loading.
+- Switching workspace tabs.
+- Search and filtering.
+- Create Workspace loading.
+- My Tasks loading.
+- Sidebar counters.
+- Administrator landing figures.
+- Duplicate API requests.
+- Unnecessary background fetching.
+- Serial versus parallel API calls.
+- Repeated permission resolution.
+- Cache effectiveness and invalidation.
+- Frontend rendering.
+- Azure Container Apps cold starts.
+- Excessive response payloads.
+
+Pay particular attention to changes introduced during the recent My Tasks and navigation refinement.
+
+Opening an unrelated page must not trigger unnecessary loading of all requests, approvals or access review records.
+
+Use lightweight counters, efficient queries and on-demand loading.
+
+Preserve the recently implemented Access Reviews server-side pagination.
+
+#### Performance targets
+
+Retain the previously established engineering targets:
+
+| Operation | Target |
+|---|---|
+| My Workspaces initial load | Under 2 seconds |
+| Tab switching | Under 500 milliseconds |
+| Search and filtering | Under 1 second |
+| Access details | Under 1 second |
+| Sidebar counters | Under 1 second |
+| Administrator landing page | Under 2 seconds |
+
+Report actual measured results.
+
+Separate cold-start performance from normal warm application performance.
+
+Identify and resolve genuine regressions without introducing unnecessary infrastructure or architectural changes.
+
+Do not compromise security, access accuracy or tenant isolation to improve performance.
+
+Do not claim improved performance without supporting measurements.
+
+### 8. Review enrolment approval and Service Administrator authority
+
+Preserve the recently implemented enrolment approval workflow.
+
+The product owner has identified a practical issue with the existing `NonRenSpaceTeams` enrolment request.
+
+Cloud Aventa is the overall Service Administrator and submitted the enrolment request.
+
+The application identifies `nithish.rajkrish` as an eligible approver.
+
+Nithish is not currently available to participate in UAT.
+
+#### Investigate the existing implementation
+
+Establish:
+
+- Which exact role assignment makes Nithish eligible.
+- Whether that assignment is tenant-wide or division-scoped.
+- Whether platform administrators automatically qualify for customer workspace enrolment approvals.
+- The existing authority of the Service Administrator.
+- Whether Service Administrators can initiate controlled workspace governance onboarding.
+- How the application behaves when the customer has only one Service Administrator.
+
+Preserve the separation between provider-level platform administration and customer-level service administration.
+
+#### Proposed administrative enrolment route
+
+Review the feasibility of allowing an appropriately authorised Service Administrator to directly enrol an already registered workspace through a controlled administrative process.
+
+This should be distinct from approving their own ordinary enrolment request.
+
+Any proposed process must address:
+
+- Explicit authorisation.
+- Mandatory governance information.
+- Business justification.
+- Audit logging.
+- Separation-of-duties requirements.
+- Customer-specific approval policies.
+- Prevention of unauthorised privilege escalation.
+
+Provide the recommendation and identify the required changes.
+
+Do not implement an unrestricted self-approval bypass.
+
+Do not grant additional roles automatically.
+
+Do not change Nithish's or John Smith's permissions.
+
+Do not automatically approve the existing pending request.
+
+Obtain separate product owner approval before implementing any change to the enrolment authority or security model.
+
+### 9. Preserve the established workspace inventory architecture
+
+This is a mandatory, previously agreed architectural requirement.
+
+Workspaces manages only:
+
+1. Workspaces created through RENORYS, which are included automatically.
+2. Existing workspaces explicitly registered through the existing Workspace Registration process, using individual site URLs, supported resource identifiers or bulk CSV registration.
+
+All other tenant workspaces remain outside scope.
+
+Preserve the distinction between registration and full governance enrolment.
+
+Registration does not automatically change Microsoft 365 permissions or apply governance policies.
+
+There must be:
+
+- No tenant-wide workspace discovery.
+- No automatic tenant-wide imports.
+- No scanning of unregistered sites.
+- No governance or recertification of unregistered sites.
+- No separate implicit registration mechanism.
+- No duplicate workspace inventories.
+
+Preserve the existing Workspace Registration functionality, including bulk CSV registration, validation, duplicate prevention, removal, re-registration and registration history.
+
+The product owner has successfully tested these capabilities.
+
+Do not redevelop them.
+
+Maintain scalability to 10,000–15,000 registered workspaces.
+
+This refers to the registered inventory, not the total number of sites in the customer's Microsoft 365 tenant.
+
+Use automated synthetic performance testing where required. Do not ask the product owner to manually register thousands of sites.
+
+### 10. Preserve access synchronisation improvements
+
+The product owner has successfully tested:
+
+- Direct and group-based access.
+- Nested AD group membership.
+- Microsoft 365 group membership.
+- SharePoint and Teams workspace visibility.
+- Multiple permission sources.
+- Access removal.
+- Manual Refresh.
+- Workspace counter updates.
+
+Preserve these working capabilities.
+
+Retain the improved permission-source transparency and the distinction between:
+
+- Last refreshed by user.
+- Last inventory synchronisation.
+- Last membership verification.
+
+The outstanding automatic synchronisation limitations identified in the previous delivery report must remain recorded.
+
+These include:
+
+- Group membership update intervals requiring live validation.
+- Site-level permission verification taking approximately 5.6 hours at 10,000 registered workspaces and 8.3 hours at 15,000.
+- Background processing being dependent on the UAT API remaining awake.
+- Per-instance cache consistency.
+
+Do not initiate a new background processing architecture as part of this targeted UAT exercise.
+
+Preserve these as explicit pre-production scalability and security considerations.
+
+### 11. Preserve completed SaaS Administration and security functionality
+
+Do not unnecessarily modify or redesign:
+
+- Service Management.
+- Service ON/OFF controls.
+- Licensing.
+- Licence assignment and removal.
+- Commercial entitlements.
+- Users & Access.
+- Service Administrator functionality.
+- Tenant isolation.
+- Provider/customer separation.
+- Role-based access controls.
+- Existing audit mechanisms.
+- Existing approval controls.
+- Workspace Registration.
+
+Technical ownership enforcement must remain OFF.
+
+Do not execute live ownership reconciliation.
+
+Do not modify Microsoft 365 technical ownership.
+
+Do not alter production configuration.
+
+### 12. Explicitly deferred requirements
+
+The following are recorded for future RENORYS development but are NOT part of this instruction:
+
+- RenSpace product branding.
+- Customer-configurable module names.
+- White-labelling.
+- Global platform-level My Tasks.
+- Cross-service task aggregation.
+- Migration TB-based commercial licensing.
+- Archive & Restore consumption-based licensing.
+- Migration development.
+- Archive & Restore development.
+- Copilot and Agents development.
+- Environments development.
+- Microsoft 365 Multi-Geo implementation or expansion.
+- Microsoft Entra Multitenant Organization (MTO) implementation.
+
+Multi-Geo remains an important architectural requirement for RENORYS.
+
+MTO support should be accommodated where required in future enterprise deployments.
+
+Do not introduce new single-geography or cross-tenant security assumptions through the current changes.
+
+However, do not undertake a Multi-Geo or MTO implementation, database redesign or infrastructure expansion during this exercise.
+
+The sole functional development priority is Workspaces V1.
+
+### 13. Testing approach
+
+Perform focused testing of the changed functionality.
+
+Validate:
+
+- Workspaces module name restored.
+- Correct sidebar ordering.
+- All existing icons retained.
+- My Tasks remains under Workspaces.
+- No duplicate request displays.
+- Correct role-based menu visibility.
+- Four My Workspaces tabs retained.
+- Existing filters and permission-source details preserved.
+- Create Workspace consistency and presentation.
+- Performance improvements supported by measurements.
+- Modern and Classic themes.
+- Existing registration boundaries.
+- Existing licensing and approval security.
+
+Use existing test suites and fixtures wherever possible.
+
+Perform appropriate regression testing of affected shared components and navigation.
+
+The previous delivery report confirmed that the full browser suite was not rerun after its final fixes. Retain this as an outstanding release-validation requirement and complete the appropriate final regression coverage before production release approval.
+
+Do not repeat extensive testing of unrelated frozen features.
+
+Do not reopen completed development unnecessarily.
+
+### 14. UAT deployment controls
+
+Once the targeted corrections are complete and tested:
+
+- Preserve the existing stable baseline.
+- Commit changes locally with clear descriptions.
+- Deploy to UAT using the approved image-only deployment process.
+- Verify application health.
+- Verify the actual deployed application version.
+- Confirm authorisation remains intact.
+- Confirm technical ownership enforcement remains OFF.
+- Confirm production remains untouched.
+
+Do not:
+
+- Push or merge changes without explicit approval.
+- Run the legacy UAT deployment script.
+- Apply migration `0026` or other database migrations without separate approval.
+- Perform production RBAC remediation.
+- Rotate credentials.
+- Change production settings.
+- Execute unnecessary rollback exercises.
+- Initiate duplicate builds.
+- Retry failed external operations indefinitely.
+
+Use reasonable bounded timeouts.
+
+If an Azure operation fails, establish its actual state before retrying.
+
+### 15. Final completion report
+
+Provide one concise consolidated delivery report containing:
+
+1. Changes completed against this instruction.
+2. Screenshot of the final Workspaces navigation.
+3. Confirmation that all original menu icons have been retained.
+4. Screenshots of My Tasks and its three internal tabs.
+5. Confirmation that duplicate request displays have been removed.
+6. Before-and-after Create Workspace screenshots.
+7. Root cause of the Create Workspace presentation issue.
+8. Before-and-after performance measurements.
+9. Root cause of any identified performance regression.
+10. Explanation of Nithish's enrolment approval eligibility.
+11. Recommendation regarding Service Administrator enrolment authority.
+12. Test results.
+13. Known limitations and genuine outstanding issues.
+14. Deployed UAT version.
+15. Current UAT URL.
+16. Short product owner retest checklist.
+17. Confirmation that production remains untouched.
+18. Confirmation that technical ownership enforcement remains OFF.
+
+Update the existing delivery report, acceptance checklist, development log, specification and feature completion register.
+
+Do not create unnecessary parallel documentation.
+
+Retain the status:
+
+**Implemented — Pending UAT Acceptance**
+
+Do not mark Workspaces V1 as production-ready until product owner acceptance and all applicable production release blockers are resolved.
+
+Proceed with these targeted Workspaces corrections only.
+
+No additional functional development outside this scope is authorised.
+
+> **Status after Part 5 (9 December 2026): Implemented — Pending UAT Acceptance.** Not
+> production-ready. Technical ownership enforcement is OFF; no live ownership change has been made.

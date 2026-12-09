@@ -1,9 +1,249 @@
 # RenSpace V1: consolidated delivery report
 
-**Date:** 8 December 2026 (Parts 3 and 4); 7 December 2026 (Part 2) · **Branch:** `feature/renspace-v1` (not merged, not pushed) · **UAT version:** `556f374`
+**Date:** 9 December 2026 (Part 5); 8 December 2026 (Parts 3 and 4); 7 December 2026 (Part 2) · **Branch:** `feature/renspace-v1` (not merged, not pushed) · **UAT version:** `5f72fb9`
+
+The module is called **Workspaces** again from Part 5 onward; "RenSpace" in the earlier parts below is the name it had then.
 
 **Status: Implemented — Pending UAT Acceptance.** Nothing in this report is production-ready.
 Production was not changed, and production deployment is not authorised.
+
+## Part 5: final targeted UAT refinements (9 December 2026)
+
+This section reports the "Workspaces V1: Final Targeted UAT Refinements" instruction (saved verbatim as Part 5
+of the specification). It continues from UAT version `556f374`. It is a targeted correction, not new
+development: the four-tab My Workspaces, its filters and access sources, the inventory architecture, the
+synchronisation limits and SaaS Administration are unchanged. Where Part 5 changes something Part 4 says (the
+module's name, the navigation, the My Requests tab), this section is the current statement.
+
+**Commits (local, not pushed, not merged):** `7f0c77d` (code and tests), `5f72fb9` (browser test
+expectations for the name), and the documentation commit that follows.
+**UAT:** `5f72fb9`, image-only deployment. **Production:** not touched. **Technical ownership enforcement:** OFF.
+
+### P5.1 Changes completed
+
+| # | Instruction | What was done | Evidence |
+|---|---|---|---|
+| 1 | Restore "Workspaces" as the module name (§2) | Every customer-facing "RenSpace" now reads **Workspaces**: the sidebar group, the landing page, Administration (service and role names: Workspaces User, Workspaces Reviewer, Workspaces Administrator; Workspace Approver unchanged), licensing, messages from the API. Internal services, endpoints, routes, entities, tables, entitlement ids and permission identifiers are unchanged (module id `workspace`, `/api/v1/...` paths, `workspace.*` permissions). Built-in role names are defined in code, so no migration | `renspace.spec.ts` (no "RenSpace" in the sidebar or hero); `administration.spec.ts`; `test_user_access.py` |
+| 2 | Staging navigation (§3) | Both themes: Home; **Workspaces** (My Workspaces, Create Workspace, Manage Workspaces, Find & Request Access, My Tasks); **SharePoint & Teams Governance** (Access Reviews, Certifications, Policy Violations, Guest Access, Taxonomy); **Operations** (Migrations, Archive & Restore); Environments; Agents; Administration; Training Materials. Each entry keeps the role, entitlement and service rule it had. A sub-heading moves to the first entry the person can see, and disappears with its section: someone with neither Migration nor Archive & Restore sees no "Operations" | `renspace.spec.ts` (order, headings, hidden Operations); `personalised-access.spec.ts` |
+| 3 | Retain every icon (§3) | No icon changed. Compared entry by entry with `452b842`: every icon reference is the same in both themes, including Migration (`I.migration`) and Archive & Restore (the original Azure Storage artwork in Modern, `I.archive` in Classic). The only icon no longer in the sidebar is Approvals', because Approvals has been a tab of My Tasks since `556f374`. The sidebar itself was not redesigned | `git diff 452b842 7f0c77d` of both `nav-config.ts` files |
+| 4 | My Tasks: three tabs, no nested tabs, each request once (§4) | My Tasks keeps exactly My Requests, Approvals, Access Reviews. **My Requests** is now one list read from `/me/requests` only. The nested tabs and the sections it used to repeat (approvals waiting for you, enrolment requests, workspace changes, failed requests) were removed: each of those was already a row of the same list. **Approvals** no longer lists a request the person raised themselves (they cannot decide it; it is in My Requests). Access Reviews unchanged | `my-requests.spec.ts` (one row, no tabs, seen once on Approvals by the approver); `renspace-refinement.spec.ts` |
+| 5 | Opening a request (§4) | "Open" on a row shows the request: type, workspace, requester, submitted, status, who can decide or the role required, the approval stage, the next action and the history. The details are read only when opened, from the request's own record through the endpoint its own page uses (access request, workspace request with its approval stages, enrolment, ownership or guest change). The enrolment and change cards are the existing ones, with their existing buttons and checks. No new request or approval mechanism | `request-details.tsx`; `my-requests.spec.ts`; `renspace-refinement.spec.ts`; `renspace-governed-changes.spec.ts` |
+| 6 | Four-tab My Workspaces, filters, access sources (§5) | Unchanged | `my-workspaces.spec.ts`; `renspace-refinement.spec.ts` |
+| 7 | Create Workspace on another computer (§6) | Root cause and fix: P5.2 | P5.2 |
+| 8 | Performance (§7) | P5.3 | P5.3 |
+| 9 | Enrolment authority (§8) | Investigated and a route recommended; **nothing implemented**: P5.4 | P5.4 |
+
+`?view=access-reviews` now opens the governance Access Reviews page (it is a governance entry again);
+`?view=my-requests` and `?view=approvals` still open their My Tasks tab, so links in notifications keep working.
+
+### P5.2 Create Workspace: root cause and fix
+
+**What was measured.** The Create Workspace page was captured (`e2e/perf/create-capture.mjs`, not part of the
+suite) for an ordinary user and an administrator, in Modern, in Classic and with **no theme saved**, at
+1440 × 900, 1366 × 768 and 1229 × 614 at 125% zoom: 14 captures for each build. The page's code is unchanged
+since `452b842`; every capture made the same 10 API calls and reached the start button in 0.25–0.5 s on production builds.
+
+**Root cause.** The theme is a per-browser choice saved in local storage. A browser that has never chosen one
+(another computer, a new browser profile, a cleared browser) got **Classic**, while the product owner works in
+Modern. Classic has the long flat sidebar and a full-height dashed start box, so the same page looked long and
+different. Signing out and in does not change it, because the choice belongs to the browser, not the account.
+Nothing in the page, the data or the account differed.
+
+**Fix.**
+1. A browser with no saved choice now gets **Modern** (`components/ui-theme.tsx`, `app/layout.tsx`). A saved
+   choice is kept, and the switch in the user menu is unchanged.
+2. Classic's start box no longer stretches to the full height of the window (`create-workspace-page.tsx`).
+
+| | Before (`556f374`) | After |
+|---|---|---|
+| No theme saved (another computer) | [before](renspace-v1/final-create-workspace-before-unset.png) Classic | [after](renspace-v1/final-create-workspace-after-unset.png) Modern |
+| Classic chosen | [before](renspace-v1/final-create-workspace-before-classic.png) | [after](renspace-v1/final-create-workspace-after-classic.png) |
+| Modern chosen, 125% zoom | [before](renspace-v1/final-create-workspace-before-modern-zoom125.png) | [after](renspace-v1/final-create-workspace-after-modern-zoom125.png) |
+
+### P5.3 Performance
+
+**How it was measured.** Production builds (`next build`, `next start`) of `556f374` and of this release
+(`5f72fb9`), one after the other, against the same local API and the same local PostgreSQL database
+(`e2e/perf/journeys.mjs`, not part of the suite). Each step is timed from the action to the moment the API has
+been quiet for 400 ms. Three people (administrator, owner, ordinary user), one warm-up pass, then the median of
+three passes. Earlier on 9 December the same journeys were run on `452b842` against `556f374`, with the same
+result: no step was materially slower in `556f374`. Local caveat: every SQL statement is a round trip of about
+0.1 s to the database container on this laptop, so the local figures are higher than a server beside its
+database would see. Warm UAT request timings could not be measured: UAT requires sign-in and the API does not
+log request durations.
+
+**Warm, local, median of three (ms; API calls in brackets):**
+
+| Step | Person | `556f374` | This release | Target |
+|---|---|---|---|---|
+| My Workspaces, opened directly | administrator / owner / user | 874 / 1432 / 1473 | 832 / 1412 / 1384 | < 2 000 ✔ |
+| My Workspaces, from the sidebar | administrator / owner / user | 862 / 913 / 881 | 800 / 904 / 842 | < 2 000 ✔ |
+| Tab switch | administrator / owner / user | 579 / 881 / 811 | 618 / 904 / 767 | < 500 ✘ |
+| Search | administrator / owner / user | 854 / 1112 / 1087 | 926 / 1110 / 1049 | < 1 000: administrator ✔, owner and user ✘ (about 1.1 s) |
+| Workspace details (`/me/workspaces/sites/{id}`, owner) | owner | — | 920–970 | < 1 000 ✔ (narrowly) |
+| Sidebar counters (`/me/counters`) | owner, user | first call 1 290–1 340 | first call 1 250–1 850 | < 1 000: once cached (under 0.25 s in both) ✔; first call ✘ |
+| Administrator's landing view, full load | administrator | 1 900 | 1 885 | < 2 000 ✔ (narrowly) |
+| Home for an owner or user (`/me/home`) | owner / user | 2 588 / 2 626 | 2 562 / 2 552 | < 2 000 ✘ |
+| My Tasks from the sidebar | administrator / owner / user | 693 (5) / 716 (5) / 760 (5) | 672 (1) / 680 (1) / 660 (1) | — |
+| `?view=my-requests` | administrator / owner / user | 862 (11) / 841 (11) / 842 (11) | 816 (7) / 803 (7) / 800 (7) | — |
+| `?view=approvals` | administrator / owner / user | 678 (16) / 663 (16) / 625 (16) | 582 (12) / 517 (12) / 387 (12) | — |
+| Create Workspace, opened directly | administrator / owner / user | 382 / 352 / 367 | 367 / 334 / 321 | — |
+
+**What changed, and what did not.** My Tasks now makes 1 call instead of 5 when opened, My Requests 7 instead
+of 11, and Approvals 12 instead of 16. The time a person waits is set by the slowest call, so the wait is a
+little shorter (Approvals) or about the same. The 14 Create Workspace captures of each build in P5.2 reached the start
+button in 0.25–0.5 s in both builds. Nothing was cached more aggressively and no check was removed: security,
+access accuracy and tenant isolation are as they were.
+
+**Root cause of "slower than before".**
+1. **My Tasks loaded twice (fixed).** It drew the My Requests tab, with its own five calls, before it knew
+   whether the person had Approvals, then drew Approvals as well. The My Requests tab also fetched
+   `/me/approvals` to repeat the approvals below the person's own requests. Both are gone.
+2. **UAT goes to sleep (not a code regression; configuration not changed).** Over the last 7 days of UAT logs
+   (Log Analytics, read only), both apps scaled to zero several times a day; the API was activated 15 times on
+   8 December alone. The first visit after a quiet spell waits for the containers to start: the web app
+   measured **23.5 s cold against 0.09 s warm**. Start-up probe failures (about 3 for each start) are the same in
+   every revision since before `452b842`, so start-up itself did not get slower. This is the most likely
+   reason the product owner saw slow pages after a deployment or a break. **Recommendation:** at least one
+   replica for each UAT app (`minReplicas 1`). It costs a continuously running replica and needs your approval;
+   it was not changed.
+3. **Steps that miss their target in both releases:** `/me/home` (about 26 statements one after another, 2.4 s
+   locally), the uncached sidebar counters (1.3 s or more), tab switch (0.6–0.9 s) and search for owners and users
+   (about 1.1 s). Each list request takes 0.6–0.8 s locally because of the database round trips; at UAT's
+   database distance it should be lower, but that has not been measured. Reducing `/me/home` to a few
+   statements is a separate piece of work, not done here.
+
+Measurements only; no improvement is claimed beyond the call counts and the figures in the table.
+
+### P5.4 Enrolment authority: Nithish, platform administrators and the Service Administrator
+
+**Who may approve an enrolment.** The decision needs `workspace.enrolment.approve` at a scope that covers the
+workspace, and the requester is always excluded. It is held by:
+
+| Holder | Scope | Notes |
+|---|---|---|
+| Platform administrators (`GOVERNANCE_ADMINS` setting) | Tenant | In UAT that setting has one entry, the Cloud Aventa administrator, who raised the pending request and is therefore excluded from it |
+| Workspaces Administrator | Tenant or a division | Every Workspaces permission except the explicit-only ones |
+| Workspace Approver | A division (for example IT) or one workspace | |
+| A custom role with "Decide site enrolments" | Its scope | |
+| **RENORYS Service Administrator** | — | **Not an approver.** The role manages RENORYS (services, licences, users and roles) and carries no Workspaces permission |
+
+**Why Nithish is eligible.** Nithish is not in UAT's `GOVERNANCE_ADMINS` and not in `RENORYS_LICENSING_ADMINS`
+(both are ordinary, non-secret UAT settings; they were read only to check whether Nithish is listed, and their values are not reproduced here). The only remaining way to hold the permission is an
+RBAC assignment: Workspaces Administrator (tenant or the workspace's division), Workspace Approver (that
+division or that workspace), or a custom role that includes it. Which one is recorded in the UAT database. It
+was not read: reading it needs the database secret, and the instruction forbids retrieving secrets. To confirm:
+**Administration → Users & Access → Nithish → Roles and scope.** That is the correct behaviour, not a defect:
+whoever gave Nithish that role made Nithish an approver.
+
+**Why the Service Administrator cannot enrol a workspace.** By design, administering RENORYS and governing
+workspaces are separate duties. A Service Administrator can assign Workspaces roles to other people but cannot
+assign one to themselves ("Ask another Service Administrator"), so a sole Service Administrator cannot make
+themselves an approver. Where an organisation has a single Service Administrator who also raised the request,
+nobody is eligible; the request says so and names the remedy (give a second person the Workspaces
+Administrator or Workspace Approver role). Nothing is bypassed and no role is granted automatically.
+
+**Recommendation (not implemented; needs product owner approval before any work).** An *administrative
+enrolment* route, for the case where an administrator must bring a registered workspace under management
+without a second approver:
+
+1. A new explicit-only permission, for example `workspace.enrolment.direct`, not part of any built-in role.
+2. A tenant setting, **off by default**, that a Service Administrator must turn on.
+3. Only a person who already holds Workspaces Administrator for the workspace may use it; Service Administrator
+   alone is never enough, and nobody can grant it to themselves.
+4. The same mandatory governance details as an approval (division, sensitivity, personal data, external
+   sharing) plus a mandatory business justification.
+5. An audit event naming the actor, the justification and that the second-person check was not used, and a
+   notification to the other Service Administrators and the workspace's owners.
+6. Any pending request for the same workspace (including the person's own) is closed with a reference to the
+   administrative enrolment, never approved by it.
+7. Optionally, a "two people" policy that turns the route off whenever a second eligible approver exists.
+8. No change to Microsoft 365 permissions, as with an ordinary approval.
+
+Work if approved: an API endpoint and service method, the permission and setting, an action in Workspace
+Registration, and tests. This is a change to the security model; it was not built.
+
+The pending `NonRenSpaceTeams` request was not approved, changed or read. Nithish's and John Smith's
+permissions were not changed.
+
+### P5.5 Tests
+
+| Suite | Result |
+|---|---|
+| API, full (`pytest`, final tree) | **1409 passed, 33 skipped.** The 33 are PostgreSQL-only tests, unchanged since Part 4 (they passed there against a throwaway PostgreSQL database; not re-run, since no query changed) |
+| API, focused | `test_my_requests.py` 9 passed (adds: each item's `family`; the requester can read their access request; `?mine=true` enrolments); `test_user_access.py` 37 passed (Workspaces role names) |
+| Browser, **full suite from start to finish** (86 tests, Modern and Classic, the outstanding Part 4 requirement) | **77 passed, 2 failed, 2 skipped, 5 did not run.** Both failures, and the 5 that did not run (the rest of the same serial Administration file), were tests still expecting the text "RenSpace". The expectations were changed to "Workspaces" (`5f72fb9`) and those two files run again: **8 passed.** Overall: **84 passed, 2 skipped** (the two opt-in tests explained in section 4 below). No product code changed after the full run |
+| Browser, focused (during the work) | `renspace.spec.ts`, `renspace-refinement.spec.ts`, `my-requests.spec.ts`: 25 passed. New or changed checks: the order and headings of the navigation, Operations hidden without its services, no "RenSpace" in the sidebar or landing page, `?view=access-reviews` opens the governance page, My Requests has one row per request and no tabs, the details show every required fact and the history, the approver sees the request once on Approvals |
+| Type check (`tsc --noEmit`) | Clean |
+| Design check (`npm run check:design`) | The same 2 older findings in `components/shared/restore-jobs.tsx`; nothing new |
+
+### P5.6 UAT deployment
+
+Deployed with `deploy/uat/deploy-uat-image.sh 5f72fb9`, once (images only; no secret read, no setting changed,
+no migration). ACR runs `db4q` and `db4r`, both Succeeded. The legacy `deploy-uat.sh` was not run, and no
+rollback exercise was carried out.
+
+| | Before | After |
+|---|---|---|
+| API image | `renorys-uat-api:556f374` (`--0000024`) | `renorys-uat-api:5f72fb9` (`ca-renorys-uat-api--0000025`) |
+| Web image | `renorys-uat-web:556f374` (`--0000022`) | `renorys-uat-web:5f72fb9` (`ca-renorys-uat-web--0000023`) |
+
+Verified afterwards: both apps Running on the new image; the new revisions Healthy with 100% of traffic (the
+previous revisions kept, traffic 0). `/health` ok (storage postgres, database ready, sign-in required).
+`/api/v1/me/workspaces`, `/api/v1/me/requests` and `/api/v1/me/approvals` answer 401 without sign-in. The web
+answers 200 and serves the Modern default. The API's environment-setting **names** are unchanged (35, the same
+fingerprint before and after) and so are its secret **names** (`azure-client-secret`, `database-url`,
+`sharepoint-cert-pem`, `sharepoint-key-pem`). There is no `RENORYS_OWNERSHIP_MODEL` setting, so the ownership
+model is the default `native` and **technical ownership enforcement is OFF**. Min replicas are still 0 on both
+apps (not changed). No secret value was read.
+
+**UAT URL:** https://ca-renorys-uat-web.delightfulstone-1994ed23.uksouth.azurecontainerapps.io
+
+### P5.7 Screenshots
+
+In [renspace-v1/](renspace-v1/), from the local demo data:
+
+| | Modern | Classic |
+|---|---|---|
+| Navigation (administrator) | [modern](renspace-v1/final-modern-navigation.png) | [classic](renspace-v1/final-classic-navigation.png) |
+| My Tasks: My Requests | [modern](renspace-v1/final-modern-my-tasks-my-requests.png) | [classic](renspace-v1/final-classic-my-tasks-my-requests.png) |
+| My Tasks: a request opened | [modern](renspace-v1/final-modern-request-details.png) | [classic](renspace-v1/final-classic-request-details.png) |
+| My Tasks: Approvals | [modern](renspace-v1/final-modern-my-tasks-approvals.png) | [classic](renspace-v1/final-classic-my-tasks-approvals.png) |
+| My Tasks: Access Reviews | [modern](renspace-v1/final-modern-my-tasks-access-reviews.png) | [classic](renspace-v1/final-classic-my-tasks-access-reviews.png) |
+
+Create Workspace before and after: P5.2.
+
+### P5.8 Limitations and what is still open
+
+1. Nothing in this phase has been seen in UAT by a signed-in account; the retest list is P5.9.
+2. UAT's API does not log request durations and cannot be called without sign-in, so warm UAT timings were not
+   measured; local measurements stand in for them (P5.3).
+3. UAT scales to zero when idle: the first visit after a quiet spell waits for the containers to start (P5.3).
+   Keeping one replica warm is a configuration and cost decision, not made here.
+4. `/me/home` and the uncached sidebar counters miss their targets, in this release and in `452b842` alike (P5.3).
+5. The administrative enrolment route is a recommendation only (P5.4).
+6. A browser that saved Classic keeps Classic; that is the person's choice.
+7. Still open from Part 4: migration `0026` not applied to UAT; caches and throttles per API instance; site-level
+   permission changes not within five minutes at 10,000+ workspaces without Refresh.
+
+**Deferred (§12), not started:** RenSpace branding, white-labelling, platform-wide My Tasks, Multi-Geo,
+multi-tenant organisations, and the other items listed in the instruction. **Separate blockers, each needing its
+own approval:** live Microsoft 365 technical ownership validation; production RBAC remediation; credential
+rotation; legacy deployment retirement; production release approval.
+
+### P5.9 Short retest checklist
+
+The full list is section 17 of the [acceptance checklist](../RENSPACE-V1-ACCEPTANCE-CHECKLIST.md). The short form:
+
+1. The module reads **Workspaces** everywhere (sidebar, landing page, Administration). No "RenSpace".
+2. The sidebar: Home; Workspaces (5 entries); SharePoint & Teams Governance; Operations; Environments; Agents; Administration; Training Materials. Icons as before.
+3. As someone with neither Migration nor Archive & Restore: no Operations heading.
+4. My Tasks: three tabs, no tabs inside My Requests, each request once.
+5. Open a request: type, workspace, requester, submitted, status, who can decide, stage, next action, history.
+6. As Cloud Aventa: `NonRenSpaceTeams` is in My Requests, not in Approvals.
+7. Create Workspace in a new private window on another computer: Modern, compact.
+8. My Workspaces, a tab switch, search and a details panel, timed once warm.
+9. Both themes.
 
 ## Part 4: consolidated UAT findings and targeted refinement (8 December 2026)
 

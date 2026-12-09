@@ -10,7 +10,7 @@ unchanged and production deployment is not authorised.
 |---|---|
 | **UAT URL** | https://ca-renorys-uat-web.delightfulstone-1994ed23.uksouth.azurecontainerapps.io |
 | **UAT API health** | https://ca-renorys-uat-api.delightfulstone-1994ed23.uksouth.azurecontainerapps.io/health |
-| **Version** | `556f374` (API and web images; deployed 9 December 2026) |
+| **Version** | `5f72fb9` (API and web images; deployed 9 December 2026). The module is now called **Workspaces**; "RenSpace" in sections 1 to 16 is its earlier name |
 | **Themes** | Do sections 1 to 12 in both Modern and Classic (the theme switch is in the user menu) |
 | **Sign-in** | Sign in normally with each account, with MFA. No step bypasses sign-in or MFA, and none was bypassed to prepare this |
 
@@ -213,6 +213,29 @@ Sections 7, 8 and 11 are now tabs of **My Tasks**; their steps are otherwise unc
 | 16.19 | Owner A | A managed workspace → Guest access | The guest policy and requests for that workspace; "Request guest access" where the policy allows |
 | 16.20 | Any | Repeat 16.1, 16.5 and 16.12 in the other theme | The same, readable in both |
 
+## 17. Final targeted refinements retest (Part 5, version `5f72fb9`)
+
+The Access Reviews entry is back under SharePoint & Teams Governance (it is still a tab of My Tasks too).
+My Requests no longer has tabs or sections of its own: steps in sections 7 and 16 that open one of those now
+open the request from its row instead.
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 17.1 | Any | Look at the sidebar, the landing page and Administration → Services and Users & Access | The module is called **Workspaces** everywhere. No "RenSpace". Roles read Workspaces User, Workspaces Reviewer, Workspaces Administrator, Workspace Approver |
+| 17.2 | Platform admin | Read the sidebar from the top | Home; Workspaces (My Workspaces, Create Workspace, Manage Workspaces, Find & Request Access, My Tasks); SharePoint & Teams Governance (Access Reviews, Certifications, Policy Violations, Guest Access, Taxonomy); Operations (Migrations, Archive & Restore); Environments; Agents; Administration; Training Materials |
+| 17.3 | Platform admin | Compare the icons with the previous release | The same icons, including the original Migration and Archive & Restore icons |
+| 17.4 | A person entitled to neither Migration nor Archive & Restore | Read the sidebar | No "Operations" heading and no entries under it |
+| 17.5 | A person without a governance responsibility | Read the sidebar | Only the governance entries they may use; the "SharePoint & Teams Governance" heading appears only if at least one is shown |
+| 17.6 | Owner A | My Tasks | Exactly three tabs: My Requests, Approvals, Access Reviews (the last two only with that responsibility) |
+| 17.7 | Owner A | My Tasks → My Requests | One list. No tabs inside it, and no second section repeating a request. Each request once |
+| 17.8 | Owner A | Open a request | Request type, workspace, requester, submitted, status, who can decide or the role required, the approval stage, the next action and the history. "Open …" goes to the page that acts on it |
+| 17.9 | Cloud Aventa | My Tasks → My Requests, then Approvals | `NonRenSpaceTeams` is in My Requests, with who can decide it; it is **not** in Approvals |
+| 17.10 | The approver of a request | My Tasks → Approvals | The request once, with its actions |
+| 17.11 | Any, on a computer or browser profile not used before (or a private window) | Open Create Workspace | Modern theme; a compact start panel; the same steps as on your usual computer |
+| 17.12 | Any who chose Classic | Open Create Workspace | Classic kept; the start box no taller than its content |
+| 17.13 | Owner A, after the app has been used for a few minutes | Time My Workspaces, a tab switch, a search and a workspace's details | Record the times. The first visit after UAT has been idle can take about 20–25 s while the containers start (delivery report P5.3) |
+| 17.14 | Any | Repeat 17.2, 17.7 and 17.8 in the other theme | The same, readable in both |
+
 ## What this acceptance does not cover
 
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated
@@ -231,3 +254,5 @@ Sections 7, 8 and 11 are now tabs of **My Tasks**; their steps are otherwise unc
 | N2 | Name and approve the UAT test workspaces for the live ownership validation (a new standalone site, a new group-connected site, a new Team, and one existing disposable workspace) |
 | N3 | Separate approval for the retirement steps that touch production (security document, section 7.4: P-4 and P-7), and a decision on the shared registry (P-2) |
 | N4 | Sign off this checklist |
+| N5 | Decide whether to build the administrative enrolment route recommended in the delivery report, P5.4 (nothing has been built) |
+| N6 | Decide whether UAT should keep one replica of each app running (`minReplicas 1`) to avoid the 20–25 s cold start; it has a running cost (delivery report, P5.3) |

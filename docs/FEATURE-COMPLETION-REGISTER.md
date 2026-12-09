@@ -64,8 +64,8 @@ The permanent record of what is built, how it was validated, and what is still o
 ## RenSpace V1
 
 Branch `feature/renspace-v1`, from tag `saas-admin-v1-dev-baseline-2026-12-07`. Specification:
-[specs/RENSPACE-V1-SPECIFICATION.md](specs/RENSPACE-V1-SPECIFICATION.md) (Part 1, Part 2 "Outstanding Implementation and UAT Acceptance", Part 3 "Final Closure and UAT Acceptance Preparation", and Part 4 "Consolidated UAT Findings and Targeted Refinement").
-RenSpace is the customer-facing name of the workspace governance service. Internal identifiers
+[specs/RENSPACE-V1-SPECIFICATION.md](specs/RENSPACE-V1-SPECIFICATION.md) (Part 1, Part 2 "Outstanding Implementation and UAT Acceptance", Part 3 "Final Closure and UAT Acceptance Preparation", Part 4 "Consolidated UAT Findings and Targeted Refinement", and Part 5 "Final Targeted UAT Refinements").
+From Part 5 the customer-facing name of the workspace governance service is **Workspaces** again (it was shown as RenSpace in Parts 1 to 4). Internal identifiers
 (module `workspace`, routes, tables, entitlement and role ids) are unchanged, and so is the behaviour of SaaS Administration V1.
 
 **Release status of every row: Implemented — Pending UAT Acceptance. Nothing here is production-ready, and production deployment is not authorised.**
@@ -97,6 +97,11 @@ The requirement-by-requirement view, with evidence and limitations, is the trace
 | 20 | Enrolment of a registered workspace: request, track, approve / reject / ask for information, onboarding details confirmed at approval, Managed only when onboarding succeeds; no self-approval; a clear statement and remedy when nobody is eligible. Approval changes nothing in Microsoft 365 | Implemented — Pending UAT Acceptance. **The pending `NonRenSpaceTeams` request was left untouched for signed-in validation** | `58951e5`, `76f834b`, `556f374` | `tests/test_my_workspaces.py` (enrolment tests); `renspace-refinement.spec.ts` | Signed-in acceptance; a second eligible approver in UAT if Cloud Aventa is the only one |
 | 21 | Three separate "last checked" times (refreshed by you, inventory synchronisation, membership check) beside the unchanged manual Refresh; synchronisation design and limits documented | Implemented — Pending UAT Acceptance | `58951e5`, `76f834b` | `tests/test_my_workspaces.py::test_the_three_times_are_separate`; `renspace-refinement.spec.ts` | Site-level permission changes are not within five minutes at 10,000+ workspaces without Refresh or Verify now (delivery report P4.5) |
 | 22 | Access Reviews paged, searched and counted on the server (30 KB a page against 18 MB at 15,000 workspaces); performance measured at 10,000 and 15,000 registered workspaces | Implemented — Pending UAT Acceptance | `58951e5`, `76f834b`, `556f374` | `tests/test_my_requests.py`; `scripts/bench/renspace_pg_bench.py` (`BENCH_SET=refinement`); delivery report P4.6 | An administrator's first landing view misses the 2 s target when not cached; tab switch misses 500 ms locally; migration `0026` not applied to UAT |
+| 23 | Customer-facing name "Workspaces" restored (UI, Administration role and service names, API messages); internal services, endpoints, routes, entities and permission identifiers unchanged | Implemented — Pending UAT Acceptance | `7f0c77d`, `5f72fb9` | `renspace.spec.ts`; `administration.spec.ts`; `tests/test_user_access.py` | Signed-in acceptance |
+| 24 | Staging navigation in both themes: Workspaces (My Workspaces, Create, Manage, Find & Request Access, My Tasks), SharePoint & Teams Governance, Operations (hidden without Migration and Archive & Restore), Environments, Agents, Administration, Training Materials; every icon kept. Supersedes the navigation of stage 18 | Implemented — Pending UAT Acceptance | `7f0c77d` | `renspace.spec.ts`; `personalised-access.spec.ts` | Signed-in acceptance |
+| 25 | My Tasks: My Requests is one list with no nested tabs, each request once; a request opens to its type, workspace, requester, submitted date, status, who can decide or the role required, stage, next action and history, read from the request's own record. Approvals leaves out the person's own requests | Implemented — Pending UAT Acceptance | `7f0c77d` | `tests/test_my_requests.py`; `my-requests.spec.ts`, `renspace-refinement.spec.ts`, `renspace-governed-changes.spec.ts` | Signed-in acceptance |
+| 26 | Create Workspace looked different on another computer: the theme is per browser and the default was Classic. Default now Modern; Classic start box compact. My Tasks loads 1 call instead of 5 | Implemented — Pending UAT Acceptance | `7f0c77d` | Before-and-after captures and journey timings (delivery report P5.2, P5.3) | Tab switch, search for owners and users, `/me/home` and uncached counters miss their targets in both releases; UAT scales to zero (min replicas decision) |
+| 27 | Enrolment authority investigated (Nithish, platform administrators, Service Administrator, single Service Administrator); administrative enrolment route recommended | **Recommendation only — not implemented.** Needs product owner approval | Documentation only | — | Product owner decision (delivery report P5.4) |
 
 ### Deferred
 
@@ -118,7 +123,7 @@ The requirement-by-requirement view, with evidence and limitations, is the trace
 
 | Feature | Status |
 |---|---|
-| RenSpace V1 | Implemented — Pending UAT Acceptance, on UAT. See "RenSpace V1" above and [reports/renspace-v1-delivery-report.md](reports/renspace-v1-delivery-report.md). Not production-ready; production deployment not authorised. |
+| Workspaces V1 (formerly shown as RenSpace V1) | Implemented — Pending UAT Acceptance, on UAT (`5f72fb9`). See "RenSpace V1" above and [reports/renspace-v1-delivery-report.md](reports/renspace-v1-delivery-report.md). Not production-ready; production deployment not authorised. |
 
 ## Future backlog (optional improvements, not in this phase)
 
