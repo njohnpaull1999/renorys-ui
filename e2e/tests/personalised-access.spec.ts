@@ -97,7 +97,7 @@ test.describe.serial('personalised access under enforcement', () => {
   })
 
   for (const theme of ['modern', 'classic'] as const) {
-    test(`${theme}: Home and navigation show only RenSpace and Migration`, async ({ page }) => {
+    test(`${theme}: Home and navigation show only Workspaces and Migration`, async ({ page }) => {
       await openAs(page, TOM, theme)
       const home = page.getByTestId('personal-home')
       await expect(home).toBeVisible()

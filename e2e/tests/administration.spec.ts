@@ -110,7 +110,7 @@ test.describe.serial('RENORYS Administration', () => {
       await hannahRow.click()
       const panel = page.getByTestId('user-access-panel')
       await expect(panel.getByTestId('switch-service-workspace')).toBeChecked()
-      await expect(panel.getByTestId('effective-access')).toContainText('Can use RenSpace')
+      await expect(panel.getByTestId('effective-access')).toContainText('Can use Workspaces')
       await page.screenshot({ path: `${SHOTS}/${theme}-user-access-panel.png` })
       await page.keyboard.press('Escape')
       await expect(panel).toHaveCount(0)
@@ -149,7 +149,7 @@ test.describe.serial('RENORYS Administration', () => {
     }
   })
 
-  test('a person with no access is given RenSpace User in the panel, then it is removed', async ({ page, request }) => {
+  test('a person with no access is given Workspaces User in the panel, then it is removed', async ({ page, request }) => {
     // Before: no services, so the "no services" notice.
     await openAs(page, TOM, 'modern')
     await expect(page.getByText('No RENORYS services assigned')).toBeVisible()
@@ -166,7 +166,7 @@ test.describe.serial('RENORYS Administration', () => {
     await expect(panel.getByTestId('workspace-role')).toHaveValue('user')
     await admin.screenshot({ path: `${SHOTS}/panel-tom.png` })
     await panel.getByTestId('save-access').dispatchEvent('click') // the dev-mode indicator sits over it
-    await expect(panel.getByTestId('effective-access')).toContainText('Can use RenSpace')
+    await expect(panel.getByTestId('effective-access')).toContainText('Can use Workspaces')
     await admin.screenshot({ path: `${SHOTS}/panel-tom-saved.png` })
 
     const me = await (await request.get(`${API}/api/v1/me/entitlements`, { headers: as(TOM) })).json()
@@ -181,7 +181,7 @@ test.describe.serial('RENORYS Administration', () => {
     await panel.getByTestId('save-access').dispatchEvent('click') // the dev-mode indicator sits over it
     const confirm = admin.getByTestId('access-confirm-dialog')
     // Removing a service always asks first, naming what is removed.
-    await expect(confirm).toContainText('RenSpace is removed from Tom Beckett')
+    await expect(confirm).toContainText('Workspaces is removed from Tom Beckett')
     await admin.screenshot({ path: `${SHOTS}/panel-tom-remove-confirm.png` })
     await confirm.getByTestId('access-confirm').click()
     await expect(panel.getByTestId('effective-access')).toContainText('No RENORYS services assigned')
