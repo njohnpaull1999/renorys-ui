@@ -1,9 +1,329 @@
 # RenSpace V1: consolidated delivery report
 
-**Date:** 8 December 2026 (Part 3); 7 December 2026 (Part 2) · **Branch:** `feature/renspace-v1` (not merged, not pushed) · **UAT version:** `452b842`
+**Date:** 8 December 2026 (Parts 3 and 4); 7 December 2026 (Part 2) · **Branch:** `feature/renspace-v1` (not merged, not pushed) · **UAT version:** `556f374`
 
 **Status: Implemented — Pending UAT Acceptance.** Nothing in this report is production-ready.
 Production was not changed, and production deployment is not authorised.
+
+## Part 4: consolidated UAT findings and targeted refinement (8 December 2026)
+
+This section reports the "Consolidated UAT Findings and Targeted Refinement" instruction (saved verbatim as
+Part 4 of the specification). It is a refinement of the Part 3 baseline, not a new development cycle: nothing
+accepted was rewritten, no second permission engine or inventory was added, and the sections below it are kept
+as the record of the earlier phases. Where Part 4 changes something they say (the tab names, the navigation,
+the governance labels), this section is the current statement.
+
+**Commits (local, not pushed, not merged):** `58951e5` (API), `76f834b` (UI and the rest of the API),
+`556f374` (tests and benchmark), and the documentation commit that follows.
+**UAT:** `556f374`, image-only deployment. **Production:** not touched. **Technical ownership enforcement:** OFF.
+
+### P4.1 UAT findings addressed
+
+| # | Finding (instruction section) | What was done | Evidence |
+|---|---|---|---|
+| 1 | My Workspaces had seven tabs (§4) | Exactly four: All Workspaces, Owned by Me, Shared with Me, Favourites. A workspace is in Owned by Me or Shared with Me by the person's highest role, never both. Search, sorting, paging, export, Refresh and counters kept | `test_my_workspaces.py::test_the_four_tabs_partition_by_the_highest_role`; `my-workspaces.spec.ts`; `renspace-refinement.spec.ts` |
+| 2 | Sites/Teams tabs and "Manage My Other Sites" (§4) | Replaced by filters: workspace type, governance, your role, division, sensitivity, needs attention. "Manage My Other Sites" is Owned by Me → Governance → Registered only. Earlier addresses and landing cards open the matching tab and filter | `renspace-refinement.spec.ts` ("the Registered only filter…"); `renspace.spec.ts` |
+| 3 | A favourite must not expose a workspace after access is removed (§4) | Confirmed by design and now tested: Favourites is the person's stars joined to their current access. Once access is gone the row, its counter and its details (404) are gone; the star itself is kept | `test_my_workspaces.py::test_a_favourite_is_not_shown_once_access_is_gone` |
+| 4 | Navigation too long (§5) | Four entries for everyone: My Workspaces, Create Workspace, Find & Request Access, My Tasks. My Tasks has the tabs My Requests, Approvals and Access Reviews (the last two only for people who hold that responsibility). The earlier addresses (`?view=my-requests`, `approvals`, `access-reviews`) open My Tasks on their tab. Each tab is the existing page, unchanged | `renspace.spec.ts`; `renspace-refinement.spec.ts`; `my-requests.spec.ts` |
+| 5 | Guest access (§5) | In the workspace, for its owners (the same request, approval and expiry as before). The tenant-wide Guest Access page stays for administrators, under Governance. Role-controlled administrative navigation unchanged | `renspace-governed-changes.spec.ts`; `renspace.spec.ts` |
+| 6 | Governance wording (§6) | "Managed", "Registered only", "Enrolment pending", each with a tooltip saying what it means. The row action follows the person's authority: View request, View, Review or Manage | `my-workspaces.spec.ts`; `manage-workspace.spec.ts` |
+| 7 | "How do I have access?" (§7) | "Access via" on every row (Direct, the group's name, a Microsoft 365 group role, or "Multiple sources (n)"). The details list each way in: the chain from the person to the permission, whether it is nested, the effective role and the permission levels. One owner recorded twice is one line | `test_access_via_names_the_group_that_was_read`; `test_one_owner_keyed_twice_is_one_line_and_many_ways_are_counted`; screenshots below |
+| 8 | SharePoint visitor shown as a Team member (§8) | Being in a Team is read from Microsoft 365 group membership only. "Open Teams" is offered to people in the Team; a person with site-only access gets "Open SharePoint" and a line saying they are not in the Team. A licence is never used as evidence of access | `test_my_workspaces.py` (team membership and team-link tests); `renspace-refinement.spec.ts` |
+| 9 | Find & Request Access offered a request to people who already have access (§9) | Results say what access the person already has and how, and offer Open SharePoint, Open Teams (Team members) and Review or Manage instead of a request. Nothing is widened: the same search scope and information barriers | `test_access_requests.py::test_search_recognises_access_the_person_already_has`; `renspace-refinement.spec.ts` |
+| 10 | "When was this checked?" (§10) | Three separate times beside Refresh: last refreshed by you, last inventory synchronisation, last membership check. Each workspace's details keep "Permissions last verified". Manual Refresh is unchanged | `test_the_three_times_are_separate`; `renspace-refinement.spec.ts` |
+| 11 | Enrolment request with no approval action (§11) | Root cause found and fixed: P4.3 | `test_my_workspaces.py` (six enrolment tests); `renspace-refinement.spec.ts` |
+| 12 | Access Governance counters did not match My Workspaces (§12) | The page now says it covers managed workspaces only. Scope not widened | `access-governance-page.tsx` |
+| 13 | Access Reviews returned 36 MB (§13) | Paged on the server, 50 a page, searched and counted on the server: P4.6 | `test_my_requests.py` (paged reviews); benchmark below |
+
+### P4.2 Functionality preserved
+
+Not rewritten, and covered by the regression run in P4.7: workspace creation, registration by an administrator
+(single and CSV), the permission resolution and its one inventory, direct, group and nested-group access,
+access removal followed by Refresh, access requests and their approvals, Business Owner change requests,
+guest requests, access reviews and their decisions, licence and service-entitlement enforcement and its audit,
+Ownership Reconciliation, SaaS Administration, the RENORYS branding, colours and both themes. Service ON/OFF
+configuration was not changed. No migration was added.
+
+The inventory boundary is unchanged: a workspace is in the inventory only because it was created through
+RenSpace or registered by an administrator. Enrolment is a change of state of a registered row, not a third
+way in. There is still no tenant-wide discovery, no import, and no permission read of an unregistered
+workspace (`test_normal_navigation_reads_nothing_from_the_tenant`, `test_an_unregistered_tenant_site_appears_nowhere`).
+
+### P4.3 Enrolment approval: root cause, route and roles
+
+**What was found.** The cause was not permissions and not the `NonRenSpaceTeams` request itself:
+
+1. **The approval screen was never connected.** The API had "list enrolment requests" and "decide" endpoints,
+   and nothing in the UI called them. A request could be raised and then seen by nobody.
+2. **The requester is excluded by design** (no self-approval), so the person who raised it could not have
+   decided it even with a screen. Cloud Aventa raised the UAT request, so Cloud Aventa is correctly not its approver.
+3. **Approval did not finish the job.** The old decision left the workspace in "onboarding" for good; nothing
+   ever made it Managed.
+
+**The route now.**
+
+| Step | Who | Where |
+|---|---|---|
+| Request | An owner of the registered workspace | The workspace's details → Request enrolment |
+| Track | The requester | My Tasks → My Requests: stage, who can decide, what happens next. If the approver asks a question, the requester answers it here |
+| Decide | An approver who is not the requester | My Tasks → Approvals: Approve, Reject (reason required) or Request information |
+| Onboard | The approver, at approval | Division, sensitivity, personal data and external sharing are confirmed in the approval dialog. Anything mandatory that is missing is listed and blocks approval (two verified owners for Confidential and Strictly Confidential) |
+| Result | The system | The workspace becomes **Managed** only when onboarding succeeds. Every step is audited |
+
+**Who may approve** (permission `workspace.enrolment.approve`, resolved by the existing RBAC, never the
+requester): a platform administrator; a RenSpace Administrator; a Workspace Approver whose scope (division or
+workspace) covers this workspace. Not every administrator is an approver, and no role is granted
+automatically. **If nobody is eligible**, the request says so, to the requester and to administrators, with
+the remedy: a Service Administrator gives another person the RenSpace Administrator or Workspace Approver role
+for the workspace's division under Administration → Users & Access.
+
+**What approval does and does not do.** It creates the governance record from what was verified and
+confirmed, and marks the row Managed. It changes **nothing** in Microsoft 365: no permissions, no external
+sharing setting, no label, no retention, no ownership. Technical ownership enforcement stays OFF.
+
+**The pending `NonRenSpaceTeams` request was not touched.** It was neither approved nor changed, and UAT data
+was not read or edited to investigate it; the cause was established from the code and reproduced in tests.
+After this deployment it should appear under My Tasks → My Requests for Cloud Aventa, and under My Tasks →
+Approvals for an eligible approver who is not Cloud Aventa. **Not verified in UAT with a signed-in account.**
+If Cloud Aventa is the only person holding an approving role in UAT, the request will show "nobody else is
+authorised" with the remedy above: that is the control working, and it needs a second approver, not a bypass.
+
+Limitation: a workspace that an administrator approved under the *old* flow (before this release) is still
+"Enrolment pending" with no open request. It has no completion path in the UI; none is known to exist in UAT.
+
+### P4.4 Teams access against SharePoint-only access
+
+- In the Team: an owner or member of the Team's Microsoft 365 group, read from the group. Shown as
+  "You are in the Team"; Open Teams and Open SharePoint are both offered.
+- Site only: access through a SharePoint group or a direct grant on the Team's site (a Visitor, for example).
+  Shown as site-only, with Open SharePoint and no Teams button. The Team link endpoint refuses such a person (403).
+- The Team's link is read from Microsoft 365 when the button is pressed (`/teams/{id}`), not stored.
+  **That read has not been run against the real tenant**; in tests it is the in-memory provider.
+- The earlier UAT observation (a Team visible to someone not in it) is treated as a display matter, as
+  instructed, not as a confirmed permission-engine defect. The resolution engine was not changed.
+
+### P4.5 Synchronisation: design and measured freshness
+
+Nothing was replaced. What exists, and what each time on the page means:
+
+| What changed in Microsoft 365 | When RenSpace shows it | How |
+|---|---|---|
+| The person was added to or removed from a group (including a nested one) | Within 5 minutes, or at once on Refresh | The person's own memberships are read once (one paged `transitiveMemberOf`) and kept for 300 s per person. Refresh re-reads them, at most once every 20 s |
+| A workspace's own permissions changed (a direct grant, a SharePoint group, a group given access) | At that workspace's next verification, or at once with "Verify now" in its details | A rotation re-verifies the 300 registered workspaces verified longest ago every 10 minutes |
+| A workspace was created through RenSpace, or registered | At once | Written to the inventory by that action |
+| RenSpace's own workspaces list | Daily | One listing a day of RenSpace's own workspaces; never the tenant |
+
+**Achievable freshness, honestly.** Group membership changes: 5 minutes or better. Site-level permission
+changes: the rotation covers 300 workspaces every 10 minutes, so **10,000 registered workspaces take about
+5.6 hours for a full pass and 15,000 about 8.3 hours**. The five-minute target is therefore met for membership
+changes and **not met** for site-level changes at this scale without Refresh or Verify now. There is no
+Microsoft Graph change notification or delta query in use. Getting site-level changes to minutes needs one of
+those, which is a design change and was not undertaken.
+
+Two more limits. The membership cache and the Refresh throttle are per API instance (UAT runs at most one).
+The UAT API scales to zero when idle, and the rotation only runs while it is awake, so after a quiet period
+the "last inventory synchronisation" time can be old; it is shown, not hidden.
+
+A list row is a cached view. It is never the authority for a sensitive action: managing a workspace, deciding
+a request and opening a Team each re-check the caller's authority at the time, and management is refused when
+a workspace's permissions could not be verified.
+
+**Not measured:** the actual delay in UAT against the live tenant. The figures above are the configured
+intervals and the arithmetic that follows from them.
+
+### P4.6 Performance at 10,000 and 15,000 registered workspaces
+
+**Method.** A throwaway local PostgreSQL database at schema head, synthetic data (two owners a workspace; one
+person owns 1% and is a member of another 1%; a quarter are Teams), the real application in-process, the
+scheduled sync disabled so it does not contend. `scripts/bench/renspace_pg_bench.py` with
+`BENCH_SET=refinement`. The database was dropped afterwards. **In this environment every SQL round trip costs
+about 0.1 s** (a local container on a laptop), so each time is close to the statement count times 0.1 s. The
+statement and Microsoft 365 call counts carry over to a deployment; the times do not, and **no time was
+measured in UAT**. The targets in the instruction are assessed against the local times, which is the harsher test.
+
+*Owner of 1% (150 owned and 150 shared at 15,000), a running process. Cold is the first request for that page
+and person; warm is the best of five repeats.*
+
+| Journey | Target | 10,000 | 15,000 | SQL | Microsoft 365 calls | Payload | Met locally |
+|---|---|---|---|---|---|---|---|
+| My Workspaces, first load (All) | < 2 s | 0.85 s cold, 0.80 s warm | 0.87 s cold, 0.79 s warm | 9 | 0 | 41 KB | Yes |
+| My Workspaces counters | — | 0.80 s cold, 0.67 s warm | 0.68 s, 0.67 s | 7 | First request for a person only: their own memberships. 0 after | 0.3 KB | — |
+| Tab switch (Owned by Me, Shared with Me) | < 500 ms | 0.80 s, 0.79 s | 0.81 s, 0.76 s | 9 | 0 | 40 to 42 KB | **No** (see below) |
+| Tab switch (Favourites, none starred) | < 500 ms | 0.60 s | 0.60 s | 6 | 0 | 66 B | **No** |
+| Search by name | < 1 s | 0.62 s | 0.62 s | 6 | 0 | 66 B | Yes |
+| Filter (Teams, Managed, owner) | < 1 s | 0.61 s | 0.62 s | 6 | 0 | 66 B | Yes |
+| Access details, one workspace | < 1 s | 0.74 s | 0.74 s | 8 | 0 (stored grants; group names are resolved live only for group paths) | 1.2 KB | Yes |
+| Find & Request Access search | — | 0.40 s | 0.41 s | 4 | 0 | 2.3 KB | — |
+| My Tasks: My Requests | — | 1.0 s cold, 0.58 s warm | 0.97 s, 0.59 s | 6 warm | 0 warm | 21 B | — |
+| My Tasks: enrolment approvals | — | 0.10 s | 0.10 s | 1 | 0 | 2 B | — |
+| Access Reviews, one page | — | 0.44 s | 0.45 s | 5 | 0 | 23 to 31 KB | — |
+| Landing figures | < 2 s | 1.6 s cold, 3 ms warm | 2.2 s cold, 5 ms warm | 16 to 21 cold, 0 warm | 0 to 1 cold | 1.5 KB | Cold at 15,000: **No**, by 0.2 s |
+| Sidebar counters | < 1 s | 1.7 s cold, 3 ms warm | 1.3 s cold, 4 ms warm | 13 to 17 cold, 0 warm | 0 to 1 cold | 76 B | Cold: **No**. Warm: yes |
+
+*Administrator (owns nothing; sees every workspace in the governance pages):*
+
+| Journey | Target | 10,000 | 15,000 | SQL | Payload | Met locally |
+|---|---|---|---|---|---|---|
+| Administrative landing figures | < 2 s | 2.5 s cold, 2 ms warm | 5.5 s cold, 5 ms warm | 18 to 23 cold, 0 warm | 1.6 KB | **No** when cold. Yes for the 30 s it is cached |
+| Sidebar counters | < 1 s | 2.3 to 3.7 s cold, 3 ms warm | 3.4 s cold, 4 ms warm | 13 to 27 cold, 0 warm | 84 B | **No** when cold |
+| Access Reviews, one page of 50 | — | 0.95 s | 1.2 s | 5 | **30 KB** | — |
+| Access Reviews, page 5; search | — | 0.88 s; 0.86 s | 1.05 s; 1.24 s | 5 | 30 KB; 6 KB | — |
+| Access Reviews, the previous unpaged answer | — | 1.1 s | 1.8 s | 5 | **12.0 MB**; **18.1 MB** | — |
+
+**Access Reviews payload.** The page the browser now loads is 30 KB at any estate size (50 rows), against
+12 MB at 10,000, 18 MB at 15,000 and the 36 MB measured at 30,000. Search, the Due / Reviewed filter and the
+counts are worked out on the server. The unpaged endpoint is kept for the callers that only count, and they
+now ask for a slim answer. Honest limit: the server still reads every workspace in the caller's scope to
+build a page, so an administrator's page time grows with the estate (0.95 s at 10,000, 1.2 s at 15,000). The
+browser no longer pays for it; moving that filter into the database is the remaining step.
+
+**Zero tenant discovery and zero site-by-site enumeration on sign-in: confirmed.** No list, tab, search,
+filter, counter or landing request made a call to a Microsoft 365 provider, except the first request for a
+person, which reads that person's own group memberships (one paged Graph call in a real tenant; the in-memory
+stand-in used here counts as 13). No request enumerated sites.
+
+**Concurrency: 20 people at once**, each making the same request (median, local):
+
+| Request | 10,000 first / following | 15,000 first / following |
+|---|---|---|
+| My Workspaces counters | 5.7 s / 2.7 s | 4.6 s / 4.4 s |
+| My Workspaces, All | 3.2 s / 2.2 s | 3.5 s / 4.3 s |
+| Owned by Me | 3.1 s / 2.9 s | 4.0 s / 4.1 s |
+| Access Reviews, one page | 1.4 s / 1.2 s | 2.9 s / 2.0 s |
+| Sidebar counters | 5.9 s / 0.45 s | 7.9 s / 0.08 s |
+
+These are queueing figures: the API holds at most 10 database connections, and here each statement takes
+0.1 s, so 20 simultaneous requests of 6 to 9 statements wait on each other. They say the design is bound by
+database round trips, not by the size of the estate (10,000 and 15,000 are alike). They do not predict UAT.
+
+**What is not met, and why nothing more was changed.**
+
+1. **Tab switch under 500 ms: not met locally** (0.6 to 0.8 s). It is 6 to 9 statements at 0.1 s each, not a
+   scan: the time is the same at 10,000 and 15,000. With the database beside the API it should be well under
+   the target, but that is an expectation, **not a measurement**.
+2. **An administrator's first landing view and counters: not met when cold** (2.5 to 5.5 s), then served from
+   the 30-second cache. This is the open finding from Part 3: the figures are still counted from every
+   registered workspace. Database-side counting is the fix. It was not done here because it reaches into the
+   landing and policy services, which is beyond a targeted refinement.
+3. No distributed cache or queue was introduced: nothing measured calls for one.
+4. Two readings in the first 10,000 run were spoiled when the laptop slept mid-run; those two were measured
+   again and the second readings are the ones reported.
+
+**Migration `0026`** (one index, "find a person's workspaces without reading every workspace") is still
+**not applied to UAT**. The image-only deployment runs no migration and none was run. Purpose: owner lookups on
+a large estate. Impact: one `CREATE INDEX` on `workspace_owners`; no data change. Backup: a database backup or
+point-in-time restore point before applying. Rollback: `alembic downgrade 0025` drops the index. It needs your
+separate approval. The release works without it. No new migration was added in this phase.
+
+### P4.7 Tests
+
+| Suite | Result |
+|---|---|
+| API (`pytest tests`) | **1409 passed, 33 skipped** (the 33 need PostgreSQL) |
+| The 33, against a throwaway local PostgreSQL at schema head | **33 passed**, including the new store queries (four views, role filter, `access_many`, `due_sites`, `set_governance`) checked for the same answers as the in-memory store |
+| Browser (Playwright, both themes), full suite of 84 | **76 passed, 6 failed, 2 skipped** (the two opt-in tests), on the code before the last three fixes. The six are explained below |
+| Browser, after the fixes | Every spec that failed or touches the changed code was run again and **passes**: `find-access`, `my-requests`, `renspace-governed-changes`, `renspace`, `renspace-refinement` (now 10 tests), `my-workspaces`, `manage-workspace`, `workspace-registration`, `personalised-access`. **The whole suite (now 86 tests) was not run again from start to finish after the last fixes** |
+| Type check | Clean |
+| Design-system check | The same 2 older findings in `components/shared/restore-jobs.tsx` |
+
+**The six failures, and what they found.** All six opened My Tasks straight after another person had made a
+change. A recorded trace showed why: the page made about a dozen calls at once, two of them heavier than they
+needed to be, and in this slow local database the list had not arrived within the test's 15 seconds. Later
+tests then failed on the requests the earlier ones had left open. Three things were fixed (`556f374`):
+
+1. My Tasks asked for the whole requests list a second time only to show a count. It now uses the figure the
+   navigation has already loaded.
+2. The enrolment list checked authority again for every decided request, and read other people's requests even
+   on My Requests. Decided requests are no longer re-checked, My Requests reads only the person's own, and
+   requests decided more than 30 days ago are left out (the page already hid them). Locally the approver's list
+   went from 2.9 s to 0.5 s.
+3. A small real defect in the workspace details: pressing the star before the details had finished loading
+   acted on the list's older state, so a favourite could be set twice instead of cleared. The button now waits
+   for the details. (The test that found it also had a loose button name, corrected.)
+
+Targeted tests added or changed: enrolment (approver's view, self-approval refused, no eligible approver and
+the remedy, missing onboarding details, approval to Managed with Microsoft 365 untouched, reject, request
+information and answer); the four tabs and the role filter; access via, nested paths, duplicate owner, multiple
+sources; Team membership against site-only access and the Team link; the three times; favourites after access
+is removed; search recognising existing access; the own-requests-only enrolment list; paged Access Reviews; the
+new `renspace-refinement.spec.ts` (five tests in each theme).
+
+Covered by API tests and not in the browser: approving an enrolment through to Managed (the browser test
+opens the approval dialog and then rejects, so the demo data is left as found). **Not covered by any
+automated test:** anything against the live tenant.
+
+No live Microsoft 365 permission or ownership was changed to produce any of this evidence.
+
+### P4.8 UAT deployment
+
+Deployed with `deploy/uat/deploy-uat-image.sh 556f374` (images only; no secret read, no setting
+changed, no migration). The legacy `deploy-uat.sh` was not run. No rollback drill was repeated. The first attempt (8 December, about 23:48 UTC) built both images (ACR runs `db4n` API and `db4p` web, both Succeeded) and then lost its network connection (a DNS failure in the Azure CLI while polling, the laptop having slept) before updating the apps; nothing in UAT had changed. The state was checked (both runs Succeeded, both apps still on `452b842`) and the script run once more on 9 December: it found both images already built, built nothing, and updated the two apps. API `--0000023` to `--0000024`, web `--0000021` to `--0000022`.
+
+| | Before | After |
+|---|---|---|
+| API image | `renorys-uat-api:452b842` (`--0000023`) | `renorys-uat-api:556f374` (`ca-renorys-uat-api--0000024`) |
+| Web image | `renorys-uat-web:452b842` (`--0000021`) | `renorys-uat-web:556f374` (`ca-renorys-uat-web--0000022`) |
+
+Verified afterwards: both apps Running on the new image, the new revisions Healthy with 100% of traffic (the previous revisions kept, inactive traffic 0); `/health` ok, storage postgres, database ready; `/api/v1/me/workspaces`, `/api/v1/inventory/enrolments?mine=true` and `/api/v1/governance/access-reviews/page` answer 401 without sign-in; the web answers 200; the API's environment-setting **names** are unchanged (fingerprint `be7398566378ef9c` before and after) and its secret **names** are unchanged (`azure-client-secret`, `database-url`, `sharepoint-cert-pem`, `sharepoint-key-pem`); no `RENORYS_OWNERSHIP_MODEL` setting, so the ownership model is the default `native` and technical ownership enforcement is OFF. No secret value was read.
+
+**UAT URL:** https://ca-renorys-uat-web.delightfulstone-1994ed23.uksouth.azurecontainerapps.io
+
+### P4.9 Screenshots
+
+In [renspace-v1/](renspace-v1/), from the local demo data, Modern and Classic:
+
+| | Modern | Classic |
+|---|---|---|
+| Four-tab My Workspaces | [modern](renspace-v1/refinement-modern-my-workspaces-four-tabs.png) | [classic](renspace-v1/refinement-classic-my-workspaces-four-tabs.png) |
+| Simplified navigation | [modern](renspace-v1/refinement-modern-navigation.png) | [classic](renspace-v1/refinement-classic-navigation.png) |
+| Shared with Me, "Access via" | [modern](renspace-v1/refinement-modern-shared-with-me-access-via.png) | [classic](renspace-v1/refinement-classic-shared-with-me-access-via.png) |
+| Access-source details (nested group, site only) | [modern](renspace-v1/refinement-modern-access-source-details.png) | [classic](renspace-v1/refinement-classic-access-source-details.png) |
+| A Team: two ways in, Open Teams | [modern](renspace-v1/refinement-modern-team-access-details.png) | [classic](renspace-v1/refinement-classic-team-access-details.png) |
+| The three "last checked" times | [modern](renspace-v1/refinement-modern-last-checked-times.png) | [classic](renspace-v1/refinement-classic-last-checked-times.png) |
+| Owned by Me, Registered only | [modern](renspace-v1/refinement-modern-owned-registered-only.png) | [classic](renspace-v1/refinement-classic-owned-registered-only.png) |
+| My Tasks: My Requests | [modern](renspace-v1/refinement-modern-my-tasks-my-requests.png) | [classic](renspace-v1/refinement-classic-my-tasks-my-requests.png) |
+| My Tasks: Approvals | [modern](renspace-v1/refinement-modern-my-tasks-approvals.png) | [classic](renspace-v1/refinement-classic-my-tasks-approvals.png) |
+| My Tasks: Access Reviews | [modern](renspace-v1/refinement-modern-my-tasks-access-reviews.png) | [classic](renspace-v1/refinement-classic-my-tasks-access-reviews.png) |
+| Find & Request Access: access already held | [modern](renspace-v1/refinement-modern-find-access-existing-access.png) | [classic](renspace-v1/refinement-classic-find-access-existing-access.png) |
+| Enrolment: the requester's view | [modern](renspace-v1/refinement-modern-enrolment-requester.png) | [classic](renspace-v1/refinement-classic-enrolment-requester.png) |
+| Enrolment: the approver's view | [modern](renspace-v1/refinement-modern-enrolment-approver.png) | [classic](renspace-v1/refinement-classic-enrolment-approver.png) |
+| Enrolment: approval and onboarding dialog | [modern](renspace-v1/refinement-modern-enrolment-approve-dialog.png) | [classic](renspace-v1/refinement-classic-enrolment-approve-dialog.png) |
+
+"Light and dark themes" in the instruction is read as the two themes the product has, Modern and Classic. The
+application has no separate dark-mode switch; none was added or removed.
+
+### P4.10 Limitations and what is still open
+
+1. Nothing in this phase has been seen in UAT with a signed-in account. The retest list is P4.11.
+2. The live "Open Teams" link and live group-name resolution have only run against the in-memory provider.
+3. "Access via" names the group from the workspace's next verification onward. A workspace last verified
+   before this release shows "Security group" in the list until it is verified again; its details resolve the
+   name live (bounded to 4 seconds and 12 groups; a group beyond that keeps the stored description).
+4. Site-level permission changes are not within five minutes at this scale without Refresh or Verify now (P4.5).
+5. Tab switch and the administrator's cold landing view miss their targets locally (P4.6).
+6. A workspace approved under the old enrolment flow has no completion path (P4.3).
+7. Migration `0026` is not applied to UAT.
+8. Caches and throttles are per API instance.
+
+**Separate blockers, not undertaken in this phase, each needing its own approval:** live Microsoft 365
+technical ownership validation; technical identity configuration; legacy deployment retirement and the shared
+registry decision; production RBAC remediation; credential rotation; production release approval.
+
+### P4.11 Short retest checklist
+
+The full list is section 16 of the [acceptance checklist](../RENSPACE-V1-ACCEPTANCE-CHECKLIST.md). The short form:
+
+1. My Workspaces shows four tabs; Owned by Me plus Shared with Me equals All Workspaces.
+2. Owned by Me → Filter → Governance → Registered only shows what "Manage My Other Sites" showed.
+3. A row's "Access via" names how you reach it; its details list each way in, once.
+4. As a site Visitor of a Team's site: no "Open Teams", and it says you are not in the Team.
+5. Find & Request Access for a workspace you already reach offers Open, not Request.
+6. The sidebar has My Workspaces, Create Workspace, Find & Request Access, My Tasks. My Tasks has My Requests, Approvals, Access Reviews.
+7. As Cloud Aventa: `NonRenSpaceTeams` is under My Tasks → My Requests with its stage and who can decide. No Approve button for you.
+8. As an eligible approver who is not Cloud Aventa: it is under My Tasks → Approvals. Approve asks for division, sensitivity, personal data and external sharing; after approval the workspace is Managed and its Microsoft 365 permissions are unchanged.
+9. Remove someone from a group in Microsoft 365, then Refresh as that person: the workspace leaves their list (or within 5 minutes without Refresh).
+10. Access Reviews pages 50 at a time and loads quickly.
+11. Both themes.
 
 ## Part 3: final closure and UAT acceptance preparation (8 December 2026)
 

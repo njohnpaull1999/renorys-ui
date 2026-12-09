@@ -10,7 +10,7 @@ unchanged and production deployment is not authorised.
 |---|---|
 | **UAT URL** | https://ca-renorys-uat-web.delightfulstone-1994ed23.uksouth.azurecontainerapps.io |
 | **UAT API health** | https://ca-renorys-uat-api.delightfulstone-1994ed23.uksouth.azurecontainerapps.io/health |
-| **Version** | `452b842` (API and web images; deployed 8 December 2026) |
+| **Version** | `556f374` (API and web images; deployed 9 December 2026) |
 | **Themes** | Do sections 1 to 12 in both Modern and Classic (the theme switch is in the user menu) |
 | **Sign-in** | Sign in normally with each account, with MFA. No step bypasses sign-in or MFA, and none was bypassed to prepare this |
 
@@ -49,10 +49,10 @@ All accounts are in the UAT tenant (`@CloudAventa.onmicrosoft.com`).
 
 | # | Role | Step | Expected |
 |---|---|---|---|
-| 2.1 | Owner A | Open the RenSpace group | My Workspaces, Create Workspace, Find & Request Access, My Requests, Approvals, Access Reviews, Guest Access, in that order |
+| 2.1 | Owner A | Open the RenSpace group | My Workspaces, Create Workspace, Find & Request Access, My Tasks, in that order. My Tasks has the tabs My Requests, Approvals and Access Reviews |
 | 2.2 | Owner B | Open the RenSpace group | The same, then an "Operations" heading with Migrations and Archive & Restore |
 | 2.3 | Owner A | Look for Migrations, Archive & Restore, Administration | None of them |
-| 2.4 | Any | Open `/?view=approvals`, then `/?view=my-workspaces` | The Approvals page; the My Workspaces page |
+| 2.4 | Any | Open `/?view=approvals`, then `/?view=my-workspaces` | My Tasks on its Approvals tab; the My Workspaces page |
 
 ## 3. Service activation
 
@@ -77,7 +77,7 @@ All accounts are in the UAT tenant (`@CloudAventa.onmicrosoft.com`).
 | # | Role | Step | Expected |
 |---|---|---|---|
 | 5.1 | Owner A | My Workspaces | Only registered workspaces Owner A owns, is a member of or reviews. UAT-A is there |
-| 5.2 | Owner A | Use the tabs and the search box | Counts match the rows; search narrows the list |
+| 5.2 | Owner A | Use the four tabs (All Workspaces, Owned by Me, Shared with Me, Favourites) and the search box | Counts match the rows; Owned by Me plus Shared with Me equals All Workspaces; search narrows the list |
 | 5.3 | Ordinary user | My Workspaces | Empty, with an explanation. No other person's workspace |
 
 ## 6. Find and Request Access
@@ -171,7 +171,7 @@ Enforcement is off in UAT, so nothing here changes Microsoft 365.
 
 | # | Role | Step | Expected |
 |---|---|---|---|
-| 14.1 | Ordinary user | Open RenSpace | My Workspaces, Create Workspace, Find & Request Access, My Requests. No Approvals, Access Reviews or Guest Access; the landing page says nothing is waiting |
+| 14.1 | Ordinary user | Open RenSpace | My Workspaces, Create Workspace, Find & Request Access, My Tasks. My Tasks has only My Requests; no Guest Access, Manage Workspaces or Certifications; the landing page says nothing is waiting |
 | 14.2 | Ordinary user | Type `/?view=ownership-reconciliation` | Refused; no data |
 | 14.3 | Ordinary user | Look for Administration | Not offered |
 
@@ -184,6 +184,34 @@ Enforcement is off in UAT, so nothing here changes Microsoft 365.
 | 15.3 | Platform admin | Administration → Audit → search "was refused access to" | An entry for the Unentitled user: the service, the reason (`service-not-assigned`), the operation and the time. One entry per operation, not one per click |
 | 15.4 | Platform admin | Read that entry's detail | No token, address parameters or request content |
 | 15.5 | Nobody signed in | Open the UAT API address followed by `/api/v1/me/workspaces` in a private window | 401 |
+
+## 16. Targeted refinement retest (Part 4, version `556f374`)
+
+Sections 7, 8 and 11 are now tabs of **My Tasks**; their steps are otherwise unchanged. "Managed by RENORYS",
+"Not managed by RENORYS" and "Enrolment pending" now read **Managed**, **Registered only** and **Enrolment pending**.
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 16.1 | Owner A | My Workspaces | Exactly four tabs: All Workspaces, Owned by Me, Shared with Me, Favourites. Each counter is its rows |
+| 16.2 | Owner A | Owned by Me → Filter → Governance → Registered only | What "Manage My Other Sites" used to show. Each row says "Registered only"; hovering it says what that means |
+| 16.3 | Owner A | Filter by workspace type, your role, division and sensitivity; then export | The list narrows; the export has the same rows and an "Access via" column |
+| 16.4 | Any | Read "Access via" on a workspace reached through a group | The group's name (or "Security group" until that workspace is next verified), not "Direct" |
+| 16.5 | Any | Open that workspace's details → "How you have access" | Each way in, once: the chain from you to the permission, nested or direct, the role and the permission levels |
+| 16.6 | A Visitor of a Team's SharePoint site who is not in the Team | Open the Team's row and details | Shared with Me; "Open SharePoint" only; it says you are not in the Team. No "Open Teams" |
+| 16.7 | A member of that Team | The same row | "Open Teams" opens the Team in Microsoft Teams |
+| 16.8 | Any | Find & Request Access → search for a workspace you already reach | It says how you have access and offers Open, not a request |
+| 16.9 | Any | My Workspaces → "Details" beside Refresh | Three times: last refreshed by you, last inventory synchronisation, last membership check |
+| 16.10 | Any | Be removed from a group in Microsoft 365, then press Refresh | The workspace leaves your list (without Refresh: within 5 minutes) |
+| 16.11 | Any | Star a workspace, lose access to it, Refresh | It is no longer in Favourites and its details don't open |
+| 16.12 | Cloud Aventa | My Tasks → My Requests | The `NonRenSpaceTeams` enrolment request (8 December, 19:05): its stage, who can decide it and what happens next. **No Approve button** |
+| 16.13 | An eligible approver who is not Cloud Aventa (platform administrator, RenSpace Administrator, or Workspace Approver for IT) | My Tasks → Approvals | The same request, with Approve, Reject and Request information |
+| 16.14 | That approver | Approve → leave a mandatory detail empty | Approval is refused and names what is missing |
+| 16.15 | That approver | Approve with division, sensitivity, personal data and external sharing confirmed | The workspace becomes Managed. Its members, owners and sharing in Microsoft 365 are exactly as before |
+| 16.16 | Platform admin, if 16.13 finds nobody eligible | Read the request | "Nobody else is authorised…" with the remedy (give a second person the role in Users & Access). Nothing is bypassed |
+| 16.17 | Owner A | My Tasks → Access Reviews | 50 a page with Previous / Next; search and the Due / Reviewed filter work across all pages; it opens quickly |
+| 16.18 | Platform admin | Access Governance | It says it covers managed workspaces only |
+| 16.19 | Owner A | A managed workspace → Guest access | The guest policy and requests for that workspace; "Request guest access" where the policy allows |
+| 16.20 | Any | Repeat 16.1, 16.5 and 16.12 in the other theme | The same, readable in both |
 
 ## What this acceptance does not cover
 

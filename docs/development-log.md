@@ -279,6 +279,41 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-08 · RenSpace V1, Part 4: consolidated UAT findings and targeted refinement (`58951e5`, `76f834b`, `556f374`)
+
+Instruction: "RenSpace V1 Consolidated UAT Findings and Targeted Refinement" (saved verbatim as Part 4 of the specification). A refinement of the Part 3 baseline, not a new cycle. Status stays **Implemented — Pending UAT Acceptance**. Technical ownership enforcement stays OFF. Full account: delivery report, Part 4.
+
+- **My Workspaces has four tabs; the rest are filters.**
+  - What: views `all`, `owned`, `shared`, `favourites` in the existing inventory store (both stores), split by the person's highest role, so a workspace is in Owned by Me or Shared with Me and never both. Filters for type, governance, role, division, sensitivity and needs attention. The five earlier view ids still resolve (`resolveInventoryView`) to a tab plus a filter, so landing cards and old addresses keep working.
+  - Why: UAT found seven tabs hard to read, with "Manage My Other Sites" the least understood.
+  - Rejected: keeping the old views as hidden tabs (two definitions of the same rows); a second query path for the new tabs (the instruction forbids a parallel inventory, and the existing page query already takes a view and filters).
+- **Navigation of four entries; My Tasks is a container, not a rewrite.**
+  - What: `MyTasksPage` renders the existing My Requests, Approvals and Access Reviews pages as tabs, through an `EmbeddedPages` context that only removes their own page heading. `my-requests`, `approvals` and `access-reviews` remain valid addresses and open their tab.
+  - Why: the instruction asks to preserve the workflows, history, deep links and authorisation rules. Re-using the pages keeps all four by construction.
+  - Rejected: merging the three lists into one new list (new code for accepted behaviour); redirecting the old addresses (breaks notifications that link to them).
+  - Decided: the Approvals and Access Reviews tabs follow the same capability rule the navigation entries did. The API decides every request either way.
+- **Guest access is contextual for owners.** `WorkspaceGuestAccess` in the workspace's access panel uses the existing guest request, approval and expiry. The tenant-wide page is kept for administrators. No second guest workflow.
+- **Access sources: stored where grants already are, resolved live only in the details.**
+  - What: `Grant` gained `via` and `name`; several sources for one grantee are kept as a JSON list in the existing `site_grants.source` column. The list shows "Access via" from stored data. The details add the chain and nesting from `membership_paths`, bounded to 4 seconds and 12 groups.
+  - Why: the instruction says extend the model minimally, invent nothing, and add no expensive scanning to the ordinary journey.
+  - Rejected: a new table and migration (a migration needs separate approval, and the column already holds the source); resolving group names for every row of the list (a Microsoft 365 call per row).
+  - Consequence, stated in the report: a workspace last verified before this release shows a generic source in the list until it is verified again. Nothing is guessed in the meantime.
+  - Duplicate "Microsoft 365 group owner — Full Control": one owner recorded under two keys (sign-in name and object id) is now one line.
+- **Team membership comes from the Microsoft 365 group only.** A Visitor of a Team's site is "site only" and is not offered Open Teams; the Team link endpoint refuses them. A licence is never treated as access. The permission engine was not changed: the instruction says not to treat the UAT observation as a confirmed engine defect.
+- **Enrolment approval: the cause was a screen that was never connected.**
+  - Found: the list and decide endpoints had no caller in the UI; the requester is excluded by design; approval left the row in onboarding for good.
+  - What: `enrolment_service.py` (request, describe, list, approve, reject, request information, answer, onboarding plan). Approvers are resolved by the existing RBAC with the same rules as the permission check, so nobody is named who would then be refused. Approval needs the onboarding details, creates the governance record and only then marks the row Managed. Nothing in Microsoft 365 is changed.
+  - Decided: when nobody but the requester is eligible, say so with the remedy; grant nothing automatically. The pending `NonRenSpaceTeams` request in UAT was not read, approved or changed.
+  - Rejected: letting an administrator approve their own request to unblock the test (a bypass of separation of duties); making every administrator an approver; marking Managed at approval and collecting details later (governance applied without the information it needs).
+- **Three times, not one.** "Last refreshed by you", "last inventory synchronisation" and "last membership check" are separate values. Manual Refresh is unchanged. The five-minute target is reported as met for membership and not met for site-level permission changes at this scale; no Graph change notifications or delta queries were added (a design change, not a refinement).
+- **Access Reviews paged on the server.** `access_reviews_page` (50 a page, 200 at most) with search, state filter and counts; the unpaged list is kept for callers that only count, which now ask for a slim answer. 18 MB to 30 KB at 15,000 workspaces. Left open: the server still builds the page from every workspace in scope.
+- **Found by the browser tests and fixed in `556f374`: opening My Tasks was slower than it needed to be.**
+  - Found: a trace showed about a dozen calls at once, with `/me/requests` asked twice (once only for the tab's count) and the enrolment list re-checking authority for every decided request, and for other people's requests even on My Requests.
+  - What: the tab count comes from the summary the navigation already loads; `GET /inventory/enrolments?mine=true` reads only the caller's own; a decided request is described without an authority check; one list reads each site once; requests decided more than 30 days ago are left out (the page already hid them).
+  - Measured locally: the approver's enrolment list 2.9 s to 0.5 s.
+- **Not done, deliberately:** database-side counting for an administrator's landing figures (reaches into the landing and policy services); applying migration `0026` to UAT (needs separate approval); a dark-mode switch (the product has two themes, Modern and Classic, and no such switch); anything on the six separate blockers named in the instruction.
+- **Follow-ups:** signed-in UAT retest (acceptance checklist, section 16); a second eligible enrolment approver in UAT if Cloud Aventa is the only one; migration `0026`; database-side paging of Access Reviews and counting for the administrator's landing view; a completion path for rows approved under the old enrolment flow, if any exist.
+
 ### 2026-12-08 · RenSpace V1, Part 3: final closure and UAT acceptance preparation (`6ff0eb5`, `452b842`)
 
 Instruction: "RenSpace V1 — Final Closure and UAT Acceptance Preparation" (saved verbatim as Part 3 of the specification; it was cut off at the end of section 10). Status stays **Implemented — Pending UAT Acceptance**.
@@ -7714,6 +7749,42 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-08 · RenSpace V1, Part 4: consolidated UAT findings and targeted refinement; deployed to UAT (`556f374`)
+
+**Prompt:** "RENORYS — RenSpace V1 Consolidated UAT Findings and Targeted Refinement" (17 sections): continue from the baseline on `feature/renspace-v1`; implement the consolidated UAT improvements only (four-tab My Workspaces, simplified navigation and My Tasks, governance wording, access sources, Teams against SharePoint-only access, Find & Request Access, synchronisation times, enrolment approval, Access Governance scope, performance at 10,000 to 15,000 workspaces); keep enforcement OFF; no production change; no push or merge; image-only UAT deployment; one final report.
+
+- **State verified first:** branch `feature/renspace-v1` at `1941cc8`, nothing pushed; UAT on `452b842` (API `--0000023`, web `--0000021`), read with `az containerapp show`.
+- **Specification:** Part 4 appended verbatim to `docs/specs/RENSPACE-V1-SPECIFICATION.md`.
+- **Code, committed locally (nothing pushed, nothing merged):**
+  - `58951e5` (API): `enrolment_service.py` (new); enrolment, answer, team-link and paged-review routes and their entries in `operation_permissions.py`; four views, role filter, `access_many`, `due_sites`, `set_governance` in both inventory stores; access summary and details, the three times and `Registered only` in `inventory_service.py`; `team_link` in the site provider; paged Access Reviews in `governance_service.py`; search summary in `access_request_service.py`; capabilities and the `m-tasks` counter; tests.
+  - `76f834b` (UI and remaining API): four-tab My Workspaces panel and filters; `resolveInventoryView`; access paths, governance badge, Open Teams and the times tooltip in `inventory.tsx`; `enrolment-requests.tsx`, `my-tasks-page.tsx`, `workspace-guest-access.tsx` (new); navigation in both themes; paged Access Reviews page; existing-access block in Find & Request Access; label renames.
+  - `556f374`: lighter My Tasks load (no second requests call; `?mine=true` on the enrolment list; decided requests not re-checked), favourite button waits for the details, browser specs updated and `renspace-refinement.spec.ts` added, PostgreSQL parity for the new queries, two more API tests, benchmark set `refinement`.
+  - The commit after it: 28 screenshots and the documents (specification, delivery report Part 4, register rows 17 to 22, acceptance checklist section 16, this log).
+- **Tests (final tree):**
+  - API: 1409 passed, 33 skipped (PostgreSQL only).
+  - The 33, against a throwaway local database (`renorys_skiptest` in the local `polaris-bench` container, created and dropped by the run, schema at `0026`): 33 passed.
+  - Browser, full suite of 84 before the last fixes: 76 passed, 6 failed, 2 skipped. After the fixes the failed specs and every spec touching the changed code were re-run and pass (five specs, 40 tests; then six specs, 42 tests; the refinement spec again, 10 tests). The whole suite was not run again from start to finish after the last fixes.
+  - Type check clean. Design check: the same 2 older findings in `components/shared/restore-jobs.tsx`.
+- **Benchmark:** throwaway database `renorys_perf` in the local container, seeded with 10,000 and then 15,000 workspaces; figures in the delivery report, P4.6. Dropped afterwards.
+- **Local services:** the local API (port 8000) was stopped and started twice to pick up new code. The web development server was left running.
+- **Failures and corrections along the way:**
+  - The first full browser run was started while the specs were still being edited and was stopped part-way; it left an open access request in the local test data, which made the next run fail until it was cancelled through the API.
+  - New spec: a wait on a control that isn't always present timed out; selectors inside My Tasks matched the embedded page's own tabs; the requester is shown by short name; the access paths load after the heading. All corrected in the spec.
+  - Six browser failures in the full run traced (from a recorded network trace) to My Tasks opening slowly after a change, then to requests left open by the failed tests. Fixed in the product (three changes above), not by lengthening timeouts.
+  - I first called one of those failures a regression in who is offered the Approvals tab. That was wrong: the capability was correct and the page was still loading.
+  - A favourite left set between runs exposed a loose button name in an older test and a small real race in the details' star button. Both fixed.
+  - Two benchmark readings were spoiled when the laptop slept mid-run; they were measured again.
+  - A benchmark edit script failed half-way on a non-unique anchor (the seed change had applied, the benchmark change had not); re-run with a unique anchor.
+  - One `pytest` run of three files in a different order failed a notifications test; it passes in the suite's own order and alone. Order-dependent shared state in the tests, not a product change. Not fixed.
+  - A scratch-directory clean-up command (`rm -rf *` after `cd`) was refused by the safety check and not run; the trace was read straight from its archive instead.
+- **Azure (UAT only; subscription "Polaris", resource group `rg-polaris-api`):**
+  - Read: images, revisions, scale, environment setting **names** and secret **names** of `ca-renorys-uat-api` and `ca-renorys-uat-web`. No secret value was read or printed.
+  - Changed: `bash deploy/uat/deploy-uat-image.sh 556f374`, once. The first attempt (8 December, about 23:48 UTC) built both images (ACR runs `db4n` API and `db4p` web, both Succeeded) and then lost its network connection (a DNS failure in the Azure CLI while polling, the laptop having slept) before updating the apps; nothing in UAT had changed. The state was checked (both runs Succeeded, both apps still on `452b842`) and the script run once more on 9 December: it found both images already built, built nothing, and updated the two apps. API `--0000023` to `--0000024`, web `--0000021` to `--0000022`.
+  - Verified after: both apps Running on the new image, the new revisions Healthy with 100% of traffic (the previous revisions kept, inactive traffic 0); `/health` ok, storage postgres, database ready; `/api/v1/me/workspaces`, `/api/v1/inventory/enrolments?mine=true` and `/api/v1/governance/access-reviews/page` answer 401 without sign-in; the web answers 200; the API's environment-setting **names** are unchanged (fingerprint `be7398566378ef9c` before and after) and its secret **names** are unchanged (`azure-client-secret`, `database-url`, `sharepoint-cert-pem`, `sharepoint-key-pem`); no `RENORYS_OWNERSHIP_MODEL` setting, so the ownership model is the default `native` and technical ownership enforcement is OFF. No secret value was read.
+  - Not run: `deploy/uat/deploy-uat.sh`; any migration (`0026` is still not applied to UAT); any rollback drill.
+- **Not touched:** production (no resource, setting, secret or database); Microsoft 365 (no permission, ownership, group, site or Team was changed, and no live reconciliation was run); the pending `NonRenSpaceTeams` enrolment request and all other UAT data; technical ownership enforcement (OFF); service ON/OFF configuration; Entra roles and RBAC assignments.
+- **Not done:** signed-in UAT validation; the six separate blockers listed in the instruction.
+
 ### 2026-12-08 · RenSpace V1, Part 3: final closure and UAT acceptance preparation; deployed to UAT (`452b842`)
 
 **Prompt:** "RenSpace V1 — Final Closure and UAT Acceptance Preparation": continue from `4c3cff3` on `feature/renspace-v1`; ten sections (technical ownership identity, single-owner workspaces, standalone SharePoint sites, Teams channels deferred, audit of service-entitlement refusals, performance at 30,000 registered workspaces, UAT deployment security, live validation plan, acceptance checklist, remaining safe development). No production change; no global enforcement; no live ownership change. The instruction was cut off in its last sentence ("…identifying only completed outstanding items, genuine").

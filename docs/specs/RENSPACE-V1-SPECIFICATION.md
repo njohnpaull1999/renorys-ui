@@ -1271,3 +1271,888 @@ Do not merge into the production release branch.
 Do not mark RenSpace V1 as production-ready while live ownership validation, authenticated UAT acceptance or production security release blockers remain outstanding.
 
 Provide one consolidated final report identifying only completed outstanding items, genuine
+
+---
+
+### Part 4 — Consolidated UAT Findings and Targeted Refinement (received 8 December 2026, after UAT `452b842`)
+
+### 1. Objective and implementation boundaries
+
+The product owner has completed a substantial round of signed-in functional UAT using Cloud Aventa and John Smith.
+
+The purpose of this instruction is to implement the consolidated UAT improvements and resolve the genuine outstanding issues.
+
+This is NOT a new development cycle, architectural redesign or replacement of existing functionality.
+
+Continue from the current RenSpace V1 baseline on `feature/renspace-v1`.
+
+The last reported deployed UAT application version is `452b842`, with `1941cc8` containing subsequent tests and documentation. Verify the actual current development and deployment state before making changes.
+
+Mandatory instructions:
+
+- Preserve all completed and accepted functionality.
+- Review the existing implementation before changing anything.
+- Reuse existing components, services, APIs, permission resolution, database records and synchronisation mechanisms.
+- Implement only missing functionality, confirmed defects and the agreed refinements below.
+- Do not repeatedly revisit completed or frozen features.
+- Do not introduce parallel permission engines or duplicate workspace inventories.
+- Maintain the existing RENORYS branding, visual design system, responsive layouts, colours and light/dark themes.
+- Keep technical ownership enforcement OFF.
+- Do not execute live ownership reconciliation.
+- Do not modify production.
+- Do not push or merge without explicit approval.
+- Do not run the legacy UAT deployment script.
+- Use bounded timeouts for external operations.
+- Do not retry failed builds or deployments indefinitely.
+- Avoid unnecessary builds, repeated full regression exercises and repeated rollback drills.
+
+### 2. UAT functionality already demonstrated to work
+
+The product owner has successfully tested the following:
+
+#### Workspace Registration
+
+- Individual registration of existing SharePoint sites.
+- Individual registration of existing Microsoft Teams workspaces.
+- Bulk CSV registration of multiple workspaces.
+- Duplicate registration prevention.
+- Removal of registered workspaces.
+- Re-registration of removed workspaces.
+- Registration history and administrator identity tracking.
+- Workspace inventory counters.
+
+#### Permission resolution
+
+- SharePoint Member access through AD security groups.
+- SharePoint Visitor access through AD security groups.
+- Nested AD group membership.
+- Microsoft 365 group membership.
+- Visibility of registered external SharePoint sites.
+- Visibility of registered external Teams workspaces.
+- Recognition of multiple permission sources.
+- Effective Member and Visitor roles.
+- Restriction of workspace management actions for non-owners.
+
+#### Access removal and refresh
+
+- Removal of user access through AD group membership changes.
+- Microsoft 365 correctly denying access following membership removal.
+- RenSpace manual Refresh correctly removing the workspace when no access remains.
+- Associated workspace counters updating correctly.
+- Refresh timestamp updating.
+
+#### Licensing and requests
+
+- RENORYS licence assignment.
+- RENORYS licence removal.
+- Standard access request and approval, including John Smith's Visitor access request for `FA-TrudoProject-INT`.
+- Submission of workspace enrolment requests.
+- Consistent enrolment pending status across My Requests, My Workspaces, Manage Workspaces and Workspace Registration.
+
+The earlier Teams visibility issue resolved following Microsoft 365 licence enablement and synchronisation. The precise cause has not been independently isolated. Do not treat it as a confirmed permission-engine defect.
+
+The earlier access-removal visibility issue resolved using the existing manual Refresh functionality.
+
+Nested AD group access has also passed functional UAT.
+
+Do not rewrite these working capabilities.
+
+The product owner has agreed not to manually register thousands of workspaces. Large-scale validation must be automated.
+
+### 3. Non-negotiable workspace inventory architecture
+
+This requirement was established previously and is already implemented through Workspace Registration.
+
+There are ONLY two routes into the RenSpace workspace inventory:
+
+1. A workspace created through RenSpace, which is included automatically.
+2. An existing workspace explicitly registered by an authorised administrator through the existing Workspace Registration process.
+
+The existing registration process supports individual site URLs, supported resource identifiers and bulk CSV registration.
+
+Preserve the existing registration page, validation, duplicate handling, optional division assignment, registration history and CSV capacity of up to 1,000 sites.
+
+Registration and full governance enrolment are distinct operations:
+
+- Registration includes the existing workspace in the RenSpace inventory.
+- Registration does not automatically alter permissions or apply governance policies.
+- An existing registered workspace may subsequently be enrolled into full RenSpace governance through the approved enrolment process.
+- Enrolment is not a third route for discovering or importing unregistered workspaces.
+
+All other tenant workspaces remain outside RenSpace.
+
+There must be:
+
+- No tenant-wide workspace discovery.
+- No automatic tenant-wide site or Team imports.
+- No permission scanning of unregistered workspaces.
+- No governance or recertification of unregistered workspaces.
+- No background process that bypasses explicit registration.
+- No reintroduction of previously removed tenant-wide discovery functionality.
+
+A tenant may contain 30,000 or more sites. If only 200 workspaces are created through RenSpace or explicitly registered, RenSpace operates on those 200 workspaces.
+
+All applicable RenSpace functions must use the same authoritative registered inventory, with additional managed-only and user-access restrictions where required.
+
+Preserve a single logical workspace entry for a Team and its associated SharePoint site.
+
+The 10,000–15,000 workspace scalability requirement refers to registered workspaces, not the total tenant inventory.
+
+### 4. Simplify My Workspaces — UX-001 to UX-004
+
+The current seven tabs create unnecessary complexity:
+
+- All Workspaces
+- Sites I Own
+- Teams I Own
+- Sites I Have Access To
+- Teams I Belong To
+- Manage My Other Sites
+- Favourites
+
+Replace these with exactly four primary tabs:
+
+1. **All Workspaces**
+2. **Owned by Me**
+3. **Shared with Me**
+4. **Favourites**
+
+#### Tab behaviour
+
+**All Workspaces**
+
+All registered workspaces the signed-in user owns or has authorised site-level access to.
+
+**Owned by Me**
+
+Workspaces for which the user holds recognised ownership, including RenSpace Business Ownership where applicable.
+
+Include both SharePoint and Teams workspaces.
+
+**Shared with Me**
+
+Registered workspaces where the user has non-owner access, including Members, Visitors and other recognised site-level permission roles.
+
+Include direct permissions, AD group permissions, nested group permissions and Microsoft 365 group access.
+
+Do not introduce a separate tab for access to workspaces created outside RenSpace.
+
+**Favourites**
+
+Preserve existing favourite functionality, subject to the user's current access.
+
+Revoked access must not remain exposed merely because a workspace was previously added to favourites.
+
+#### Filters
+
+Provide appropriate filters for:
+
+- Workspace type: All, SharePoint, Teams.
+- Governance status: All, Managed, Registered only, Enrolment pending.
+- Role: Owner, Member, Visitor and other supported roles.
+- Division.
+- Sensitivity classification.
+- Existing useful status filters where applicable.
+
+Preserve search, sorting, pagination, export, refresh and counters.
+
+Maintain a clearly documented and consistent counter/filter behaviour.
+
+#### Manage My Other Sites
+
+Remove this as a separate primary tab.
+
+Its existing functionality must remain available through:
+
+**Owned by Me → Governance filter → Registered only**
+
+Owners must still be able to review registered workspaces and request enrolment.
+
+Do not remove the underlying functionality or existing data.
+
+### 5. Simplify the left-hand navigation — UX-002, UX-003, UX-005
+
+The primary end-user RenSpace navigation should contain four destinations:
+
+- My Workspaces
+- Create Workspace
+- Find & Request Access
+- My Tasks
+
+Home and Training Materials remain in their appropriate existing locations.
+
+#### My Tasks
+
+Consolidate the existing My Requests, Approvals and Access Reviews experience into one destination.
+
+Provide three internal tabs:
+
+- My Requests
+- Approvals
+- Access Reviews
+
+**My Requests** displays requests submitted by the signed-in user, their current status and next action.
+
+**Approvals** displays requests the signed-in user is authorised to decide, including applicable:
+
+- Workspace creation requests.
+- Access requests.
+- Enrolment requests.
+- Ownership change requests.
+- Guest access requests.
+- Other existing RenSpace approval workflows.
+
+**Access Reviews** displays applicable access reviews, certifications and recertification activities requiring the user's action.
+
+Provide meaningful counters and request status filters.
+
+Avoid duplicating approval lists in several destinations.
+
+Preserve existing workflow functionality, request history, audit history, deep links and authorisation rules.
+
+#### Workspace management
+
+Use My Workspaces as the main workspace journey.
+
+Owners should be able to open the existing management experience contextually from a workspace.
+
+Members and Visitors should receive appropriate View/Open actions.
+
+Avoid maintaining duplicate primary navigation destinations for My Workspaces and Manage Workspaces where the same user journey can be achieved using the existing management detail view.
+
+Retain the required administrator-level workspace management and oversight capabilities.
+
+#### Guest Access
+
+Make owner-level Guest Access available contextually within the relevant workspace.
+
+Preserve central Guest Access administration and oversight for authorised administrators.
+
+Do not remove existing guest workflows or permissions.
+
+#### Administrative navigation
+
+Retain appropriately role-controlled administration functionality, including:
+
+- Service Management.
+- Licensing.
+- Users & Access.
+- Audit.
+- Templates.
+- Policies.
+- Workspace Registration.
+- Ownership Reconciliation.
+- Access Governance.
+- Taxonomy.
+- Settings.
+- Identity & Roles.
+- AI & Platform.
+
+Review overlapping Governance navigation entries, including Manage Workspaces, Certifications and Policy Violations.
+
+Avoid unnecessary duplication for ordinary users while preserving legitimate administrator functions.
+
+Do not redesign or rebuild the completed SaaS Administration functionality.
+
+Other RENORYS services must remain governed by their existing entitlements, service settings and RBAC rules.
+
+Do not change service ON/OFF configuration as part of this UX exercise.
+
+### 6. Governance terminology and contextual actions — UX-006 to UX-008
+
+Simplify workspace-facing governance terminology:
+
+- Managed by RENORYS → Managed
+- Not managed by RENORYS → Registered only
+- Enrolment pending → Enrolment pending
+
+Use explanatory tooltips where useful.
+
+A Registered only workspace is explicitly included in RenSpace but is not yet under full governance.
+
+Do not describe registered workspaces as unknown, discovered or outside the inventory.
+
+Workspace actions must reflect the user's actual permission and governance status.
+
+Examples:
+
+- Managed workspace owner: Manage.
+- Registered-only workspace owner: Review / Request enrolment.
+- Member or Visitor: View / Open.
+- SharePoint-only access to a Teams-connected workspace: Open SharePoint.
+- Confirmed Teams membership with appropriate entitlement: Open Teams and Open SharePoint where applicable.
+- Pending enrolment: View request/status.
+
+Do not expose management actions to unauthorised users.
+
+Keep native Microsoft 365 membership, RenSpace Business Ownership and Microsoft 365 licensing as separate concepts.
+
+### 7. Improve access-source transparency — ACC-001 to ACC-003
+
+The existing permission resolution is functioning, including nested AD group membership.
+
+The required improvement is to make permission sources more transparent without replacing the existing engine.
+
+The current Why you have access section displays generic messages such as:
+
+- Site Members group — through a group you belong to.
+- Site Visitors group — through a group you belong to.
+
+Enhance this to display actual access-grant sources.
+
+#### My Workspaces list
+
+Provide a compact Access via summary alongside the existing Your role information, or an equivalent compact, clickable presentation.
+
+Examples:
+
+- Member — Direct.
+- Visitor — IT-UniquePermission-DemoGroup.
+- Member — Microsoft 365 group.
+- Member — Nested security group.
+- Member — Multiple sources (2).
+
+Avoid making the workspace table excessively wide or cluttered.
+
+#### Detailed permission view
+
+When the user selects the role or access source, provide the available permission details using the existing workspace detail view or a consistent side panel.
+
+Show:
+
+- Effective workspace role.
+- Actual permission level.
+- Direct or indirect assignment.
+- SharePoint group name.
+- Actual Entra ID / AD security group name.
+- Microsoft 365 group name.
+- Nested group relationship where supported.
+- Multiple access paths.
+- Permission scope.
+- Last verified timestamp.
+
+Example from the product owner's actual test:
+
+John Smith  
+→ IT-UniquePermission-DemoGroup  
+→ NonRenSpaceTeams Visitors  
+→ Read permission.
+
+Where Microsoft 365 membership provides additional access, show that as a separate permission path.
+
+Retain all distinct legitimate permission sources even when the user's highest effective permission is Member or Owner.
+
+Inspect the existing permission records and APIs before implementing this enhancement.
+
+If exact source information is not currently retained, extend the existing data model minimally. Do not invent group names or infer unverifiable permission paths.
+
+#### Duplicate permission display
+
+The product owner observed the following entry twice for Cloud Aventa:
+
+Microsoft 365 group owner — Full Control.
+
+Investigate whether this represents duplicate data or two legitimate permission paths.
+
+Deduplicate identical records or clearly distinguish genuinely different sources.
+
+Do not remove legitimate permissions.
+
+#### Permission scope accuracy
+
+Do not incorrectly represent document-only, folder-only, library-only or Limited Access permissions as full-site Member or Visitor access.
+
+Clearly identify restricted permission scopes where the existing system supports them.
+
+Do not introduce expensive item-level scanning into the ordinary My Workspaces journey.
+
+### 8. Teams and associated SharePoint access
+
+RenSpace must recognise both Microsoft Teams membership and permissions on the associated SharePoint site.
+
+These are related but not identical.
+
+An existing registered Team may have:
+
+- Microsoft 365 group owners.
+- Microsoft 365 group members.
+- SharePoint Members.
+- SharePoint Visitors.
+- Direct SharePoint permissions.
+- AD group permissions.
+- Nested group permissions.
+
+A user with SharePoint Visitor access must not be incorrectly described as belonging to the actual Microsoft Team.
+
+The current Teams I Belong To tab counts Teams-connected workspaces even when the user may only have SharePoint Visitor access. The new four-tab model must remove this ambiguity.
+
+Retain one logical workspace entry, with separate access details for Teams and SharePoint.
+
+Do not create duplicate workspace records.
+
+Where a user has only SharePoint access, provide the correct SharePoint navigation action.
+
+Where the user has confirmed Team membership, provide the appropriate Teams action.
+
+Do not make Microsoft 365 licence assignment a substitute for permission verification.
+
+Private and shared Teams channel governance remains outside V1. Preserve the existing V2 deferral and clearly communicate that limitation.
+
+### 9. Find & Request Access — ACC-004
+
+Review the existing search and access request experience.
+
+Search must remain restricted to eligible registered workspaces, subject to existing security, discoverability, information barrier and other applicable policy restrictions.
+
+Do not expose unregistered tenant sites or confidential workspaces to unauthorised users.
+
+Recognise the user's existing access before presenting request actions.
+
+Expected behaviour:
+
+- No access: Request Access, where permitted.
+- Existing Visitor access: Open SharePoint or request additional access where allowed.
+- Existing Member access: Open or request a different permitted role.
+- Existing Team membership: Open Teams where appropriate.
+- Workspace owner: Manage or Review, subject to governance status.
+- Pending request: View Request.
+
+Do not encourage users to request access they already possess.
+
+Preserve existing approval and provisioning functionality.
+
+Consolidate request history under My Tasks without introducing duplicate request records.
+
+Never widen permissions or bypass existing information barriers through the search or access request journey.
+
+### 10. Automatic access synchronisation — SYNC-001 to SYNC-003
+
+The product owner confirmed that manual Refresh works.
+
+Actual test:
+
+- John Smith was removed from the AD security group granting access to NonRenSpaceTeams.
+- SharePoint immediately denied access when tested.
+- RenSpace initially retained the workspace in My Workspaces.
+- Following Refresh, the workspace disappeared.
+- Workspace counters changed from three to two.
+- The Refresh timestamp updated.
+
+This demonstrates successful manual access revalidation.
+
+Do not replace or rebuild this mechanism.
+
+Investigate the existing automatic/background synchronisation architecture and establish:
+
+- Current synchronisation frequency.
+- How AD group membership additions and removals are detected.
+- How nested group changes are detected.
+- How direct permissions and Microsoft 365 membership changes are handled.
+- How cached permissions and workspace counters are invalidated.
+- Whether updates are incremental.
+- How synchronisation behaves across multiple API instances.
+
+Reuse the existing implementation where sufficient.
+
+Where genuine gaps exist, implement targeted incremental improvements.
+
+When membership of a group changes, recalculate the affected registered workspace access relationships rather than scanning every workspace.
+
+If one group grants access to 500 registered sites, maintain the group relationship efficiently and avoid 500 independent membership lookups.
+
+When one permission path is removed, retain the workspace if another valid path remains and update the effective role accordingly.
+
+When all access paths are removed, remove the workspace from the user's relevant views and update counters.
+
+#### Freshness
+
+Distinguish clearly between:
+
+- Last refreshed by user.
+- Last inventory synchronisation.
+- Last permission verification.
+
+The product owner observed older synchronisation timestamps alongside newly verified permission information. Avoid misleading timestamps.
+
+Use an initial target of processing membership changes within five minutes of the change becoming detectable through supported Microsoft APIs.
+
+This is a proposed engineering target, not a claim about current behaviour or a guarantee of Microsoft 365 propagation.
+
+Report actual achievable freshness and limitations.
+
+#### Security
+
+Cached or indexed visibility must not be treated as definitive authorisation for sensitive operations.
+
+Revalidate relevant authorisation before permission changes, approvals and other privileged actions.
+
+Do not compromise security to improve response times.
+
+### 11. Resolve workspace enrolment approval — ENR-001 to ENR-004
+
+This is the main unresolved functional workflow identified during UAT.
+
+#### Actual UAT evidence
+
+Workspace: `NonRenSpaceTeams`
+
+Workspace type: Microsoft Teams
+
+Division: IT
+
+Requested by: Cloud Aventa
+
+Request submitted: 8 December 2026, 19:05
+
+The workspace was previously registered successfully.
+
+The owner requested enrolment into RenSpace governance.
+
+The request is correctly visible in:
+
+- My Requests — Awaiting Approval.
+- My Workspaces — Enrolment pending.
+- Manage Workspaces — Enrolment requested.
+- Workspace Registration — Enrolment pending.
+
+However:
+
+- Approvals shows zero pending approvals for Cloud Aventa.
+- My Approvals shows zero.
+- Workspace Registration has no visible approval action.
+- Access Governance has no enrolment approval action.
+- Clicking Open from My Requests redirects to Manage Workspaces, where the request remains pending without a decision action.
+
+#### Root-cause investigation
+
+Determine whether this behaviour is caused by:
+
+- Requester and approver being the same person.
+- Existing self-approval restrictions.
+- Missing or incorrect role assignment.
+- Missing eligible approver.
+- Incorrect approval routing.
+- An incomplete UI/API integration.
+- A genuine workflow implementation defect.
+
+Do not assume the cause.
+
+Cloud Aventa is both an owner and an administrator. The product owner has not yet established whether another eligible administrator can approve the request.
+
+#### Required resolution
+
+Complete the existing enrolment approval workflow.
+
+Expose eligible enrolment requests through My Tasks → Approvals.
+
+An appropriately authorised administrator must be able to inspect and decide an enrolment request.
+
+Preserve separation of duties and existing self-approval restrictions.
+
+Do not make every administrator an approver.
+
+Do not silently bypass security controls to resolve this specific test request.
+
+If no eligible approver exists, show a clear actionable status and the authorised remediation path.
+
+Do not automatically grant additional administrator roles.
+
+#### Request visibility
+
+Display:
+
+- Workspace name and URL.
+- Requester.
+- Request submission date.
+- Current governance status.
+- Requested governance state.
+- Current approval stage.
+- Responsible approver or required approval role.
+- Reason for any blocked or outstanding decision.
+- Next action.
+- Request history.
+
+For an eligible approver, provide appropriate existing or required actions:
+
+- Approve.
+- Reject with reason.
+- Request further information.
+
+Use the existing approval architecture and audit mechanisms.
+
+#### Governance onboarding
+
+After approval, ensure the existing workspace transitions correctly from Enrolment pending to Managed only after the required onboarding steps succeed.
+
+Validate applicable:
+
+- Business Ownership.
+- Division.
+- Sensitivity classification.
+- PII/GDPR information.
+- Governance policies.
+- Recertification schedule.
+- Permission management responsibilities.
+
+Identify any missing mandatory information before applying governance.
+
+Do not silently change existing permissions, external sharing, retention or sensitivity settings without the authorised onboarding process.
+
+Do not activate technical ownership enforcement.
+
+Do not automatically approve or modify the existing pending NonRenSpaceTeams request on behalf of the product owner.
+
+Preserve it for signed-in UAT validation.
+
+### 12. Access Governance scope — GOV-001
+
+The product owner observed:
+
+- Workspace Registration: six workspaces.
+- Managed by RENORYS: four.
+- Administrator-registered workspaces: two.
+- Access Governance: four workspaces.
+
+This may be the correct managed-only scope.
+
+However, the Access Governance description currently suggests visibility across every workspace.
+
+Clarify the intended scope and make it explicit in the UI.
+
+If Access Governance is intentionally managed-only, label it accordingly.
+
+If registered-only workspaces are intended to be included in a read-only access oversight view, distinguish them clearly without automatically applying governance policies.
+
+Do not expand governance scope merely to make counters match.
+
+Use the authoritative registered inventory and clearly defined managed-only subsets.
+
+Ensure counters, filters, exports and descriptions are consistent with their actual scope.
+
+### 13. Enterprise performance — PERF-001 to PERF-004
+
+The application must perform efficiently as customers gradually increase their registered inventory to 10,000–15,000 workspaces.
+
+Do not confuse registered inventory size with tenant size.
+
+The product owner is not going to manually register thousands of sites.
+
+Use synthetic datasets and realistic automated performance testing.
+
+Reuse existing PostgreSQL indexing, access relationships and caching architecture wherever possible.
+
+Do not query every registered SharePoint site whenever a user signs in, opens My Workspaces, switches tabs, searches or refreshes.
+
+Avoid N+1 queries and per-site remote calls in ordinary user journeys.
+
+Use server-side pagination, indexed queries, efficient joins, bounded concurrency and appropriate incremental updates.
+
+Maintain efficient relationships between:
+
+- Registered workspaces.
+- Permission assignments.
+- SharePoint groups.
+- Entra ID groups.
+- Group membership.
+- Nested group relationships.
+- User access.
+- Permission sources.
+
+Do not introduce an unnecessary parallel database or permission engine.
+
+#### Outstanding findings from the previous closure report
+
+The previous synthetic performance test at 30,000 registered workspaces reported:
+
+- Administrator landing figures: 8.4 seconds, 31 queries.
+- Administrator sidebar counters: 6 seconds, 14 queries.
+- Access Reviews: 5.1 seconds with a 36 MB response.
+- My Workspaces: 3.2 seconds for an owner of 300 workspaces.
+- Cache and audit throttling operating per API instance.
+
+The previous per-workspace AI-agent rule-check performance issue was already fixed. Preserve that fix and do not reopen unrelated AI functionality.
+
+#### Access Reviews
+
+The 36 MB Access Reviews response is unacceptable for enterprise production.
+
+Implement efficient server-side pagination, filtering, search and counting, reusing the approach already implemented successfully for Guest Access where appropriate.
+
+Preserve all review functionality and accurate counts.
+
+Do not retrieve all review records in a single normal page request.
+
+Exports must remain controlled and scalable.
+
+#### Proposed performance targets
+
+Validate the following as initial engineering targets under documented test conditions:
+
+- My Workspaces initial load: under two seconds.
+- Tab switching: under 500 milliseconds where data is already available or efficiently cached.
+- Search and filtering: under one second.
+- Workspace access details: under one second where indexed information is available.
+- Administrator landing page: under two seconds.
+- Sidebar counters: under one second.
+- Zero tenant-wide workspace discovery.
+- Zero site-by-site enumeration on normal user sign-in.
+
+Report first-request and cached timings separately.
+
+Measure representative concurrent user scenarios, payload size, database query count and remote API call count.
+
+Assess the existing multi-instance cache invalidation and audit throttling behaviour. Introduce distributed infrastructure only if a genuine requirement is established and justify the decision.
+
+Where a target is not achievable, report the measured result, limitation and recommended remediation. Do not claim an unverified performance improvement.
+
+#### Database migration 0026
+
+The previous closure report identified migration 0026 as an unapplied index migration.
+
+Review its relevance to these performance improvements.
+
+Do not silently execute database migrations through the image-only deployment script.
+
+If a database migration is required, document its purpose, impact, backup and rollback arrangements, and obtain the required separate approval before applying it.
+
+### 14. Preserve existing security and commercial architecture
+
+Do not modify the established SaaS Administration or commercial model unnecessarily.
+
+Preserve:
+
+- Service Administrator role.
+- Explicit role assignments.
+- Provider/customer separation.
+- Service entitlement checks.
+- Licence assignment and removal.
+- Service ON/OFF controls.
+- Role-controlled navigation.
+- API-level authorisation.
+- Audit history.
+- Refusal auditing.
+- Tenant isolation.
+- Existing approval security.
+- Existing information barrier and sensitivity restrictions.
+
+Hidden functionality must remain inaccessible through direct navigation or API calls when the user is not authorised.
+
+Do not equate Microsoft 365 technical ownership with RenSpace Business Ownership.
+
+Do not change the established technical ownership enforcement model.
+
+Technical ownership enforcement must remain OFF throughout this exercise.
+
+### 15. Validation approach
+
+Perform targeted tests covering the changed functionality.
+
+Use existing test suites and fixtures wherever possible.
+
+Do not repeat extensive validation of unrelated frozen features.
+
+Include regression coverage for:
+
+- The four My Workspaces tabs.
+- Workspace filters and counters.
+- Role-dependent navigation.
+- My Tasks and all existing approval types.
+- Existing workspace registration.
+- Direct, AD group and nested group access.
+- Multiple permission sources.
+- Teams membership versus SharePoint-only access.
+- Access removal and refresh.
+- Automatic synchronisation improvements.
+- Enrolment approval and onboarding.
+- Self-approval and unauthorised approval prevention.
+- Licence entitlement enforcement.
+- Light and dark themes.
+- Registered inventory boundary.
+- Performance at 10,000 and 15,000 registered workspaces.
+
+Use the existing UAT examples where appropriate:
+
+- IT-NonRenSpace-INT.
+- NonRenSpaceTeams.
+- FA-TrudoProject-INT.
+- HR-GramaProject-CONF.
+- IT-MyTestSite-CONF.
+- IT-RenoProject-CONF.
+- Cloud Aventa.
+- John Smith.
+- IT-UniquePermission-DemoGroup.
+
+Do not modify live Microsoft 365 permissions or ownership merely to manufacture successful test evidence.
+
+Use controlled test fixtures where possible and clearly distinguish automated tests from live signed-in UAT.
+
+The product owner will conduct the remaining functional acceptance testing.
+
+### 16. Deployment and completion
+
+Once the targeted refinements are implemented and validated:
+
+- Preserve the current stable UAT baseline and rollback capability.
+- Commit the completed changes locally with clear descriptions.
+- Deploy the refined release to UAT using the approved image-only deployment process.
+- Verify the deployed version and application health.
+- Avoid duplicate builds.
+- Verify the existing authorisation configuration remains intact.
+- Confirm technical ownership enforcement remains OFF.
+- Confirm production remains untouched.
+- Do not push or merge without explicit approval.
+
+If an external build or deployment fails, establish the existing operation's state before initiating another attempt.
+
+Do not repeat the lengthy rollback exercise solely because one was performed during the previous closure phase. Perform additional rollback validation only where the nature of the changes genuinely requires it.
+
+### 17. Required final delivery report
+
+Provide one consolidated completion report containing:
+
+1. Every UAT finding and requirement addressed.
+2. Existing functionality preserved.
+3. Root cause of the enrolment approval issue.
+4. Enrolment approval route and required roles.
+5. Screenshots of the new four-tab My Workspaces layout.
+6. Screenshots of simplified RenSpace navigation.
+7. Screenshots of My Tasks and its three internal tabs.
+8. Screenshots of actual access-source details.
+9. Teams versus SharePoint-only access behaviour.
+10. Automatic synchronisation design and measured freshness.
+11. Performance results at 10,000 and 15,000 registered workspaces.
+12. Access Reviews pagination and payload improvement.
+13. Targeted test results.
+14. Actual deployed UAT version.
+15. UAT URL.
+16. Known limitations and genuinely outstanding items.
+17. A short functional retest checklist focusing only on changed functionality.
+18. Confirmation that production was not modified and technical ownership enforcement remains OFF.
+
+Update the existing delivery report, feature completion register, development log and UAT acceptance checklist.
+
+Do not create unnecessary parallel documentation.
+
+The following previously identified production release blockers and controlled activities remain separate from this instruction:
+
+- Live Microsoft 365 technical ownership validation.
+- Technical ownership identity configuration.
+- Legacy deployment retirement and shared registry decisions.
+- Production RBAC remediation.
+- Credential rotation.
+- Production release approval.
+
+Do not undertake those activities without the required separate approval.
+
+Retain the release status:
+
+**Implemented — Pending UAT Acceptance**
+
+Do not mark RenSpace as production-ready or fully accepted until the product owner has completed the remaining acceptance testing and all applicable production release blockers have been resolved.
+
+Proceed with this consolidated targeted refinement and deploy the completed improvements to UAT.
+
+No additional development outside this scope is authorised.
+
+> **Status after Part 4 (8 December 2026): Implemented — Pending UAT Acceptance.** Not
+> production-ready. Technical ownership enforcement is OFF; no live ownership change has been made.
