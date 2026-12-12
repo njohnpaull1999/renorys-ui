@@ -7829,6 +7829,28 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-12 · N6 detailed cost assessment (read only)
+
+**Prompt:** "Before I approve N6, please provide the detailed Azure cost calculation based on our existing RENORYS UAT infrastructure… Do not make any configuration changes yet. This is a read-only cost assessment."
+
+- **Azure, reads only** (subscription "Polaris"):
+  - `az containerapp show` for `ca-renorys-uat-api` and `ca-renorys-uat-web` (CPU, memory, scale, rules, profile);
+  - `az containerapp env show` for `cae-polapi-perrm346wmhua`;
+  - Azure Monitor metrics for both apps over 30 days, via `az rest` (Replicas, UsageNanoCores, WorkingSetBytes, Requests);
+  - Consumption `usageDetails` for the subscription with the `rg-polaris-api` filter, 12 Nov–12 Dec, 2 pages and 1,160 records.
+- **Failed, with no effect:**
+  - `az monitor metrics list` failed on a local CLI extension permission error; the REST API was used instead.
+  - The Cost Management query API returned 429 twice; the usage records were used instead.
+- **Changed:** nothing in Azure.
+- **Documented:** delivery report P6.6a and this entry.
+- **Findings:**
+  - Every UAT second is billed at the active rate (min 0).
+  - No free grant remains: `func-polapi-perrm346wmhua` uses it.
+  - The API runs about half of all hours.
+  - Run-rate ≈ £24 a month today; min 1 adds ≈ £17 (idle billing) up to ≈ £60 (worst case).
+  - A working-hours cron rule adds ≈ £18.
+  - The earlier "$110" was a total, not an increment.
+
 ### 2026-12-12 · Workspaces V1, Part 6 Phase 1 and addenda A and B; deployed to UAT (`cf9de04`)
 
 **Prompts:**

@@ -264,6 +264,111 @@ with the same image and settings. No data is affected.
 
 **Not changed.** Replica settings stay at min 0 until the cost and configuration are explicitly approved.
 
+### P6.6a N6 detailed cost assessment from the deployed configuration and actual billing (12 December 2026, read only)
+
+Nothing was changed. The sources were all read only:
+- `az containerapp show` and `az containerapp env show`;
+- Azure Monitor metrics for the last 30 days (`Replicas`, `UsageNanoCores`, `WorkingSetBytes`, `Requests`);
+- the Consumption usage records of the subscription, read with the `rg-polaris-api` filter.
+
+The UAT apps were created on 4 December, so actual cost covers about 8 days. Cost Management's query API was
+throttled (429), so the usage records were read instead.
+
+**Deployed configuration (both apps the same):**
+
+| | `ca-renorys-uat-web` | `ca-renorys-uat-api` |
+|---|---|---|
+| Plan | Consumption workload profile, environment `cae-polapi-perrm346wmhua`, UK South, not zone-redundant | The same |
+| Per replica | 0.5 vCPU, 1 GiB | 0.5 vCPU, 1 GiB |
+| Replicas | min 0, max 1; default HTTP scaling (no custom rules); cooldown 300 s | The same |
+| Measured use while running (30 days) | 0.0026 vCPU average (0.5% of its allocation), 152 MiB memory | 0.0098 vCPU average (2%), 235 MiB memory |
+| Running time since 4 December | 13 replica-hours (≈ 49 h a month) | 100 replica-hours (≈ 371 h a month, about half of all hours) |
+| Requests in 30 days | 2,132 | 37,951 |
+
+**Rates actually billed** (UK South, from the usage records): pay-as-you-go, priced in USD and invoiced in GBP at
+the record's exchange rate of 0.7625. There is no discount and no free grant left, because the subscription's
+monthly free grant is used up by the `func-polapi-perrm346wmhua` Function App (hosted on Container Apps, about £46 of compute in the last 30 days). So UAT
+pays from the first second.
+
+| Meter | USD | GBP (× 0.7625) |
+|---|---|---|
+| vCPU, active | $0.000034 per vCPU-second | £0.0000259 |
+| vCPU, idle | $0.000004 per vCPU-second | £0.0000031 |
+| Memory, active and idle | $0.000004 per GiB-second | £0.0000031 |
+| **One replica of 0.5 vCPU + 1 GiB, active** | **$0.0756 an hour; $55.19 for a 730-hour month** | **£0.058 an hour; £42.08 a month** |
+| **The same, idle** | **$0.0216 an hour; $15.77 a month** | **£0.016 an hour; £12.02 a month** |
+
+**Actual cost so far** (4–12 December, usage records):
+
+| | Web | API | Both |
+|---|---|---|---|
+| Billed so far | £0.79 | £5.76 | £6.55 |
+| Monthly run-rate at the current pattern | ≈ £2.81 | ≈ £21.38 | **≈ £24.19** |
+
+Every UAT second so far was billed at the **active** rate. With min replicas 0, any running replica is billed as
+active, even while it is waiting.
+
+**Monthly cost with min replicas 1 on both apps:**
+
+| Scenario | Web | API | Both | **Extra in GBP** |
+|---|---|---|---|---|
+| Today (min 0), run-rate | £2.81 | £21.38 | £24.19 | — |
+| **Min 1, replicas billed idle whenever not in use** (expected) | £14.03 | £27.29 | £41.32 | **+£17.13** (≈ +$22.5) |
+| **Min 1, worst case: always billed active** | £42.08 | £42.08 | £84.16 | **+£59.97** (≈ +$78.7) |
+| Running only during working hours (Mon–Fri 08:00–18:00 UK), otherwise as today | £14.44 | £27.60 | £42.04 | **+£17.85** (≈ +$23.4) |
+
+**Assumptions behind the earlier figures, and corrections.**
+
+- **"≈ $24–32" (P6.6)** was both apps held for a whole 730-hour month at the idle rate (2 × $15.77 = $31.54).
+  The lower end allowed for hours already paid at the active rate. It was made before the usage was read. The
+  actual increment at the idle rate is **≈ $22.5 (£17.13)**, slightly lower, because:
+  - the API already runs about half the month, at the active rate;
+  - the free grant is not available to offset it.
+- **"≈ $110" (P6.6)** was the **total** for both apps billed active for a whole month (2 × $55.19 = $110.38,
+  £84.16). It is not the increment. The increment over today's run-rate is **≈ $79 (£59.97)**.
+- **Whether an idle replica is billed idle** depends on Microsoft's idle thresholds: very low CPU and network use
+  in every container, and no requests being processed.
+  - The web is likely to qualify (0.0026 vCPU on average).
+  - The API is borderline. It averages 0.0098 vCPU while running, and its scheduled work (tenant sync every
+    10 minutes, the licence monitor every 15 minutes, the reconciler, directory sync) would run around the clock
+    with min 1. Some of those seconds would bill as active.
+
+  So the realistic increment is **between £17 and about £30 a month**, with £60 the ceiling.
+- **Not included above:**
+  - Neon: the API's scheduled work would keep querying the database around the clock, which may stop Neon from
+    suspending. The Neon plan was not read.
+  - More Microsoft Graph calls: no charge, but they count towards throttling.
+  - Shared costs that do not change with N6: the container registry (Basic, about £3.59 for 28 days, also used by
+    `func-polapi-perrm346wmhua`) and log ingestion (negligible).
+  - The usage window was a heavy testing week, so the "today" baseline may be higher than a quiet month.
+
+**Working hours only, and scale to zero outside them: yes, without code.** Container Apps accepts a KEDA **cron**
+scale rule. For example: time zone `Europe/London`, start `0 8 * * 1-5`, end `0 18 * * 1-5`, desired replicas 1.
+
+- **Keep an HTTP rule alongside the cron rule.** Defining any custom rule replaces the default HTTP rule, and
+  without an HTTP rule a request outside working hours would not wake the app.
+- **Min replicas stays 0.** The app stays up during the window and scales to zero after the 300 s cooldown
+  outside it. The `Europe/London` time zone follows British Summer Time automatically.
+- **Trade-offs:**
+  - Replicas kept up by a cron rule are not "minimum replicas", so Microsoft bills them at the **active** rate.
+    The cost is therefore predictable (≈ +£17.85 a month) but not cheaper than min 1 when idle billing applies.
+  - The first request outside working hours still has the 20–25 s cold start.
+- **The change itself:** a scale-rule change on each app creates a new revision with the same image and settings.
+  It can be reversed by removing the rule.
+- **Alternative, not recommended:** a scheduled job switching `minReplicas` between 1 and 0 twice a day. It
+  creates two revisions a day and needs an automation identity with write rights.
+
+**Options, for the decision:**
+
+| Option | Extra a month | Cold start | Notes |
+|---|---|---|---|
+| Keep min 0 | £0 | Every time UAT has been idle for 5+ minutes | Today's behaviour |
+| **Cron, working hours only** | ≈ £18, predictable | Outside working hours only | No change to always-on background work outside hours |
+| Min 1 on both apps | ≈ £17–30, up to £60 | Never | Scheduled sweeps run on time, around the clock; possible Neon effect |
+| Min 1 on the web only | ≈ £11 | Still on the API (most of the wait) | Little benefit |
+
+**No configuration was changed.**
+
 ### P6.7 Migration 0026 (B6)
 
 **Contents.** `0026_workspace_owner_lookup.py` adds one index:
