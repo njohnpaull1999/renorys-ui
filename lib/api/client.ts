@@ -45,8 +45,13 @@ import type {
   SharePointListing,
   NamePreview,
   RequestStatus,
+  PermissionOverview,
   PermissionScan,
+  PermissionTreeLevel,
   PermissionScanSummary,
+  ScopeFilters,
+  ScopePage,
+  UniqueScope,
   SiteTemplate,
   PendingActionCard,
   PolicyEvaluation,
@@ -533,7 +538,28 @@ export const getGroup = (
   signal?: AbortSignal,
   via?: readonly string[],
   refresh?: boolean,
-) => request<GroupDetail>(v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}${groupQuery(via, refresh)}`), { signal })
+  page?: MemberPage,
+) =>
+  request<GroupDetail>(
+    v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}${withPage(groupQuery(via, refresh), page)}`),
+    { signal },
+  )
+
+/** Search and paging for a large group's members (Part 6, addendum C). */
+export interface MemberPage {
+  q?: string
+  offset?: number
+  limit?: number
+}
+
+function withPage(query: string, page?: MemberPage): string {
+  if (!page) return query
+  const params = new URLSearchParams(query.startsWith('?') ? query.slice(1) : query)
+  if (page.q) params.set('q', page.q)
+  params.set('offset', String(page.offset ?? 0))
+  params.set('limit', String(page.limit ?? 50))
+  return `?${params.toString()}`
+}
 
 /** Read-only: every user in an Entra group, through its nested groups too. */
 export const getEffectiveMembers = (
@@ -541,9 +567,10 @@ export const getEffectiveMembers = (
   ref: string,
   via?: readonly string[],
   signal?: AbortSignal,
+  page?: MemberPage,
 ) =>
   request<EffectiveMembers>(
-    v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}/effective-members${viaQuery(via)}`),
+    v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}/effective-members${withPage(viaQuery(via), page)}`),
     { signal },
   )
 
@@ -588,6 +615,49 @@ export const getPermissionScan = (workspaceId: string, signal?: AbortSignal) =>
 
 export const startPermissionScan = (workspaceId: string, signal?: AbortSignal) =>
   request<PermissionScan>(v1(`${ws(workspaceId)}/permission-scan`), { method: 'POST', signal })
+
+// --- Part 6, addendum C: the stored inventory, read only (no scan, no Microsoft 365 call) ---
+
+function inventoryQuery(values: Record<string, string | number | undefined | null>): string {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(values)) if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  const s = params.toString()
+  return s ? `?${s}` : ''
+}
+
+export const getPermissionOverview = (workspaceId: string, signal?: AbortSignal) =>
+  request<PermissionOverview>(v1(`${ws(workspaceId)}/permission-scan/overview`), { signal })
+
+export const getPermissionItems = (
+  workspaceId: string,
+  filters: ScopeFilters,
+  offset: number,
+  limit: number,
+  signal?: AbortSignal,
+) =>
+  request<ScopePage>(
+    v1(`${ws(workspaceId)}/permission-scan/items${inventoryQuery({ ...filters, offset, limit })}`),
+    { signal },
+  )
+
+export const getPermissionItem = (workspaceId: string, library: string, path: string, signal?: AbortSignal) =>
+  request<UniqueScope>(v1(`${ws(workspaceId)}/permission-scan/item${inventoryQuery({ library, path })}`), { signal })
+
+export const getPermissionTree = (
+  workspaceId: string,
+  library: string | null,
+  parent: string,
+  offset = 0,
+  signal?: AbortSignal,
+) =>
+  request<PermissionTreeLevel>(
+    v1(`${ws(workspaceId)}/permission-scan/tree${inventoryQuery({ library, parent, offset })}`),
+    { signal },
+  )
+
+/** Downloads the stored inventory as an Excel workbook; returns the file name. */
+export const exportPermissions = (workspaceId: string) =>
+  downloadFile(v1(`${ws(workspaceId)}/permission-scan/export`))
 
 /** Workspaces the acting user actually has a relationship to — owner,
  *  secondary owner, member or reviewer — resolved server-side from the

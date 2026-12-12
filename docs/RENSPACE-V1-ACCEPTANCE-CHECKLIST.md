@@ -273,6 +273,28 @@ API spent on the request, in milliseconds. It excludes the network and the brows
 Record 18.2 to 18.6 against the targets: My Workspaces under 2 s, tab switch under 0.5 s, search and filter
 under 1 s, details under 1 s, initial counters under 1 s, Home (user, owner and administrator) under 2 s.
 
+## 19. AD groups and scalable Unique Permissions (Part 6, addendum C)
+
+Run on the CloudAventa UAT workspaces once this version is deployed.
+- Nothing here changes Microsoft 365.
+- The export starts no scan.
+- **Migration `0027` is not in UAT** (N9), so the scan keeps its present cap of 500 detailed items. The figures
+  are still exact.
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 19.1 | Owner A | Manage Workspaces → a workspace with unique permissions → Access → Unique permissions | Figures shown (unique items, libraries, folders, files, added, removed, changed, groups, guests, Everyone); "Complete" or "Partial", with the last successful scan's date and age |
+| 19.2 | Owner A | Look at the tree before opening anything | Only the libraries are listed (the only library opens by itself); opening a folder reads that level only (F12 → Network: one `permission-scan/tree` call) |
+| 19.3 | Owner A | Select a unique item | The same side sheet as before: what's different, and everyone with access |
+| 19.4 | Owner A | In the sheet, open a security group | Opens in place. "Group owners" opens separately, says "own the group; not members", and offers Contact. Nested groups expand; Direct is marked |
+| 19.5 | Owner A | Open a group with more than 15 members (or Everyone, through nested groups); search by part of a name; page if over 100 | Search and paging answer from the server; a partial or unresolved result says so |
+| 19.6 | Owner A | Search Unique permissions by a person's or group's name; set "Who has access" to Guests; switch to List | A paged list (50 a page) of matching items; each opens the same side sheet |
+| 19.7 | Owner A | Export to Excel | An `.xlsx` downloads with Summary, Unique permissions, Removed from parent, Site permissions, Groups and Group members; no scan starts ("Scan again" stays available); the audit log records the export |
+| 19.8 | Owner A | Scan again; while it runs, reload | Last complete results and their date stay visible; status shows Scanning |
+| 19.9 | Owner B (not owner of a shared security group) | Manage members of a shared security group the workspace uses | Changes refused, with the group's owners to contact (unchanged rule) |
+| 19.10 | Any | Repeat 19.1 to 19.7 in Classic | The same |
+| 19.11 | Reviewer | Access Reviews → open a review → Who has access here → a security group | The same in-place group view, read only |
+
 ## What this acceptance does not cover
 
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated
@@ -295,3 +317,4 @@ under 1 s, details under 1 s, initial counters under 1 s, Home (user, owner and 
 | N6 | Decide whether UAT should keep one replica of each app running (`minReplicas 1`) to avoid the 20–25 s cold start; it has a running cost, estimated at about $24–32 a month (delivery report, P5.3 and P6.6) |
 | N7 | Decide whether to apply migration `0026` (one index) to UAT; plan and rollback in delivery report P6.7 |
 | N8 | Approve Phase 2 of lifecycle governance and the scheduling of addendum B (automated recertification) within Phase 3 (delivery report P6.8) |
+| N9 | Decide whether to apply migration `0027` (the indexed unique-permission table) to UAT, and then to raise `PERMISSION_SCAN_MAX_DETAILED` above 500 (delivery report P6.15) |

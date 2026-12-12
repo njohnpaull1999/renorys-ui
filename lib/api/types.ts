@@ -604,6 +604,8 @@ export interface EffectiveMembers {
   members: GroupMember[]
   /** More users than were returned. */
   truncated: boolean
+  /** With search or paging: how many match (`members` is then one page). */
+  memberTotal?: number | null
 }
 
 export interface GroupDetail {
@@ -625,6 +627,8 @@ export interface GroupDetail {
   callerIsOwner?: boolean
   /** When Microsoft 365 was read for this (ISO). Reopening may reuse a read up to about 30 s old; Refresh reads now. */
   retrievedAt?: string | null
+  /** With search or paging: how many members match (`members` is then one page). */
+  memberTotal?: number | null
 }
 
 /**
@@ -702,6 +706,74 @@ export interface PermissionScanSummary {
 export interface PermissionScan extends PermissionScanSummary {
   scopes: UniqueScope[]
   siteGrants: PermissionGrant[]
+}
+
+/** Part 6, addendum C: figures over the stored unique-permission inventory. */
+export interface PermissionStats {
+  uniqueTotal: number
+  detailed: number
+  itemsScanned: number
+  librariesScanned: number
+  libraries: number
+  folders: number
+  files: number
+  withAdded: number
+  withRemoved: number
+  withChanged: number
+  samePeople: number
+  groups: number
+  guests: number
+  everyone: number
+}
+
+export type InventoryCompleteness = 'complete' | 'partial' | 'running' | 'failed' | 'not scanned'
+
+/** The scan without its items: figures, completeness and the age of the results. */
+export interface PermissionOverview {
+  scan: PermissionScanSummary | null
+  siteGrants: PermissionGrant[]
+  stats: PermissionStats
+  completeness: InventoryCompleteness
+  lastCompleteAt: string | null
+  ageSeconds: number | null
+  /** Whether the detail is held in the indexed store (migration 0027). */
+  indexed: boolean
+}
+
+export interface ScopePage {
+  total: number
+  offset: number
+  limit: number
+  items: UniqueScope[]
+}
+
+/** One level of the hierarchy: a unique item, or a folder on the way to one. */
+export interface PermissionTreeNode {
+  library: string
+  path: string
+  name: string
+  kind: 'library' | 'folder' | 'file'
+  unique: boolean
+  /** Items with unique permissions at or below it. */
+  count: number
+  hasChildren: boolean
+  added: number
+  removed: number
+  changed: number
+}
+
+export interface PermissionTreeLevel {
+  total: number
+  offset: number
+  limit: number
+  nodes: PermissionTreeNode[]
+}
+
+export interface ScopeFilters {
+  q?: string
+  kind?: 'library' | 'folder' | 'file'
+  change?: 'added' | 'removed' | 'changed' | 'none'
+  principal?: 'user' | 'security group' | 'Microsoft 365 group' | 'SharePoint group' | 'everyone' | 'guest'
 }
 
 // --- site templates -----------------------------------------------------------

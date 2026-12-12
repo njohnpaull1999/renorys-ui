@@ -279,6 +279,44 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-12 · Part 6 addendum C: AD groups and scalable Unique Permissions
+
+Instruction: "Additional clarification — AD Groups and Scalable Unique Permissions" (saved verbatim as Part 6 addendum C of the specification). This builds on the existing displays rather than replacing them; there is no new permission engine. Status: **Implemented — Pending UAT Acceptance**. Full account: delivery report P6.15.
+
+- **Indexed detail in a new table, `permission_scan_scopes` (migration `0027`).** It holds one row per unique item, with library, path, depth, kind, change counts, principal kinds, search text and the item as JSON. Indexes: path (`text_pattern_ops`) and depth order.
+  - What it changes: the scan record keeps a 500-item preview plus every guest-bearing item, so Guest Access and the group checks see what they did; the routes page, filter, search and walk the tree in SQL.
+  - Why: the scan was one JSON record per workspace, capped at 500 detailed items. Paging, searching and a lazy tree over 50,000 items can't come from decoding one record per request.
+  - Rejected: raising the cap without a table, because every read would decode the whole record; and a separate search service, which would be new infrastructure.
+  - **Without `0027`** (UAT today) the code falls back to the record, as before. The scanner cap stays 500 by default (`PERMISSION_SCAN_MAX_DETAILED`, up to 50,000) and should be raised only after `0027` (decision N9).
+- **Inventory routes**, all mapped to `workspace.view` in `operation_permissions.py` and governed like the scan:
+  - `permission-scan/overview` gives figures, completeness, last success and age.
+  - `items`, `tree` and `item` read the store only.
+  - `export` builds an xlsx from stored data and is audited.
+  - Rejected: putting figures on the existing scan route, which would have grown every scan read.
+- **Last results kept on a failed rescan** (`last_complete_at`).
+  - Why: the user asked for the age and completeness of the data. A failure used to blank the panel.
+  - A payload stored before the field existed treats a complete scan as its own last success.
+- **Group membership snapshots** go in the existing generic record store, kind `group-snapshot`, so no migration is needed.
+  - They are written only when a group is displayed (best effort, up to 5,000 members), and read only by the export.
+  - Why: the user asked for reusable snapshots and exports without new reads.
+  - **Snapshots never authorise.** Opening a group still goes through the live path check, and a test asserts it.
+  - Rejected: a dedicated snapshot table, because it needs a migration for a reporting-only use.
+- **Group view search and paging**: `q`, `offset` and `limit` on the group and effective-members routes, applied only when given, so existing callers are unchanged.
+  - The existing group view with its 30 s cache and in-flight de-duplication is reused; it is not a new resolver.
+  - Owners are shown with the existing `GroupOwners` (Contact kept), apart from members.
+  - The rule that Business Owners can't change a shared security group is unchanged and now tested.
+- **One Unique Permissions implementation for both themes.**
+  - The Classic file now wraps the shared one (`theme="classic"`): Classic badges, plain icons, a smaller button.
+  - Why: two near-identical 500-line copies would have needed the same new behaviour twice.
+- **Two performance fixes from the local benchmark:**
+  - Inventory calls read only the scan header (`payload - 'scopes'`) when the detail is indexed. Before, each call decoded the whole record, about 300–450 ms a call at 50,000 items.
+  - The workbook escapes cells with C string methods instead of per character, with identical output (checked on 50,000 random strings). It is built in a worker thread so other requests are not held up.
+- **Follow-ups:**
+  - apply `0027` to UAT and raise the cap (N9);
+  - a background export, if 100,000-item exports should not be a synchronous download;
+  - the missing "Excel reporting specification" (none in the repository);
+  - signed-in validation on the CloudAventa UAT workspaces (checklist section 19).
+
 ### 2026-12-12 · Workspaces V1, Part 6 Phase 1: stabilisation and performance at scale (`2a3cbc8`, `cf9de04`)
 
 Instruction: "RENORYS — Consolidated Workspaces V1 Stabilisation and Lifecycle Governance Delivery Specification" (received 10 December 2026; saved verbatim as Part 6 of the specification). Only Phase 1 (section B) was worked on. Phases 2–5 have a reuse and gap analysis only; no lifecycle code was written. Status stays **Implemented — Pending UAT Acceptance**. Technical ownership enforcement stays OFF. Full account: delivery report, Part 6.
@@ -7829,6 +7867,35 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-12 · Part 6 addendum C: AD groups and scalable Unique Permissions
+
+**Prompt:** "Additional clarification — AD Groups and Scalable Unique Permissions" (pasted; saved verbatim as addendum C). "Do not repeat completed performance optimisation unnecessarily or introduce a new permission engine. Production must remain untouched. Technical ownership enforcement must remain OFF."
+
+- **Code:**
+  - API: `permission_scan.py`, `permission_scan_service.py`, `permission_inventory_service.py` (new), `group_snapshot_service.py` (new), `group_service.py`, `xlsx_tables.py` (new), `repositories.py`, `routes/permissions.py`, `schemas.py`, `operation_permissions.py`, `config.py`, `deps.py`, migration `0027_permission_scan_scopes.py` (new).
+  - Web: `unique-permissions.tsx` (both themes; Classic now a wrapper), `group-tree.tsx`, `lib/api/client.ts`, `lib/api/types.ts`.
+  - Tests: `test_permission_inventory.py` (new); a browser test in `manage-workspace.spec.ts`.
+- **Specification:** addendum C appended to `docs/specs/RENSPACE-V1-SPECIFICATION.md`.
+- **Local database:** the throwaway `renorys_skiptest` was migrated to `0027`, for the PostgreSQL parity test and the benchmark. The benchmark inserted and then deleted its own tenant (`bench-inv`). `renorys_e2e` is not migrated; it exercises the fallback.
+- **Local servers:** the local API was restarted twice on the new code (same script and settings as before). The web dev server kept running with `NEXT_PUBLIC_POLARIS_DEV_USER` set.
+- **Tests:**
+  - API, full: 1434 passed, 36 skipped.
+  - PostgreSQL in isolation: 50 passed, 2 skipped.
+  - Browser, full: 88 passed, 2 skipped. `manage-workspace.spec.ts` was rerun on the final API: 8 passed.
+  - `tsc` clean; the design check shows the 2 older findings.
+- **One intermittent API test, unrelated to this work:** `test_my_requests.py::test_notifications_follow_module_entitlements`.
+  - It failed once, because a seeded certification was "due in 9 days" by the clock.
+  - It failed the same way on `4665e6b`, run in a temporary worktree that was then removed.
+  - It passed on the final run, and was not changed.
+- **Benchmark (local, synthetic, not UAT):** 50,002 and 100,004 unique items. Figures in delivery report P6.15.
+- **Not done:**
+  - no UAT or production database change, and migration `0027` not applied anywhere but locally;
+  - no replica change (N6 still awaits your choice);
+  - no consent or permission requested;
+  - no Microsoft 365 change;
+  - nothing run on the CloudAventa UAT workspaces with a signed-in user.
+- **Commit and deployment:** {{DEPLOY}}
+
 ### 2026-12-12 · N6 detailed cost assessment (read only)
 
 **Prompt:** "Before I approve N6, please provide the detailed Azure cost calculation based on our existing RENORYS UAT infrastructure… Do not make any configuration changes yet. This is a read-only cost assessment."

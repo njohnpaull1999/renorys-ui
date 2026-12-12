@@ -629,6 +629,7 @@ The same workspace (FA-ProjectCedar-CONF, local demo data) in Manage Workspaces 
 | N6 | Min replicas 1 on both UAT apps, at about $24–32 a month (up to ≈ $110), or keep the cold start | P6.6 |
 | N7 | Apply migration `0026` to UAT (optional now, recommended before any large tenant) | P6.7 |
 | N8 | Approve Phase 2 (foundation, recorded only, no new permission), and the scheduling of addendum B within Phase 3 | P6.8 |
+| N9 | Apply migration `0027` (indexed unique-permission detail) to UAT, then raise `PERMISSION_SCAN_MAX_DETAILED` above 500 | P6.15 |
 | — | Confirm Nithish's role, scope and origin (read only) | P6.5, checklist 18.7 |
 
 ### P6.14 Still open
@@ -643,6 +644,141 @@ The same workspace (FA-ProjectCedar-CONF, local demo data) in Manage Workspaces 
   - Microsoft 365;
   - migrations;
   - replicas.
+
+### P6.15 AD groups and scalable Unique Permissions (addendum C)
+
+This builds on the existing displays rather than replacing them. It adds no new permission engine.
+- The Unique Permissions panel keeps its tree, its side sheet and its group view. Both themes now share one
+  implementation.
+- No ownership, membership, sharing or permission was changed anywhere, and technical ownership enforcement stays OFF.
+- Production was not touched.
+- Nothing was applied to the UAT database.
+
+**What changed.**
+
+- **Unique Permissions (Manage Workspaces, both themes)**:
+  - **Compact figures:** unique items; libraries, folders and files; items where people were added or removed
+    or access changed; groups, guests and Everyone.
+  - **Completeness and age:** the last successful scan, how long ago it was, and whether the results are
+    Complete, Partial, Scanning or Last scan failed. A failed rescan now **keeps the last complete results** and
+    their date instead of emptying the panel.
+  - **Search and filters**, paged on the server, 50 at a time with Previous and Next:
+    - a search over names, paths, people and groups;
+    - item type, kind of change, and who has access (people, security groups, Microsoft 365 groups, SharePoint
+      groups, guests, Everyone).
+  - **A Folders view and a List view.**
+    - The tree shows only unique items and the folders leading to them.
+    - It is read **one level at a time, when a node is opened**, with "Show more" past 200 nodes. Nothing below
+      a closed node is read, and the initial load reads only the libraries.
+  - **The same side sheet** for an item, read when it is selected.
+  - **Export to Excel**, a separate button from **Scan again**. It builds the workbook from the stored results.
+    It starts no scan and reads nothing from Microsoft 365. Its sheets:
+    - Summary, with the scan date, completeness and classification;
+    - Unique permissions;
+    - Removed from parent;
+    - Site permissions;
+    - Groups;
+    - Group members, from stored group snapshots, marked "Not resolved yet" where none exists.
+
+    Each export is recorded in the audit log.
+- **AD / Entra security groups (shared group view, everywhere it appears):**
+  - Every security group in a site, library, folder or file grant, in a SharePoint group and in the access
+    review **opens in place**, as before.
+  - Its members can be **searched and paged on the server** (100 at a time), as can "everyone, through nested
+    groups". The search box appears from 15 members.
+  - The group's **owners are shown separately from its members**, labelled "own the group; not members", using
+    the existing owners component with its **Contact** action.
+  - Nested groups still expand recursively, with Direct marked and circular references stopped. Unresolved,
+    inaccessible and partial results say so.
+  - **Business Owners gain no right to change a shared security group.** The existing refusal is unchanged and
+    now covered by a test.
+- **Group membership snapshots** are kept when a group is displayed, for reporting only: members, owners, time
+  read, and whether the list was complete.
+  - The same group is not read again for each export.
+  - **Snapshots never decide access.** Opening a group always goes through the live check. A test asserts that a
+    snapshot alone cannot open one.
+
+**Performance design.**
+
+| Requirement | How |
+|---|---|
+| Don't load everything at first | Overview (figures only), then libraries; each level, page or item on request |
+| Indexed queries, server-side paging | New table `permission_scan_scopes` (migration **`0027`**): one row per unique item, indexed by path (`text_pattern_ops`) and by depth order; filters on stored principal kinds and change counts |
+| Reuse what exists | The existing scanner (throttling, retry on 429/5xx with Retry-After, 4 at a time), the group service with its 30 s cache and in-flight de-duplication, and the existing guards (depth 10 on the server, 6 on screen, visited groups) |
+| Reusable group snapshots | Stored in the existing generic record store; no migration |
+| Exports from stored data | Read row by row from the index (or the scan record), built off the request thread |
+| Show age and completeness | Overview returns `completeness`, `lastCompleteAt` and `ageSeconds` |
+
+**Migration `0027` is not applied to UAT** (decision N9 below). Without it, the code uses the existing scan
+record, exactly as today: all the new screens work, but the scanner keeps its present cap of 500 detailed items,
+with the count still exact. With it:
+- the scan record keeps a 500-item preview, plus every item that grants a guest, so Guest Access is unchanged;
+- the full detail goes to the table;
+- the cap can then be raised (`PERMISSION_SCAN_MAX_DETAILED`, up to 50,000).
+
+**Measured locally, not in UAT.** These figures come from:
+- synthetic data on local PostgreSQL 16 in Docker, migrated to `0027`;
+- the service functions, called directly, best of three;
+- a laptop.
+
+| Unique items | 50,002 | 100,004 |
+|---|---|---|
+| Save after a scan (record and rows) | 3.4 s | 9.1 s |
+| Overview (figures, completeness) | 247 ms | 331 ms |
+| First page of 50 | 136 ms | 170 ms |
+| Page at offset 40,000 | 267 ms | 170 ms |
+| Filter: guests | 119 ms | 130 ms |
+| Search "team 042 doc 0007" | 112 ms | 127 ms |
+| Tree: libraries / one folder | 119 / 96 ms | 129 / 96 ms |
+| One item | 94 ms | 101 ms |
+| Excel export (from stored rows) | 6.2 s (2.7 MB) | 12.2 s (5.3 MB) |
+
+- Two fixes came out of this measurement:
+  - **Inventory calls read only the scan's header** when the detail is indexed. Before, each call decoded the
+    whole record, preview included, at about 300–450 ms a call.
+  - **The workbook's cell escaping is no longer per character in Python.** Its output is identical: checked
+    against the existing helper on 50,000 random strings.
+- The export of 100,000 items stays a synchronous download of several seconds. A background export would need
+  new storage and was not built.
+
+**Tests.** `test_permission_inventory.py`, 18 tests:
+- the domain functions, over a synthetic inventory of 3 libraries × 40 folders × 25 files;
+- a failed rescan keeps the last results;
+- snapshots, including "never authorises" and "no edit right on a shared group";
+- the routes;
+- PostgreSQL parity between the index and the record.
+
+The browser test is "unique permissions: figures, lazy tree, search and export", in both themes.
+
+**Not verified.**
+- **Nothing was run against the CloudAventa UAT workspaces with a signed-in user.** That needs a signed-in
+  session, which an automated run does not have. Checklist section 19 gives the steps.
+- The nested-group search and paging have been run only against the in-memory provider.
+- **No separate "Excel reporting specification" was found in the repository.** The workbook layout above is
+  ours; send the specification if there is one, and the export will be aligned to it.
+
+**Screenshots** (local, mock tenant, in `docs/reports/renspace-v1/`):
+
+| View | Modern | Classic |
+|---|---|---|
+| Figures, completeness, filters and the tree | `part6c-unique-modern-1-overview.png` | `part6c-unique-classic-1-overview.png` |
+| Filtered to security groups (paged list) | `part6c-unique-modern-2-filtered.png` | `part6c-unique-classic-2-filtered.png` |
+| Side sheet, security group opened in place, owners apart | `part6c-unique-modern-3-sheet-group.png` | `part6c-unique-classic-3-sheet-group.png` |
+
+**Tests (final tree).**
+
+| Suite | Result |
+|---|---|
+| API, full (`pytest`) | **1434 passed, 36 skipped** |
+| PostgreSQL only, in isolation (the four PostgreSQL files and `test_permission_inventory.py`), on `renorys_skiptest` at `0027` | **50 passed, 2 skipped** |
+| Browser, full (`npx playwright test`) | **88 passed, 2 skipped, 0 failed** (13.9 min). `manage-workspace.spec.ts` was run again on the final API code: **8 passed** |
+| Type check (`tsc --noEmit`) | Clean |
+| Design check | The same 2 older findings in `restore-jobs.tsx`; nothing new |
+
+- **One intermittent API test, older than this work:** `test_my_requests.py::test_notifications_follow_module_entitlements`.
+  - It failed once, because a seeded certification was "due in 9 days" by the clock.
+  - It also failed on `4665e6b`, and passed on the final run.
+  - It was not changed.
 
 ## Part 5: final targeted UAT refinements (9 December 2026)
 

@@ -13,21 +13,31 @@
  * - Empty, inaccessible, unresolved and partial results say so in words.
  * - Changing members (Add, Remove, Contact) stays in "Manage members", with its existing rules and
  *   protections; nothing here changes anything.
+ * - Part 6, addendum C: large groups are searched and paged on the server (`memberTotal`), and a
+ *   security group's owners are shown apart from its members, with the existing Contact action
+ *   (`GroupOwners`). Owning a group is not being in it, and neither is access by itself.
  */
 
 import { useEffect, useState } from 'react'
-import { ChevronRight, Loader2, Lock, RefreshCw, User, Users } from 'lucide-react'
+import { ChevronRight, Loader2, Lock, RefreshCw, Search, User, Users } from 'lucide-react'
 
 import { ApiError, getEffectiveMembers, getGroup } from '@/lib/api/client'
 import type { EffectiveMembers, GroupDetail, GroupMember, WorkspaceAccess } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { claimPeople } from '@/components/shared/workspace-access/access-sections'
+import { GroupOwners } from '@/components/shared/group-owners'
 
 /** Deepest nesting shown in place; deeper groups say so instead of reading on. */
 const MAX_DEPTH = 6
+
+/** Members read per page; a bigger group is searched and paged on the server. */
+const MEMBER_PAGE = 100
+/** Show the search box from this many direct members. */
+const SEARCH_FROM = 15
 
 function why(cause: unknown): { text: string; kind: 'inaccessible' | 'unresolved' } {
   if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) {
@@ -60,19 +70,47 @@ export function GroupTree({
   const [group, setGroup] = useState<GroupDetail | null>(null)
   const [failed, setFailed] = useState<ReturnType<typeof why> | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const [query, setQuery] = useState('')
+  const [q, setQ] = useState('')
+  const [offset, setOffset] = useState(0)
+  const [paging, setPaging] = useState(false)
+  const [showOwners, setShowOwners] = useState(false)
+
+  // Another group in the same place: start again.
+  useEffect(() => {
+    setGroup(null)
+    setQuery('')
+    setQ('')
+    setOffset(0)
+  }, [groupRef])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQ(query.trim())
+      setOffset(0)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [query])
 
   useEffect(() => {
     const controller = new AbortController()
-    setGroup(null)
     setFailed(null)
-    getGroup(workspaceId, groupRef, controller.signal, via.length ? via : undefined)
+    setPaging(true)
+    getGroup(workspaceId, groupRef, controller.signal, via.length ? via : undefined, undefined, {
+      q: q || undefined,
+      offset,
+      limit: MEMBER_PAGE,
+    })
       .then(setGroup)
       .catch((cause) => {
         if (!controller.signal.aborted) setFailed(why(cause))
       })
+      .finally(() => {
+        if (!controller.signal.aborted) setPaging(false)
+      })
     return () => controller.abort()
     // `via` is a fresh array on each render of the parent: its contents are what matter.
-  }, [workspaceId, groupRef, via.join('|'), attempt])
+  }, [workspaceId, groupRef, via.join('|'), attempt, q, offset])
 
   if (failed) {
     return (
@@ -103,16 +141,50 @@ export function GroupTree({
   const nested = group.members.filter((m) => m.kind === 'group' && !m.claim)
   const people = group.members.filter((m) => m.kind === 'user')
   const owners = group.owners ?? []
+  const total = group.memberTotal ?? group.members.length
+  const searchable = Boolean(q) || total >= SEARCH_FROM
+  const directory = !groupRef.startsWith('sitegroup:')
   return (
     <div className="flex flex-col gap-1 py-1" data-testid="group-tree" data-group={groupRef}>
       <p className="px-3 text-xs text-muted-foreground" data-testid="group-tree-summary">
-        {group.source} · {plural(group.members.length, 'direct member')}
+        {group.source} · {q ? `${plural(total, 'direct member')} matching` : plural(total, 'direct member')}
         {nested.length > 0 && ` · ${plural(nested.length, 'nested group')}`}
-        {owners.length > 0 && ` · group owners (not members): ${owners.map((o) => o.displayName).join(', ')}`}
       </p>
+      {directory && (owners.length > 0 || group.ownersStatus) && (
+        <div className="px-3">
+          <Button
+            size="xs"
+            variant="ghost"
+            aria-expanded={showOwners}
+            onClick={() => setShowOwners((v) => !v)}
+            data-testid="group-tree-owners-toggle"
+          >
+            <ChevronRight className={cn('transition-transform', showOwners && 'rotate-90')} aria-hidden />
+            {owners.length > 0 ? `Group owners · ${owners.length}` : 'Group owners'}
+            <span className="text-muted-foreground">(own the group; not members)</span>
+          </Button>
+          {showOwners && (
+            <div className="py-1" data-testid="group-tree-owners">
+              <GroupOwners group={group} />
+            </div>
+          )}
+        </div>
+      )}
+      {searchable && (
+        <div className="relative mx-3 max-w-xs">
+          <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search members"
+            aria-label={`Search members of ${group.displayName}`}
+            className="h-7 pl-7 text-xs"
+          />
+        </div>
+      )}
       {group.members.length === 0 ? (
         <p className="px-3 text-xs text-muted-foreground" data-testid="group-tree-empty">
-          Nobody is in this group.
+          {q ? 'No member matches.' : 'Nobody is in this group.'}
         </p>
       ) : (
         <ul className="flex flex-col">
@@ -128,7 +200,20 @@ export function GroupTree({
           ))}
         </ul>
       )}
-      {!groupRef.startsWith('sitegroup:') && (nested.length > 0 || people.length > 0) && (
+      {total > MEMBER_PAGE && (
+        <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground" data-testid="group-tree-pager">
+          <span>
+            {offset + 1}–{offset + group.members.length} of {total}
+          </span>
+          <Button size="xs" variant="ghost" disabled={offset === 0 || paging} onClick={() => setOffset(Math.max(0, offset - MEMBER_PAGE))}>
+            Previous
+          </Button>
+          <Button size="xs" variant="ghost" disabled={offset + MEMBER_PAGE >= total || paging} onClick={() => setOffset(offset + MEMBER_PAGE)}>
+            Next
+          </Button>
+        </div>
+      )}
+      {directory && (nested.length > 0 || people.length > 0) && (
         <Everyone workspaceId={workspaceId} groupRef={groupRef} via={via} direct={people.length} />
       )}
     </div>
@@ -251,7 +336,8 @@ function Name({ m, label }: { m: GroupMember; label: string | null }) {
   )
 }
 
-/** Read-only: every user in an Entra group, through its nested groups, asked for only when wanted. */
+/** Read-only: every user in an Entra group, through its nested groups, asked for only when wanted.
+ *  Searched and paged on the server for a big group (addendum C). */
 function Everyone({
   workspaceId,
   groupRef,
@@ -263,22 +349,42 @@ function Everyone({
   via: readonly string[]
   direct: number
 }) {
-  const [state, setState] = useState<'idle' | 'loading' | EffectiveMembers | { error: string }>('idle')
+  const [wanted, setWanted] = useState(false)
+  const [state, setState] = useState<'loading' | EffectiveMembers | { error: string } | null>(null)
+  const [query, setQuery] = useState('')
+  const [q, setQ] = useState('')
+  const [offset, setOffset] = useState(0)
 
-  async function load() {
-    setState('loading')
-    try {
-      setState(await getEffectiveMembers(workspaceId, groupRef, via.length ? via : undefined))
-    } catch (cause) {
-      setState({ error: why(cause).text })
-    }
-  }
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQ(query.trim())
+      setOffset(0)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [query])
 
-  if (state === 'idle' || state === 'loading') {
+  useEffect(() => {
+    if (!wanted) return
+    const controller = new AbortController()
+    setState((prev) => (prev && prev !== 'loading' && !('error' in prev) ? prev : 'loading'))
+    getEffectiveMembers(workspaceId, groupRef, via.length ? via : undefined, controller.signal, {
+      q: q || undefined,
+      offset,
+      limit: MEMBER_PAGE,
+    })
+      .then(setState)
+      .catch((cause) => {
+        if (!controller.signal.aborted) setState({ error: why(cause).text })
+      })
+    return () => controller.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, workspaceId, groupRef, via.join('|'), q, offset])
+
+  if (!wanted || state === null || state === 'loading') {
     return (
       <div className="px-3">
-        <Button size="xs" variant="ghost" onClick={load} disabled={state === 'loading'}>
-          {state === 'loading' && <Loader2 className="animate-spin" aria-hidden />}
+        <Button size="xs" variant="ghost" onClick={() => setWanted(true)} disabled={wanted}>
+          {wanted && <Loader2 className="animate-spin" aria-hidden />}
           Show everyone, through nested groups
         </Button>
       </div>
@@ -287,12 +393,26 @@ function Everyone({
   if ('error' in state) {
     return <p className="px-3 text-xs text-muted-foreground">Not resolved: {state.error}</p>
   }
+  const total = state.memberTotal ?? state.members.length
   return (
     <div className="flex flex-col gap-1 px-3" data-testid="group-tree-everyone">
       <p className="text-xs text-muted-foreground">
-        {plural(direct, 'direct person', 'direct people')} · {plural(state.members.length, 'person', 'people')} in all
+        {plural(direct, 'direct person', 'direct people')} · {plural(total, 'person', 'people')}{' '}
+        {q ? 'matching' : 'in all'}
         {state.truncated && ' (partial: more than could be listed)'}
       </p>
+      {(q || total >= SEARCH_FROM) && (
+        <div className="relative max-w-xs">
+          <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search everyone"
+            aria-label="Search everyone through nested groups"
+            className="h-7 pl-7 text-xs"
+          />
+        </div>
+      )}
       <ul className="flex flex-col">
         {state.members.map((m) => (
           <li key={m.id} className="flex items-center gap-2 py-0.5 text-sm">
@@ -303,6 +423,19 @@ function Everyone({
           </li>
         ))}
       </ul>
+      {total > MEMBER_PAGE && (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>
+            {offset + 1}–{offset + state.members.length} of {total}
+          </span>
+          <Button size="xs" variant="ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - MEMBER_PAGE))}>
+            Previous
+          </Button>
+          <Button size="xs" variant="ghost" disabled={offset + MEMBER_PAGE >= total} onClick={() => setOffset(offset + MEMBER_PAGE)}>
+            Next
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

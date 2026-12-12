@@ -3768,6 +3768,91 @@ All other requirements in the consolidated master specification remain unchanged
 >
 > Manual and scheduled recertification would share one rule set. Enforcement and approval gates are unchanged.
 
+#### Part 6 addendum C — AD Groups and Scalable Unique Permissions (received 12 December 2026)
+
+Saved verbatim.
+
+##### Additional clarification — AD Groups and Scalable Unique Permissions
+
+This requirement supplements the previously agreed permission display refinement and Excel reporting specification.
+
+###### 1. Preserve genuine AD group visibility
+
+Do not remove or flatten genuine Entra ID / AD security groups as part of the visual deduplication exercise.
+
+Whenever an AD security group appears within site-level permissions, SharePoint groups, library permissions, folder permissions, document permissions or recertification:
+
+- Make the group directly clickable.
+- Display its members and owners through the existing group inspection components.
+- Clearly distinguish group ownership from group membership and effective workspace access.
+- Allow nested AD groups to be expanded recursively within the same interface.
+- Preserve direct and indirect membership information and the complete access source.
+- Retain the existing Contact Group Owner functionality.
+- Support search and pagination for large groups.
+- Clearly identify unresolved, inaccessible or partially resolved membership.
+
+Only suppress redundant Microsoft 365 system membership headings where the underlying permission information remains fully represented.
+
+Do not remove genuine nested group relationships.
+
+Do not automatically grant Business Owners permission to modify shared AD security groups.
+
+###### 2. Preserve the existing Unique Permissions interface
+
+I am satisfied with the existing Unique Permissions display. Do not replace or substantially redesign it.
+
+Enhance it to support workspaces containing large numbers of unique permissions at library, folder, document and item level.
+
+Provide:
+
+- Compact permission statistics.
+- Last successful scan date and completeness status.
+- The existing detailed permission display with search, filtering and pagination.
+- An expandable library and folder hierarchy where this helps navigate large permission inventories.
+- Detailed Excel export.
+- A separate background permission scan action.
+
+Retain the existing permission management controls and design system.
+
+The hierarchical view should show only objects with unique permissions or branches leading to such objects.
+
+Do not load the complete folder hierarchy or all document-level permissions during initial workspace loading.
+
+###### 3. Performance and throttling
+
+Reuse the existing permission inventory, group-resolution services and background scanning architecture.
+
+Implement on-demand expansion, indexed queries, server-side pagination and reusable group membership snapshots.
+
+Where the same AD group is assigned to multiple resources, reuse its membership information rather than repeatedly querying Microsoft Graph.
+
+Prevent excessive recursive requests, duplicate processing and uncontrolled concurrency.
+
+Apply appropriate throttling handling, retry policies and circular membership protection.
+
+Generate Excel exports from stored permission information without automatically initiating a new Microsoft 365 scan.
+
+Clearly identify the age and completeness of permission and membership data.
+
+Do not use cached reporting information to authorise live access.
+
+###### 4. Scope and validation
+
+Apply these improvements consistently to Manage Workspaces, Unique Permissions, existing access reviews and forthcoming automated recertification.
+
+Test functionality using the existing CloudAventa UAT workspaces.
+
+Use synthetic enterprise-scale datasets separately to validate complex nested groups, large libraries and substantial granular permission inventories.
+
+Do not repeat completed performance optimisation unnecessarily or introduce a new permission engine.
+
+Production must remain untouched. Technical ownership enforcement must remain OFF.
+
+All previously agreed lifecycle requirements and approval gates remain unchanged.
+
+> **Note (12 December 2026).** No separate "Excel reporting specification" exists in this specification or the
+> repository; the export is built to section 3 of this addendum (stored data only, age and completeness shown).
+
 > **Status after Part 6, Phase 1 (12 December 2026): Implemented — Pending UAT Acceptance.** Not
 > production-ready. Phase 1 (section B) and the addendum A display correction only; Phases 2–5 (section D, which
 > now includes addendum B) await approval and have no code. Technical ownership enforcement is OFF; no live

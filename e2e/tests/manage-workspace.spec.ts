@@ -233,3 +233,51 @@ for (const theme of ['modern', 'classic']) {
     await expect(access.getByTestId('group-tree')).toHaveCount(1)
   })
 }
+
+/**
+ * Part 6, addendum C: Unique Permissions read from the stored inventory: figures, the date and
+ * completeness of the last successful scan, a tree read one level at a time, search and filters over
+ * a server-paged list, the existing side sheet, and an Excel export that starts no scan. Both themes.
+ */
+for (const theme of ['modern', 'classic']) {
+  test(`unique permissions: figures, lazy tree, search and export (${theme})`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
+    await openManage(page)
+    await page.getByRole('button', { name: new RegExp(`^${CEDAR}`) }).first().click()
+    await expect(page.getByRole('heading', { level: 2, name: CEDAR })).toBeVisible()
+    const panel = page.getByTestId('unique-permissions')
+
+    await panel.getByRole('button', { name: /^(Scan|Scan again)$/ }).click()
+    await expect(panel.getByTestId('inventory-freshness')).toContainText('Complete', { timeout: 30_000 })
+    await expect(panel.getByTestId('inventory-freshness')).toContainText('Last successful scan')
+    await expect(panel.getByTestId('permission-stats')).toContainText('Unique items')
+
+    // The only library opens by itself; its folder is read only then, and opens the side sheet.
+    const tree = panel.getByRole('list', { name: 'Items with their own permissions' })
+    await expect(tree.getByRole('button', { name: /Deal Room/ })).toBeVisible()
+    await tree.getByRole('button', { name: /Deal Room/ }).click()
+    const sheet = page.getByRole('dialog', { name: /Permissions for this item|Deal Room/ })
+    await expect(sheet).toContainText('Legal Reviewers')
+    // A security group opens in place, as on the site.
+    await sheet.getByRole('button', { name: /Show who is in Legal Reviewers/ }).first().click()
+    await expect(sheet.locator('[data-testid^="group-tree"]').first()).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // Search and filters page on the server.
+    await panel.getByLabel('Who has access').selectOption('security group')
+    const results = panel.getByTestId('permission-results')
+    await expect(results).toContainText('Deal Room')
+    await expect(results).toContainText('1–1 of 1')
+    await panel.getByLabel('Search unique permissions').fill('no such thing anywhere')
+    await expect(results).toContainText('Nothing matches.')
+    await panel.getByLabel('Search unique permissions').fill('')
+    await panel.getByLabel('Who has access').selectOption('')
+    await expect(tree).toBeVisible()
+
+    // Export: a workbook from the stored results, no new scan.
+    const download = page.waitForEvent('download')
+    await panel.getByRole('button', { name: 'Export to Excel' }).click()
+    expect((await download).suggestedFilename()).toMatch(/\.xlsx$/)
+    await expect(panel.getByRole('button', { name: 'Scan again' })).toBeEnabled()
+  })
+}
