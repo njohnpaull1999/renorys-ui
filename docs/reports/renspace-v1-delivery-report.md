@@ -757,6 +757,13 @@ The browser test is "unique permissions: figures, lazy tree, search and export",
 - **No separate "Excel reporting specification" was found in the repository.** The workbook layout above is
   ours; send the specification if there is one, and the export will be aligned to it.
 
+**UAT deployment.** `deploy/uat/deploy-uat-image.sh 8e508db`, image only:
+- API `--0000027` and web `--0000025`, both Healthy at 100% of traffic.
+- `/health` is ok.
+- The new routes return 401 without a sign-in.
+- Settings, secrets and scale are unchanged; enforcement is OFF; the cap is 500. No migration was run.
+- Rollback: `deploy/uat/deploy-uat-image.sh cf9de04`.
+
 **Screenshots** (local, mock tenant, in `docs/reports/renspace-v1/`):
 
 | View | Modern | Classic |

@@ -7894,7 +7894,14 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - no consent or permission requested;
   - no Microsoft 365 change;
   - nothing run on the CloudAventa UAT workspaces with a signed-in user.
-- **Commit and deployment:** {{DEPLOY}}
+- **Commit and deployment:**
+  - Committed `8e508db` locally (the never-commit files excluded).
+  - Deployed to UAT with `deploy/uat/deploy-uat-image.sh 8e508db`, image only: no secret read, no setting changed, no migration. ACR runs `db4u` and `db4v` succeeded.
+  - API `--0000026` → `--0000027` and web `--0000024` → `--0000025`, both Healthy at 100% of traffic.
+  - Verified: `/health` ok with `databaseReady: true`; the new `permission-scan/overview` and `/export` return 401 without a sign-in, with `Server-Timing`; the web returns 200 (22.8 s on the first, cold request, then under 0.1 s).
+  - Unchanged: 35 settings and 4 secrets, no `RENORYS_OWNERSHIP_MODEL` (enforcement OFF), no `PERMISSION_SCAN_MAX_DETAILED` (cap 500), min replicas 0, max 1.
+  - Rollback: `deploy/uat/deploy-uat-image.sh cf9de04`.
+  - Not pushed, not merged; production not touched.
 
 ### 2026-12-12 · N6 detailed cost assessment (read only)
 
