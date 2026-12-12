@@ -9,9 +9,11 @@
  * - Groups get Edit or Read on the document library. Microsoft 365 groups
  *   can't contain groups, so this is the only way a group gets in.
  *
- * Clicking a group's name (or its Members button) opens `GroupMembersDialog`,
- * which shows who is in it (and, for an Entra group, who owns it) and, where
- * the rules allow, edits its members.
+ * RENORYS's Business Owners (from RENORYS's own record) are listed apart from
+ * the Microsoft 365 permissions, shown as they actually are (Part 6, addendum A).
+ * Selecting a group's row expands its membership in place (`GroupTree`); its
+ * "Manage" button opens `GroupMembersDialog`, which adds, removes and contacts
+ * members under its rules, as before.
  *
  * Changes take effect immediately; nothing is staged. The service enforces
  * owner-only changes, POL-003 minimum owners and the sharing policy. The
@@ -20,7 +22,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Loader2, Lock, ShieldAlert, UserMinus, UserPlus, Users } from 'lucide-react'
+import { ChevronRight, Loader2, Lock, ShieldAlert, UserMinus, UserPlus, Users } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import {
@@ -36,7 +38,8 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { GroupMembersDialog } from '@/components/classic/workspace/group-members-dialog'
-import { GroupNameButton, useEnhancedGroupView } from '@/components/shared/group-name-button'
+import { ACCESS_SECTIONS, businessOwnerRows, isTechnical } from '@/components/shared/workspace-access/access-sections'
+import { GroupTree } from '@/components/shared/workspace-access/group-tree'
 import { PrincipalIcon, PrincipalPicker } from '@/components/classic/workspace/principal-picker'
 import { OwnershipSummary } from '@/components/shared/renspace/ownership-summary'
 import { WorkspaceGuestAccess } from '@/components/shared/renspace/workspace-guest-access'
@@ -47,18 +50,10 @@ const ROLE_HINT: Record<AccessRole, string> = {
   Member: 'Can edit content',
   Edit: 'Can edit files in the library',
   Read: 'Can view files in the library',
+  'Full control': 'SharePoint Full Control: manage the site, its permissions and its groups',
 }
 
-/** Native ownership held by a technical ownership identity: the deployment's, not an owner's to change. */
-const isTechnical = (e: AccessEntry) => e.source.startsWith('Technical owner')
 
-const SECTIONS: { title: string; match: (e: AccessEntry) => boolean }[] = [
-  { title: 'Business Owners', match: (e) => e.role === 'Owner' && !isTechnical(e) },
-  { title: 'Technical ownership', match: isTechnical },
-  { title: 'Members', match: (e) => e.role === 'Member' && !isTechnical(e) },
-  { title: 'Groups and people with library access', match: (e) => e.revocable && (e.role === 'Edit' || e.role === 'Read') },
-  { title: 'SharePoint site groups', match: (e) => !e.revocable && !isTechnical(e) },
-]
 
 function message(cause: unknown, fallback: string) {
   return cause instanceof ApiError ? cause.message : fallback
@@ -79,8 +74,15 @@ export function WorkspaceAccessPanel({
   const [busy, setBusy] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [openGroup, setOpenGroup] = useState<{ ref: string; name: string } | null>(null)
-  /** Clickable group names (the "Enhanced group view" setting). */
-  const enhanced = useEnhancedGroupView()
+  /** Groups expanded in place, by entry key. */
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const toggle = (key: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -191,13 +193,15 @@ export function WorkspaceAccessPanel({
         />
       )}
 
-      {SECTIONS.map(({ title, match }) => {
+      <ClassicBusinessOwners access={access} />
+
+      {ACCESS_SECTIONS.map(({ key: section, title, hint, match }) => {
         const entries = access.entries.filter(match)
         if (entries.length === 0) return null
         return (
-          <section key={title} className="flex flex-col gap-2">
+          <section key={section} className="flex flex-col gap-2" data-testid={`access-section-${section}`}>
             <h4 className="text-xs font-medium text-muted-foreground">
-              {title} · {entries.length}
+              {title} · {entries.length} <span className="font-normal">— {hint}</span>
             </h4>
             <ul className="divide-y divide-border rounded-lg border border-border">
               {entries.map((entry) => {
@@ -205,17 +209,29 @@ export function WorkspaceAccessPanel({
                 const key = `${p.id}-${entry.source}`
                 const blocked = blockedReason(entry)
                 const isBusy = busy === p.id
+                const isOpen = expanded.has(key)
                 return (
-                  <li key={key} className="flex flex-wrap items-center gap-3 px-3 py-2.5" data-testid="access-entry">
+                  <li key={key} className="flex flex-col" data-testid="access-entry">
+                  <div className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+                    {p.kind === 'group' && (
+                      <button
+                        type="button"
+                        className="text-muted-foreground"
+                        aria-expanded={isOpen}
+                        aria-label={`${isOpen ? 'Hide' : 'Show'} who is in ${p.displayName}`}
+                        onClick={() => toggle(key)}
+                        data-testid="access-group-toggle"
+                      >
+                        <ChevronRight className={isOpen ? 'size-4 rotate-90' : 'size-4'} aria-hidden />
+                      </button>
+                    )}
                     <PrincipalIcon kind={p.kind} />
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="flex items-center gap-2 truncate text-sm font-medium text-foreground">
-                        {enhanced && p.kind === 'group' ? (
-                          <GroupNameButton
-                            name={p.displayName}
-                            sharePoint={p.id.startsWith('sitegroup:')}
-                            onOpen={() => setOpenGroup({ ref: p.id, name: p.displayName })}
-                          />
+                        {p.kind === 'group' ? (
+                          <button type="button" className="truncate text-left hover:underline" onClick={() => toggle(key)}>
+                            {p.displayName}
+                          </button>
                         ) : (
                           p.displayName
                         )}
@@ -232,10 +248,10 @@ export function WorkspaceAccessPanel({
                         size="sm"
                         variant="ghost"
                         onClick={() => setOpenGroup({ ref: p.id, name: p.displayName })}
-                        aria-label={`Members of ${p.displayName}`}
+                        aria-label={`Manage members of ${p.displayName}`}
                       >
                         <Users aria-hidden />
-                        Members
+                        Manage
                       </Button>
                     )}
                     <Badge variant="secondary" title={ROLE_HINT[entry.role]}>
@@ -265,6 +281,12 @@ export function WorkspaceAccessPanel({
                           Revoke
                         </Button>
                       ))}
+                  </div>
+                  {p.kind === 'group' && isOpen && (
+                    <div className="border-t border-border bg-muted/30">
+                      <GroupTree workspaceId={access.workspaceId} groupRef={p.id} access={access} />
+                    </div>
+                  )}
                   </li>
                 )
               })}
@@ -291,6 +313,34 @@ export function WorkspaceAccessPanel({
   )
 }
 
+
+/** RENORYS's Business Owners, apart from the Microsoft 365 permissions (Part 6, addendum A). */
+function ClassicBusinessOwners({ access }: { access: WorkspaceAccess }) {
+  const rows = businessOwnerRows(access)
+  if (rows.length === 0) return null
+  return (
+    <section className="flex flex-col gap-2" data-testid="access-section-business-owners">
+      <h4 className="text-xs font-medium text-muted-foreground">
+        RENORYS Business Owners · {rows.length}{' '}
+        <span className="font-normal">— accountable in RENORYS; not a Microsoft 365 permission</span>
+      </h4>
+      <ul className="divide-y divide-border rounded-lg border border-border">
+        {rows.map((r) => (
+          <li key={r.upn} className="flex flex-wrap items-center gap-3 px-3 py-2.5" data-testid="business-owner">
+            <PrincipalIcon kind="user" />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm font-medium text-foreground">{r.displayName}</span>
+              <span className="truncate text-xs text-muted-foreground">
+                {r.upn} · {r.holds}
+              </span>
+            </div>
+            <Badge variant="secondary">{r.position} Business Owner</Badge>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 function AddAccess({
   access,

@@ -53,6 +53,7 @@ import {
   shortUpn,
   useLoad,
 } from '@/components/shared/governance/kit-page'
+import { AccessOverview } from '@/components/shared/workspace-access/access-overview'
 
 type Tab = 'Due' | 'Reviewed' | 'all'
 
@@ -157,6 +158,7 @@ export function SignOffDialog({
             </ul>
           </div>
         )}
+        {workspaceId && <WhoHasAccess workspaceId={workspaceId} />}
         <fieldset className="flex flex-col gap-2" data-testid="review-scope">
           <legend className="mb-1 text-xs font-medium text-foreground">
             What you are reviewing. A decision is needed on each.
@@ -616,5 +618,29 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
         reload()
       }} />
     </GovernancePage>
+  )
+}
+
+/**
+ * Who has access, for the reviewer to look through while deciding (Part 6, addendum A, section 5):
+ * read only when opened, each group expandable in place.
+ */
+function WhoHasAccess({ workspaceId }: { workspaceId: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details
+      className="rounded-md border border-border px-3 py-2"
+      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+      data-testid="review-who-has-access"
+    >
+      <summary className="cursor-pointer text-xs font-medium text-foreground">
+        Who has access: Business Owners, members, visitors, groups and their members
+      </summary>
+      {open && (
+        <div className="mt-2">
+          <AccessOverview workspaceId={workspaceId} />
+        </div>
+      )}
+    </details>
   )
 }

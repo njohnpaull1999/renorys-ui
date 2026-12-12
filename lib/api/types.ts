@@ -536,7 +536,8 @@ export interface MigrationJob {
 export type PrincipalKind = 'user' | 'group'
 /** People are owners or members of the workspace's Microsoft 365 group;
  *  groups get Edit or Read on its document library. */
-export type AccessRole = 'Owner' | 'Member' | 'Edit' | 'Read'
+/** `Full control` is read only: SharePoint's Full Control (the Owners site group); never offered as a role to give. */
+export type AccessRole = 'Owner' | 'Member' | 'Edit' | 'Read' | 'Full control'
 
 export interface DirectoryPrincipal {
   id: string
@@ -568,6 +569,11 @@ export interface WorkspaceAccess {
   minimumOwners: number
   roles: Record<PrincipalKind, AccessRole[]>
   externalSharing: ExternalSharing
+  /**
+   * RENORYS's Business Owners from its own record, not from Microsoft 365 ownership: the first is the
+   * Primary Business Owner. Absent from older APIs.
+   */
+  businessOwners?: { upn: string; position: 'Primary' | 'Secondary' }[]
 }
 
 // --- group members ------------------------------------------------------------
@@ -587,6 +593,8 @@ export interface GroupMember {
   groupType?: string | null
   /** Nested Entra groups: direct member count, when the directory reports it. */
   memberCount?: number | null
+  /** Inside a site group: the workspace's own Microsoft 365 group claim, whose people are its owners or members. */
+  claim?: 'owners' | 'members' | null
 }
 
 /** Read-only: every user in a group, through its nested groups. */

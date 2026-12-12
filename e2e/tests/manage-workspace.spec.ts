@@ -189,3 +189,47 @@ test.describe('manage workspace', () => {
     expect(calls.some((c) => c.startsWith('DELETE '))).toBe(true)
   })
 })
+
+/**
+ * People and groups, read only: RENORYS Business Owners apart from Microsoft 365
+ * owners, the SharePoint groups at their real level, and groups opened in place
+ * (nested claims, System Account protected). Both themes. Changes nothing.
+ */
+for (const theme of ['modern', 'classic']) {
+  test(`people and groups show business owners and open groups in place (${theme})`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
+    await openManage(page)
+    await page.getByRole('button', { name: new RegExp(`^${CEDAR}`) }).first().click()
+    await expect(page.getByRole('heading', { level: 2, name: CEDAR })).toBeVisible()
+    const access = page.getByTestId('workspace-access')
+
+    const owners = access.getByTestId('business-owner')
+    await expect(owners).toHaveCount(2)
+    await expect(owners.nth(0)).toContainText('Primary Business Owner')
+    await expect(owners.nth(1)).toContainText('Secondary Business Owner')
+
+    await expect(access).toContainText('Full control')
+
+    // The SharePoint Owners group, opened in place: no dialog, no tabs.
+    await access.getByRole('button', { name: /Show who is in .* Owners$/ }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    const tree = access.getByTestId('group-tree').first()
+    await expect(tree.getByTestId('group-tree-summary')).toContainText('4 direct members')
+    const system = tree.getByTestId('group-tree-member').filter({ hasText: 'System Account' })
+    await expect(system.getByLabel(/^Protected:/)).toBeVisible()
+
+    // Its Microsoft 365 owners claim resolves to the people behind it.
+    await tree.getByRole('button', { name: /Owners/ }).first().click()
+    const claim = tree.getByTestId('group-tree-claim').first()
+    await expect(claim).toContainText('Eleanor Vance')
+    await expect(claim).toContainText('James Whitfield')
+
+    // Visitors, in place, at Read.
+    await access.getByRole('button', { name: /Show who is in .* Visitors$/ }).click()
+    await expect(access.getByTestId('group-tree')).toHaveCount(2)
+    await expect(access.getByTestId('group-tree').nth(1)).toContainText('Tom Beckett')
+
+    await access.getByRole('button', { name: /Hide who is in .* Owners$/ }).click()
+    await expect(access.getByTestId('group-tree')).toHaveCount(1)
+  })
+}

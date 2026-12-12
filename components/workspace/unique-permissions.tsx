@@ -38,8 +38,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { GroupMembersDialog } from '@/components/workspace/group-members-dialog'
-import { GroupNameButton } from '@/components/shared/group-name-button'
+import { GroupTree } from '@/components/shared/workspace-access/group-tree'
 import { displayText } from '@/lib/branding'
 
 const POLL_MS = 3000
@@ -210,14 +209,21 @@ const CHANGE_VIEW: Record<GrantChange['change'], { tone: Tone; label: string }> 
   changed: { tone: 'info', label: 'Changed' },
 }
 
-function GrantName({ grant, onOpenGroup }: { grant: PermissionGrant; onOpenGroup: (g: PermissionGrant) => void }) {
+/** A grant's name; a group's name expands its membership in place, under the row (Part 6, addendum A). */
+function GrantName({ grant, open, onToggle }: { grant: PermissionGrant; open: boolean; onToggle: () => void }) {
   if (grant.groupRef) {
     return (
-      <GroupNameButton
-        name={grant.displayName}
-        sharePoint={grant.kind === 'SharePoint group'}
-        onOpen={() => onOpenGroup(grant)}
-      />
+      <button
+        type="button"
+        className="flex items-center gap-1 truncate text-left font-medium text-foreground hover:underline"
+        aria-expanded={open}
+        aria-label={`${open ? 'Hide' : 'Show'} who is in ${grant.displayName}`}
+        onClick={onToggle}
+        data-testid="grant-group-toggle"
+      >
+        <ChevronRight className={open ? 'size-3.5 shrink-0 rotate-90' : 'size-3.5 shrink-0'} aria-hidden />
+        {grant.displayName}
+      </button>
     )
   }
   return <span className="truncate font-medium text-foreground">{grant.displayName}</span>
@@ -233,8 +239,15 @@ function ScopeSheet({
   onClose: () => void
 }) {
   const Icon = scope ? ConceptIcon[scope.kind] : null
-  const [openGroup, setOpenGroup] = useState<PermissionGrant | null>(null)
-  const onOpenGroup = setOpenGroup
+  /** Groups expanded in place, by list and grant key. */
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set())
+  const toggle = (key: string) =>
+    setOpenGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   return (
     <Sheet open={scope !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" className="w-full gap-0 sm:max-w-lg" aria-label="Permissions for this item">
@@ -274,22 +287,32 @@ function ScopeSheet({
                   </p>
                 ) : (
                   <ul className="divide-y divide-border rounded-lg border border-border">
-                    {scope.changes.map((c) => (
-                      <li key={`${c.change}-${c.grant.key}`} className="flex items-center gap-3 px-3 py-2 text-sm">
-                        <ToneBadge tone={CHANGE_VIEW[c.change].tone} className="w-20 shrink-0">
-                          {CHANGE_VIEW[c.change].label}
-                        </ToneBadge>
-                        <div className="flex min-w-0 flex-1 flex-col">
-                          <GrantName grant={c.grant} onOpenGroup={onOpenGroup} />
-                          <span className="truncate text-xs text-muted-foreground">{c.grant.kind}</span>
-                        </div>
-                        <span className="shrink-0 text-xs text-muted-foreground">
-                          {c.change === 'changed'
-                            ? `${c.previousRoles.join(', ')} → ${c.grant.roles.join(', ')}`
-                            : c.grant.roles.join(', ')}
-                        </span>
-                      </li>
-                    ))}
+                    {scope.changes.map((c) => {
+                      const k = `change:${c.change}-${c.grant.key}`
+                      return (
+                        <li key={k} className="flex flex-col text-sm">
+                          <div className="flex items-center gap-3 px-3 py-2">
+                            <ToneBadge tone={CHANGE_VIEW[c.change].tone} className="w-20 shrink-0">
+                              {CHANGE_VIEW[c.change].label}
+                            </ToneBadge>
+                            <div className="flex min-w-0 flex-1 flex-col">
+                              <GrantName grant={c.grant} open={openGroups.has(k)} onToggle={() => toggle(k)} />
+                              <span className="truncate text-xs text-muted-foreground">{c.grant.kind}</span>
+                            </div>
+                            <span className="shrink-0 text-xs text-muted-foreground">
+                              {c.change === 'changed'
+                                ? `${c.previousRoles.join(', ')} → ${c.grant.roles.join(', ')}`
+                                : c.grant.roles.join(', ')}
+                            </span>
+                          </div>
+                          {c.grant.groupRef && openGroups.has(k) && (
+                            <div className="border-t border-border bg-muted/20">
+                              <GroupTree workspaceId={workspaceId} groupRef={c.grant.groupRef} />
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
               </section>
@@ -297,29 +320,32 @@ function ScopeSheet({
               <section className="flex flex-col gap-2">
                 <h4 className="text-sm font-medium text-foreground">Everyone with access here · {scope.grants.length}</h4>
                 <ul className="divide-y divide-border rounded-lg border border-border">
-                  {scope.grants.map((g) => (
-                    <li key={g.key} className="flex items-center gap-3 px-3 py-2 text-sm">
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <GrantName grant={g} onOpenGroup={onOpenGroup} />
-                        <span className="truncate text-xs text-muted-foreground">
-                          {[g.kind, g.email].filter(Boolean).join(' · ')}
-                        </span>
-                      </div>
-                      <Badge variant="secondary">{g.roles.join(', ')}</Badge>
-                    </li>
-                  ))}
+                  {scope.grants.map((g) => {
+                    const k = `grant:${g.key}`
+                    return (
+                      <li key={k} className="flex flex-col text-sm">
+                        <div className="flex items-center gap-3 px-3 py-2">
+                          <div className="flex min-w-0 flex-1 flex-col">
+                            <GrantName grant={g} open={openGroups.has(k)} onToggle={() => toggle(k)} />
+                            <span className="truncate text-xs text-muted-foreground">
+                              {[g.kind, g.email].filter(Boolean).join(' · ')}
+                            </span>
+                          </div>
+                          <Badge variant="secondary">{g.roles.join(', ')}</Badge>
+                        </div>
+                        {g.groupRef && openGroups.has(k) && (
+                          <div className="border-t border-border bg-muted/20">
+                            <GroupTree workspaceId={workspaceId} groupRef={g.groupRef} />
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
                 </ul>
               </section>
             </div>
           </>
         )}
-        {/* Nested in the sheet so its focus trap hands over to the dialog. */}
-        <GroupMembersDialog
-          workspaceId={workspaceId}
-          groupRef={openGroup?.groupRef ?? null}
-          fallbackName={openGroup?.displayName}
-          onOpenChange={(open) => !open && setOpenGroup(null)}
-        />
       </SheetContent>
     </Sheet>
   )
