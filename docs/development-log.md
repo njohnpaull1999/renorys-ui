@@ -279,6 +279,29 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-12 · Part 6 addendum D: Cloud Aventa's Full Control and break-glass (investigation and proposal, no code)
+
+Instruction: "Unexplained Full Control Assignments and Break-Glass Configuration" (saved verbatim as addendum D). Investigation first, then a proposal; nothing changed. Full account: `docs/design/full-control-investigation-and-break-glass.md`.
+
+- **Finding: three mechanisms, and one mislabel.**
+  - The creator is always the Primary Business Owner: `live-create-flow.tsx` pre-fills `ACTING_USER` and asks only for the secondary owner.
+  - `SITE_COLLECTION_ADMINS` makes a standing site collection admin on every new site (added 2026-10-13; UAT copies production's value).
+  - `GOVERNANCE_ADMINS` is Cloud Aventa in UAT.
+  - The access panel maps a library-root `owner` user row to a revocable "Document library permission · Full control" row, with no check for site administrators or system principals.
+- **Why no code yet:** the addendum says to complete the investigation before proposing remediation, and asks for approval.
+- **Proposed** (R1–R7, D1–D5):
+  - ask for the Primary owner explicitly;
+  - retire standing site collection admin in favour of time-bound break-glass;
+  - show administrators as administrators;
+  - enrolment stops deriving Business Owners from Full Control;
+  - one eligibility rule for tasks, notifications, counters and sign-off;
+  - no hardcoded account in `deploy-uat.sh`;
+  - a separately approved per-workspace clean-up.
+- **Rejected:**
+  - Removing Cloud Aventa now: forbidden by the addendum, and a removal must go through ownership change requests.
+  - Keeping `SITE_COLLECTION_ADMINS` as the recovery mechanism: it is standing, unreviewed and outside the governed model.
+  - Reusing the tenant's Global Administrator emergency-access accounts as workspace recovery accounts: the two should stay separate.
+
 ### 2026-12-12 · Part 6 addendum C: AD groups and scalable Unique Permissions
 
 Instruction: "Additional clarification — AD Groups and Scalable Unique Permissions" (saved verbatim as Part 6 addendum C of the specification). This builds on the existing displays rather than replacing them; there is no new permission engine. Status: **Implemented — Pending UAT Acceptance**. Full account: delivery report P6.15.
@@ -7867,6 +7890,34 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-12 · Part 6 addendum D: Cloud Aventa's Full Control and break-glass (read-only investigation)
+
+**Prompt:** "RENORYS — Unexplained Full Control Assignments and Break-Glass Configuration" (pasted; saved verbatim as addendum D). "Complete the investigation before proposing remediation. Do not remove Cloud Aventa, System Account or any existing permissions… Do not modify production."
+
+- **Identity used:** the Azure CLI's existing sign-in, which is `CloudAventa@CloudAventa.onmicrosoft.com`. Reads only. No token was printed or stored.
+- **Microsoft Graph, reads only:**
+  - `/me` and `/me/memberOf` (Cloud Aventa's roles and groups);
+  - group lookups and the owners and members of the UAT workspace groups;
+  - `auditLogs/directoryAudits` for four workspace groups and for Cloud Aventa as target (30 days);
+  - the members of all 83 `sg-…-Owners` groups;
+  - the "Polaris Workspace API" service principal.
+- **SharePoint:** one read was attempted. It was refused: "App is not allowed to call SPO with user_impersonation scope". No other route was tried and **no consent was requested**.
+- **Azure, reads only:**
+  - UAT API setting names;
+  - the values of three plain (non-secret) settings: `SITE_COLLECTION_ADMINS`, `GOVERNANCE_ADMINS`, `RENORYS_INITIAL_SERVICE_ADMIN`;
+  - a Log Analytics query of UAT API console logs for 4–5 December (no provisioning step details found).
+- **Not read:** secrets, production settings, and the UAT and production databases.
+- **Code:** read only. A code-tracing agent was run, and its key claims were then checked by hand.
+- **Changed:** nothing in code, Microsoft 365, UAT or production.
+- **Documented:**
+  - addendum D in the specification;
+  - `docs/design/full-control-investigation-and-break-glass.md`, with the affected-workspace appendix;
+  - delivery report P6.16 and N10;
+  - register row 34;
+  - checklist N10;
+  - this entry and the decision entry.
+- **Committed locally:** see the commit for this entry.
+
 ### 2026-12-12 · Part 6 addendum C: AD groups and scalable Unique Permissions
 
 **Prompt:** "Additional clarification — AD Groups and Scalable Unique Permissions" (pasted; saved verbatim as addendum C). "Do not repeat completed performance optimisation unnecessarily or introduce a new permission engine. Production must remain untouched. Technical ownership enforcement must remain OFF."

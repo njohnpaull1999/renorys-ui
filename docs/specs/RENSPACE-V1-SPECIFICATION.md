@@ -3853,6 +3853,94 @@ All previously agreed lifecycle requirements and approval gates remain unchanged
 > **Note (12 December 2026).** No separate "Excel reporting specification" exists in this specification or the
 > repository; the export is built to section 3 of this addendum (stored data only, age and completeness shown).
 
+#### Part 6 addendum D — Unexplained Full Control Assignments and Break-Glass Configuration (received 12 December 2026)
+
+During UAT, I have observed that System Account and Cloud Aventa appear across all tested workspaces.
+
+Cloud Aventa is specifically displayed under Additional permission groups and direct assignments as:
+
+Cloud Aventa — Document library permission — Full Control.
+
+I do not understand why this permission has been assigned.
+
+##### 1. Investigate the root cause
+
+Perform a read-only investigation across the existing CloudAventa registered workspace inventory.
+
+Establish:
+
+- Why Cloud Aventa appears across the workspaces.
+- Whether RENORYS explicitly grants this permission during workspace creation, registration, enrolment or permission scanning.
+- Whether it originates from delegated authentication, provisioning or temporary administrative elevation.
+- Whether Cloud Aventa is a site collection administrator.
+- Whether the displayed Full Control is a genuine role assignment, inherited permission, effective administrator access or incorrect permission mapping.
+- Whether any temporary provisioning permissions remain after provisioning completes.
+- The actual identity, principal type and purpose of System Account.
+- Whether this behaviour differs between RENORYS-created and manually registered workspaces.
+
+Review the relevant source code, provisioning logs, Microsoft 365 role assignments and available audit history.
+
+Provide evidence identifying the responsible code path or permission assignment mechanism. Where historical evidence is unavailable, state this explicitly.
+
+Do not assume that Cloud Aventa is a required technical account.
+
+##### 2. Correct the intended ownership architecture
+
+RENORYS must not automatically grant persistent Full Control to the signed-in administrator, Service Administrator or workspace creator.
+
+Maintain two named Business Owners, with business ownership independent of technical Microsoft 365 ownership.
+
+Use appropriately authorised application identities for routine automation wherever supported.
+
+Preserve legitimate Microsoft system principals and required technical ownership.
+
+Do not hardcode Cloud Aventa into the ownership or provisioning model.
+
+##### 3. Break-glass configuration
+
+Provide a proposed configuration within Administration → Workspaces → Ownership & Recovery.
+
+The customer must be able to designate one or more eligible emergency recovery accounts.
+
+These accounts must be distinct from ordinary Business Owners and routine automation identities.
+
+Configured break-glass accounts must not:
+
+- Automatically become Business Owners.
+- Receive ordinary access review tasks.
+- Receive recertification emails.
+- Become routine workspace approvers.
+- Receive unnecessary permanent document library permissions.
+
+They must support controlled emergency recovery when no valid Business Owners remain or normal recovery mechanisms cannot operate.
+
+Validate the technical requirements separately for SharePoint, Microsoft 365 groups and Teams.
+
+##### 4. Access review eligibility
+
+Investigate whether Cloud Aventa receives access review tasks because of its technical permissions, administrative role, workspace creation history or legitimate Business Owner assignment.
+
+Full Control alone must not confer business review authority.
+
+Ensure access review assignments, notifications, counters and sign-off permissions use consistent business governance eligibility rules.
+
+##### 5. Restrictions
+
+Complete the investigation before proposing remediation.
+
+Do not remove Cloud Aventa, System Account or any existing permissions.
+
+Do not create or configure actual break-glass accounts yet.
+
+Do not enable technical ownership enforcement or perform ownership reconciliation.
+
+Do not modify production.
+
+Provide the root cause, affected workspaces, security implications, recommended correction and proposed recovery account configuration for my approval.
+
+> **Response (12 December 2026):** investigation and proposal only, no code or tenant change —
+> [design/full-control-investigation-and-break-glass.md](../design/full-control-investigation-and-break-glass.md).
+
 > **Status after Part 6, Phase 1 (12 December 2026): Implemented — Pending UAT Acceptance.** Not
 > production-ready. Phase 1 (section B) and the addendum A display correction only; Phases 2–5 (section D, which
 > now includes addendum B) await approval and have no code. Technical ownership enforcement is OFF; no live

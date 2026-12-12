@@ -630,6 +630,7 @@ The same workspace (FA-ProjectCedar-CONF, local demo data) in Manage Workspaces 
 | N7 | Apply migration `0026` to UAT (optional now, recommended before any large tenant) | P6.7 |
 | N8 | Approve Phase 2 (foundation, recorded only, no new permission), and the scheduling of addendum B within Phase 3 | P6.8 |
 | N9 | Apply migration `0027` (indexed unique-permission detail) to UAT, then raise `PERMISSION_SCAN_MAX_DETAILED` above 500 | P6.15 |
+| N10 | Addendum D decisions D1–D5: corrections R1–R6, retiring standing site collection admin, the break-glass design, live validation accounts, UAT governance administrator | P6.16 |
 | — | Confirm Nithish's role, scope and origin (read only) | P6.5, checklist 18.7 |
 
 ### P6.14 Still open
@@ -786,6 +787,35 @@ The browser test is "unique permissions: figures, lazy tree, search and export",
   - It failed once, because a seeded certification was "due in 9 days" by the clock.
   - It also failed on `4665e6b`, and passed on the final run.
   - It was not changed.
+
+### P6.16 Cloud Aventa's Full Control and break-glass (addendum D): investigation and proposal only
+
+Full account: [../design/full-control-investigation-and-break-glass.md](../design/full-control-investigation-and-break-glass.md).
+Nothing was changed: no code, no Microsoft 365 permission, no UAT or production setting.
+
+- **Root cause.** Cloud Aventa is not a required account. Three mechanisms put it on workspaces, and a fourth
+  mislabels it:
+  - **The creator is always Primary Business Owner.** The Create flow pre-fills the signed-in person, which
+    makes Cloud Aventa a Microsoft 365 group owner and an owners-group member on the workspaces it created.
+  - **`SITE_COLLECTION_ADMINS`** (added 13 October at your request; UAT copies production's value) makes it a
+    standing site collection administrator on every new site.
+  - **`GOVERNANCE_ADMINS`** is Cloud Aventa in UAT, so it may sign off every review.
+  - **The access panel** shows the resulting library `owner` entry as a revocable "Document library permission
+    · Full control" row. Since `cf9de04` it reads Full control; before, it read Edit.
+- **Evidence.**
+  - The Entra audit log shows the RENORYS app ("Polaris Workspace API", app-only) adding Cloud Aventa as group
+    owner and owners-group member at creation, for example `FA-TrudoProject-INT` at 19:48:50 on 5 December.
+  - Cloud Aventa is in 56 of the 83 owners groups, following who created the workspace.
+  - The UAT settings above.
+- **Not verified live:** the SharePoint side (site collection administrators, role assignments, System
+  Account), because SharePoint refused the available token and no new consent was requested. Also unavailable:
+  audit history before 30 days, and the provisioning step details held in the databases.
+- **Proposed:**
+  - R1–R6: ask for the Primary owner explicitly; retire standing site collection admin; show administrators as
+    administrators; enrolment stops deriving owners from Full Control; one review-eligibility rule; no account
+    hardcoded in deployment.
+  - An Ownership & Recovery break-glass design: designated recovery accounts, two approvers, time-bound app-only
+    grants per platform, automatic removal, full audit.
 
 ## Part 5: final targeted UAT refinements (9 December 2026)
 

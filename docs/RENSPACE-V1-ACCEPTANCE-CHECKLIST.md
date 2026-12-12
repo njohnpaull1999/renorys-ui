@@ -318,3 +318,4 @@ Run on the CloudAventa UAT workspaces once this version is deployed.
 | N7 | Decide whether to apply migration `0026` (one index) to UAT; plan and rollback in delivery report P6.7 |
 | N8 | Approve Phase 2 of lifecycle governance and the scheduling of addendum B (automated recertification) within Phase 3 (delivery report P6.8) |
 | N9 | Decide whether to apply migration `0027` (the indexed unique-permission table) to UAT, and then to raise `PERMISSION_SCAN_MAX_DETAILED` above 500 (delivery report P6.15) |
+| N10 | Decide on addendum D (Cloud Aventa's Full Control and break-glass): D1–D5 in [design/full-control-investigation-and-break-glass.md](design/full-control-investigation-and-break-glass.md), section 8 |
