@@ -236,6 +236,43 @@ open the request from its row instead.
 | 17.13 | Owner A, after the app has been used for a few minutes | Time My Workspaces, a tab switch, a search and a workspace's details | Record the times. The first visit after UAT has been idle can take about 20–25 s while the containers start (delivery report P5.3) |
 | 17.14 | Any | Repeat 17.2, 17.7 and 17.8 in the other theme | The same, readable in both |
 
+## 18. Stabilisation retest (Part 6, Phase 1, version `cf9de04`)
+
+Nothing in the design changed; this section checks that Part 5 still holds and records your own timings.
+**The performance figures in the delivery report (P6.2) are local measurements, not UAT measurements.** These
+steps are how UAT is measured.
+
+**How to time a call in UAT.** Each API response now carries a `Server-Timing: app;dur=N` header: the time the
+API spent on the request, in milliseconds. It excludes the network and the browser. In Edge or Chrome:
+
+1. Press F12, open **Network**, tick **Preserve log**, and filter on `/api/v1/`.
+2. Do the step. Click the request (for example `workspaces?view=all`), then open **Timing**. "Server Timing"
+   shows `app`; "Waiting for server response" adds the network.
+3. Repeat each step **five times** after the app has been in use for a few minutes (warm). Record the middle
+   value, and the slowest.
+4. For a cold figure, leave UAT unused for at least 20 minutes and time the first load once. It includes the
+   container start while min replicas is 0 (N6).
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 18.1 | Any | Repeat 17.1, 17.2, 17.6, 17.7 and 17.11 | Unchanged: the Workspaces name, the staging navigation and icons, My Tasks with three tabs, My Requests as one list, the Modern default |
+| 18.2 | Owner A, warm | Open My Workspaces; time `workspaces?view=all` and the page until the list shows | Page under 2 s; the API call well under 1 s |
+| 18.3 | Owner A, warm | Switch to Owned by Me, Shared with Me and Favourites | Each tab under 0.5 s once warm |
+| 18.4 | Owner A, warm | Search by part of a workspace name; apply Teams + Managed + Owner | Each under 1 s |
+| 18.5 | Owner A, warm | Open a workspace's access details | Under 1 s |
+| 18.6 | Owner A, then an administrator, warm | Open Home; note the sidebar counters (`/me/counters`) | Home under 2 s for both; counters under 1 s |
+| 18.7 | Product owner | Administration → Users & Access → Nithish: Assigned Roles, Assignment History, and Explain access for "Decide site enrolments" (delivery report P6.5) | Record the role, its scope and who assigned it. Change nothing |
+| 18.8 | A Service Administrator with no Workspaces role | My Tasks → Approvals; then try to assign yourself Workspace Approver | No enrolment approvals; the self-assignment is refused ("Ask another Service Administrator") |
+| 18.9 | Product owner, optional, with a test person you choose | Remove a Workspaces role from the test person, then have them reload Home and My Tasks | What the role gave (approvals, counters) is gone on the next load. Cached figures are keyed by the person's whole entitlement and never decide access. Restore the role afterwards |
+| 18.10 | Any | Repeat 18.2 to 18.6 in Classic | The same |
+| 18.11 | Owner A | Manage Workspaces → FA-TrudoProject-INT → People and groups | RENORYS Business Owners (Primary, Secondary) shown apart from Microsoft 365 group owners; SharePoint Owners at Full control, Members at Edit, Visitors at Read |
+| 18.12 | Owner A | Select the Owners group, then its "Owners" claim; then Members and Visitors | Each opens in place, no dialog or tabs; the claim lists the Microsoft 365 owners; System Account and the claims show a lock and offer no Remove |
+| 18.13 | Owner A | Open a group with a nested security group (if one exists), and select Everyone | Nested group opens in place; Direct and "Through this group" are marked; a partial result says so |
+| 18.14 | Reviewer | Access Reviews → open a review → Who has access here | The same view, read only, inside the review |
+
+Record 18.2 to 18.6 against the targets: My Workspaces under 2 s, tab switch under 0.5 s, search and filter
+under 1 s, details under 1 s, initial counters under 1 s, Home (user, owner and administrator) under 2 s.
+
 ## What this acceptance does not cover
 
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated
@@ -255,4 +292,6 @@ open the request from its row instead.
 | N3 | Separate approval for the retirement steps that touch production (security document, section 7.4: P-4 and P-7), and a decision on the shared registry (P-2) |
 | N4 | Sign off this checklist |
 | N5 | Decide whether to build the administrative enrolment route recommended in the delivery report, P5.4 (nothing has been built) |
-| N6 | Decide whether UAT should keep one replica of each app running (`minReplicas 1`) to avoid the 20–25 s cold start; it has a running cost (delivery report, P5.3) |
+| N6 | Decide whether UAT should keep one replica of each app running (`minReplicas 1`) to avoid the 20–25 s cold start; it has a running cost, estimated at about $24–32 a month (delivery report, P5.3 and P6.6) |
+| N7 | Decide whether to apply migration `0026` (one index) to UAT; plan and rollback in delivery report P6.7 |
+| N8 | Approve Phase 2 of lifecycle governance and the scheduling of addendum B (automated recertification) within Phase 3 (delivery report P6.8) |

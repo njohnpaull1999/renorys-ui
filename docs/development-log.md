@@ -279,6 +279,60 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-12 · Workspaces V1, Part 6 Phase 1: stabilisation and performance at scale (`2a3cbc8`, `cf9de04`)
+
+Instruction: "RENORYS — Consolidated Workspaces V1 Stabilisation and Lifecycle Governance Delivery Specification" (received 10 December 2026; saved verbatim as Part 6 of the specification). Only Phase 1 (section B) was worked on. Phases 2–5 have a reuse and gap analysis only; no lifecycle code was written. Status stays **Implemented — Pending UAT Acceptance**. Technical ownership enforcement stays OFF. Full account: delivery report, Part 6.
+
+- **The design is unchanged (B1).**
+  - No change to: navigation, icons, names, My Tasks tabs, My Requests, the four My Workspaces tabs, themes, or the inventory scope.
+  - The performance changes below are API-only. The one web change is the addendum A display correction (last entry).
+- **Fewer database round trips for a page.**
+  - **Ping only when idle.** `pool_pre_ping` was replaced by a ping only for connections idle for 10 s or more (`session.py`, `PING_AFTER_IDLE_SECONDS`). A failed ping still discards the connection and opens a new one.
+  - **Single-statement page.** The My Workspaces page reads its rows, its total (first page only, a window count) and the person's grants in one statement (`inventory.py`, `with_total`).
+  - **Owners alongside workspaces.** Workspace owners are read as a subquery of the workspace read (`repositories.py`).
+  - **Parallel reads.** Independent reads run side by side (`asyncio.gather`) in the inventory page, Home, the counters and the access queue.
+  - Why: each statement and each pooled checkout is a round trip. Pages made 7–26 of them one after another; at Neon's latency that was most of the time.
+  - Rejected: a longer cache TTL. Caching does not make the first visit quicker, and figures would lag behind access changes.
+- **A person's Home reads only their own workspaces.**
+  - What: Home's workspace and archive modules, the restore list, `/home/kpis` and the non-administrator `/dashboard/metrics` use `governance_service.workspaces_for(…, admin=False)`, which the PostgreSQL store answers from the owners table. Before, they read and filtered the whole estate (`workspaces.list()`).
+  - Why: at 10,000 workspaces, Home took about 4 s even for someone who owns nothing.
+  - The answers are the same: a new test compares them with the whole-list filter for three people and fails if `list()` is called.
+- **Connection pool 20 (was 5).**
+  - Why: Home reads about 20 things at once. With 5 pooled connections, the rest were opened and closed on every request, each paying the TLS and SCRAM handshake. cProfile showed 41,000 HMAC calls for one Home.
+  - Neon's pooler accepts far more client connections.
+  - Rejected: fewer parallel reads (slower on every page).
+- **The counters are worked out once when asked for twice at once.**
+  - What: `/dashboard/metrics` now uses the same cached counters as `/me/counters`, under the same key and entitlement fingerprint. `page_cache.cached` shares a computation already running for the same key.
+  - An answer worked out across a change (`invalidate`) is returned to its caller but not kept. This closes a race that existed before.
+  - Nothing in the cache decides access: keys are per tenant, person and whole entitlement.
+- **Request timing (B2).**
+  - What: `app/request_timing.py` logs, for each `/api/` request, the method, route template, status, duration in ms and number of SQL statements. It sends `Server-Timing: app;dur=N`. `REQUEST_TIMING=off` switches it off.
+  - No user, tenant, query string or identifier is logged; a test checks this.
+  - Why: UAT timings can then be read from Log Analytics or the browser, without a debugger and without a new permission.
+- **Scale benchmark.**
+  - `renspace_pg_bench.py` gained a person reached through a nested group, Home and the administrator landing calls, and medians and 95th percentiles of 10 warm and 10 uncached samples.
+  - `renspace_pg_groups_seed.sql` adds SharePoint-group, Entra-group, nested-group and Everyone grants (52,207 grants at 10,000 workspaces).
+- **Not done, deliberately.**
+  - Administrative enrolment (N5): proposal only, awaiting approval.
+  - Min replicas (N6): cost estimate only.
+  - Migration `0026`: plan only. It is not needed by this code.
+  - Nithish's role: product-owner steps; unverified.
+  - Administrators' uncached counters at 10,000+ workspaces remain a pass in Python (median 1.7 s, P95 2.1 s locally at 10,000). Moving them into SQL needs real date columns: that is the Phase 2 migration (D4).
+- **Ownership and group membership display (addendum A, received 11 December).**
+  - What:
+    - People and groups lists the RENORYS Business Owners (Primary, Secondary) from the RENORYS record, apart from Microsoft 365 group owners.
+    - SharePoint Owners shows at Full control (`AccessRole.FULL_CONTROL`, read only, never granted). Graph's `owner` role had been read as Edit.
+    - Groups open inline (`components/shared/workspace-access/group-tree.tsx`), on demand, with nested groups, Direct and "Through this group" marks, an on-request "Everyone", and explicit empty, "Not shown" and "Not resolved" states. This applies in Manage Workspaces (both themes), the unique permissions sheet and the access review dialog.
+    - System Account and the Owners and Members claims are locked in the real provider, not just the demo.
+  - Why: the UAT screenshots of FA-TrudoProject-INT showed Business Owners conflated with Microsoft 365 owners, Owners at Edit, and dialog-in-dialog group tabs.
+  - Rejected:
+    - Resolving every group at page load: the addendum forbids it, and it would be slow on large sites.
+    - A new resolution engine: the existing group endpoints and service are reused.
+    - A redesign of the panel: the addendum asks for a targeted correction.
+  - FA-TrudoProject-INT was not read live (no credential or session available); the causes come from the code and recorded tenant shapes. No ownership, membership or permission change was made; enforcement stays OFF.
+- **Addendum B (automated recertification)** is mapped onto Phase 3 (D4, D5, D12) in the specification. No code, because Phase 2+ awaits approval.
+- **Follow-ups:** signed-in UAT timings (acceptance checklist section 18); decisions N5, N6, `0026`; Phase 2 approval.
+
 ### 2026-12-09 · Workspaces V1, Part 5: final targeted UAT refinements (`7f0c77d`, `5f72fb9`)
 
 Instruction: "RENORYS — Workspaces V1: Final Targeted UAT Refinements" (saved verbatim as Part 5 of the specification). Continues from UAT `556f374`. Status stays **Implemented — Pending UAT Acceptance**. Technical ownership enforcement stays OFF. Full account: delivery report, Part 5.
@@ -7775,6 +7829,115 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-12 · Workspaces V1, Part 6 Phase 1 and addenda A and B; deployed to UAT (`cf9de04`)
+
+**Prompts:**
+- **10 December:** "RENORYS — Consolidated Workspaces V1 Stabilisation and Lifecycle Governance Delivery Specification". This asked for:
+  - Phase 0 baseline;
+  - Phase 1 section B: design preserved, performance at 10k/15k with groups and concurrency, safe timing instrumentation, N5 proposal, Nithish and Service Administrator, N6 cost, migration 0026 plan and the PostgreSQL tests, full validation;
+  - a reuse and gap analysis for Phases 2–5, with no lifecycle code.
+- **11 December, addendum A:** "Targeted Ownership and Group Membership Display Clarification".
+- **11 December, addendum B:** "Existing recertification and automated renewal experience: mandatory clarification".
+
+Constraints: no production change, enforcement OFF, no migration or replica change, and no Microsoft 365 permission, ownership or membership change.
+
+- **State verified first:**
+  - Branch `feature/renspace-v1` at `6f96a5b`, nothing pushed.
+  - UAT on `5f72fb9` (API `--0000025`, web `--0000023`), read with `az containerapp show`.
+- **Specification:** Part 6 and both addenda were appended verbatim to `docs/specs/RENSPACE-V1-SPECIFICATION.md`, with a note on how the addenda were taken and the status line.
+- **Code, committed locally** (nothing pushed or merged; detail under Decisions):
+  - API:
+    - `session.py` (idle ping, pool 20);
+    - `inventory.py`, `repositories.py`, `home_service.py`, `restore_service.py`, `routes/home.py`, `routes/dashboard.py`;
+    - `page_cache.py` (in-flight sharing, generation);
+    - new `request_timing.py` and `main.py`;
+    - `workspace_access.py` (domain and provider), `group_members.py`, `group_service.py`, `schemas.py`, `demo_permissions.py`.
+  - Web:
+    - new `components/shared/workspace-access/` (`access-sections.ts`, `group-tree.tsx`, `access-overview.tsx`);
+    - both `workspace-access-panel.tsx` and both `unique-permissions.tsx`;
+    - `access-reviews-page.tsx` and `lib/api/types.ts`.
+  - Tests:
+    - new `test_request_timing.py` and `test_session_ping.py`;
+    - `test_page_cache.py`, `test_personal_home.py`, `test_workspace_access.py`, `test_permissions.py`, `test_rbac.py`, `test_inventory_pg.py`;
+    - the browser test in `manage-workspace.spec.ts`.
+  - Bench:
+    - `renspace_pg_bench.py`;
+    - new `renspace_pg_groups_seed.sql`.
+- **Local only:**
+  - **Docker PostgreSQL** `polaris-bench` (port 5433), with throwaway databases:
+    - `renorys_perf`: 10,007 workspaces, 52,207 grants;
+    - `renorys_perf15`: 15,007 workspaces, 78,310 grants;
+    - `renorys_skiptest`: the PostgreSQL-only tests.
+  - **Setting up `renorys_perf15`:** the first bootstrap left it without tables. Its schema was copied from `renorys_perf` with `pg_dump -s`, and a second bootstrap then loaded the reference data.
+  - **Baseline worktree:** a temporary git worktree `../polaris-perf-base` at `6f96a5b` for the baseline benchmark and the "before" screenshots, with:
+    - its own `pnpm install --offline` (Turbopack refused a junctioned `node_modules`);
+    - a copy of the web `.env.local`.
+  - **Servers:** the local API (port 8000) and web (port 3000) were restarted several times on the new code, with the local licensing administrators set.
+  - **Keep-awake:** a background PowerShell task (`SetThreadExecutionState`) for the benchmarks.
+  - **Scripts:** evidence and timing scripts in `e2e/perf/` (not committed); bench output and screenshots in the scratch directory.
+- **Azure (UAT only; reads unless stated):**
+  - Read, for UAT:
+    - images, revisions and scale settings;
+    - the names of the settings and secrets of `ca-renorys-uat-api` and `ca-renorys-uat-web`.
+  - Read, for N6: the Azure Retail Prices API (public, no credential), for Container Apps meters in UK South.
+  - Changed: `bash deploy/uat/deploy-uat-image.sh cf9de04`, once. ACR runs `db4s` and `db4t` Succeeded. API `--0000025` → `--0000026`, web `--0000023` → `--0000024`.
+  - Verified after:
+    - both revisions Healthy with 100% of traffic, on `cf9de04`;
+    - `/health` ok, `databaseReady: true`;
+    - `/api/v1/me/workspaces`, `/me/counters` and `/me/home` return 401 without sign-in, each with `Server-Timing`;
+    - web 200;
+    - 35 setting names and 4 secret names, unchanged by the image-only path;
+    - `LOG_LEVEL` INFO (a plain setting, read);
+    - no `RENORYS_OWNERSHIP_MODEL`, so enforcement OFF;
+    - min replicas 0, max 1.
+  - No secret value was read.
+- **Failures and corrections:**
+  - **The machine slept during benchmarks,** spoiling some samples. The keep-awake task did not prevent it. Those readings are marked as spoiled and were re-measured or excluded.
+  - **The baseline benchmark hung** on the old code's administrator pages. It was stopped and rerun with those pages skipped and 5 samples.
+  - **Bench output was buffered.** Fixed with unbuffered Python and line-buffered filters.
+  - **The new request-timing header overwrote the group routes' own `Server-Timing`,** which failed `test_group_read_performance`. It now appends.
+  - **Test changes:**
+    - Two test expectations changed with Full control and the demo site groups, and were updated.
+    - A test was missing an import.
+  - **Evidence script:** the Classic Manage page has no "Workspaces" landmark, so the evidence script selects by button.
+- **Not touched:**
+  - production: no resource, setting, secret or database;
+  - Microsoft 365: no permission, ownership, group, site or Team change, and no live reconciliation;
+  - FA-TrudoProject-INT, which was not read live;
+  - the pending `NonRenSpaceTeams` request;
+  - Nithish's, John Smith's and Cloud Aventa's assignments;
+  - RBAC and Entra roles;
+  - technical ownership enforcement (OFF);
+  - UAT scale settings;
+  - any migration (`0026` not applied);
+  - `deploy/uat/deploy-uat.sh` (not run).
+- **Not done:**
+  - signed-in UAT timings;
+  - N5 (proposal only);
+  - N6 (estimate only);
+  - Phases 2–5 and addendum B (no code).
+- **Follow-up prompt (12 December): "check whether the 15k benchmark is still running…, then continue with the full test suites and the outstanding delivery activities".**
+  - **Benchmark:** found stalled by the machine sleeping (no output from 10:42 to about 15:15; little CPU used). It resumed by itself on wake, was not restarted, and completed (exit 0). Three readings spoiled by the sleep are marked in the report. One database connection timed out on wake; the page reported it and answered.
+  - **Full API suite:** 1418 passed, 34 skipped.
+  - **PostgreSQL tests** on `renorys_skiptest`: 34 passed.
+  - **Type and design checks:** `tsc` clean; the design check shows the 2 older findings.
+  - **Browser suite, first full run:** 85 passed, 1 failed, 2 skipped. The failure was the create path: the local web server had been restarted without `NEXT_PUBLIC_POLARIS_DEV_USER`, which CI sets.
+  - **Browser suite, re-run:** the web server was restarted with that variable (local only; the value is a seed user's UPN). The spec then passed 4/4, and the **full suite re-run** passed 86, skipped 2, failed 0.
+  - **Commits:** `2a3cbc8` (performance and timing) and `cf9de04` (display correction), local only, then the documentation commit.
+  - **Deployment:** the UAT image deployment above.
+  - **Documents:**
+    - delivery report Part 6 (P6.1–P6.14);
+    - register rows 28–32;
+    - checklist section 18 and N7–N8;
+    - specification note on the addenda and status;
+    - six screenshots `docs/reports/renspace-v1/part6-access-*.png`;
+    - this log.
+  - **Clean-up:**
+    - keep-awake task stopped;
+    - worktree `../polaris-perf-base` removed with `git worktree remove --force`, discarding its local copy of the bench script and its `.env.local` copy; the repository's `node_modules` checked intact;
+    - databases `renorys_perf` and `renorys_perf15` dropped;
+    - kept: the `polaris-bench` container with `renorys_skiptest` and `renorys_e2e`, and the local API and web servers (still running).
+
 ### 2026-12-09 · Workspaces V1, Part 5: final targeted UAT refinements; deployed to UAT (`5f72fb9`)
 
 **Prompt:** "RENORYS — Workspaces V1: Final Targeted UAT Refinements" (15 sections): restore the Workspaces name; the staging navigation with every icon kept; My Tasks with three tabs, no nested tabs and each request once, with request details; keep the four-tab My Workspaces; investigate and fix the Create Workspace difference on another computer; investigate the performance regression with measurements only; investigate enrolment authority (Nithish, platform administrators, Service Administrator) and recommend, not implement, an administrative route; full browser suite; commit locally; image-only UAT deployment; an 18-item report. No production change; no push or merge; no migration; enforcement OFF.

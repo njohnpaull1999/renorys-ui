@@ -2725,3 +2725,1050 @@ No additional functional development outside this scope is authorised.
 
 > **Status after Part 5 (9 December 2026): Implemented — Pending UAT Acceptance.** Not
 > production-ready. Technical ownership enforcement is OFF; no live ownership change has been made.
+
+---
+
+### Part 6 — Consolidated Workspaces V1 Stabilisation and Lifecycle Governance Delivery Specification (received 10 December 2026, after UAT `5f72fb9`)
+
+RENORYS — Consolidated Workspaces V1 Stabilisation and Lifecycle Governance Delivery Specification
+Product owner instruction — single consolidated master prompt. This replaces the two separate, not-yet-submitted ChatGPT prompts. It does not authorise production changes or automatically approve any previously proposed decision.
+
+Continue from the latest verified development and UAT baseline. The last reported deployed UAT version is 5f72fb9 (API revision ca-renorys-uat-api--0000025, web revision ca-renorys-uat-web--0000023); documentation commit 6f96a5b follows locally. Verify current repository, deployed versions, database schema, delivery reports, acceptance checklist and feature completion register before changing anything. Do not reset or overwrite intervening legitimate work. The reported status is Implemented — Pending UAT Acceptance; signed-in UAT acceptance has not yet been completed. Production is untouched according to the report, and technical ownership enforcement is OFF.
+
+This is a continuation of the existing product, not a redesign. Reuse existing services, components, data entities, permission resolution, approval workflows, RBAC, notifications and background processing. Do not repeat completed development or reopen frozen SaaS Administration features except to integrate specifically approved lifecycle policy configuration. Read the entire specification now so early architectural decisions do not conflict with later lifecycle requirements.
+
+#### A. Delivery order and approval gates
+- Phase 0 — Preserve baseline: verify the current state and identify completed, pending, new and blocked requirements. Do not repeat completed work. Preserve existing UI, menu, icons, both themes and security boundaries.
+- Phase 1 — V1 stabilisation (start now): complete the non-destructive engineering and investigation tasks in section B below. Report evidence and outstanding decisions. Administrative enrolment, UAT replica changes and database migrations are explicit decision gates, not preapproved changes. Do not implement administrative enrolment until the product owner approves N5; if approved, implement its disabled-by-default controls and test in isolation. Do not apply migration 0026 or change replicas without approval. Signed-in UAT acceptance remains the product owner's decision. If blocked, report the blocker rather than marking the baseline complete.
+- Phase 2 — Ownership and workspace lifecycle (after Phase 1 acceptance and explicit approval): deliver owner validity monitoring, remediation, shared lifecycle orchestration, workspace renewal, configurable notifications and corresponding governance views, using sections 2–5, 11–15 below. Implement supporting technical ownership model features as appropriate, but enforcement remains OFF. No live access changes without explicit approval.
+- Phase 3 — Guest identity lifecycle (after Phase 2 acceptance and explicit approval): deliver bulk guest identity requests, sponsor inventory and remediation, guest identity renewal and appropriate recovery requests, using sections 7–9 and shared sections 5, 11–15 below. Preserve existing Guest Access for already-approved directory guests. No live invitations or access changes without authorisation.
+- Phase 4 — Enforcement and recovery (after Phase 3 acceptance and explicit approval): deliver controlled workspace locking and recovery and guest disablement/re-enablement workflows, using sections 6 and 10 and the shared orchestration/policy/audit requirements. Default OFF; start with previews, dry runs and isolated simulations. Explicit approval is required before actual enforcement or access-changing UAT scenarios. Technical ownership enforcement requires a separate explicit decision and remains OFF.
+- Phase 5 — Consolidated validation and release readiness: complete all applicable acceptance scenarios, performance and security validation, documentation and rollback planning. Product-owner UAT acceptance and production release authorisation are separate gates. Do not deploy to production.
+
+During Phase 1, inspect the later phases for dependencies and produce a concise reuse/gap analysis and proposed delivery sequence, but do not begin new lifecycle coding. Use this master specification for traceability; after each phase, update the same reports and completion register. Do not reopen accepted phases unless a genuine defect or agreed dependency requires it. If any requirement is already implemented, validate and reuse it rather than creating a duplicate.
+
+#### B. Phase 1 — outstanding Workspaces V1 stabilisation
+
+##### B1. Preserve the accepted design and functionality
+Retain customer-facing Workspaces naming (no RenSpace rebrand), previous staging navigation order and original icons, including Migration and Archive & Restore. My Tasks stays under Workspaces, with exactly three tabs: My Requests, Approvals and Access Reviews. My Requests remains one authoritative list (/me/requests), with no duplicate sections or nested tabs. A request appears once, and Approvals must not include the user's own requests for decision. Preserve the four My Workspaces tabs: All Workspaces, Owned by Me, Shared with Me, Favourites. SharePoint/Teams, Managed/Registered and other dimensions remain filters, not additional tabs. Retain access roles and sources, counters, the compact Create Workspace page and Modern default for browsers with no saved theme; preserve existing saved preferences. Keep both Modern and Classic themes, light/dark support and the existing UI design system. Preserve the restored staging order, separate role-controlled Governance and Operations sections and hide empty headings. Migration and Archive & Restore visibility remains subject to service entitlement, licensing and authorised roles. Do not alter existing commercial models in this phase. Preserve SaaS Administration, existing RBAC, licensing and access governance.
+
+Inventory includes only RENORYS-created workspaces and explicitly administrator-registered existing sites and Teams (including existing governed/enrolling records in that scope). No tenant-wide SharePoint/Teams discovery or scanning. Registered-only does not imply automatic enforcement.
+
+##### B2. Performance and scale
+Investigate the reported misses: tab switching 0.62–0.90 s, owner/user search around 1.1 s, first sidebar counters 1.25–1.85 s, owner/user Home 2.55 s. The report used warm local production builds, not authenticated UAT measurements. My Tasks duplicate loading was reported fixed; do not repeat the fix unless testing identifies a regression.
+
+| Operation | Warm performance target |
+|---|---|
+| My Workspaces initial load | Under 2 s |
+| Tab switching | Under 0.5 s |
+| Search and filtering | Under 1 s |
+| Workspace details | Under 1 s |
+| Initial sidebar counters | Under 1 s |
+| User/Owner Home | Under 2 s |
+| Administrator Home | Under 2 s |
+
+Investigate database indexes, query plans, round trips, duplicate API calls, permission resolution, counter aggregation, pagination and secure caching. Improve bottlenecks without UI redesign. Validate with representative isolated datasets of 10,000 and 15,000 registered workspaces, realistic user/group memberships and relevant concurrency. Include direct access, SharePoint groups, Microsoft 365 groups, Entra groups and supported nested membership, correct source/role display, tenant isolation and Multi-Geo compatibility. Future MTO support should be architecturally considered without expanding scope into a new MTO integration.
+
+Add safe request-duration instrumentation if needed. No credentials, tokens, secrets or sensitive payloads in logs. Measure authenticated warm and cold UAT separately where authorised, with sample counts, median and P95, test conditions, workload and infrastructure configuration. Compare observed performance to targets and explain misses. Do not present local figures as measured UAT results. If authenticated testing is unavailable, give the product owner an actionable retest procedure and report that limitation. Cache inventory only with safe invalidation and authoritative access checks; revoked access must not be authorised by stale cache. Do not claim Microsoft directory propagation is instantaneous.
+
+##### B3. Administrative enrolment — decision N5 (not yet approved)
+Inspect existing enrolment and ownership approval paths and present a concise implementation proposal, avoiding a second approval engine. If and only if explicitly approved, implement a narrowly scoped administrative enrolment exception:
+- Dedicated permission not automatically included in any built-in role, plus a tenant setting OFF by default.
+- Require Workspaces Administrator and explicitly assigned permission within the applicable scope. Service Administrator alone never confers enrolment or approval rights; prevent self-grant and privilege escalation.
+- Use ordinary independent approval whenever an eligible approver exists. Prevent self-approval and requester bypass. Require mandatory governance details and written business justification.
+- Audit actor, policy, reason, scope, outcome and related requests; notify owners and appropriate stakeholders.
+- Close any superseded pending request with an explicit reference to the administrative enrolment, not a false normal-approval record. Prevent duplicates, races and conflicting enrolments.
+- Keep the setting disabled except during explicitly authorised, isolated tests.
+
+Do not change existing user permissions or process the pending NonRenSpaceTeams request. Do not silently reinterpret a proposed feature as approved. If N5 is deferred, record it as deferred, not completed.
+
+##### B4. Verify Nithish's effective approval rights
+The previous report listed possible roles but did not establish the exact assignment. Determine the actual effective role, permission, assignment origin and scope allowing Nithish to decide enrolments (direct role, supported group role, custom role, scoped approver or other existing mechanism). Use authorised read-only Administration or API facilities; do not access or print credentials/secrets. If unable to verify, provide exact product-owner steps to inspect Administration → Users & Access and state the finding remains unverified. Do not modify Nithish, John Smith or Cloud Aventa assignments. Verify that Service Administrator can manage authorised assignments without automatically inheriting workspace approvals or granting privileged roles to themselves.
+
+##### B5. UAT cold start — decision N6 (cost review first)
+The previous report attributes the first visit after idle to scale-to-zero and reports approximately 20–25 seconds cold versus warm. Verify the actual configuration. Propose minimum replicas of 1 for each UAT Web and API app, retaining existing maximum settings. Estimate incremental monthly Azure cost using the actual region, plan, allocated CPU/memory, applicable idle/active billing and usage assumptions. Explain cost uncertainty and how to revert after UAT. Do not change replica settings until cost and configuration have been explicitly approved. Do not modify production.
+
+##### B6. Migration 0026 and PostgreSQL tests
+Identify exact migration contents, dependencies, current UAT schema, reasons for non-application, compatibility, data risk and whether current or planned functionality requires it. Prepare backup, validation and rollback/roll-forward plan. Review and run the previously skipped 33 PostgreSQL-specific tests in an appropriate isolated PostgreSQL environment. Explain any remaining skips. Do not apply database migrations to UAT or production without explicit approval, including migrations required by later phases.
+
+##### B7. Consolidated final validation of Phase 1
+Run the complete API, PostgreSQL and browser test suites on the final consolidated baseline, rather than relying only on individual reruns. Prior reported results were 1,409 API passed/33 skipped and 84 browser passed/2 skipped after targeted reruns; do not present those as fresh full-suite results. Run type and design checks and identify old versus new findings. Validate authorisation, licensing, inventory access, direct/group/nested membership, revoked-access handling, four workspace tabs, three My Tasks tabs, request detail display, no duplicate requests, correct pending NonRenSpaceTeams visibility for relevant test accounts, correct menu/icon visibility, both themes, Create Workspace in fresh/private browser and at different zoom levels, warm performance and scalability. Do not mutate the pending real request. Use authorised fixtures/test identities. Report authenticated and manual UAT gaps separately from automated results.
+
+Update existing delivery report, feature completion register, acceptance checklist, specification and development log. Identify resolved issues, open decisions, test evidence, exact version deployed and any remaining blockers. Keep the baseline status Pending UAT Acceptance until the product owner accepts it. Only then mark applicable features Production Ready — Pending Release Approval if all relevant release criteria are satisfied; do not conflate this with permission to deploy.
+
+#### C. Shared release restrictions (apply to EVERY phase)
+- Production must remain untouched: no deployment, infrastructure, database, configuration, RBAC, credential or Microsoft 365 changes.
+- Technical ownership enforcement remains OFF. No ownership reconciliation against live resources without explicit authorisation.
+- New automatic enforcement settings are disabled by default. Do not send real notifications or perform real guest invitations, disablement, re-enablement, ownership/membership changes, workspace locking or unlocking, or other access-changing tests without explicit authorisation for the specific UAT test resources and operations. Use dry runs and test fixtures first.
+- Do not change existing UAT or production user role assignments, credentials or secrets. Maintain the existing credential-exposure remediation and production RBAC/security release blockers until verified resolved through separately authorised work. Never print secrets or tokens.
+- Do not apply any UAT or production database migration, change replica settings, request new consent or grant new application permissions without explicit approval. Document dependencies and stop at the relevant gate if required.
+- Use the existing controlled UAT deployment procedure (image-only where applicable); do not use the legacy deployment path. Do not push, merge or release to production without explicit approval. Record deployed revisions and schema compatibility.
+- Maintain current role and service entitlement boundaries, tenant isolation, least privilege, auditability, retention/legal holds and the principle that access never widens through recovery or caching. No tenant-wide discovery or workspace inventory scanning.
+- Report genuine blockers and incomplete verification; do not represent planned or simulated behaviour as live-tested capability.
+
+#### D. Phases 2–5 — full lifecycle functional specification
+The following requirements retain the complete functional scope of the additional Workspaces Governance, Guest Lifecycle and Automated Recertification specification. They are governed by the phase order, explicit approvals and shared release restrictions above. Where wording describes a future enforcement or ownership target, it is not an instruction to activate that target now. Use the existing approved interface rather than a separate application, and obtain approval for any necessary navigation changes.
+
+##### 1. Preserve previously agreed requirements
+Retain the following:
+- Customer-facing module name: Workspaces.
+- Existing approved staging navigation, icons (including Migration and Archive & Restore), colour scheme and both Modern and Classic themes. Retain existing user theme preferences; use Modern for browsers without a saved choice.
+- My Tasks under Workspaces, retaining exactly three tabs: My Requests, Approvals and Access Reviews. Integrate new task types through these existing views and filters; propose the mapping for owner/sponsor remediation before altering their semantics. No new tabs without product-owner approval.
+- Separate role-controlled Governance and Operations sections, in the approved order. Hide headings that contain no visible services. Preserve service entitlements and role-based menu visibility.
+- Four My Workspaces tabs:
+  - All Workspaces
+  - Owned by Me
+  - Shared with Me
+  - Favourites
+- SharePoint, Teams, Managed and Registered only as filters rather than additional tabs.
+- Existing licensing, service entitlement and RBAC controls.
+- Existing workspace ownership approval workflows.
+- Existing Information Barrier, sensitivity and access governance controls.
+
+Workspace inventory must continue to include only workspaces created through RENORYS and existing workspaces explicitly registered through Administration → Workspace Registration.
+
+Do not reintroduce tenant-wide SharePoint or Teams discovery.
+
+Design for 10,000–15,000 registered workspaces, Microsoft 365 Multi-Geo environments and future MTO requirements.
+
+##### 2. Business ownership and technical ownership
+Maintain a clear separation between business ownership and technical Microsoft 365 ownership.
+
+Business Owners
+
+Business Owners are responsible for:
+- Workspace lifecycle.
+- Membership and permission management.
+- Access requests and approvals.
+- Guest access.
+- Workspace recertification.
+- Classification confirmation.
+- Ownership changes.
+
+Target model only: Business Owners should be ordinary members within the underlying SharePoint site or Microsoft Team, rather than members of the technical Owners group. Until explicitly authorised enforcement is enabled, preserve the current effective ownership model and existing authorisation behaviour. Do not alter any live ownership assignment.
+
+Their business ownership designation and management authority must be maintained within RENORYS.
+
+Technical ownership
+
+The designated technical automation or break-glass account should retain the required technical ownership.
+
+Business Owners must manage permissions through the RENORYS Workspace Management Centre rather than directly through SharePoint or Teams.
+
+Validate the actual Microsoft 365 enforcement capabilities, including:
+- Microsoft 365 group ownership.
+- Teams ownership.
+- SharePoint Owners groups.
+- Site collection administrators.
+- Direct permission assignments.
+- Sharing and invitation capabilities.
+- Private and shared channel permissions.
+- Alternative access management routes.
+
+Do not assume that removing someone from the Owners group alone prevents every method of granting access.
+
+Document any Microsoft platform limitations and required additional controls.
+
+Technical ownership enforcement must remain OFF until explicitly authorised.
+
+##### 3. Automated owner validity monitoring
+Introduce continuous monitoring of Business Owner validity using Microsoft Entra ID, subject to the approved delivery phases above. Document detection latency and supported change-detection coverage; do not claim instant detection where directory propagation or scheduled reconciliation introduces delay.
+
+An owner should be flagged as invalid when:
+- Their Entra ID account is disabled.
+- Their account is deleted.
+- Their account no longer exists.
+- They no longer meet the configured business ownership eligibility requirements.
+
+Do not wait until the next scheduled workspace recertification.
+
+As soon as RENORYS detects that an owner has become invalid, identify all affected registered workspaces using the existing ownership inventory.
+
+Use supported directory change detection mechanisms, incremental synchronisation and periodic reconciliation. Avoid repeatedly scanning every workspace.
+
+When one Business Owner becomes invalid
+
+Immediately:
+1. Flag the affected workspace as requiring ownership attention.
+2. Notify the remaining valid Business Owner.
+3. Create an ownership remediation task in My Tasks.
+4. Identify the invalid owner and reason.
+5. Request nomination of a replacement owner.
+6. Display the ownership issue in Manage Workspaces and relevant Governance dashboards.
+7. Record the event in the audit history.
+
+Example notification:
+
+Subject: Action required — Workspace owner replacement
+
+One of the Business Owners of your workspace is no longer valid in the organisation's directory.
+
+As the remaining Business Owner, you must nominate an eligible replacement owner to ensure continued governance of this workspace.
+
+Please open RENORYS and complete the ownership remediation task.
+
+Include a secure direct link to the task.
+
+When all Business Owners become invalid
+
+Escalate to the appropriately scoped Workspace Administrator or designated governance team.
+
+Flag the lack of an accountable valid Business Owner immediately upon detection and assign a scoped administrative remediation task; do not invent, silently appoint or automatically grant ownership to a substitute.
+
+Provide an administrative remediation queue for orphaned workspaces.
+
+Ownership replacement
+
+Reuse the existing approved ownership change workflow.
+- Validate replacement owners against Entra ID.
+- Prevent duplicate or invalid owner assignments.
+- Prevent unauthorised self-approval.
+- Use the agreed delegated approver and administrator exception process where required.
+- Require justification for administrative exceptions.
+- Maintain complete audit history.
+
+Make the ownership remediation deadline and escalation reminders configurable.
+
+##### 4. Workspace renewal and recertification
+Implement or extend a unified renewal process covering:
+- Microsoft Teams workspaces.
+- Microsoft 365 group-connected SharePoint sites.
+- Standalone SharePoint sites.
+- Other supported registered workspace types where governance is enabled.
+
+Registered-only workspaces must not become subject to automatic enforcement merely because they are registered. Their governance policy must explicitly authorise it.
+
+Default renewal policies
+
+| Classification | Renewal frequency |
+|---|---|
+| Internal — INT | 12 months |
+| Confidential — CONF | 8 months |
+| Strictly Confidential — SCONF | 4 months |
+
+These are initial defaults, not hardcoded values.
+
+Administrators must be able to configure renewal periods in days or months, including short periods for UAT testing.
+
+Renewal workflow
+
+Provide a clean, compact and intuitive RENORYS experience.
+
+Do not reproduce the existing AvePoint/MyHub interface. Use its functional process only as a reference.
+
+The renewal experience should contain the following stages.
+
+Stage 1 — Workspace overview
+
+Display:
+- Workspace name and type.
+- Workspace URL.
+- Business division.
+- Current classification and sensitivity label.
+- Microsoft 365 geographic location.
+- Primary and secondary Business Owners.
+- Technical ownership status.
+- Number of members, visitors and external users.
+- Last workspace activity.
+- Storage consumption.
+- Last successful recertification.
+- Next renewal date.
+- Applicable governance policy.
+- Current renewal status.
+
+Distinguish unavailable information from zero values.
+
+Stage 2 — Ownership review
+
+Display the current Business Owners and their validity.
+
+Clearly highlight invalid, disabled, deleted or ineligible owners.
+
+The reviewer must replace invalid mandatory Business Owners before proceeding with successful recertification.
+
+Use a responsive directory people picker and the existing ownership approval process.
+
+Do not allow an invalid owner to be silently accepted.
+
+Stage 3 — Membership and access review
+
+Present a consolidated view of workspace access, including:
+- Business Owners.
+- Members.
+- Visitors.
+- Internal users.
+- Guest users.
+- Direct access.
+- SharePoint group membership.
+- Microsoft 365 group membership.
+- Entra ID security group membership.
+- Nested group membership where supported.
+- Unique permissions and other access paths already covered by the existing governance implementation.
+
+Display:
+- User or group name.
+- Effective role.
+- Access source and group name.
+- Account validity.
+- Internal or external status.
+- Last available directory sign-in.
+- Last available workspace activity, where supported.
+- Review decision.
+
+Clearly distinguish directory sign-in from actual workspace activity.
+
+Support search, filtering, sorting and appropriate bulk review actions.
+
+Require an explicit review decision for each applicable access type.
+
+Where access cannot be directly removed because it originates from an externally managed or nested security group, identify the source and provide an appropriate remediation or escalation workflow.
+
+Never remove someone from a shared Entra security group automatically where that action could affect unrelated resources.
+
+Reuse the existing access review implementation rather than creating a duplicate permission engine.
+
+Stage 4 — Classification and metadata review
+
+Allow Business Owners to confirm the existing:
+- Workspace classification.
+- Business division.
+- Business purpose.
+- Geographic information.
+- Other mandatory governance metadata.
+
+Classification changes must follow existing approval, sensitivity, Information Barrier and compliance controls.
+
+Do not permit unrestricted classification downgrades.
+
+Where a change requires approval, route it through the existing workflow.
+
+Stage 5 — Review and submit
+
+Display a concise summary of:
+- Ownership changes.
+- Membership decisions.
+- Guest access decisions.
+- Classification changes.
+- Outstanding exceptions.
+- Next renewal date.
+
+Allow the reviewer to save progress and resume later.
+
+Complete recertification only when all mandatory requirements have been satisfied.
+
+Record the reviewer, decisions, date, policy version and resulting changes.
+
+##### 5. Renewal notifications and escalation
+Implement a shared configurable notification mechanism for workspace and guest renewal.
+
+Initial default:
+- Two renewal notices.
+- Seven days between notices.
+- First notice 14 days before expiry.
+- Final notice seven days before expiry.
+- Enforcement at the configured deadline if renewal remains incomplete.
+
+The administrator must be able to change:
+- Renewal period.
+- Number of notices.
+- Notification interval.
+- Initial notification lead time.
+- Grace period.
+- Escalation recipients.
+- Enforcement action.
+- Notification templates.
+- Notification sender configuration.
+
+Notifications should include:
+- Customer branding.
+- Workspace or guest identity.
+- Renewal deadline.
+- Required action.
+- Consequences of non-renewal.
+- Secure direct link to the relevant RENORYS task.
+
+Send notifications to the appropriate Business Owners or Guest Sponsors.
+
+Avoid duplicate notifications when multiple owners are assigned to the same renewal task.
+
+Once an authorised reviewer successfully completes renewal, close the task and cancel outstanding reminders for that renewal cycle.
+
+##### 6. Workspace locking for non-renewal
+If a governed workspace is not renewed by its configured enforcement deadline, RENORYS must initiate the approved workspace locking process.
+
+Introduce clear lifecycle states:
+- Active.
+- Renewal Due.
+- Renewal Pending.
+- Renewal Overdue.
+- Lock Pending.
+- Locked.
+- Unlock Pending.
+- Enforcement Failed.
+
+Keep governance status, ownership health and renewal status separate.
+
+Locking requirements
+- Prevent normal user access according to the configured enforcement policy.
+- Preserve workspace content.
+- Preserve existing retention policies, legal holds and compliance obligations.
+- Preserve recoverable permission and membership information.
+- Preserve authorised technical and recovery access where supported.
+- Record the reason, policy and execution result.
+- Notify Business Owners and administrators.
+
+For Teams-connected workspaces, evaluate the complete Teams and SharePoint access surface.
+
+Locking the SharePoint site alone must not be reported as complete Teams access enforcement.
+
+Validate supported Microsoft APIs and platform limitations before implementing enforcement.
+
+Do not permanently delete workspaces or indiscriminately remove memberships as a substitute for a reversible locking process.
+
+Unlock and recovery
+
+Provide an authorised renewal and recovery process for locked workspaces.
+
+After successful remediation and approval:
+- Restore permitted access.
+- Revalidate current account validity.
+- Revalidate Information Barriers and sensitivity restrictions.
+- Do not restore previously revoked or no-longer-authorised permissions.
+- Verify the resulting workspace state.
+- Record the complete recovery history.
+
+Access must never widen as a consequence of recovery.
+
+##### 7. Guest user creation — redesigned experience
+Introduce or enhance a dedicated Guest User Lifecycle capability within Workspaces.
+
+The existing AvePoint guest creation experience is unnecessarily cumbersome. RENORYS should provide a significantly simpler interface. This is a NEW guest identity lifecycle capability, not a change to the existing workspace Guest Access capability, which remains limited to already-approved directory guests. Keep invitation permissions, workspace access permissions and lifecycle enforcement permissions separate; propose any new consent and policy settings for approval.
+
+Users must be able to request multiple guest users within a single request.
+
+Provide:
+- Add individual guest.
+- Add multiple guest rows.
+- Paste multiple email addresses.
+- CSV upload for bulk requests.
+- Shared sponsor assignment across multiple guests.
+- Individual sponsor overrides.
+- Inline validation.
+- Duplicate detection.
+- Existing guest account detection.
+- Clear per-guest processing results.
+
+Guest information should include:
+- First name.
+- Last name.
+- Display name.
+- Email address.
+- Organisation or external domain.
+- Business justification.
+- Primary Guest Sponsor.
+- Secondary Guest Sponsor.
+- Requested access, where applicable.
+- Applicable guest lifecycle policy.
+
+Allow users to review and correct all entries before submission.
+
+Do not require users to open and close a separate form for every guest.
+
+Guest creation governance
+
+Guest creation must be controlled by:
+- Customer-configured invitation policies.
+- Allowed and blocked domains.
+- Appropriate approval workflows.
+- Entra external collaboration settings.
+- Information Barrier and sensitivity restrictions.
+- Existing RBAC and licensing controls.
+
+Separate guest identity creation from granting workspace access.
+
+Creating a guest account must not automatically grant access to a SharePoint site or Team.
+
+Retain the existing workspace Guest Access functionality for adding already-approved directory guests to eligible workspaces.
+
+##### 8. My Guest Users
+Provide a sponsor-facing guest inventory, integrated into the existing Workspaces experience.
+
+Sponsors should only see guest users they are authorised to manage.
+
+Display:
+- Guest name and email.
+- External organisation.
+- Primary and secondary sponsors.
+- Entra account status.
+- Invitation acceptance status.
+- Last available sign-in.
+- Creation date.
+- Last renewal date.
+- Next renewal date.
+- Renewal status.
+- Associated governed workspaces.
+- Pending actions.
+
+Support search, filtering and appropriate bulk actions.
+
+Use the existing RENORYS UI design system.
+
+Avoid unnecessary additional navigation and duplicated inventories. Propose the precise menu placement before changing the approved sidebar.
+
+##### 9. Guest user renewal
+Implement a configurable guest identity renewal process.
+
+Default renewal period: 120 days, configurable per authorised guest lifecycle policy. Existing directory guests are not automatically enrolled merely because they appear in a registered workspace. Require explicit identity-lifecycle governance scope.
+
+The primary and secondary Guest Sponsors should receive renewal notifications according to the configured policy.
+
+The renewal task should appear in Workspaces → My Tasks.
+
+Guest renewal workflow
+
+Stage 1 — Guest overview
+
+Display the guest's identity, invitation status, account status, sponsor information, last sign-in and renewal deadline.
+
+Stage 2 — Sponsor review
+
+Confirm the primary and secondary Guest Sponsors.
+
+Highlight invalid sponsors and require appropriate replacement before successful renewal.
+
+Apply the same event-driven invalidation and escalation principles used for workspace Business Owners.
+
+Stage 3 — Access review
+
+Display the governed workspaces the guest can access, including:
+- Workspace name.
+- Workspace type.
+- Classification.
+- Access role.
+- Access source.
+- Workspace Business Owners.
+- Review decision.
+
+Allow the authorised reviewer to confirm or request removal of access.
+
+Identify access outside the RENORYS-governed inventory as unknown or outside scope rather than implying that no such access exists.
+
+Stage 4 — Renewal confirmation
+
+Provide the following actions, subject to permissions:
+- Renew guest.
+- Remove specific workspace access.
+- Request sponsor replacement.
+- Request guest account disablement.
+- Indicate that the reviewer is no longer responsible.
+- Remind me later within policy limits.
+
+Successful renewal must calculate the next renewal date and record the review history.
+
+##### 10. Guest disablement and re-enablement
+If a guest is not renewed after the configured notices and enforcement deadline, initiate controlled disablement of the guest account in Microsoft Entra ID.
+
+The default action is disablement, not permanent deletion.
+
+Before disabling an identity:
+- Verify that it is a guest account.
+- Verify that RENORYS is authorised to govern its identity lifecycle.
+- Check known dependencies and applicable exceptions.
+- Assess the impact on resources outside the governed workspace inventory.
+- Prevent accidental disablement of internal users, service identities or protected accounts.
+- Recheck that renewal has not been completed concurrently.
+
+Guest account disablement is tenant-wide in effect. Do not treat it as equivalent to removing access to one workspace.
+
+Where authorised, revoke sign-in sessions as appropriate and document Microsoft token propagation limitations.
+
+Notify sponsors and administrators after execution.
+
+Re-enable or recreate guest
+
+Provide an authorised recovery workflow.
+- Search for the existing guest identity before creating a new account.
+- Prefer re-enabling the existing disabled identity when appropriate.
+- Validate current sponsors and business justification.
+- Require the applicable approval.
+- Reassess all existing access before re-enabling.
+- Do not automatically restore revoked access.
+- Recreate or reinvite only when the original identity no longer exists and policy permits it.
+- Record all actions in the audit history.
+
+##### 11. Administration — Lifecycle and renewal policies
+Extend the existing Administration portal with a consolidated configuration area for lifecycle policies.
+
+Do not create a separate administration application.
+
+Provide configuration for:
+
+Workspace policies
+- Renewal frequency by classification.
+- Renewal frequency by workspace type where required.
+- Number of notices.
+- Notification interval.
+- First notification lead time.
+- Grace period.
+- Owner validity monitoring.
+- Ownership remediation deadline.
+- Escalation recipients.
+- Automatic locking.
+- Recovery and unlocking controls.
+- Policy exceptions.
+
+Guest policies
+- Guest renewal frequency.
+- Number of notices.
+- Notification interval.
+- First notification lead time.
+- Grace period.
+- Sponsor requirements.
+- Sponsor invalidation escalation.
+- Automatic guest disablement.
+- Re-enablement approval requirements.
+- Protected guest exceptions.
+
+Testing configuration
+
+Administrators must be able to configure short renewal periods, including one day.
+
+For UAT, support shorter notification intervals where necessary to test the complete lifecycle without waiting weeks or months.
+
+Provide a controlled preview or dry-run capability showing:
+- Workspaces due for renewal.
+- Guests due for renewal.
+- Invalid owners and sponsors.
+- Notifications that would be sent.
+- Workspaces that would be locked.
+- Guest accounts that would be disabled.
+
+Validate policy timings so notification schedules remain consistent with the configured renewal period.
+
+Policy changes must be audited and versioned.
+
+Clearly define whether a policy change applies to existing renewal cycles or future cycles.
+
+##### 12. My Tasks integration
+Reuse the existing Workspaces → My Tasks implementation.
+
+Do not create separate task engines.
+
+Support the following task types:
+- Workspace renewal.
+- Guest renewal.
+- Invalid Business Owner replacement.
+- Invalid Guest Sponsor replacement.
+- Membership review.
+- Ownership change approval.
+- Guest creation approval.
+- Guest re-enablement approval.
+- Workspace unlock approval.
+- Administrative exceptions.
+
+Provide useful filters for task type, status, due date and priority.
+
+Use consistent task counters throughout RENORYS.
+
+Secure direct email links must validate the signed-in user's authorisation before displaying task details.
+
+##### 13. Governance monitoring and reporting
+Extend the existing Governance dashboards with compact summaries for:
+- Workspaces due for renewal.
+- Overdue workspaces.
+- Locked workspaces.
+- Workspaces with invalid owners.
+- Orphaned workspaces.
+- Guests due for renewal.
+- Guests with invalid sponsors.
+- Disabled guests.
+- Failed enforcement actions.
+- Pending remediation tasks.
+
+Allow appropriately authorised administrators to drill down into affected records.
+
+Avoid duplicating existing dashboard components or introducing unnecessary categories.
+
+##### 14. Architecture, scalability and security
+Reuse the existing RENORYS architecture.
+
+Implement a shared lifecycle orchestration mechanism for:
+- Scheduled renewals.
+- Directory account validity changes.
+- Task generation.
+- Notification scheduling.
+- Escalations.
+- Enforcement.
+- Recovery.
+- Audit recording.
+
+Use incremental processing, indexed queries, asynchronous jobs, batching, throttling-aware retries and idempotent operations.
+
+Support:
+- At least 10,000–15,000 registered workspaces.
+- Large guest populations.
+- Microsoft 365 Multi-Geo.
+- Tenant isolation.
+- Future MTO integration where required.
+- Concurrent renewal processing.
+- Recovery from interrupted jobs.
+- Duplicate-event protection.
+- Prevention of duplicate emails and enforcement actions.
+
+Do not perform expensive tenant-wide Microsoft Graph or SharePoint scans during normal page loading.
+
+Document required Microsoft Graph, SharePoint and Teams application permissions.
+
+Apply least privilege and identify any additional consent requirements.
+
+Do not print credentials, secrets or access tokens.
+
+##### 15. UI and user experience
+The supplied AvePoint process is a functional reference only.
+
+RENORYS must provide a more modern, compact and intuitive experience.
+
+Maintain:
+- Existing RENORYS colours.
+- Existing icons.
+- Approved sidebar structure.
+- Light and dark themes.
+- Responsive layout.
+- Consistent buttons and status indicators.
+- Fast-loading pages.
+- Clear validation messages.
+- Accessible controls.
+
+Avoid excessive whitespace, unnecessary wizard pages, slow-loading forms and repetitive data entry.
+
+Do not redesign previously accepted pages unless required to integrate these enhancements.
+
+##### 16. UAT acceptance scenarios
+Test and document at least the following:
+1. Create one guest.
+2. Create multiple guests in one request.
+3. Detect duplicate and existing guest accounts.
+4. Validate guest sponsors.
+5. Generate guest renewal tasks.
+6. Complete guest renewal successfully.
+7. Send both configured renewal notices.
+8. Disable an unrenewed test guest.
+9. Re-enable a disabled test guest through approval.
+10. Disable a test Business Owner in Entra ID and verify automatic detection and escalation.
+11. Verify the remaining owner receives an ownership remediation task.
+12. Verify escalation when all owners become invalid.
+13. Prevent recertification while mandatory ownership remains invalid.
+14. Replace an invalid owner through the approved workflow.
+15. Complete Teams workspace renewal.
+16. Complete standalone SharePoint workspace renewal.
+17. Review direct, group-based and nested access.
+18. Verify classification approval controls.
+19. Lock an unrenewed test workspace.
+20. Verify effective locking across supported access surfaces.
+21. Renew and recover a locked workspace without widening access.
+22. Configure a one-day renewal policy.
+23. Verify configurable notification intervals.
+24. Verify concurrent renewal and enforcement protection.
+25. Verify My Tasks counters and email deep links.
+26. Verify unauthorised users cannot access lifecycle administration.
+27. Verify registered-only workspaces are not unintentionally enforced.
+28. Verify tenant isolation and Multi-Geo compatibility.
+29. Verify performance with representative large-scale inventories.
+30. Verify that previously completed functionality has not regressed.
+
+Use dedicated UAT test identities and workspaces for destructive or access-changing scenarios.
+
+Do not execute live guest invitations, guest disablement/re-enablement, workspace locking/unlocking, owner/sponsor changes, technical ownership enforcement or other Microsoft 365 access-changing tests without explicit authorisation for the dedicated test identities, resources and operation. Until then use isolated fixtures, mocks, previews and dry-run execution.
+
+##### 17. Delivery approach and release controls
+First inspect the latest codebase and identify:
+- Already completed functionality.
+- Existing components that can be reused.
+- Outstanding changes from the previous UAT delivery.
+- New development required by this specification.
+- Microsoft platform limitations.
+- Additional API permissions or dependencies.
+- Security and release blockers.
+
+Proceed with non-destructive implementation in the existing development and UAT environments only for the currently authorised phase. Do not begin new lifecycle implementation before Phase 1 baseline acceptance and explicit approval to proceed to Phase 2. Follow the phase gates and shared release restrictions above.
+
+Keep automatic enforcement disabled by default and provide dry-run testing.
+
+Do not reopen or redesign completed SaaS Administration functionality unnecessarily.
+
+Do not modify production.
+
+Do not enable production RBAC enforcement or technical ownership enforcement.
+
+Do not deploy to production without explicit product-owner approval.
+
+Maintain the existing credential exposure remediation as a release blocker until it is confirmed resolved.
+
+Update the consolidated delivery report and feature completion register.
+
+Provide:
+- Implementation summary.
+- Requirement traceability matrix.
+- Database migration details.
+- API and permission changes.
+- Screenshots in both themes.
+- Automated and manual test results.
+- Performance test results.
+- Known limitations.
+- Remaining decisions requiring product-owner approval.
+- UAT deployment version.
+- Production readiness and rollback plan.
+
+Clearly distinguish:
+- Implemented.
+- Tested.
+- Pending UAT Acceptance.
+- Production Ready — Pending Release Approval.
+- Blocked.
+
+The objective is to deliver a unified, enterprise-grade workspace and guest lifecycle governance experience within RENORYS, with configurable policies, accountable ownership, automated recertification, controlled enforcement and auditable recovery.
+
+Complete the outstanding previously agreed Workspaces refinements first, then deliver the additional requirements in the agreed phases, without duplicating completed work. Do not report a feature as production-ready merely because it is implemented or deployed to UAT.
+
+#### Part 6 addendum A — Targeted Ownership and Group Membership Display Clarification (received 11 December 2026)
+
+> Saved verbatim. Treated as a targeted correction to the existing Manage Workspaces page within Phase 1.
+
+##### RENORYS — Targeted Ownership and Group Membership Display Clarification
+
+Please incorporate this clarification into the existing development work. Do not restart the development exercise, discard completed work or redesign the entire Manage Workspaces interface.
+
+Review the attached screenshots from the current UAT environment, particularly workspace FA-TrudoProject-INT.
+
+##### 1. Business ownership model
+
+Every governed workspace must have two named and eligible Business Owners:
+
+- Primary Business Owner.
+- Secondary Business Owner.
+
+Business ownership is a RENORYS governance responsibility and must be maintained independently of Microsoft 365 technical ownership.
+
+Under the intended governance model:
+
+- Business Owners must be ordinary members of the underlying Microsoft Team or SharePoint site.
+- Business Owners must not receive Full Control or technical ownership solely because they are Business Owners.
+- The designated technical service or break-glass account retains the required technical ownership.
+- Business Owners manage permissions, requests, approvals and recertification through RENORYS.
+
+Do not derive RENORYS Business Owner assignments solely from Microsoft 365 group ownership.
+
+Preserve the existing ownership approval and invalid-owner remediation workflows.
+
+Technical ownership enforcement must remain OFF until explicitly authorised.
+
+##### 2. Investigate the existing permission display
+
+The current Manage Workspaces interface is confusing.
+
+For FA-TrudoProject-INT:
+
+- Cloud Aventa and Fiona MacLeod appear as Business Owners sourced from Microsoft 365 group ownership.
+- John Paull Kristopher Paull appears as a Microsoft 365 group member.
+- John Smith appears when expanding the SharePoint Visitors group.
+- Opening the SharePoint Owners group displays an ownership-related group and System Account rather than clearly identifying the effective owners.
+- Opening the SharePoint Members group leads to another Microsoft 365 group screen with separate Owners and Members tabs.
+- The SharePoint Owners group is displayed with an Edit permission badge, which requires investigation.
+
+Establish the actual permissions and membership sources through authorised read-only inspection.
+
+Distinguish:
+
+- RENORYS Business Owners.
+- Microsoft 365 group owners and members.
+- SharePoint Owners, Members and Visitors groups.
+- Site collection administrators.
+- Technical and system accounts.
+- Direct permissions.
+- Nested security group membership.
+- Library, folder and item-level unique permissions.
+
+Do not infer effective permissions solely from group names or UI labels.
+
+##### 3. Simplify the existing Manage Workspaces display
+
+Retain the existing page structure, navigation, colours, icons and functionality.
+
+Clearly identify the following within the existing People and Groups area:
+
+- Primary and Secondary Business Owners.
+- Members.
+- Visitors.
+- Technical Owners.
+- Additional permission groups and assignments.
+
+Keep unique permissions within the existing separate section.
+
+Provide a clear distinction between business responsibility and actual Microsoft 365 permissions.
+
+A Business Owner may also appear as a Member because these represent different responsibilities. However, avoid duplicate permission entries and misleading counts.
+
+Display the actual current permission state while technical ownership enforcement remains OFF. Do not present the intended future ownership model as already enforced.
+
+##### 4. Directly expandable group membership
+
+Apply this improvement consistently throughout Manage Workspaces and the existing recertification functionality.
+
+- Make group names or rows directly clickable.
+- Display group members inline when expanded.
+- Remove the need to select a separate View option to inspect membership.
+- Support expansion and collapse of nested groups within the existing interface.
+- Display actual user names, effective permissions and access sources.
+- Distinguish direct membership from resolved indirect membership.
+- Display accurate direct and resolved membership counts.
+- Avoid opening multiple nested pop-up windows or unnecessary Owners and Members tabs.
+- Preserve existing Add, Remove, Contact and other authorised management actions.
+- Preserve protection for system accounts and technical ownership principals.
+- Clearly indicate empty, unresolved, inaccessible or partially resolved groups.
+
+Apply this consistently to SharePoint groups, Microsoft 365 groups and Entra security groups, including supported nested membership.
+
+Do not represent group owners as members unless the actual membership or access relationship establishes that.
+
+##### 5. Preserve the existing recertification functionality
+
+I am satisfied with the existing recertification process through Manage Workspaces.
+
+Do not replace or substantially redesign it.
+
+Reuse the existing functionality for scheduled workspace renewal and recertification.
+
+The directly expandable group membership improvement should also be available during recertification.
+
+##### 6. Security and performance
+
+Use the existing permission-resolution services and avoid creating a duplicate permission engine.
+
+Support efficient on-demand group expansion, pagination, caching and nested group resolution.
+
+Do not retrieve every group's complete membership during initial page loading.
+
+Maintain performance at 10,000–15,000 registered workspaces and across Microsoft 365 Multi-Geo environments.
+
+Validate the controls necessary to prevent Business Owners from independently changing access or sharing through native SharePoint and Teams interfaces under the intended ownership model.
+
+Document Microsoft platform limitations rather than claiming restrictions that have not been enforced or verified.
+
+##### 7. Delivery restrictions
+
+Continue all previously agreed lifecycle enhancements and outstanding stabilisation work.
+
+Do not make actual ownership, membership, sharing or permission changes as part of this display correction.
+
+Do not enable technical ownership enforcement.
+
+Do not modify production.
+
+Provide before-and-after screenshots in both themes and demonstrate the correct display of Business Owners, Members, Visitors, Technical Owners and nested groups.
+
+Keep this a targeted correction to the existing functionality, not a new redesign exercise.
+
+#### Part 6 addendum B — Existing recertification and automated renewal experience: mandatory clarification (received 11 December 2026)
+
+> Saved verbatim. Clarifies section D4/D5; supersedes addendum A, section 5, where they differ.
+
+##### 5. Existing recertification and automated renewal experience — mandatory clarification
+
+When I say that I am satisfied with the existing RENORYS recertification functionality through Manage Workspaces, this does not mean that the current manual recertification process alone is sufficient.
+
+All previously specified automated workspace renewal and recertification requirements remain mandatory.
+
+###### Automated recertification
+
+RENORYS must automatically initiate workspace recertification according to the configured governance policies.
+
+The initial configurable defaults remain:
+
+- Internal: 12 months.
+- Confidential: 8 months.
+- Strictly Confidential: 4 months.
+
+Send automated email notifications to both named Business Owners, including configurable reminders, the renewal deadline, consequences of non-renewal and a secure direct link to the recertification task.
+
+The same task must also be available through Workspaces → My Tasks.
+
+###### Guided recertification experience
+
+When a Business Owner clicks the email link or opens the task, present a complete guided recertification experience covering the functional stages previously supplied through the AvePoint/MyHub screenshots:
+
+1. Workspace overview and governance information.
+2. Primary and Secondary Business Owner confirmation.
+3. Invalid Business Owner identification and replacement.
+4. Membership and permission review.
+5. Guest and external access review.
+6. Classification and governance metadata confirmation.
+7. Final review and certification submission.
+
+The AvePoint screenshots are a functional reference only. Do not copy the AvePoint visual design.
+
+Use the existing RENORYS design system, permission management components and recertification services wherever possible.
+
+###### Group membership visibility during recertification
+
+During the membership and access review stage, the Business Owner must be able to see all applicable users and groups, including:
+
+- Business Owners, clearly distinguished from technical ownership.
+- Microsoft 365 group members.
+- SharePoint Members.
+- SharePoint Visitors.
+- Guest users.
+- Additional security groups.
+- Direct permission assignments.
+- Nested group membership where supported.
+- Unique permissions covered by the existing RENORYS implementation.
+
+Clicking any group must directly expand and display its membership without requiring a separate View action or unnecessary nested pop-up windows.
+
+Show actual users, permission levels, access sources and membership relationships.
+
+Provide appropriate individual and group-level review decisions, including retain, remove or remediation where direct removal is not authorised.
+
+Do not allow reviewers to inadvertently remove users from shared Entra security groups where that would affect unrelated resources.
+
+###### Integration with existing functionality
+
+Preserve the existing manual recertification functionality through Manage Workspaces.
+
+Reuse its existing components, permission-resolution services, review decisions, approval workflows and audit capabilities within the automated recertification journey.
+
+Do not build a separate duplicate permission management engine.
+
+However, introduce the necessary guided renewal interface, automated scheduling, email notifications, task integration, progress tracking and completion controls required to deliver the full automated recertification experience.
+
+Both manual and scheduled recertification must use consistent governance rules and audit history.
+
+###### Completion and enforcement
+
+Successful recertification must record the review decisions, reviewer, completion date and next renewal date.
+
+Incomplete recertification must follow the previously agreed configurable reminder, escalation, locking and recovery policies.
+
+All existing enforcement restrictions and approval gates remain unchanged.
+
+Production must remain untouched, and technical ownership enforcement must remain OFF.
+
+This clarification supersedes any previous wording that could be interpreted as restricting development to the existing manual recertification interface alone.
+
+All other requirements in the consolidated master specification remain unchanged.
+
+> **How the addenda were taken (12 December 2026).** Addendum A is a targeted correction to existing screens and
+> was delivered within Phase 1 (delivery report P6.9): display only, no ownership, membership or permission
+> change. Addendum B is lifecycle work. It is mapped onto **Phase 3 (renewal)** of the proposed sequence (delivery
+> report P6.8, items D4, D5 and D12), and nothing of it was coded, because section A's approval gate applies:
+> - automated scheduling at 12 / 8 / 4 months is D4 on the existing certification records and months-per-classification setting;
+> - emails to both Business Owners and the My Tasks task are D5 and D12 (email is recorded only until a sender and Mail.Send are approved);
+> - the seven-stage guided recertification is the D4 wizard, built on the existing review and certification code;
+> - inline group membership during review reuses the addendum A group view, already shown in the review dialog
+>   ("Who has access here").
+>
+> Manual and scheduled recertification would share one rule set. Enforcement and approval gates are unchanged.
+
+> **Status after Part 6, Phase 1 (12 December 2026): Implemented — Pending UAT Acceptance.** Not
+> production-ready. Phase 1 (section B) and the addendum A display correction only; Phases 2–5 (section D, which
+> now includes addendum B) await approval and have no code. Technical ownership enforcement is OFF; no live
+> ownership change has been made. N5, N6 and migration `0026` await decisions.

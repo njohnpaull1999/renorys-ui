@@ -1,11 +1,543 @@
 # RenSpace V1: consolidated delivery report
 
-**Date:** 9 December 2026 (Part 5); 8 December 2026 (Parts 3 and 4); 7 December 2026 (Part 2) · **Branch:** `feature/renspace-v1` (not merged, not pushed) · **UAT version:** `5f72fb9`
+**Date:** 12 December 2026 (Part 6); 9 December 2026 (Part 5); 8 December 2026 (Parts 3 and 4); 7 December 2026 (Part 2) · **Branch:** `feature/renspace-v1` (not merged, not pushed) · **UAT version:** `cf9de04`
 
 The module is called **Workspaces** again from Part 5 onward; "RenSpace" in the earlier parts below is the name it had then.
 
 **Status: Implemented — Pending UAT Acceptance.** Nothing in this report is production-ready.
 Production was not changed, and production deployment is not authorised.
+
+## Part 6: stabilisation, performance at scale and the ownership display correction (12 December 2026)
+
+This section reports Phase 1 (section B) of "RENORYS — Consolidated Workspaces V1 Stabilisation and Lifecycle
+Governance Delivery Specification" (received 10 December 2026), and its two addenda (received 11 December
+2026). All three are saved verbatim as Part 6 of the specification.
+
+- **Addendum A** (ownership and group membership display) was delivered as a targeted correction.
+- **Addendum B** (automated recertification) is mapped onto Phase 3 and was not coded: section A's approval gate
+  applies.
+- **Phases 2–5** have a reuse and gap analysis only (P6.8). No lifecycle code was written.
+
+**Status: Implemented — Pending UAT Acceptance.** Production was not changed. Technical ownership enforcement is
+OFF. No ownership, membership, sharing or permission change was made in Microsoft 365. No migration was
+applied, and no replica setting changed.
+
+### P6.1 Summary
+
+| Item | Outcome |
+|---|---|
+| B1 Design preserved | Navigation, names, icons, My Tasks, My Requests, the four My Workspaces tabs, themes and the inventory scope are unchanged. Browser suite passes (P6.10) |
+| B2 Performance | At 10,000 and 15,000 workspaces (local PostgreSQL, measured), every target is met for people who are not administrators. Home for a person went from ~3–4 s to ~0.2 s. The administrator's uncached Home, metrics and counters remain around 2 s and need the Phase 2 date-column migration (P6.2). Request timing was added (P6.3). **These are local figures, not UAT figures** |
+| B3 Administrative enrolment (N5) | Proposal only; awaiting approval (P6.4) |
+| B4 Nithish / Service Administrator | Nithish's role is unverified, with steps for you (P6.5). Service Administrator separation is verified in code and tests |
+| B5 Cold start (N6) | Cost estimate ≈ $24–32 a month for min replicas 1 on both apps; not changed (P6.6) |
+| B6 Migration 0026 | Analysed, with a plan; not applied, not needed by this code. PostgreSQL tests run in isolation (P6.7, P6.10) |
+| Addendum A | Business Owners shown apart from Microsoft 365 owners; SharePoint Owners at Full control; groups open in place with nested membership; System Account protected (P6.9) |
+| Addendum B | Mapped onto Phase 3 (D4, D5, D12); not coded |
+
+### P6.2 Performance at 10,000 and 15,000 registered workspaces (B2)
+
+**These are local measurements, not UAT measurements.**
+
+**Set-up:**
+- **Database:** PostgreSQL 16 in Docker on a Windows laptop. There is no network latency between the API and
+  the database. UAT talks to Neon over the network, so each round trip there costs more. That is why the work
+  cut round trips rather than CPU.
+- **Benchmark:** `scripts/bench/renspace_pg_bench.py` (`BENCH_SET=refinement`) drives the real routes in-process.
+- **Seed:** `renspace_pg_seed.sql` and `renspace_pg_groups_seed.sql`:
+  - **10,000 workspaces:** 10,007 workspaces and 52,207 site grants, including SharePoint-group, Entra-group,
+    nested-group and Everyone grants;
+  - **15,000 workspaces:** 15,007 workspaces and 78,310 grants.
+- **People:**
+  - an administrator;
+  - an owner of 1 in 100;
+  - someone who owns nothing;
+  - someone whose access comes only through a nested group.
+- **Samples:** for each page and person, 10 warm samples and 10 uncached samples (the per-person page cache
+  emptied first).
+
+Figures are the API's time in milliseconds, **uncached median / P95 (n = 10)**. The browser and the network
+come on top. The time is the slowest of the four people unless a person is named.
+
+| Target | Page | 10,000 | 15,000 | Met |
+|---|---|---|---|---|
+| My Workspaces < 2 s | All (first load) | 195 / 302 | 196 / 305 | Yes |
+| | Counters | 272 / 370 | 278 / 365 | Yes |
+| Tab switch < 0.5 s | Owned by Me | 186 / 318 | 184 / 192 | Yes |
+| | Shared with Me | 197 / 284 | 216 / 289 | Yes |
+| | Favourites | 113 / 222 | 117 / 128 | Yes |
+| Search and filter < 1 s | Search by name | 168 / 179 | 176 / 196 | Yes |
+| | Teams + Managed + Owner | 113 / 219 | 116 / 206 | Yes |
+| | Find & Request Access | 165 / 250 | 165 / 268 | Yes |
+| Details < 1 s | One workspace's access | 271 / 377 | 272 / 355 | Yes |
+| Counters < 1 s | Sidebar, not an administrator | 186 / 303 | 195 / 212 | Yes |
+| | Sidebar, administrator | 1674 / 2105 | 2660 / 3194 | **No**, uncached only (cached 5–6 ms) |
+| Home < 2 s | Owner, nothing owned, group member | 244 / 274 | 278 / 517 | Yes |
+| | Administrator | 1924 / 2916 | 2862 / 3170 | **No** |
+| Admin Home < 2 s | Administrator landing: figures | 229 / 280 | 218 / 261 | Yes |
+| | Administrator landing: metrics | 2400 / 2925 | 3070 / 3964 | **No**, uncached (warm 1183 ms at 10,000) |
+| — | My Tasks: my requests | 319 / 532 | 318 / 363 | — |
+| — | Access Reviews, one page of 50, not an administrator | 292 / 365 | 292 / 366 | — |
+| — | Access Reviews, one page of 50, administrator | — | 2300 / 3704 | — |
+
+**Before and after, at 10,000 workspaces.** The baseline is `6f96a5b`, with 5 samples per page. Its
+administrator landing pages hung and were left out.
+
+| Page (uncached median) | Before | After |
+|---|---|---|
+| Home, someone who owns nothing | 3046 | 188 |
+| Home, owner of 1 in 100 | 3194 | 244 |
+| Home, group member | 3251 | 237 |
+| Home, administrator | 4055 | 1924 |
+| Sidebar counters, not an administrator | 1224–1267 | 172–180 |
+| Landing figures, not an administrator | 1553–1609 | 751–762 |
+| My Tasks: my requests | 571–601 | 309–319 |
+
+Some baseline samples overlapped other work on the machine, so treat the "before" column as indicative.
+
+**Concurrency: 20 different people at once** (median / P95, ms):
+
+| Request | 10,000, first request each | 10,000, next request | 15,000, first request each | 15,000, next request |
+|---|---|---|---|---|
+| `/me/workspaces?view=all` | 1317 / 1355 | 1658 / 1680 | 1496 / 1507 | 1345 / 1368 |
+| `/me/workspaces?view=owned` | 1261 / 1328 | 844 / 886 | 1271 / 1279 | 1364 / 1424 |
+| `/me/workspaces/counts` | 4863 / 4953 | 950 / 1007 | 6363 / 6478 | 1404 / 1488 |
+| `/me/counters` | 2686 / 2791 | 93 / 112 | 4700 / 4738 | 60 / 66 |
+| Access Reviews page of 50 | 390 / 411 | 727 / 748 | 601 / 622 | 576 / 599 |
+
+The "first request each" column is 20 uncached computations at the same moment, on one laptop process. Once
+each person's cache is warm, the counters answer in under 0.1 s. The baseline at 10,000 for the same 20 took
+6.3 s (counts) and 7.4 s (counters) on the first request, and 4.8 s and 4.1 s on the next.
+
+**Readings spoiled by the machine sleeping** (not used above):
+- the administrator's cold landing figures at 15,000;
+- one warm P95 for the group member on the unpaged Access Reviews;
+- one warm P95 for the administrator's metrics.
+
+The run was left to finish rather than restarted; every uncached reading in the table is from a clean
+sequence.
+
+**What is still slow, and why.** Everything a person who is not an administrator sees meets its target at both
+sizes. Three things miss the target when the cache is cold, all for the administrator:
+- the uncached sidebar counters;
+- the administrator's own Home;
+- the uncached administrator metrics.
+
+Each one passes over the whole estate in Python, because due dates are stored as display text. Moving this into
+SQL needs real date columns and indexes: that is the Phase 2 migration (D4/D11), so it was not done here.
+Cached, the counters answer in 5–6 ms. The cache is per person and entitlement, so it never decides access.
+
+**Revoked access is never authorised from cache.**
+- Page-cache keys include the tenant, the person and a fingerprint of their whole entitlement. Changing a role
+  changes the key.
+- Access checks are never answered from the page cache.
+- A computation that runs across an invalidation is returned to its caller but not stored (new tests in
+  `test_page_cache.py`).
+- Acceptance checklist 18.9 checks this in UAT.
+
+**UAT timings.** These need someone signed in. Every API response now carries `Server-Timing: app;dur=N`
+(P6.3), and acceptance checklist section 18 lists the steps.
+
+### P6.3 Request timing (safe instrumentation)
+
+`app/request_timing.py`, registered in `app/main.py`. For each `/api/` request (not `OPTIONS`, not `/health`)
+the API:
+
+- writes one log line through the `renorys.request_timing` logger:
+  `request-timing method=GET route=/api/v1/me/workspaces status=200 ms=183 sql=5`;
+- adds `app;dur=183` to the `Server-Timing` response header (after any timing the route itself reports), which the browser's developer tools show under
+  **Timing**.
+
+**What is logged.** The route is the template (`/api/v1/me/workspaces/sites/{site_id}`), never the actual path.
+No user, tenant, query string, header or identifier is logged; a test checks this.
+
+**Cost.** The SQL count is a context variable incremented by an engine event: no extra query and no extra
+round trip.
+
+**Switching it off.** `REQUEST_TIMING=off`. It is on by default. It needs no new setting in UAT and no new
+permission.
+
+**Reading it in UAT.** Container Apps sends the API's console log to the existing Log Analytics workspace.
+
+- Query `ContainerAppConsoleLogs_CL` for `request-timing`, filtered to `ca-renorys-uat-api`.
+- `parse` the `route`, `ms` and `sql` fields, then summarise with `percentile(ms, 50)`, `percentile(ms, 95)` and
+  `count()` by route.
+- Without sign-in, only the 401 answers appear. Signed-in timings need someone to use UAT (acceptance
+  checklist, section 18).
+
+### P6.4 Administrative enrolment (decision N5) — proposal only, deferred
+
+Not implemented. The proposal is the one in P5.4 (explicit-only permission `workspace.enrolment.direct`, a tenant
+setting off by default, only for someone who already holds Workspaces Administrator for the workspace, never
+self-granted, the same mandatory governance details as an approval plus a business justification, an audit
+event and notification, pending requests closed by reference and never approved by it, an optional
+"two people" rule, no Microsoft 365 permission change). Part 6 adds:
+
+- **Reuse:** `enrolment_service.py` already holds the approval path (`decide`), the governance details and
+  onboarding (`plan`, `_onboard`) and the history event (`_event`). Administrative enrolment would be one new service function that calls the
+  same validation and writes the same enrolment, with `origin = "administrative"`, rather than a second code
+  path. No migration is needed (the origin goes into the existing audit detail).
+- **Size:** about one day: endpoint, permission and setting, an action in Workspace Registration, API and
+  browser tests (allowed, refused without the permission, refused when off, refused to the requester's own
+  Service Administrator role, pending request closed by reference).
+- **Status:** deferred until the product owner approves N5. Recorded as deferred in the feature register.
+
+### P6.5 Nithish's effective approval rights (B4) — **unverified**
+
+Not verified. Nithish's role is held in the UAT database (an RBAC assignment), and there is no authorised
+read-only route to it from here: reading the database needs the `database-url` secret (forbidden), and the
+Administration pages need a signed-in session, which an automated run cannot have (no MFA bypass, no stored
+password). What is known: Nithish is in neither `GOVERNANCE_ADMINS` nor `RENORYS_LICENSING_ADMINS` (Part 5), so
+the approval right must come from an RBAC assignment, directly or through a group.
+
+**Steps for the product owner (read-only, about two minutes):**
+
+1. Sign in to UAT as a Service Administrator or Platform Administrator.
+2. **Administration → Users & Access → Users**, search for Nithish, open the person.
+3. **Assigned Roles** (and **Effective Permissions**) list each assignment: role, scope (tenant, division or
+   workspace), state and whether it comes from a group. **Assignment History** shows who created it and when
+   (the assignment's origin).
+4. **Explain access** on the same page: choose the permission "Decide site enrolments"
+   (`workspace.enrolment.approve`) and, optionally, the workspace of the pending request. The answer shows
+   each layer (licence, entitlement, eligibility, role grant) and names the assignment that grants it.
+5. **Audit History** on the same person confirms the change that created that assignment.
+
+Record the role, scope and origin in the acceptance checklist (section 18, item 18.6). Nothing should be
+changed; if the assignment was not intended, removing it is the product owner's decision.
+
+**Service Administrator separation — verified (code and tests, not live).** The Service Administrator role
+holds no `workspace.*` permission, so it never inherits enrolment approval
+(`test_the_service_administrator_role_decides_no_workspace_request`, new), and a Service Administrator cannot
+assign a role to themselves (`rbac_service.py`, "Ask another Service Administrator"; existing tests in
+`test_rbac.py`). Both pass on the final tree.
+
+### P6.6 UAT cold start (decision N6) — cost review, no change
+
+**Current configuration (read with `az containerapp show`, 10 December 2026):**
+
+| | `ca-renorys-uat-web` | `ca-renorys-uat-api` |
+|---|---|---|
+| Region | UK South | UK South |
+| Plan | Consumption (environment `cae-polapi-perrm346wmhua`) | Consumption |
+| CPU / memory per replica | 0.5 vCPU / 1 GiB | 0.5 vCPU / 1 GiB |
+| Min / max replicas | 0 / 1 | 0 / 1 |
+
+**Proposal:** min replicas 1 on both apps, max unchanged at 1. A replica is then always running, so the first
+request after a quiet period no longer waits for a container to start (the cold start seen in UAT).
+
+**Price basis:** Azure Retail Prices API, Azure Container Apps, Standard consumption meters, UK South, USD
+(queried 10 December 2026): vCPU active $0.000034 per second, vCPU idle $0.000004 per second, memory
+$0.000004 per GiB-second (active and idle), requests $0.40 per million. The GBP query returned no usable price,
+so figures are in USD; at about $1.27 to £1 they are roughly 21% lower in pounds. Each subscription also has a
+monthly free grant (180,000 vCPU-seconds, 360,000 GiB-seconds, 2 million requests) that the current
+scale-to-zero usage may already partly consume.
+
+Per replica of 0.5 vCPU and 1 GiB: idle $0.000006 per second, active $0.000021 per second. Over a 730-hour
+month:
+
+| Assumption | Web + API, per month |
+|---|---|
+| Increment if the extra hours are billed at the idle rate (the expected case: both replicas idle outside testing) | **≈ $24–32** (≈ £19–25) |
+| Both replicas always billed as active (worst case) | ≈ $110 (≈ £87) |
+| Part of the free grant, if not already used | ≈ $2–8 less |
+
+**Why it is uncertain.**
+
+- Idle pricing applies only while a replica is below the idle thresholds (no requests being processed, very
+  low CPU and network use).
+- The API runs scheduled work while it is up: tenant sync every 10 minutes, the reconciler and activity
+  refresh, the licence monitor every 15 minutes, and directory sync when due. Today these run only while a
+  replica is awake. With min 1 they run around the clock, so some of those seconds bill at the active rate.
+  Health probes add a small amount too.
+- **Database:** the scheduled work keeps querying Neon. If the Neon plan bills compute by the hour and
+  suspends when idle, Neon may no longer suspend, which is an additional cost outside Azure. The Neon plan
+  was not read.
+- **Microsoft Graph:** the API's scheduled sweeps also make more calls. There is no licence cost, but they
+  count towards Graph throttling.
+- **Behaviour:** the scheduled sweeps (including the existing removal of guest access past its end date)
+  would run on time rather than only when someone wakes the app. That is the designed behaviour, but in UAT
+  it has so far run only intermittently.
+
+**How to revert after UAT:**
+`az containerapp update -n <app> -g rg-polaris-api --min-replicas 0` for each app. This creates a new revision
+with the same image and settings. No data is affected.
+
+**Not changed.** Replica settings stay at min 0 until the cost and configuration are explicitly approved.
+
+### P6.7 Migration 0026 (B6)
+
+**Contents.** `0026_workspace_owner_lookup.py` adds one index:
+`create index if not exists workspace_owners_upn on workspace_owners (lower(upn), workspace_id)`.
+Downgrade: `drop index if exists workspace_owners_upn`. No column, no data change.
+
+**Dependencies.** Revises `0025` (registered workspaces) and needs only the `workspace_owners` table (present
+since the early migrations). Nothing depends on it.
+
+**UAT schema.** Expected at `0025`. `0026` was written after the last UAT migration, and every UAT deployment
+since has been image-only. This could not be confirmed directly: the revision table needs the `database-url`
+secret, which may not be read, and `/health` reports `databaseReady: true` but not the revision.
+
+**Why it was not applied.** Applying any migration needs approval, and none was given. Image-only
+deployments never run migrations, and the API does not migrate at start-up.
+
+**Compatibility.** The application works with or without the index: the queries are the same, only slower
+for "workspaces this person owns" (Guest Access and owner-scoped lists). Part 6's code adds no schema
+requirement: the new queries use existing tables and indexes. So the image deployed in Part 6 runs at `0025`
+or `0026`, and so do the previous images.
+
+**Data risk.** None to data.
+- `create index` (not `concurrently`) blocks writes to `workspace_owners` while the index builds. At UAT
+  volume (hundreds of owner rows) that is milliseconds.
+- Runs inside the Alembic transaction; if it fails, nothing changes.
+
+**Required?** Not for correctness. It helps at scale: at 10,000+ workspaces the owner lookup otherwise reads
+every owner row. It is recommended before any large tenant, and optional for UAT.
+
+**Plan, if approved:**
+
+1. **Backup.** Create a Neon branch (instant, copy-on-write) or take a point-in-time restore marker
+   immediately before.
+2. **Check.** Confirm the current revision with `alembic current`, and confirm that `alembic upgrade 0026 --sql`
+   prints only the one `create index` statement and the version update.
+3. **Apply.** Run `alembic upgrade 0026` from a trusted workstation using the `database-url` value. The value
+   is read into the environment by the operator and never printed.
+4. **Validate.**
+   - `alembic current` shows `0026`.
+   - `select indexname from pg_indexes where indexname = 'workspace_owners_upn'` returns one row.
+   - `/health` reports `databaseReady: true`.
+   - Guest Access and My Workspaces "Owned" load.
+5. **Roll back** if needed: `alembic downgrade 0025`, which drops the index only. No image change is needed in
+   either direction.
+6. **Roll forward:** a later revision simply follows `0026`.
+
+**PostgreSQL tests.** The 33 PostgreSQL-only tests (`test_repositories.py`, `test_inventory_pg.py`,
+`test_directory_pg.py`) and the new `test_session_ping.py` were run in isolation. They ran against a throwaway
+local PostgreSQL database (`renorys_skiptest`, Docker), migrated from empty to `0026`. Results are in P6.10. The
+skips in the normal run are those same tests, which skip when no PostgreSQL URL (`DATABASE_URL`,
+`INVENTORY_PG_URL`, `DIRECTORY_PG_URL`) is set. With the URLs set, none skip.
+
+### P6.8 Phases 2–5: reuse and gap analysis, proposed sequence (no lifecycle code written)
+
+From reading the code (not from live tests). **Live** below means the feature is integrated with Microsoft 365
+when `GRAPH_ENABLED` is on, as it is in UAT. **Recorded only** means it is stored and shown in the application
+but not sent or applied anywhere.
+
+| Item | Reuse | Gap | Dependency or risk |
+|---|---|---|---|
+| D2 Business and technical ownership | `RENORYS_OWNERSHIP_MODEL` (default `native`); `ownership_service` (read, preview, reconcile, rollback; never runs on its own); `standalone_ownership_service`; the `RENORYS_OWNERSHIP_PILOT_WORKSPACES` and `RENORYS_ADMIN_OWNERSHIP_CHANGES` settings (empty or off) | A written review of every enforcement route (private and shared channels, sharing links, site collection administrators) | Enforcement stays OFF; any reconciliation against live resources needs authorisation |
+| D3 Owner validity monitoring | Directory sync stores `account_enabled` and deletions (full sync every 6 h); owner replacement already refuses disabled or guest owners (`workspace_change_service._validate`); `OWNER_REPLACE` requests and the audited administrator exception; migration `0026` (owner lookup) | Nothing checks existing owners against the directory. No delta query, ownership-attention flag, orphaned-workspace queue or remediation task | Detection is only as quick as the sync interval. A delta query needs no new permission (User.Read.All is held). `0026` is needed at scale |
+| D4 Renewal and recertification | `governance_service.certifications` and `complete_review`; months per classification (`app_settings_service`); `CERTIFICATION_DUE` status; review-scope checks; "Changes requested" and "Escalated" states | Addendum B: automatic scheduling at 12 / 8 / 4 months, emails to both Business Owners, a My Tasks task, and the seven-stage guided recertification with groups opened in place (reusing P6.9). Also: staged wizard with save and resume; intervals in days; blocking sign-off while an owner is invalid; policy version on each record; registered-only state | Due dates are stored as display text. A migration for real date columns and indexes is needed for 15,000 workspaces |
+| D5 Notifications and escalation | `notification_service.notify` (deduplicated, retried), `remind_certifications` (one notice when due, one when overdue); Graph `sendMail` mailer | Configurable number, interval and lead time of notices; escalation recipients; templates; deep links to a task; cancelling reminders once renewed | Email is **recorded only in UAT** (no sender configured). Real email needs `NOTIFICATION_SENDER` and Mail.Send, scoped to that mailbox |
+| D6 Workspace locking | The archive pattern (reversible, recorded runs) and the ownership rollback records | **Nothing exists**: no lock, unlock or read-only state | The SharePoint lock state and Teams/Group access APIs must be validated first. Likely needs SharePoint administration rights; testing needs authorisation |
+| D7 Guest creation | Guest-domain rules; adding an existing directory guest to a workspace | **No invitation code** (by design so far: "RENORYS never … invites"); bulk entry, duplicate detection, per-guest results | Needs **User.Invite.All** (new consent); the tenant's external collaboration settings apply |
+| D8 My Guest Users | `GET /me/renspace/guests` and the Guest Access page (built from RENORYS records); sponsors and expiry per workspace | A guest identity record (sponsors, invitation state, renewal) | Directory sync already stores the user type |
+| D9 Guest renewal | Guest access end dates and `lapse_guests` (per workspace, live) | A guest identity renewal cycle and sponsor validity checks | — |
+| D10 Guest disablement and re-enablement | — | **Nothing exists** | Needs **User.EnableDisableAccount.All** (or User.ReadWrite.All) and possibly User.RevokeSessions.All. These are tenant-wide actions; testing needs authorisation |
+| D11 Lifecycle policies | Audited settings records, the Settings page, the "applies at the next cycle" pattern | Versioned workspace and guest policies, dry-run preview, timing validation | Probably part of the same migration as D4 |
+| D12 My Tasks | `my_work_service` (several sources, ownership change approvals already included); the three-tab My Tasks page | Renewal, remediation, guest and unlock task types; priority and due-date filters; authorisation-checked deep links | Must keep the Part 5 rule (each item once, no nested tabs) |
+| D13 Monitoring and reporting | Governance pages (certifications, access reviews, violations), the Home "needs attention" list, `page_cache` | Counts for overdue, locked, orphaned and invalid-owner workspaces, guests, and failed enforcement | — |
+| D14 Architecture | Background loops (reconciler, 10-minute tenant sync, directory sync); PostgreSQL advisory locks (`records.lock`); the generic `app_records` table | **No durable job queue**: needed for enforcement retries and idempotency at scale | Under scale-to-zero the loops run only while UAT is awake (see N6) |
+
+**Graph application permissions held today** (from `services/api/README.md` and the permission check list):
+Group.ReadWrite.All, User.Read.All, Directory.Read.All, Sites.FullControl.All (with a certificate for
+SharePoint REST), Team.Create, TeamSettings.ReadWrite.All and GroupMember.ReadWrite.All. Mail.Send is optional.
+**Not held, needed later:** User.Invite.All (D7), User.EnableDisableAccount.All or User.ReadWrite.All, and
+User.RevokeSessions.All (D10). AuditLog.Read.All is needed if sign-in activity is wanted, and SharePoint
+administration rights for locking (D6). Each needs explicit consent approval. None was requested.
+
+**Proposed sequence.** Each phase ends with its own approval gate, as section A requires.
+
+- **Phase 2: foundation, recorded only, no new permission.**
+  - D11 policy model, settings and migration, with dry-run preview.
+  - D3 owner validity detection (delta sync, flags, orphan queue) feeding D12 remediation tasks.
+  - D13 counters.
+  - Nothing is enforced; notifications are recorded only.
+- **Phase 3: renewal.**
+  - D4 staged renewal wizard on the existing certification and review code.
+  - D5 notice scheduler and escalation on `notify`. Real email only if a sender and Mail.Send are approved.
+  - D12 renewal tasks and deep links.
+- **Phase 4: guests.**
+  - D8 guest identity inventory and D9 renewal (read only).
+  - Then D7 invitation, after User.Invite.All consent.
+  - Then D10 disable and re-enable behind an off-by-default setting, after consent and authorisation for test
+    accounts.
+- **Phase 5: enforcement.**
+  - D6 workspace lock and unlock behind an off-by-default setting, after validating the Microsoft APIs on a
+    test site.
+  - D2 technical ownership enforcement last, with authorised reconciliation.
+  - Full UAT scenarios (D16) and scale validation.
+
+Phase 2 can start as soon as it is approved: it needs no new consent and changes nothing in Microsoft 365.
+
+### P6.9 Ownership and group membership display (addendum A)
+
+This is a display correction to existing screens. It is not a redesign and adds no new permission engine.
+No ownership, membership, sharing or permission was changed anywhere, and technical ownership enforcement
+stays OFF.
+
+**What the UAT screenshots of FA-TrudoProject-INT showed, and why.** The live workspace was not read again:
+that needs a Graph credential or a signed-in session, and neither is available to an automated run. So this
+investigation is **unverified against the live tenant**. The causes were found in the code, against the
+tenant shapes recorded in the tests. The issues were:
+
+| Seen in UAT | Cause |
+|---|---|
+| The SharePoint Owners group shown at "Edit" | The library role mapping read Graph's `owner` role as Edit. It is SharePoint Full Control |
+| Business Owners appeared to be "whoever owns the Microsoft 365 group" | The panel listed Microsoft 365 group owners under the Business Owners heading. Business Owners are a RENORYS record (Primary and Secondary), held separately |
+| Opening a group gave a dialog with its own Owners and Members tabs, and the group inside it opened another dialog | Groups opened only in the Manage members dialog. The Owners and Members claims, which are the Microsoft 365 group's owners and members, showed as unexplained entries |
+| System Account (`SHAREPOINT\system`) could be offered for removal | It was protected only in the demo provider, not the real one |
+
+**What changed.**
+
+- **People and groups** now lists, in order:
+  - **RENORYS Business Owners**: Primary, then Secondary, from the RENORYS record. Each row says what the person
+    also holds in Microsoft 365. The section says plainly that this is a RENORYS responsibility, not a Microsoft
+    365 permission.
+  - **Microsoft 365 group owners** and **members**: native Microsoft 365 group membership.
+  - **SharePoint groups**: Owners, Members and Visitors at their real level (Full control, Edit, Read).
+  - **Technical owners** (when a technical identity holds ownership) and **additional groups**.
+- **Groups open in place.** Select a group to see who is in it, inline, in:
+  - Manage Workspaces, in both themes;
+  - the unique permissions sheet;
+  - the access review dialog ("Who has access here").
+
+  Each level shows:
+  - the source and the number of direct members;
+  - nested groups, which open in turn, up to six levels, with repeated groups not shown twice;
+  - "Direct" against direct members and "Through this group" against people reached through a claim;
+  - **Everyone**, which resolves the full membership on request and says when the result is partial.
+
+  Membership is read only when a group is opened, never at page load.
+- **States are explicit:** "Nobody is in this group", "Not shown" (no permission to read it, or it no longer
+  exists) and "Not resolved" (an error, with Retry).
+- **Protected members:** the Owners and Members claims and System Account carry a lock and cannot be removed.
+  Add, Remove and Contact are unchanged. "Manage members" still opens the existing dialog for changes.
+- **Reused, not duplicated.** The inline view uses the existing group endpoints (`getGroup`,
+  `getEffectiveMembers`) and the existing group service. The API changes are:
+  - the Full control mapping;
+  - the claim and System Account locks;
+  - the Business Owners list on the access answer.
+
+**Platform limitations.**
+
+- **Business Owners and native Microsoft 365 rights.** Under the native model, used in UAT, Business Owners are
+  also Microsoft 365 group owners, so they can still change membership directly in Teams and SharePoint. Under
+  the intended separated model a technical identity would hold Microsoft 365 ownership instead. That is not
+  enforced in this deployment (enforcement OFF), so native Teams and SharePoint controls are not restricted and
+  have not been verified against that model.
+- **What Microsoft allows to nest.** Microsoft 365 groups cannot contain groups. SharePoint groups cannot
+  contain SharePoint groups. Only Entra security groups nest. The view shows nesting wherever the platform
+  allows it.
+- **Not shown here:**
+  - sharing links and item-level unique permissions, which are in the unique permissions sheet;
+  - private and shared channel membership, since each channel has its own site;
+  - site collection administrators.
+- **Large or hidden groups.** "Everyone" can be partial for very large or deeply nested groups, and says so.
+  Groups the reader cannot see show "Not shown" rather than an empty list.
+
+**Evidence.**
+
+- Before and after screenshots of the same workspace, in both themes (P6.12). The "after" pictures show the
+  Owners, Members and Visitors groups opened in place.
+- **API tests:**
+  - Owner maps to Full control.
+  - The site groups carry their claims.
+  - System Account and both claims are locked, and System Account cannot be removed from the Owners group.
+  - The access answer lists Business Owners as Primary and Secondary.
+- **Browser test** (`manage-workspace.spec.ts`, Modern and Classic):
+  - two Business Owners, Primary then Secondary;
+  - Full control shown;
+  - the Owners group opens in place with no dialog;
+  - System Account is protected;
+  - the claim resolves to Eleanor and James;
+  - Visitors shows Tom;
+  - the group closes again.
+
+### P6.10 Tests (final tree, 12 December 2026)
+
+| Suite | Result |
+|---|---|
+| API, full (`pytest`) | **1418 passed, 34 skipped** |
+| PostgreSQL only, in isolation (`test_repositories.py`, `test_inventory_pg.py`, `test_directory_pg.py`, `test_session_ping.py`) | **34 passed**. Run against the throwaway local database `renorys_skiptest`, migrated to `0026`. These are the 34 the full run skips |
+| Browser, full (`npx playwright test`, against the local API and web on the new code) | **86 passed, 2 skipped, 0 failed** (24.7 min) |
+| Type check (`tsc --noEmit`) | Clean |
+| Design check | The same 2 older findings in `restore-jobs.tsx`; nothing new |
+
+**New tests:**
+- `test_request_timing.py`;
+- `test_session_ping.py` (PostgreSQL);
+- the concurrent-miss tests in `test_page_cache.py`;
+- "a person's Home never reads the whole estate" in `test_personal_home.py`. This test was checked against the
+  old code, where it fails;
+- the Service Administrator separation test in `test_rbac.py`;
+- System Account and claim protection in `test_permissions.py`;
+- Full control and Business Owners in `test_workspace_access.py`;
+- the People and groups browser test, in both themes.
+
+**One failure on the first full browser run, explained.** On the first run, 85 passed and
+`create-workspace.spec.ts` "completes the governed create path" failed: the primary owner stayed "Awaiting…".
+
+The cause was the test set-up, not the code. The local web server had been restarted without
+`NEXT_PUBLIC_POLARIS_DEV_USER`. CI sets it, because local runs have no sign-in to say who is acting.
+
+With it set, the spec passed (4 of 4), and the **whole suite was then run again from the start**. That second run
+is the result in the table.
+
+### P6.11 UAT deployment
+
+- **Procedure:** `deploy/uat/deploy-uat-image.sh cf9de04`, run once. It is image-only: no secret was read, no
+  setting changed, and no migration was run. ACR runs `db4s` and `db4t` succeeded.
+- **Revisions:**
+  - API `--0000025` → `--0000026`;
+  - web `--0000023` → `--0000024`.
+
+  Both are on `cf9de04`, Healthy, with 100% of traffic.
+- **Verified after the deployment:**
+  - `/health` is ok, with `databaseReady: true`.
+  - `/api/v1/me/workspaces`, `/me/counters` and `/me/home` return 401 without a sign-in, and each carries
+    `Server-Timing: app;dur=N`.
+  - The web returns 200.
+- **Settings and scale unchanged:**
+  - 35 setting names and 4 secret names;
+  - `LOG_LEVEL` is INFO, so request-timing lines reach Log Analytics without a change;
+  - no `RENORYS_OWNERSHIP_MODEL`, so ownership enforcement is OFF;
+  - min replicas 0, max 1.
+- **Rollback:** run `deploy/uat/deploy-uat-image.sh 5f72fb9`. No schema change is involved: the image works at
+  `0025` or `0026`.
+
+### P6.12 Screenshots
+
+The same workspace (FA-ProjectCedar-CONF, local demo data) in Manage Workspaces → People and groups, in
+`docs/reports/renspace-v1/`:
+
+| | Modern | Classic |
+|---|---|---|
+| Before (`6f96a5b`) | `part6-access-before-modern-1-people-and-groups.png` | `part6-access-before-classic-1-people-and-groups.png` |
+| After | `part6-access-after-modern-1-people-and-groups.png` | `part6-access-after-classic-1-people-and-groups.png` |
+| After, Owners, Members and Visitors opened in place | `part6-access-after-modern-2-groups-expanded.png` | `part6-access-after-classic-2-groups-expanded.png` |
+
+### P6.13 Decisions needed from you
+
+| # | Decision | Where |
+|---|---|---|
+| N5 | Build administrative enrolment (about one day) or not | P6.4 |
+| N6 | Min replicas 1 on both UAT apps, at about $24–32 a month (up to ≈ $110), or keep the cold start | P6.6 |
+| N7 | Apply migration `0026` to UAT (optional now, recommended before any large tenant) | P6.7 |
+| N8 | Approve Phase 2 (foundation, recorded only, no new permission), and the scheduling of addendum B within Phase 3 | P6.8 |
+| — | Confirm Nithish's role, scope and origin (read only) | P6.5, checklist 18.7 |
+
+### P6.14 Still open
+
+- **No signed-in UAT timings.** The figures in P6.2 are local. Section 18 of the checklist gives the steps.
+- **The administrator's uncached Home, metrics and counters** remain about 2–3 s at 10,000 to 15,000 workspaces.
+  This needs the Phase 2 migration.
+- **FA-TrudoProject-INT was not read live.** Checklist 18.11 to 18.13 cover it in UAT.
+- **Not changed:**
+  - native Teams and SharePoint controls, under the intended separated ownership model (enforcement OFF);
+  - production;
+  - Microsoft 365;
+  - migrations;
+  - replicas.
 
 ## Part 5: final targeted UAT refinements (9 December 2026)
 
