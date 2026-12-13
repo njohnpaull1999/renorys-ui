@@ -164,7 +164,10 @@ export interface EnrolmentRequest {
 
 /** What approving an enrolment would record, and anything mandatory still missing. */
 export interface OnboardingPlan {
+  /** The two Business Owners the approver named (empty until they do). */
   businessOwners?: string[]
+  /** Microsoft 365 owners, offered as suggestions only; never site collection administrators. */
+  suggestedOwners?: string[]
   division?: string | null
   divisionCode?: string | null
   sensitivity?: string | null
@@ -206,6 +209,9 @@ export interface EnrolmentOnboarding {
   sensitivity?: string
   personalData?: string
   externalSharing?: string
+  /** Both named by the approver (Part 6, addendum D). */
+  primaryOwner?: string
+  secondaryOwner?: string
 }
 
 export interface InventoryPage {

@@ -560,7 +560,9 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
                         <TooltipContent>
                           {r.canReview
                             ? 'Record that you have checked who has access, with an outcome.'
-                            : "Only this workspace's owners, its reviewers or a governance admin can sign off."}
+                            : r.oversight
+                              ? 'Oversight only: the Business Owners or reviewers sign this off. A governance administrator signs off a review only once it is escalated.'
+                              : "Only this workspace's Business Owners or its reviewers can sign off."}
                         </TooltipContent>
                       </Tooltip>
                       <Tooltip>

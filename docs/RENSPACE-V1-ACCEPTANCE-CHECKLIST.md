@@ -295,6 +295,25 @@ Run on the CloudAventa UAT workspaces once this version is deployed.
 | 19.10 | Any | Repeat 19.1 to 19.7 in Classic | The same |
 | 19.11 | Reviewer | Access Reviews → open a review → Who has access here → a security group | The same in-place group view, read only |
 
+## 20. Ownership and governance corrections (Part 6, addendum E)
+
+Run on UAT once this version is deployed. 20.1 and 20.3 create or register **disposable** workspaces and change
+Microsoft 365: they are tests T1 and T3 in [design/uat-live-ownership-tests.md](design/uat-live-ownership-tests.md)
+and need the product owner's approval first. The rest only read.
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 20.1 | Requester | Create a workspace (approved disposable, `UAT-R-TEST-` prefix) | Asked for the primary, then the secondary Business Owner; nothing pre-filled; the same person can't be both; you are not made an owner unless you choose yourself |
+| 20.2 | Administrator | Access tab of the workspace from 20.1 | Under "Site administrators": no one named by RENORYS (Cloud Aventa is not added); System Account not listed |
+| 20.3 | Administrator | Approve an enrolment (approved disposable site) | Both owner fields empty; Approve disabled until two different people are chosen; Microsoft 365 owners appear as suggestions only |
+| 20.4 | Owner | Access tab of a site whose site collection administrators include someone | Listed under "Site administrators" as "Site collection administrator", without Revoke |
+| 20.5 | Owner | Access tab → a security group or the Microsoft 365 group | No separate "Owners"/"Members" heading to expand; people listed directly with a "Via Microsoft 365 group owners/members" badge; AD group owners, members and nested groups as before |
+| 20.6 | Administrator (Cloud Aventa) | Access Reviews and Certifications | Every workspace listed; "Sign off"/"Review" only where Cloud Aventa is a Business Owner or reviewer; elsewhere "Oversight" |
+| 20.7 | Administrator | Sidebar badges, Home and My Work | Review and certification counts include only Cloud Aventa's own workspaces |
+| 20.8 | Any | Policy Violations badge versus the page | The same number |
+| 20.9 | Owner, then Administrator | Sign off a disposable workspace's review as "Escalated"; then as the administrator | The owner can't sign it off clean; the administrator can |
+| 20.10 | Any | Repeat 20.4 to 20.8 in Classic | The same |
+
 ## What this acceptance does not cover
 
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated

@@ -3945,3 +3945,90 @@ Provide the root cause, affected workspaces, security implications, recommended 
 > production-ready. Phase 1 (section B) and the addendum A display correction only; Phases 2–5 (section D, which
 > now includes addendum B) await approval and have no code. Technical ownership enforcement is OFF; no live
 > ownership change has been made. N5, N6 and migration `0026` await decisions.
+
+#### Part 6 addendum E — Approval of Ownership and Governance Corrections (received 12 December 2026)
+
+<pasted_content id="2ae5">
+
+Thank you for completing the investigation.
+
+###### D1 — Approved
+
+Proceed with corrections R1–R6 in development and UAT.
+
+Both Primary and Secondary Business Owners must be explicitly selected during workspace creation and enrolment. Do not automatically assign the requester, site collection administrator or Microsoft 365 group owner as a RENORYS Business Owner.
+
+Separate technical permissions from business governance responsibilities.
+
+Correct the misleading document library permission display for site collection administrators.
+
+Preserve legitimate System Account permissions.
+
+Governance administrators must retain authorised oversight but must not automatically receive ordinary access reviews, recertification tasks or unrestricted sign-off authority.
+
+###### D2 — Approved for UAT only
+
+Retire the legacy SITE_COLLECTION_ADMINS automatic provisioning mechanism after validating that RENORYS can continue operating correctly through its authorised application identities.
+
+Do not remove existing site collection administrator assignments.
+
+Ensure UAT and production configurations remain independent.
+
+###### D3 — Approved in principle
+
+Provide the customer-configurable Ownership & Recovery capability through the existing Administration portal.
+
+The customer must be able to designate emergency recovery accounts.
+
+These accounts must not become Business Owners, ordinary reviewers or approvers.
+
+Before implementation, resolve and validate the permanent technical ownership requirements for SharePoint sites, Microsoft 365 groups and Teams when both Business Owners have ordinary Member access.
+
+Distinguish protected technical ownership from temporary emergency recovery access.
+
+Ensure the emergency approval process cannot become deadlocked when valid Business Owners or normal approvers are unavailable.
+
+Technical ownership enforcement must remain OFF.
+
+###### D4 — Test preparation approved
+
+Prepare the live UAT test scenarios, proposed test identities, disposable workspaces, required permissions and rollback procedures.
+
+Obtain my explicit approval before performing live access-changing tests.
+
+Complete the outstanding direct SharePoint permission verification using appropriately authorised read-only access.
+
+###### D5 — Retain Cloud Aventa
+
+Keep Cloud Aventa as the current RENORYS UAT administrator.
+
+Its administrator role must not automatically confer business ownership, access review or recertification authority.
+
+Retain existing legitimate Business Owner assignments until the separate reconciliation exercise is approved.
+
+Do not automatically designate Cloud Aventa as a break-glass account.
+
+###### Outstanding UAT corrections
+
+Include the previously agreed requirements:
+
+- Remove redundant Owners and Members group headings.
+- Preserve AD group owners, members and nested group inspection.
+- Retain the existing Unique Permissions interface.
+- Support scalable library and folder permission navigation.
+- Enhance Excel permission reporting from stored scan results.
+- Correct the Policy Violations counter discrepancy of 22 versus 2.
+
+Preserve existing performance improvements and avoid repeating completed development.
+
+All previously agreed automated recertification, email notifications, owner validity monitoring, guest lifecycle and enforcement requirements remain in the phased delivery plan.
+
+###### Restrictions
+
+R7 retrospective permission clean-up is NOT approved.
+
+Do not change existing workspace permissions or ownership, enable technical ownership enforcement, apply database migrations, change Azure replica settings, push, merge or modify production without separate approval.
+
+Retain all existing security release blockers.
+
+Update the development log, feature register, delivery report and UAT acceptance checklist.

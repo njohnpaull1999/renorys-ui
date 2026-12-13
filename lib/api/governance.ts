@@ -142,6 +142,8 @@ export interface AccessReviewItem extends WorkspaceRef {
   state: 'Due' | 'Reviewed'
   lastReview: AccessReviewRecord | null
   canReview: boolean
+  /** Visible to a governance administrator for oversight; not their review to sign off. */
+  oversight?: boolean
   /** Why "No changes needed" / "Access removed" can't be chosen yet (guests or
    *  external sharing on an internal-only site), or null. */
   signOffBlock?: string | null
@@ -375,6 +377,8 @@ export interface CertificationItem extends WorkspaceRef {
   accessGrantedSinceCertified: number
   externalSharing: string
   canCertify: boolean
+  /** Visible to a governance administrator for oversight; not their certification. */
+  oversight?: boolean
   signOffBlock: string | null
   history: CertificationRecord[]
 }

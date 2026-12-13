@@ -216,6 +216,12 @@ export function CertificationsPage() {
                               aria-expanded={open === r.workspaceId}>
                         Details
                       </Button>
+                      {!r.canCertify && r.oversight && (
+                        <span className="text-muted-foreground text-xs" data-testid="oversight"
+                              title="Visible for oversight. The Business Owners or reviewers certify it.">
+                          Oversight
+                        </span>
+                      )}
                       {r.canCertify && (
                         <Button size="sm" variant={r.needsCertification ? 'default' : 'outline'}
                                 onClick={() => setCertifying(r)} data-testid="certify">

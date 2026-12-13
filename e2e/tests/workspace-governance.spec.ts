@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
  */
 
 const GOV = 'gov.admin@cloudaventa.onmicrosoft.com'
+const OWNER = 'eleanor.vance@cloudaventa.onmicrosoft.com' // owns workspaces, not an administrator
 
 async function openAs(page: Page, upn: string, theme: 'modern' | 'classic', view: string) {
   await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
@@ -30,10 +31,23 @@ test.describe('workspace governance', () => {
       await expect(row).toBeVisible()
       await row.getByRole('button', { name: 'Details' }).click()
       await expect(cert.getByText('What the review covers')).toBeVisible()
+      // Approved correction R5: a governance administrator has oversight of every certification
+      // but certifies only where they are a Business Owner or reviewer (they own none here).
+      await expect(row.getByTestId('oversight')).toBeVisible()
+      await expect(cert.getByTestId('certify')).toHaveCount(0)
+      await expect(page.getByText(/preview|illustrative/i)).toHaveCount(0)
+    })
+
+    test(`${theme}: a Business Owner certifies their own workspace`, async ({ page }) => {
+      await openAs(page, OWNER, theme, 'certifications')
+      const cert = page.getByTestId('certifications-page')
+      await cert.getByRole('tab', { name: /^All/ }).click()
+      const row = cert.getByTestId('certification-row').filter({ has: page.getByTestId('certify') }).first()
+      await expect(row).toBeVisible()
+      await expect(cert.getByTestId('oversight')).toHaveCount(0)
       await row.getByTestId('certify').click()
       await expect(page.getByRole('dialog')).toContainText('Sign off access')
       await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
-      await expect(page.getByText(/preview|illustrative/i)).toHaveCount(0)
     })
 
     test(`${theme}: settings carry request expiry and certification intervals`, async ({ page }) => {

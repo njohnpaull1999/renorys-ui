@@ -15,8 +15,8 @@
 import { useEffect, useState } from 'react'
 import { Check, ExternalLink, MessageCircleQuestion, ShieldAlert, X } from 'lucide-react'
 
-import { ApiError, getDivisions } from '@/lib/api/client'
-import type { Division } from '@/lib/api/types'
+import { ApiError, getDivisions, getUsers } from '@/lib/api/client'
+import type { Division, Principal } from '@/lib/api/types'
 import {
   GOVERNANCE_LABELS,
   answerEnrolment,
@@ -92,6 +92,11 @@ function ApproveDialog({
 }) {
   const plan = item.onboarding
   const [divisions, setDivisions] = useState<Division[]>([])
+  const [people, setPeople] = useState<Principal[]>([])
+  // Both Business Owners are named here (Part 6, addendum D, R4): nobody is pre-selected, not the
+  // requester and not whoever administers the site in Microsoft 365.
+  const [primaryOwner, setPrimaryOwner] = useState('')
+  const [secondaryOwner, setSecondaryOwner] = useState('')
   const [division, setDivision] = useState(plan?.divisionCode ?? '')
   const [sensitivity, setSensitivity] = useState(plan?.sensitivity ?? '')
   const [personalData, setPersonalData] = useState(plan?.personalData ?? '')
@@ -107,18 +112,54 @@ function ApproveDialog({
     getDivisions(controller.signal)
       .then(setDivisions)
       .catch(() => undefined)
+    getUsers(undefined, controller.signal)
+      .then(setPeople)
+      .catch(() => undefined)
     return () => controller.abort()
   }, [open])
 
-  const owners = plan?.businessOwners ?? []
-  const complete = Boolean(division && sensitivity && personalData && externalSharing)
+  const suggested = plan?.suggestedOwners ?? []
+  const sameOwner = Boolean(primaryOwner && secondaryOwner && primaryOwner.toLowerCase() === secondaryOwner.toLowerCase())
+  const complete = Boolean(
+    division && sensitivity && personalData && externalSharing && primaryOwner && secondaryOwner && !sameOwner,
+  )
+  const nameOf = (upn: string) => people.find((p) => p.upn.toLowerCase() === upn.toLowerCase())?.displayName ?? shortUpn(upn)
+  const ownerOptions = (
+    <>
+      {suggested.length > 0 && (
+        <optgroup label="Owners in Microsoft 365 (suggestions)">
+          {suggested.map((u) => (
+            <option key={`s-${u}`} value={u}>
+              {nameOf(u)} ({u})
+            </option>
+          ))}
+        </optgroup>
+      )}
+      <optgroup label="Everyone">
+        {people
+          .filter((p) => !suggested.some((u) => u.toLowerCase() === p.upn.toLowerCase()))
+          .map((p) => (
+            <option key={p.upn} value={p.upn}>
+              {p.displayName} ({p.upn})
+            </option>
+          ))}
+      </optgroup>
+    </>
+  )
 
   async function submit() {
     setBusy(true)
     setError(null)
     setMissing([])
     try {
-      await decideEnrolment(item.id, 'approve', comment, { division, sensitivity, personalData, externalSharing })
+      await decideEnrolment(item.id, 'approve', comment, {
+        division,
+        sensitivity,
+        personalData,
+        externalSharing,
+        primaryOwner,
+        secondaryOwner,
+      })
       onOpenChange(false)
       onDone()
     } catch (cause) {
@@ -141,11 +182,32 @@ function ApproveDialog({
         </DialogHeader>
         <div className="flex flex-col gap-4">
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Fact label="Business Owners (as Microsoft 365 shows them)">
-              {owners.length > 0 ? owners.map((o) => shortUpn(o)).join(', ') : 'None found'}
+            <Fact label="Owners in Microsoft 365 (suggestions only)">
+              {suggested.length > 0 ? suggested.map((o) => shortUpn(o)).join(', ') : 'None found'}
             </Fact>
             <Fact label="First certification due">{plan?.certificationDue ?? 'Set by the classification'}</Fact>
           </dl>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="enrolment-owners">
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Primary Business Owner
+              <Select value={primaryOwner} onChange={setPrimaryOwner} label="Primary Business Owner" className="h-9 font-normal">
+                <option value="">Choose a person…</option>
+                {ownerOptions}
+              </Select>
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Secondary Business Owner
+              <Select value={secondaryOwner} onChange={setSecondaryOwner} label="Secondary Business Owner" className="h-9 font-normal">
+                <option value="">Choose a person…</option>
+                {ownerOptions}
+              </Select>
+            </label>
+            <p className="text-xs text-muted-foreground sm:col-span-2">
+              Business Owners are accountable for the workspace in RENORYS (reviews, certification). Holding owner or
+              administrator rights in Microsoft 365 doesn’t make someone one, and enrolment changes nobody’s access.
+              {sameOwner && <span className="block text-destructive">Choose two different people.</span>}
+            </p>
+          </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Division

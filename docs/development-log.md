@@ -279,6 +279,32 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-12 · Part 6 addendum E: ownership and governance corrections R1–R6
+
+**What.**
+- **R1:** the Create flow (both themes) asks for the Primary Business Owner explicitly. Nothing is pre-filled from the signed-in person.
+- **R4:** enrolment approval needs a chosen primary and secondary owner. Microsoft 365 owners are suggestions only, and site administrators are excluded.
+- **R3:** a library-root owner user row is "Site collection administrator" when SharePoint lists the person as one (`SharePointSiteAdminReader`, a GET only), otherwise "Owner of the document library (Full Control)". Neither is revocable, and System Account is skipped.
+- **R5:** `_can_review` no longer includes governance administrators, except for a review whose last outcome is "Escalated". Administrator rows carry `oversight`. Counters, Home, My Work and the dashboard's pending actions count only role-based tasks.
+- **R2:** `deploy-uat.sh` sets `SITE_COLLECTION_ADMINS` empty instead of copying production's value, and the setting is deprecated in `config.py`.
+- **R6:** the UAT administrator is a required `RENORYS_UAT_ADMIN`.
+- **Group view:** the claim headings are flattened into rows with badges.
+- **Policy Violations badge:** it excludes AI agent findings, matching the page.
+
+**Why.** Addendum E approved D1, D2 (UAT only), D5, the D3 design and the D4 preparation.
+
+**Alternatives rejected.**
+- *Admins keep sign-off but aren't counted:* it still leaves unrestricted sign-off authority, which the approval rules out.
+- *Hide the panel's Microsoft 365 owners and members sections to remove the duplicate headings:* that loses the revoke actions there. The heading inside the group view was the redundant one.
+- *Read site administrators from the scan:* that needs a rescan and gives stale results. A per-panel GET is current and uses the existing permission.
+- *Unify the administrator source onto RBAC now:* deferred to the RBAC enforcement work (O6). Enforcement stays off this phase.
+
+**Follow-ups.**
+- Live tests T1–T9 need approval.
+- O4–O7 need decisions.
+- Ownership & Recovery is to be built after those.
+- R7 still needs separate approval.
+
 ### 2026-12-12 · Part 6 addendum D: Cloud Aventa's Full Control and break-glass (investigation and proposal, no code)
 
 Instruction: "Unexplained Full Control Assignments and Break-Glass Configuration" (saved verbatim as addendum D). Investigation first, then a proposal; nothing changed. Full account: `docs/design/full-control-investigation-and-break-glass.md`.
@@ -7890,6 +7916,49 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-12/13 · Part 6 addendum E: ownership and governance corrections (R1–R6), D3 design, D4 preparation
+
+**Prompt:** "RENORYS — Approval of Ownership and Governance Corrections" (pasted; saved verbatim as specification addendum E). A follow-up asked for the browser suite's progress.
+
+- **Code (local, uncommitted until the commit below):**
+  - Create flow, both themes: R1.
+  - Enrolment service, route and dialog: R4.
+  - Workspace access provider, `site_admins.py`, `deps.py` and access sections: R3.
+  - Governance, Home, RenSpace and dashboard services: R5 and the violations badge.
+  - `group-tree.tsx`: the headings.
+  - `deploy-uat.sh` and `config.py`: R2 and R6.
+  - Certifications and Access Reviews UI: the oversight marker.
+- **Tests added or updated:**
+  - New: `test_admin_oversight.py` and `test_site_admin_display.py`.
+  - Updated: `test_site_admins.py`, `test_my_workspaces.py`, and the `create-workspace`, `renspace-refinement`, `manage-workspace` and `workspace-governance` specs.
+- **Local runs:**
+  - API: 1,448 passed, 36 skipped.
+  - Browser, full run: 78 passed, 7 failed, 2 skipped, 3 not run.
+    - 5 failures were page-load timeouts while the API suite ran at the same time.
+    - 2 were the Certifications test, whose expectation R5 changed. It was updated, and a Business Owner test was added.
+  - The affected files rerun alone: 29 of 29 passed. Total: 89 passed, 2 skipped.
+  - `tsc` clean. Design check: 2 pre-existing findings in an untouched file. Ruff: no new findings except two N815 warnings on camelCase request fields, which follow the existing API convention.
+  - The local API was restarted to pick up the changes.
+- **UAT (approved D2, UAT only):**
+  - Read `ca-renorys-uat-api`: revision `--0000027`, image `8e508db`, `SITE_COLLECTION_ADMINS` set to Cloud Aventa's UPN (not a secret).
+  - Removed it with `az containerapp update --remove-env-vars SITE_COLLECTION_ADMINS`. That created revision `--0000028` with the image unchanged; `/health` returned 200.
+  - Rollback: set it back with `--set-env-vars`.
+  - No other setting was changed, and production was not touched.
+- **Documents:**
+  - `docs/design/ownership-and-recovery.md` (D3).
+  - `docs/design/uat-live-ownership-tests.md` (D4).
+  - Specification addendum E.
+  - Delivery report P6.17.
+  - Feature register row 35.
+  - Checklist section 20.
+- **Not done:**
+  - No live access-changing test was run.
+  - No existing permission or ownership was changed, including Cloud Aventa's existing assignments.
+  - Enforcement was not switched on.
+  - No migration was applied and no replica setting was changed.
+  - Nothing was pushed or merged, and production was not touched.
+  - R7 was not done (not approved).
+
 ### 2026-12-12 · Part 6 addendum D: Cloud Aventa's Full Control and break-glass (read-only investigation)
 
 **Prompt:** "RENORYS — Unexplained Full Control Assignments and Break-Glass Configuration" (pasted; saved verbatim as addendum D). "Complete the investigation before proposing remediation. Do not remove Cloud Aventa, System Account or any existing permissions… Do not modify production."

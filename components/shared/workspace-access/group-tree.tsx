@@ -235,6 +235,49 @@ function MemberRow({
 }) {
   const [open, setOpen] = useState(false)
   const claimed = m.claim && access ? claimPeople(access, m.claim) : []
+  // The Microsoft 365 group's owners or members claim, where the people it stands for are known: no
+  // separate "Owners" / "Members" heading to open, just the people, each saying how they're here
+  // (the redundant headings removed; every person still shown).
+  if (m.claim && access) {
+    const via = m.claim === 'owners' ? 'Microsoft 365 group owner' : 'Microsoft 365 group member'
+    const pad = { paddingLeft: `${0.75 + depth * 1.25}rem` }
+    if (claimed.length === 0) {
+      return (
+        <li className="px-3 py-1.5 text-xs text-muted-foreground" style={pad} data-testid="group-tree-claim">
+          {m.claim === 'owners' ? 'Microsoft 365 group owners' : 'Microsoft 365 group members'}: nobody, as read from
+          Microsoft 365.
+        </li>
+      )
+    }
+    return (
+      <>
+        {claimed.map((e) => (
+          <li
+            key={`${m.claim}-${e.principal.id}`}
+            className="flex items-center gap-2 px-3 py-1.5 text-sm"
+            style={pad}
+            data-testid="group-tree-claim"
+            data-claim={m.claim}
+          >
+            <span className="size-3.5 shrink-0" aria-hidden />
+            <User className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate text-foreground">{e.principal.displayName}</span>
+              <span className="truncate text-xs text-muted-foreground">{e.principal.email}</span>
+            </span>
+            <Badge variant="secondary" className="ml-auto shrink-0">
+              Via {via}s
+            </Badge>
+            {m.locked && (
+              <span className="flex shrink-0 items-center" title={m.locked} aria-label={`Protected: ${m.locked}`}>
+                <Lock className="size-3.5 text-muted-foreground" aria-hidden />
+              </span>
+            )}
+          </li>
+        ))}
+      </>
+    )
+  }
   const opensGroup = !m.claim && m.kind === 'group' && !!m.groupRef
   const circular = opensGroup && via.includes(m.groupRef!)
   const expandable = (!!m.claim && !!access) || (opensGroup && !circular && depth + 1 < MAX_DEPTH)

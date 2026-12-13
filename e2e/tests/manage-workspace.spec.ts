@@ -218,11 +218,12 @@ for (const theme of ['modern', 'classic']) {
     const system = tree.getByTestId('group-tree-member').filter({ hasText: 'System Account' })
     await expect(system.getByLabel(/^Protected:/)).toBeVisible()
 
-    // Its Microsoft 365 owners claim resolves to the people behind it.
-    await tree.getByRole('button', { name: /Owners/ }).first().click()
-    const claim = tree.getByTestId('group-tree-claim').first()
-    await expect(claim).toContainText('Eleanor Vance')
-    await expect(claim).toContainText('James Whitfield')
+    // Its Microsoft 365 owners claim is shown as the people behind it, with no separate heading to
+    // open (the redundant Owners / Members headings removed; addendum D, outstanding corrections).
+    const claim = tree.locator('[data-testid="group-tree-claim"][data-claim="owners"]')
+    await expect(claim.filter({ hasText: 'Eleanor Vance' })).toHaveCount(1)
+    await expect(claim.filter({ hasText: 'James Whitfield' })).toHaveCount(1)
+    await expect(claim.first()).toContainText('Via Microsoft 365 group owners')
 
     // Visitors, in place, at Read.
     await access.getByRole('button', { name: /Show who is in .* Visitors$/ }).click()

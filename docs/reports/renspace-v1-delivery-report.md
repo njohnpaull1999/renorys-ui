@@ -630,7 +630,9 @@ The same workspace (FA-ProjectCedar-CONF, local demo data) in Manage Workspaces 
 | N7 | Apply migration `0026` to UAT (optional now, recommended before any large tenant) | P6.7 |
 | N8 | Approve Phase 2 (foundation, recorded only, no new permission), and the scheduling of addendum B within Phase 3 | P6.8 |
 | N9 | Apply migration `0027` (indexed unique-permission detail) to UAT, then raise `PERMISSION_SCAN_MAX_DETAILED` above 500 | P6.15 |
-| N10 | Addendum D decisions D1–D5: corrections R1–R6, retiring standing site collection admin, the break-glass design, live validation accounts, UAT governance administrator | P6.16 |
+| ~~N10~~ | Addendum D decisions D1–D5: **decided 12 December 2026 (addendum E)**; built as P6.17 | P6.16, P6.17 |
+| N11 | Approve each live UAT test T1–T9 (and S1–S4) before it runs; supply or approve licensed test identities and the technical owner identity | P6.17 |
+| N12 | Ownership & Recovery open items O4–O7 (approval window, durations, security contact, RBAC placement) | P6.17 |
 | — | Confirm Nithish's role, scope and origin (read only) | P6.5, checklist 18.7 |
 
 ### P6.14 Still open
@@ -816,6 +818,53 @@ Nothing was changed: no code, no Microsoft 365 permission, no UAT or production 
     hardcoded in deployment.
   - An Ownership & Recovery break-glass design: designated recovery accounts, two approvers, time-bound app-only
     grants per platform, automatic removal, full audit.
+
+### P6.17 Ownership and governance corrections (addendum E: D1–D5 approved)
+
+Specification: addendum E, saved verbatim. Design: [../design/ownership-and-recovery.md](../design/ownership-and-recovery.md).
+Test preparation: [../design/uat-live-ownership-tests.md](../design/uat-live-ownership-tests.md).
+
+**What was built (development and UAT code; no existing permission or ownership changed):**
+
+| # | Correction | What changed |
+|---|---|---|
+| R1 | Explicit owners at creation | The Create flow (both themes) no longer pre-fills the signed-in person as Primary Business Owner. It asks for the primary, then the secondary, and never offers the same person twice. "Awaiting approval from …" names the real approver |
+| R2 | `SITE_COLLECTION_ADMINS` retired in UAT | `deploy-uat.sh` no longer copies production's value; it sets it empty. The setting is marked deprecated. It was removed from the UAT API (revision `--0000028`); provisioning is proven by test to work without it. Existing site collection administrator assignments are untouched (R7 not approved) |
+| R3 | Site administrators shown as such | A library-root "owner" user row is now "Site collection administrator" when SharePoint lists the person as one (read-only `GET web/siteusers?$filter=IsSiteAdmin eq true`, app-only, existing permission), otherwise "Owner of the document library (Full Control)". Neither is revocable from the panel. System Account is no longer listed. A new "Site administrators" section explains it is technical administration, not business ownership |
+| R4 | Explicit owners at enrolment | Approving an enrolment needs a chosen primary and secondary Business Owner (both start empty; must be different people). Microsoft 365 owners are only suggestions; site collection administrators are never suggested |
+| R5 | Administrators: oversight, not tasks | A governance administrator sees every review and certification (marked oversight) but signs off or certifies only where they are a Business Owner or reviewer, or when a review was escalated to them. Badges, Home, My Work and dashboard pending actions count only their own tasks |
+| R6 | No hardcoded administrator | `deploy-uat.sh` requires `RENORYS_UAT_ADMIN`; Cloud Aventa stays UAT's administrator (D5) |
+| — | Redundant group headings | Inside the group view, "Microsoft 365 group owners/members" is no longer a heading to expand: the people are listed directly with a "Via Microsoft 365 group owners/members" badge. AD group owners, members and nested group inspection are unchanged |
+| — | Policy Violations 22 versus 2 | The badge counted AI agent findings that the Policy Violations page (correctly) lists elsewhere. Badges and My Work now exclude them, so the badge equals the page |
+
+**Already delivered, not repeated:** scalable library and folder navigation, and Excel reporting from stored scan
+results (addendum C, `8e508db`, P6.15). The Unique Permissions interface and the performance work are unchanged.
+
+**Designed, not built (D3):** Ownership & Recovery, with technical ownership requirements per platform,
+protected technical ownership versus temporary recovery access, a two-approver process that can't deadlock (the
+configuration is refused when recovery couldn't work; escalation, never auto-approval; the tenant route outside
+RENORYS always remains), and one eligibility rule. Enforcement stays OFF. Open items O1–O3 need live tests;
+O4–O7 need your decisions (N12).
+
+**Prepared, not run (D4):** tests T1–T9 with proposed test identities, `UAT-R-TEST-` disposable workspaces,
+permissions (none new) and rollback. **Each needs your approval** (N11). The direct SharePoint verification
+now has a read-only path through RENORYS's own identity (the Access tab); it needs a signed-in UAT session, so
+the per-site administrator lists remain **unverified** until then.
+
+**Tests:**
+- API: 1,448 passed, 36 skipped (new: `test_admin_oversight.py`, `test_site_admin_display.py`, R2 tests in `test_site_admins.py`, enrolment owners in `test_my_workspaces.py`).
+- Browser: 89 passed, 2 skipped of 91. The full run had 7 failures and 3 not run: 5 timed out while the API
+  suite shared the machine, and 2 were the Certifications test expecting the administrator to certify (changed
+  by R5; updated, with a new test for the Business Owner). All 10 passed when rerun alone, with the rest of their files.
+- `tsc` clean. Design check: 2 findings, both in `restore-jobs.tsx`, pre-existing and not touched.
+
+**UAT changes:** `SITE_COLLECTION_ADMINS` removed from `ca-renorys-uat-api` (revision `--0000028`, image
+unchanged at that point). Rollback: set it back with `az containerapp update --set-env-vars`. See the UAT
+deployment record in the development log for the image deployment.
+
+**Not done (not approved):** R7 clean-up; any change to existing permissions or ownership (Cloud Aventa's
+existing assignments stay); technical ownership enforcement; migrations; replica settings; push or merge;
+production. The security release blockers stand.
 
 ## Part 5: final targeted UAT refinements (9 December 2026)
 

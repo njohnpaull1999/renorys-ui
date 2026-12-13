@@ -89,11 +89,20 @@ import { featureFlags } from '@/lib/config'
  *  the duplicate-question guard compares prompt text exactly. */
 const TYPE_QUESTION = 'What type of workspace are you setting up?'
 
+/** The named owner who approves, as the service decides it: the secondary owner unless that is
+ *  the requester, then the primary owner; null when the requester is every owner (a delegated
+ *  approver decides). */
+function ownerApprover(body: WorkspaceRequestBody): string | null {
+  const me = ACTING_USER.toLowerCase()
+  if (body.secondaryOwner && body.secondaryOwner.toLowerCase() !== me) return body.secondaryOwner
+  if (body.primaryOwner && body.primaryOwner.toLowerCase() !== me) return body.primaryOwner
+  return null
+}
+
 /** A new request. While the AI-ready question is hidden, it answers "No" for it. */
 function startBody(): WorkspaceRequestBody {
   return {
     workspaceType: 'SharePoint Site',
-    primaryOwner: ACTING_USER,
     ...(featureFlags.aiReadyQuestionEnabled ? {} : { aiReady: false }),
   }
 }
@@ -124,6 +133,7 @@ type StepKey =
   | 'aiReady'
   | 'fileArchiving'
   | 'dealCode'
+  | 'primaryOwner'
   | 'secondaryOwner'
   | 'justification'
 
@@ -344,16 +354,32 @@ function buildSteps(
     })
   }
 
+  // Both Business Owners are chosen explicitly (Part 6, addendum D, R1): nobody, the requester
+  // included, becomes an owner by default. The requester may choose themselves.
+  steps.push({
+    key: 'primaryOwner',
+    prompt: 'Who should be the primary Business Owner? You can choose yourself.',
+    kind: 'choice',
+    placeholder: 'Search people by name or email…',
+    choices: people.map((p) => ({
+      label: p.displayName,
+      hint: p.upn === ACTING_USER ? `${p.upn} · you` : p.upn,
+    })),
+    apply: (answer) => ({
+      primaryOwner: people.find((p) => p.displayName === answer)?.upn ?? answer,
+    }),
+  })
+
   if (spec?.requiresSecondaryOwner) {
     steps.push({
       key: 'secondaryOwner',
       prompt:
-        'Governance requires two named owners. Who should be the secondary owner alongside you?',
+        'Governance requires two named owners. Who should be the secondary Business Owner?',
       kind: 'choice',
       placeholder: 'Search people by name or email…',
       choices: people
-        .filter((p) => p.upn !== ACTING_USER)
-        .map((p) => ({ label: p.displayName, hint: p.upn })),
+        .filter((p) => p.upn.toLowerCase() !== (body.primaryOwner ?? '').toLowerCase())
+        .map((p) => ({ label: p.displayName, hint: p.upn === ACTING_USER ? `${p.upn} · you` : p.upn })),
       apply: (answer) => ({
         secondaryOwner:
           people.find((p) => p.displayName === answer)?.upn ?? answer,
@@ -920,8 +946,8 @@ export function LiveCreateFlow({
 
               {phase === 'awaiting-approval' && (
                 <p className="text-sm text-muted-foreground" data-testid="awaiting-approval">
-                  {body.secondaryOwner
-                    ? `Awaiting approval from ${body.secondaryOwner}. They've been notified in RENORYS and by email, and approve it in Approvals. This updates on its own.`
+                  {ownerApprover(body)
+                    ? `Awaiting approval from ${ownerApprover(body)}. They've been notified in RENORYS and by email, and approve it in Approvals. This updates on its own.`
                     : 'Awaiting approval from a governance approver, who has been notified and approves it in Approvals. This updates on its own.'}
                 </p>
               )}

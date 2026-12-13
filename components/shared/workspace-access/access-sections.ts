@@ -14,6 +14,12 @@ import type { AccessEntry, WorkspaceAccess } from '@/lib/api/types'
 /** Native ownership held by a technical ownership identity: the deployment's, not an owner's to change. */
 export const isTechnical = (e: AccessEntry) => e.source.startsWith('Technical owner')
 
+/** Site administration (a site collection administrator, or an owner of the library whose administrator
+ *  status couldn't be read): technical access, not a library grant and not business ownership
+ *  (Part 6, addendum D, R3). */
+export const isSiteAdmin = (e: AccessEntry) =>
+  e.source === 'Site collection administrator' || e.source === 'Owner of the document library (Full Control)'
+
 export interface AccessSection {
   key: string
   title: string
@@ -42,10 +48,16 @@ export const ACCESS_SECTIONS: AccessSection[] = [
     match: (e) => e.role === 'Member' && !isTechnical(e),
   },
   {
+    key: 'site-admins',
+    title: 'Site administrators',
+    hint: 'Effective Full Control over the whole site. Technical administration, not business ownership; managed in SharePoint',
+    match: isSiteAdmin,
+  },
+  {
     key: 'site-groups',
     title: 'SharePoint groups',
     hint: 'The site’s own groups at their actual permission level. Select one to see who is in it',
-    match: (e) => !e.revocable && !isTechnical(e),
+    match: (e) => !e.revocable && !isTechnical(e) && !isSiteAdmin(e),
   },
   {
     key: 'additional',
@@ -71,13 +83,16 @@ export function businessOwnerRows(access: WorkspaceAccess): BusinessOwnerRow[] {
   return (access.businessOwners ?? []).map(({ upn, position }) => {
     const theirs = access.entries.filter((e) => e.principal.kind === 'user' && same(e.principal.email, upn))
     const has = (role: string) => theirs.some((e) => e.role === role && !isTechnical(e))
+    const admin = theirs.some((e) => e.source === 'Site collection administrator')
     const holds = has('Owner')
-      ? 'In Microsoft 365: a group owner (Full Control)'
-      : has('Member')
-        ? 'In Microsoft 365: a member (Edit)'
-        : theirs.length
-          ? `In Microsoft 365: ${theirs.map((e) => e.role).join(', ')} on the library`
-          : 'In Microsoft 365: no direct access found (may come through a group)'
+      ? `In Microsoft 365: a group owner (Full Control)${admin ? ' and a site collection administrator' : ''}`
+      : admin
+        ? 'In Microsoft 365: a site collection administrator (Full Control)'
+        : has('Member')
+          ? 'In Microsoft 365: a member (Edit)'
+          : theirs.length
+            ? `In Microsoft 365: ${theirs.map((e) => e.role).join(', ')} on the library`
+            : 'In Microsoft 365: no direct access found (may come through a group)'
     return { upn, position, displayName: theirs[0]?.principal.displayName ?? upn, holds }
   })
 }

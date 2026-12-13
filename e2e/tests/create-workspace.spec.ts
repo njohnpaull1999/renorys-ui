@@ -149,7 +149,16 @@ test.describe('create a GADD deal site', () => {
     // Asked only because the service says this type requires it.
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0142')
 
+    // Both Business Owners are chosen explicitly (addendum D, R1): the requester is not filled in.
+    await expect(page.getByText('Who should be the primary Business Owner? You can choose yourself.')).toBeVisible()
+    await expect(page.getByRole('combobox')).toHaveValue('')
     // Search matches the hint as well as the label: an email finds its owner.
+    await searchAndChoose(page, 'eleanor.vance@', 'Eleanor Vance')
+    // The primary owner isn't offered again as secondary.
+    await expect(page.getByText('Who should be the secondary Business Owner?', { exact: false })).toBeVisible()
+    await page.getByRole('combobox').fill('eleanor.vance@')
+    await expect(page.getByRole('option')).toHaveCount(0)
+    await page.getByRole('combobox').fill('')
     await searchAndChoose(page, 'amara.okafor@', 'Amara Okafor')
     await answerText(
       page,
@@ -263,7 +272,8 @@ test.describe('create a GADD deal site', () => {
     await choose(page, 'No') // PII/GDPR (AI-ready isn't asked while hidden)
     await page.getByRole('option', { name: /^No/ }).click() // file archiving
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0999')
-    await choose(page, 'Amara Okafor')
+    await choose(page, 'Eleanor Vance') // primary Business Owner
+    await choose(page, 'Amara Okafor') // secondary
     await answerText(
       page,
       'e.g. Buy-side advisory mandate for a live transaction.',
