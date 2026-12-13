@@ -859,8 +859,12 @@ the per-site administrator lists remain **unverified** until then.
 - `tsc` clean. Design check: 2 findings, both in `restore-jobs.tsx`, pre-existing and not touched.
 
 **UAT changes:** `SITE_COLLECTION_ADMINS` removed from `ca-renorys-uat-api` (revision `--0000028`, image
-unchanged at that point). Rollback: set it back with `az containerapp update --set-env-vars`. See the UAT
-deployment record in the development log for the image deployment.
+unchanged at that point). Rollback: set it back with `az containerapp update --set-env-vars`.
+- This version (`c47e939`) is deployed image-only:
+  - API revision `--0000029` and web revision `--0000026`, both ready;
+  - health 200, and requests without sign-in get 401.
+- Rollback: `deploy-uat-image.sh 8e508db`.
+- **Not yet checked by a signed-in user.** That is checklist section 20.
 
 **Not done (not approved):** R7 clean-up; any change to existing permissions or ownership (Cloud Aventa's
 existing assignments stay); technical ownership enforcement; migrations; replica settings; push or merge;

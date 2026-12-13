@@ -7951,6 +7951,17 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - Delivery report P6.17.
   - Feature register row 35.
   - Checklist section 20.
+- **Commit:** `c47e939`, local only. `demo_rename.py` was picked up by the first attempt and taken out of the commit before anything else was done. The local file is kept.
+- **UAT image deployment (`deploy-uat-image.sh c47e939`, image only, reads no secret):**
+  - First attempt:
+    - the API image built (ACR run `db4w`, 45 s);
+    - the `az acr build --no-logs` client then never returned, and the web image hadn't started;
+    - stopped after about 14 minutes with nothing deployed. UAT still ran `8e508db`, which was checked before the rerun.
+  - Rerun: the API image was skipped as already built, and the web image built (run `db4x`).
+  - Now running: API `ca-renorys-uat-api--0000029`, web `ca-renorys-uat-web--0000026`, both `c47e939` and both ready.
+  - API `/health` 200; web 200; `/api/v1/me/counters` without sign-in 401. `SITE_COLLECTION_ADMINS` is still absent.
+  - Rollback: `deploy-uat-image.sh 8e508db`.
+  - Not verified with a signed-in UAT user (checklist section 20).
 - **Not done:**
   - No live access-changing test was run.
   - No existing permission or ownership was changed, including Cloud Aventa's existing assignments.
