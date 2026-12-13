@@ -113,16 +113,22 @@ export function GroupMembersDialog({
   workspaceId,
   groupRef,
   fallbackName,
+  via: rootVia,
   onOpenChange,
 }: {
   workspaceId: string
   /** Open when set: `sitegroup:<id>` or an Entra object ID. */
   groupRef: string | null
   fallbackName?: string
+  /** For a nested group: the path of group IDs from the group that grants access down to its parent
+   *  (the service re-checks it). Opened from a SharePoint group's members, for instance. */
+  via?: readonly string[]
   onOpenChange: (open: boolean) => void
 }) {
-  const rootLevel = (ref: string | null): Level[] => (ref ? [{ ref, name: fallbackName ?? 'Group', via: [] }] : [])
-  const [root, setRoot] = useState(groupRef)
+  const rootLevel = (ref: string | null): Level[] =>
+    ref ? [{ ref, name: fallbackName ?? 'Group', via: [...(rootVia ?? [])] }] : []
+  const rootKey = groupRef ? [...(rootVia ?? []), groupRef].join('>') : null
+  const [root, setRoot] = useState(rootKey)
   const [stack, setStack] = useState<Level[]>(() => rootLevel(groupRef))
   const level = stack.at(-1) ?? null
   const key = level ? keyOf(workspaceId, level) : null
@@ -147,8 +153,8 @@ export function GroupMembersDialog({
   /** Lists showing every row rather than the first PAGE. */
   const [showAll, setShowAll] = useState<ReadonlySet<string>>(new Set())
   // A different group was opened: start a new path, on its Members tab.
-  if (root !== groupRef) {
-    setRoot(groupRef)
+  if (root !== rootKey) {
+    setRoot(rootKey)
     setStack(rootLevel(groupRef))
     setTab('members')
     setShowAll(new Set())

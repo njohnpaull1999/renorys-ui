@@ -314,6 +314,23 @@ and need the product owner's approval first. The rest only read.
 | 20.9 | Owner, then Administrator | Sign off a disposable workspace's review as "Escalated"; then as the administrator | The owner can't sign it off clean; the administrator can |
 | 20.10 | Any | Repeat 20.4 to 20.8 in Classic | The same |
 
+20.2, 20.4 and 20.5 are superseded by section 21 (site administrators are no longer shown on the Access tab).
+
+## 21. Simplified Members view (13 December)
+
+Read only on UAT, except 21.6, which needs a group you own in Entra ID on a disposable workspace.
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 21.1 | Owner | Manage Workspaces → FA-TrudoProject-INT → Access | Primary and Secondary Business Owners once, at the top; no "Microsoft 365 group owners", "Members", "Technical owners" or "Site administrators" sections |
+| 21.2 | Owner | The same | SharePoint Owners, Members and Visitors (and any custom group), collapsed, at Full control / Edit / Read; Add people or groups and Unique permissions unchanged |
+| 21.3 | Owner | Expand Owners, then Members | The people behind the Microsoft 365 group shown "Via Microsoft 365 group owners/members"; System Account not listed; direct users and AD groups listed |
+| 21.4 | Owner | Select IT-UniquePermission-DemoGroup inside Visitors | The group dialog opens with Owners and Members tabs; a nested group opens with the same tabs |
+| 21.5 | Owner who is not an Entra owner of the group | The same, Members tab | Read-only: no Add or Remove, and who manages it is named; a dynamic group always read-only |
+| 21.6 | Entra owner of a group on a disposable workspace | The same | Add and Remove offered, as before |
+| 21.7 | Administrator | Administration → Ownership reconciliation → a workspace | "Site collection administrators (shown, never changed)" lists them; they are not on the Access tab |
+| 21.8 | Any | Repeat 21.1 to 21.5 in Classic | The same |
+
 ## What this acceptance does not cover
 
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated

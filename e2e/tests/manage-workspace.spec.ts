@@ -158,12 +158,16 @@ test.describe('manage workspace', () => {
     const entries = access.getByTestId('access-entry')
     await expect(entries.first()).toBeVisible()
 
-    // POL-003: the minimum number of owners can't be revoked.
-    const owners = entries.filter({ hasText: 'Microsoft 365 group owners' })
-    const ownerName = (await owners.first().locator('span.font-medium').first().innerText()).trim()
-    await access.getByRole('button', { name: `Actions for ${ownerName}` }).click()
+    // Microsoft 365 owners are shown inside the SharePoint Owners group (Members view simplification);
+    // a Business Owner can't be revoked there: that is an ownership change request.
+    await access.getByRole('button', { name: /Show who is in .* Owners$/ }).click()
+    const ownerClaim = access.locator('[data-testid="group-tree-claim"][data-claim="owners"]').first()
+    await expect(ownerClaim).toBeVisible()
+    const ownerName = (await ownerClaim.locator('span.text-foreground').first().innerText()).trim()
+    await ownerClaim.getByRole('button', { name: `Actions for ${ownerName}` }).click()
     await expect(page.getByRole('menuitem', { name: `Revoke ${ownerName}` })).toHaveAttribute('aria-disabled', 'true')
     await page.keyboard.press('Escape')
+    await access.getByRole('button', { name: /Hide who is in .* Owners$/ }).click()
 
     // Add a person as a Member.
     const picker = access.getByRole('combobox', { name: 'Person or group to add' })
@@ -171,16 +175,18 @@ test.describe('manage workspace', () => {
     await page.getByRole('option', { name: /Priya Nair/ }).click()
     await access.getByRole('group', { name: 'Role' }).getByRole('button', { name: 'Member' }).click()
     await access.getByRole('button', { name: 'Add', exact: true }).click()
-    const priya = entries.filter({ hasText: 'Priya Nair' })
+    // Shown once, inside the SharePoint Members group, through the Microsoft 365 members claim.
+    await access.getByRole('button', { name: /Show who is in .* Members$/ }).click()
+    const priya = access.locator('[data-testid="group-tree-claim"][data-claim="members"]').filter({ hasText: 'Priya Nair' })
     await expect(priya).toHaveCount(1)
-    await expect(priya).toContainText('Member')
+    await expect(priya).toContainText('Via Microsoft 365 group members')
 
     // Revoke, through the row menu and the confirmation step.
-    await access.getByRole('button', { name: 'Actions for Priya Nair' }).click()
+    await priya.getByRole('button', { name: 'Actions for Priya Nair' }).click()
     await page.getByRole('menuitem', { name: 'Revoke Priya Nair' }).click()
     await access.getByRole('button', { name: 'Cancel' }).click()
     await expect(priya).toHaveCount(1)
-    await access.getByRole('button', { name: 'Actions for Priya Nair' }).click()
+    await priya.getByRole('button', { name: 'Actions for Priya Nair' }).click()
     await page.getByRole('menuitem', { name: 'Revoke Priya Nair' }).click()
     await access.getByRole('button', { name: 'Revoke now' }).click()
     await expect(priya).toHaveCount(0)
@@ -191,9 +197,10 @@ test.describe('manage workspace', () => {
 })
 
 /**
- * People and groups, read only: RENORYS Business Owners apart from Microsoft 365
- * owners, the SharePoint groups at their real level, and groups opened in place
- * (nested claims, System Account protected). Both themes. Changes nothing.
+ * People and groups, read only (Members view simplification, 13 Dec): RENORYS Business Owners once at
+ * the top, then only the SharePoint groups at their real level, collapsed, opened in place with the
+ * Microsoft 365 claims as the people behind them. No separate Microsoft 365 owners, members or site
+ * administrator sections; SharePoint's System Account isn't listed. Both themes. Changes nothing.
  */
 for (const theme of ['modern', 'classic']) {
   test(`people and groups show business owners and open groups in place (${theme})`, async ({ page }) => {
@@ -209,14 +216,19 @@ for (const theme of ['modern', 'classic']) {
     await expect(owners.nth(1)).toContainText('Secondary Business Owner')
 
     await expect(access).toContainText('Full control')
+    for (const gone of ['m365-owners', 'members', 'technical', 'site-admins']) {
+      await expect(access.getByTestId(`access-section-${gone}`)).toHaveCount(0)
+    }
+    // The SharePoint groups, collapsed until opened.
+    await expect(access.getByTestId('access-section-site-groups').getByTestId('access-entry')).toHaveCount(3)
+    await expect(access.getByTestId('group-tree')).toHaveCount(0)
 
     // The SharePoint Owners group, opened in place: no dialog, no tabs.
     await access.getByRole('button', { name: /Show who is in .* Owners$/ }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     const tree = access.getByTestId('group-tree').first()
-    await expect(tree.getByTestId('group-tree-summary')).toContainText('4 direct members')
-    const system = tree.getByTestId('group-tree-member').filter({ hasText: 'System Account' })
-    await expect(system.getByLabel(/^Protected:/)).toBeVisible()
+    await expect(tree.getByTestId('group-tree-summary')).toContainText('3 direct members')
+    await expect(tree).not.toContainText('System Account')
 
     // Its Microsoft 365 owners claim is shown as the people behind it, with no separate heading to
     // open (the redundant Owners / Members headings removed; addendum D, outstanding corrections).
@@ -232,6 +244,55 @@ for (const theme of ['modern', 'classic']) {
 
     await access.getByRole('button', { name: /Hide who is in .* Owners$/ }).click()
     await expect(access.getByTestId('group-tree')).toHaveCount(1)
+  })
+}
+
+/**
+ * Members view simplification (13 Dec): an AD group given access opens the existing group dialog with
+ * its Owners and Members tabs, and a nested group inside it opens the same way. Membership is
+ * read-only where the viewer isn't an Entra owner of the group. Both themes; the grant is revoked
+ * again at the end.
+ */
+for (const theme of ['modern', 'classic']) {
+  test(`an AD group opens its owners and members tabs, nested groups too (${theme})`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
+    await openManage(page)
+    await page.getByRole('button', { name: new RegExp(`^${CEDAR}`) }).first().click()
+    await expect(page.getByRole('heading', { level: 2, name: CEDAR })).toBeVisible()
+    const access = page.getByTestId('workspace-access')
+    const GROUP = 'IT-UniquePermission-DemoGroup'
+
+    await access.getByRole('combobox', { name: 'Person or group to add' }).fill('UniquePermission')
+    await page.getByRole('option', { name: new RegExp(GROUP) }).click()
+    await access.getByRole('group', { name: 'Role' }).getByRole('button', { name: 'Read' }).click()
+    await access.getByRole('button', { name: 'Add', exact: true }).click()
+    const row = access.getByTestId('access-section-additional').getByTestId('access-entry').filter({ hasText: GROUP })
+    await expect(row).toHaveCount(1)
+
+    // Selecting the group opens its Owners and Members tabs.
+    await access.getByRole('button', { name: `Open ${GROUP}: owners and members` }).first().click()
+    const dialog = page.getByTestId('group-members-dialog')
+    await expect(dialog.getByTestId('group-tab-owners')).toBeVisible()
+    await expect(dialog.getByTestId('group-tab-members')).toBeVisible()
+    await dialog.getByTestId('group-tab-owners').click()
+    await expect(dialog).toContainText('Amara Okafor')
+    await dialog.getByTestId('group-tab-members').click()
+
+    // The nested group opens with the same two tabs, read-only for someone who doesn't own it in Entra.
+    await dialog.getByRole('button', { name: 'Open IT-FranceUsers', exact: true }).click()
+    await expect(dialog.getByTestId('group-tab-owners')).toBeVisible()
+    await expect(dialog.getByRole('combobox', { name: /Person or group to add to IT-FranceUsers/ })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // Clean up: revoke the grant again.
+    if (theme === 'modern') {
+      await access.getByRole('button', { name: `Actions for ${GROUP}` }).click()
+      await page.getByRole('menuitem', { name: `Revoke ${GROUP}` }).click()
+    } else {
+      await row.getByRole('button', { name: `Revoke ${GROUP}` }).click()
+    }
+    await access.getByRole('button', { name: 'Revoke now' }).click()
+    await expect(row).toHaveCount(0)
   })
 }
 

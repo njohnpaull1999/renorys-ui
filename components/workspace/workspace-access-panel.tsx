@@ -12,9 +12,17 @@
  * record) are listed apart from the Microsoft 365 permissions, which are shown
  * as they actually are (Part 6, addendum A; `access-sections.ts`).
  *
- * Selecting a group's row expands its membership in place (`GroupTree`), nested
- * groups included. "Manage members" in its ⋯ menu opens `GroupMembersDialog`,
- * where, as before, members are added, removed and contacted under its rules.
+ * Members view simplification (13 Dec): Business Owners once at the top, then only
+ * the site's SharePoint groups (collapsed, at their actual permission level) and
+ * what is given directly on the library. Microsoft 365 group owners and members
+ * appear inside the SharePoint group their claim sits in, with Revoke there.
+ * Site collection administrators aren't returned to this view (administrators see
+ * them in Administration).
+ *
+ * Selecting a SharePoint group expands its membership in place (`GroupTree`). An
+ * Entra group, there or given directly, opens `GroupMembersDialog` with its Owners
+ * and Members tabs, nested groups included; who may change it is the service's
+ * rule (Entra ownership; dynamic groups never).
  *
  * Changes take effect immediately; nothing is staged. The service enforces
  * owner-only changes, POL-003 minimum owners and the sharing policy. The
@@ -78,7 +86,7 @@ export function WorkspaceAccessPanel({
   const [restricted, setRestricted] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
-  const [openGroup, setOpenGroup] = useState<{ ref: string; name: string } | null>(null)
+  const [openGroup, setOpenGroup] = useState<{ ref: string; name: string; via: string[] } | null>(null)
   /** Groups expanded in place, by entry key. */
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const toggle = (key: string) =>
@@ -154,6 +162,71 @@ export function WorkspaceAccessPanel({
     return null
   }
 
+  const live = access
+  /** A row's "⋯" menu: Manage members for a group, Revoke for an owner of the workspace. */
+  const actions = (entry: AccessEntry, key: string) => {
+    const p = entry.principal
+    const isGroup = p.kind === 'group'
+    const isBusy = busy === p.id
+    const blocked = blockedReason(entry)
+    if (!isGroup && !live.canManage) return null
+    if (confirming === key) {
+      return (
+        <span className="flex items-center gap-1">
+          <Button size="sm" variant="destructive" disabled={isBusy} onClick={() => revoke(p)}>
+            {isBusy && <Loader2 className="animate-spin" aria-hidden />}
+            Revoke now
+          </Button>
+          <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => setConfirming(null)}>
+            Cancel
+          </Button>
+        </span>
+      )
+    }
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Actions for ${p.displayName}`}
+              className="text-muted-foreground"
+              disabled={busy !== null}
+            />
+          }
+        >
+          <MoreHorizontal aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          {isGroup && (
+            <DropdownMenuItem
+              onClick={() => setOpenGroup({ ref: p.id, name: p.displayName, via: [] })}
+              aria-label={`Manage members of ${p.displayName}`}
+            >
+              <Users aria-hidden />
+              Manage members
+            </DropdownMenuItem>
+          )}
+          {live.canManage && (
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={blocked !== null}
+              onClick={() => setConfirming(key)}
+              aria-label={`Revoke ${p.displayName}`}
+            >
+              <UserMinus aria-hidden />
+              <span className="flex flex-col">
+                Revoke access
+                {blocked && <span className="text-xs text-muted-foreground">{blocked}</span>}
+              </span>
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-4" data-testid="workspace-access">
       <OwnershipSummary
@@ -215,9 +288,9 @@ export function WorkspaceAccessPanel({
               {entries.map((entry) => {
                 const p = entry.principal
                 const key = `${p.id}-${entry.source}`
-                const blocked = blockedReason(entry)
-                const isBusy = busy === p.id
                 const isGroup = p.kind === 'group'
+                // A SharePoint group opens in place; an Entra group opens its Owners and Members tabs.
+                const inPlace = isGroup && p.id.startsWith('sitegroup:')
                 const isOpen = expanded.has(key)
                 const name = (
                   <span className="flex min-w-0 flex-1 flex-col">
@@ -238,13 +311,19 @@ export function WorkspaceAccessPanel({
                         <button
                           type="button"
                           className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                          aria-expanded={isOpen}
-                          aria-label={`${isOpen ? 'Hide' : 'Show'} who is in ${p.displayName}`}
-                          onClick={() => toggle(key)}
+                          aria-expanded={inPlace ? isOpen : undefined}
+                          aria-label={
+                            inPlace
+                              ? `${isOpen ? 'Hide' : 'Show'} who is in ${p.displayName}`
+                              : `Open ${p.displayName}: owners and members`
+                          }
+                          onClick={() =>
+                            inPlace ? toggle(key) : setOpenGroup({ ref: p.id, name: p.displayName, via: [] })
+                          }
                           data-testid="access-group-toggle"
                         >
                           <ChevronRight
-                            className={cn('size-4 shrink-0 text-muted-foreground transition-transform', isOpen && 'rotate-90')}
+                            className={cn('size-4 shrink-0 text-muted-foreground transition-transform', inPlace && isOpen && 'rotate-90')}
                             aria-hidden
                           />
                           <PrincipalIcon kind={p.kind} name={p.displayName} />
@@ -258,63 +337,17 @@ export function WorkspaceAccessPanel({
                       )}
                       <RolePill role={entry.role} />
                       {/* Managing a group's members and revoking live in the row's "⋯" menu. */}
-                      {(isGroup || access.canManage) &&
-                        (confirming === key ? (
-                          <span className="flex items-center gap-1">
-                            <Button size="sm" variant="destructive" disabled={isBusy} onClick={() => revoke(p)}>
-                              {isBusy && <Loader2 className="animate-spin" aria-hidden />}
-                              Revoke now
-                            </Button>
-                            <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => setConfirming(null)}>
-                              Cancel
-                            </Button>
-                          </span>
-                        ) : (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger
-                              render={
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={`Actions for ${p.displayName}`}
-                                  className="text-muted-foreground"
-                                  disabled={busy !== null}
-                                />
-                              }
-                            >
-                              <MoreHorizontal aria-hidden />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-60">
-                              {isGroup && (
-                                <DropdownMenuItem
-                                  onClick={() => setOpenGroup({ ref: p.id, name: p.displayName })}
-                                  aria-label={`Manage members of ${p.displayName}`}
-                                >
-                                  <Users aria-hidden />
-                                  Manage members
-                                </DropdownMenuItem>
-                              )}
-                              {access.canManage && (
-                                <DropdownMenuItem
-                                  variant="destructive"
-                                  disabled={blocked !== null}
-                                  onClick={() => setConfirming(key)}
-                                  aria-label={`Revoke ${p.displayName}`}
-                                >
-                                  <UserMinus aria-hidden />
-                                  <span className="flex flex-col">
-                                    Revoke access
-                                    {blocked && <span className="text-xs text-muted-foreground">{blocked}</span>}
-                                  </span>
-                                </DropdownMenuItem>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        ))}
+                      {actions(entry, key)}
                     </div>
-                    {isGroup && isOpen && (
+                    {inPlace && isOpen && (
                       <div className="border-t border-border/60 bg-muted/20">
-                        <GroupTree workspaceId={access.workspaceId} groupRef={p.id} access={access} />
+                        <GroupTree
+                          workspaceId={access.workspaceId}
+                          groupRef={p.id}
+                          access={access}
+                          onOpenGroup={(ref, name, via) => setOpenGroup({ ref, name, via })}
+                          claimActions={access.canManage ? (e) => actions(e, `${e.principal.id}-${e.source}`) : undefined}
+                        />
                       </div>
                     )}
                   </li>
@@ -340,6 +373,7 @@ export function WorkspaceAccessPanel({
         workspaceId={access.workspaceId}
         groupRef={openGroup?.ref ?? null}
         fallbackName={openGroup?.name}
+        via={openGroup?.via}
         onOpenChange={(open) => !open && setOpenGroup(null)}
       />
     </div>

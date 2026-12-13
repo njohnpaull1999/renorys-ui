@@ -906,6 +906,30 @@ objects (Graph, through the existing Azure CLI sign-in).
   - **Track O:** Ownership & Recovery runs alongside the lifecycle track and doesn't displace it.
   - **Gates:** G0 to G11, each with its dependencies. Phase 2 can start once G1 is approved.
 
+### P6.19 Simplified Members view (13 December 2026)
+
+Requested with three UAT screenshots of FA-TrudoProject-INT showing the same people listed up to four times
+(Business Owners, Microsoft 365 group owners, Members, Site administrators, then again inside the SharePoint
+groups).
+
+| Requirement | What the Access tab now does (both themes) |
+|---|---|
+| 1. Business Owners once, at the top | Unchanged list of Primary and Secondary, from the RENORYS record. The "site collection administrator" wording beside a Business Owner is gone |
+| 2. No separate Microsoft 365 Owners, Members, Site administrators sections | Removed, with the Technical owners section. Those people appear inside the SharePoint group their claim sits in ("Via Microsoft 365 group owners/members"), with the existing Revoke menu there, so revoking a member still works |
+| 3. SharePoint groups kept, collapsed, at their actual level | Owners, Members, Visitors and custom groups, collapsed; Full control / Edit / Read as read |
+| 4. Expanding shows users, AD groups and Microsoft 365 membership | Unchanged group tree |
+| 5. AD groups open the Owners and Members tabs, nested too | An AD group (security or dynamic), inside a SharePoint group or given directly, opens the existing group dialog with its tabs at its real path; nested groups open the same way |
+| 6. Administrative access only for administrators, enforced in the backend | `GET /workspaces/{id}/access` no longer returns site collection administrators, to anyone. A library owner whose administrator status couldn't be read is left out too. Administrators see site collection administrators in Administration → Ownership reconciliation (`GET /workspaces/{id}/ownership` returns them only to callers with `workspace.inventory.manage`). SharePoint's System Account is no longer listed in a group's members |
+| 7. Administrative accounts explicitly added stay visible where added | Only the site-administrator rows are removed; the same account as a Microsoft 365 owner or member, in a SharePoint group, or as a direct library grant is still shown there |
+| 8. Add people or groups and Unique Permissions | Unchanged |
+| AD group membership changes | Only the group's Entra owners may add or remove (the service decides; the dialog shows read-only otherwise and names who manages it). Dynamic, synced and mail-enabled groups are always read-only. **Tightened:** a group whose name starts with `sg-<workspace>-` was editable by any Business Owner through RENORYS's application permission; that exception is removed. Nested groups follow the same rule |
+
+Not changed: Microsoft 365 permissions, approval workflows, revocation rules, the Ownership card above the list
+(it still names the Business Owners in its summary of the ownership model).
+
+Tests: API 1452 passed, 36 skipped (new `test_members_view.py`; two existing tests updated for the System Account
+listing and the removed `sg-` exception). Browser: see the development log for the run.
+
 ## Part 5: final targeted UAT refinements (9 December 2026)
 
 This section reports the "Workspaces V1: Final Targeted UAT Refinements" instruction (saved verbatim as Part 5

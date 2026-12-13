@@ -11,9 +11,13 @@
  *
  * RENORYS's Business Owners (from RENORYS's own record) are listed apart from
  * the Microsoft 365 permissions, shown as they actually are (Part 6, addendum A).
- * Selecting a group's row expands its membership in place (`GroupTree`); its
- * "Manage" button opens `GroupMembersDialog`, which adds, removes and contacts
- * members under its rules, as before.
+ * Selecting a SharePoint group's row expands its membership in place (`GroupTree`);
+ * an Entra group, there or given directly, opens `GroupMembersDialog` with its
+ * Owners and Members tabs, which adds, removes and contacts members under the
+ * service's rules, as before. Members view simplification (13 Dec): Microsoft 365
+ * group owners and members appear inside the SharePoint group their claim sits in
+ * (with Revoke there), not in sections of their own; site collection
+ * administrators aren't returned to this view.
  *
  * Changes take effect immediately; nothing is staged. The service enforces
  * owner-only changes, POL-003 minimum owners and the sharing policy. The
@@ -73,7 +77,7 @@ export function WorkspaceAccessPanel({
   const [restricted, setRestricted] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
-  const [openGroup, setOpenGroup] = useState<{ ref: string; name: string } | null>(null)
+  const [openGroup, setOpenGroup] = useState<{ ref: string; name: string; via: string[] } | null>(null)
   /** Groups expanded in place, by entry key. */
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const toggle = (key: string) =>
@@ -149,6 +153,38 @@ export function WorkspaceAccessPanel({
     return null
   }
 
+  const live = access
+  /** Revoke, for an owner of the workspace, with its confirmation. */
+  const revokeAction = (entry: AccessEntry, key: string) => {
+    const p = entry.principal
+    const blocked = blockedReason(entry)
+    const isBusy = busy === p.id
+    if (!live.canManage) return null
+    return confirming === key ? (
+      <span className="flex items-center gap-1">
+        <Button size="sm" variant="destructive" disabled={isBusy} onClick={() => revoke(p)}>
+          {isBusy && <Loader2 className="animate-spin" aria-hidden />}
+          Revoke now
+        </Button>
+        <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => setConfirming(null)}>
+          Cancel
+        </Button>
+      </span>
+    ) : (
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={blocked !== null || busy !== null}
+        title={blocked ?? `Remove ${p.displayName}'s access`}
+        aria-label={`Revoke ${p.displayName}`}
+        onClick={() => setConfirming(key)}
+      >
+        <UserMinus aria-hidden />
+        Revoke
+      </Button>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-4" data-testid="workspace-access">
       <OwnershipSummary
@@ -207,9 +243,10 @@ export function WorkspaceAccessPanel({
               {entries.map((entry) => {
                 const p = entry.principal
                 const key = `${p.id}-${entry.source}`
-                const blocked = blockedReason(entry)
-                const isBusy = busy === p.id
-                const isOpen = expanded.has(key)
+                // A SharePoint group opens in place; an Entra group opens its Owners and Members tabs.
+                const inPlace = p.kind === 'group' && p.id.startsWith('sitegroup:')
+                const open = () => (inPlace ? toggle(key) : setOpenGroup({ ref: p.id, name: p.displayName, via: [] }))
+                const isOpen = inPlace && expanded.has(key)
                 return (
                   <li key={key} className="flex flex-col" data-testid="access-entry">
                   <div className="flex flex-wrap items-center gap-3 px-3 py-2.5">
@@ -217,9 +254,9 @@ export function WorkspaceAccessPanel({
                       <button
                         type="button"
                         className="text-muted-foreground"
-                        aria-expanded={isOpen}
-                        aria-label={`${isOpen ? 'Hide' : 'Show'} who is in ${p.displayName}`}
-                        onClick={() => toggle(key)}
+                        aria-expanded={inPlace ? isOpen : undefined}
+                        aria-label={inPlace ? `${isOpen ? 'Hide' : 'Show'} who is in ${p.displayName}` : `Open ${p.displayName}: owners and members`}
+                        onClick={open}
                         data-testid="access-group-toggle"
                       >
                         <ChevronRight className={isOpen ? 'size-4 rotate-90' : 'size-4'} aria-hidden />
@@ -229,7 +266,7 @@ export function WorkspaceAccessPanel({
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="flex items-center gap-2 truncate text-sm font-medium text-foreground">
                         {p.kind === 'group' ? (
-                          <button type="button" className="truncate text-left hover:underline" onClick={() => toggle(key)}>
+                          <button type="button" className="truncate text-left hover:underline" onClick={open}>
                             {p.displayName}
                           </button>
                         ) : (
@@ -247,7 +284,7 @@ export function WorkspaceAccessPanel({
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => setOpenGroup({ ref: p.id, name: p.displayName })}
+                        onClick={() => setOpenGroup({ ref: p.id, name: p.displayName, via: [] })}
                         aria-label={`Manage members of ${p.displayName}`}
                       >
                         <Users aria-hidden />
@@ -257,34 +294,17 @@ export function WorkspaceAccessPanel({
                     <Badge variant="secondary" title={ROLE_HINT[entry.role]}>
                       {entry.role}
                     </Badge>
-                    {access.canManage &&
-                      (confirming === key ? (
-                        <span className="flex items-center gap-1">
-                          <Button size="sm" variant="destructive" disabled={isBusy} onClick={() => revoke(p)}>
-                            {isBusy && <Loader2 className="animate-spin" aria-hidden />}
-                            Revoke now
-                          </Button>
-                          <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => setConfirming(null)}>
-                            Cancel
-                          </Button>
-                        </span>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={blocked !== null || busy !== null}
-                          title={blocked ?? `Remove ${p.displayName}'s access`}
-                          aria-label={`Revoke ${p.displayName}`}
-                          onClick={() => setConfirming(key)}
-                        >
-                          <UserMinus aria-hidden />
-                          Revoke
-                        </Button>
-                      ))}
+                    {revokeAction(entry, key)}
                   </div>
-                  {p.kind === 'group' && isOpen && (
+                  {isOpen && (
                     <div className="border-t border-border bg-muted/30">
-                      <GroupTree workspaceId={access.workspaceId} groupRef={p.id} access={access} />
+                      <GroupTree
+                        workspaceId={access.workspaceId}
+                        groupRef={p.id}
+                        access={access}
+                        onOpenGroup={(ref, name, via) => setOpenGroup({ ref, name, via })}
+                        claimActions={access.canManage ? (e) => revokeAction(e, `${e.principal.id}-${e.source}`) : undefined}
+                      />
                     </div>
                   )}
                   </li>
@@ -307,6 +327,7 @@ export function WorkspaceAccessPanel({
         workspaceId={access.workspaceId}
         groupRef={openGroup?.ref ?? null}
         fallbackName={openGroup?.name}
+        via={openGroup?.via}
         onOpenChange={(open) => !open && setOpenGroup(null)}
       />
     </div>

@@ -16,13 +16,22 @@
  * - Part 6, addendum C: large groups are searched and paged on the server (`memberTotal`), and a
  *   security group's owners are shown apart from its members, with the existing Contact action
  *   (`GroupOwners`). Owning a group is not being in it, and neither is access by itself.
+ * - Members view simplification (13 Dec): where the panel passes `onOpenGroup`, an Entra group inside a
+ *   SharePoint group (security, dynamic or nested) opens the existing group dialog, with its Owners and
+ *   Members tabs, at its path; nothing about who may change it is decided here.
  */
 
-import { useEffect, useState } from 'react'
+/** Open an Entra group in the group dialog: its ref, its name and the path from the granting group. */
+export type OpenGroup = (ref: string, name: string, via: string[]) => void
+
+/** The panel's own actions (its existing Revoke menu) for a person shown through the Microsoft 365 claim. */
+export type ClaimActions = (entry: AccessEntry) => ReactNode
+
+import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronRight, Loader2, Lock, RefreshCw, Search, User, Users } from 'lucide-react'
 
 import { ApiError, getEffectiveMembers, getGroup } from '@/lib/api/client'
-import type { EffectiveMembers, GroupDetail, GroupMember, WorkspaceAccess } from '@/lib/api/types'
+import type { AccessEntry, EffectiveMembers, GroupDetail, GroupMember, WorkspaceAccess } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -57,6 +66,8 @@ export function GroupTree({
   access,
   via = [],
   depth = 0,
+  onOpenGroup,
+  claimActions,
 }: {
   workspaceId: string
   /** `sitegroup:<id>` or an Entra object ID. */
@@ -66,6 +77,9 @@ export function GroupTree({
   /** The path from the group that grants access to this one (the service re-checks it). */
   via?: readonly string[]
   depth?: number
+  /** Given: an Entra group member opens the group dialog instead of expanding here. */
+  onOpenGroup?: OpenGroup
+  claimActions?: ClaimActions
 }) {
   const [group, setGroup] = useState<GroupDetail | null>(null)
   const [failed, setFailed] = useState<ReturnType<typeof why> | null>(null)
@@ -196,6 +210,8 @@ export function GroupTree({
               access={access}
               via={[...via, groupRef]}
               depth={depth}
+              onOpenGroup={onOpenGroup}
+              claimActions={claimActions}
             />
           ))}
         </ul>
@@ -226,12 +242,16 @@ function MemberRow({
   access,
   via,
   depth,
+  onOpenGroup,
+  claimActions,
 }: {
   member: GroupMember
   workspaceId: string
   access?: WorkspaceAccess
   via: string[]
   depth: number
+  onOpenGroup?: OpenGroup
+  claimActions?: ClaimActions
 }) {
   const [open, setOpen] = useState(false)
   const claimed = m.claim && access ? claimPeople(access, m.claim) : []
@@ -273,6 +293,7 @@ function MemberRow({
                 <Lock className="size-3.5 text-muted-foreground" aria-hidden />
               </span>
             )}
+            {claimActions?.(e)}
           </li>
         ))}
       </>
@@ -280,6 +301,32 @@ function MemberRow({
   }
   const opensGroup = !m.claim && m.kind === 'group' && !!m.groupRef
   const circular = opensGroup && via.includes(m.groupRef!)
+  if (opensGroup && !circular && onOpenGroup) {
+    // An Entra group: its Owners and Members tabs, in the existing dialog, at this path.
+    return (
+      <li className="flex flex-col" data-testid="group-tree-member">
+        <div className="flex items-center gap-2 rounded-md px-3 py-1.5 hover:bg-muted/40" style={{ paddingLeft: `${0.75 + depth * 1.25}rem` }}>
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+            aria-label={`Open ${m.displayName}: owners and members`}
+            onClick={() => onOpenGroup(m.groupRef!, m.displayName, via)}
+            data-testid="group-tree-open-group"
+          >
+            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <Users className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <Name m={m} label={m.groupType ?? 'Group'} />
+          </button>
+          <Badge variant="outline" className="shrink-0">Direct</Badge>
+          {m.locked && (
+            <span className="flex shrink-0 items-center" title={m.locked} aria-label={`Protected: ${m.locked}`}>
+              <Lock className="size-3.5 text-muted-foreground" aria-hidden />
+            </span>
+          )}
+        </div>
+      </li>
+    )
+  }
   const expandable = (!!m.claim && !!access) || (opensGroup && !circular && depth + 1 < MAX_DEPTH)
   const label = m.claim
     ? m.claim === 'owners'
@@ -357,7 +404,15 @@ function MemberRow({
         </ul>
       )}
       {open && opensGroup && !circular && (
-        <GroupTree workspaceId={workspaceId} groupRef={m.groupRef!} access={access} via={via} depth={depth + 1} />
+        <GroupTree
+          workspaceId={workspaceId}
+          groupRef={m.groupRef!}
+          access={access}
+          via={via}
+          depth={depth + 1}
+          onOpenGroup={onOpenGroup}
+          claimActions={claimActions}
+        />
       )}
     </li>
   )

@@ -168,6 +168,9 @@ export interface WorkspaceOwnership {
   /** For administrators: why this workspace can't be reconciled now. */
   reconcileBlocked: string | null
   history: { at: string; actor: string; action: string; detail: string }[]
+  /** Site collection administrators: returned to administrators only (Administration), null for anyone
+   *  else or when SharePoint couldn't be read. Never shown in the Members view. */
+  siteCollectionAdministrators?: OwnershipPerson[] | null
 }
 
 const ownershipUrl = (workspaceId: string) => v1(`/workspaces/${encodeURIComponent(workspaceId)}/ownership`)

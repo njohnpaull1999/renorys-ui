@@ -242,6 +242,18 @@ function Detail({ workspaceId, onClose }: { workspaceId: string; onClose: () => 
                 empty={preview.state === 'unknown' ? 'Not read.' : 'None reported.'}
               />
             </Block>
+            {!preview.standalone && (
+              <Block title="Site collection administrators (shown, never changed)" testId="preview-site-admins">
+                {ownership?.siteCollectionAdministrators == null ? (
+                  <span className="text-muted-foreground">Couldn’t be read. Check them in the SharePoint admin centre.</span>
+                ) : (
+                  <Lines
+                    items={ownership.siteCollectionAdministrators.map((p) => (p.upn ? `${p.name} (${shortUpn(p.upn)})` : p.name))}
+                    empty="None reported."
+                  />
+                )}
+              </Block>
+            )}
             <Block title="Business Owners (RENORYS record)" testId="preview-business">
               <Lines items={preview.businessOwners.map((o) => `${shortUpn(o.upn)} (${o.role})`)} empty="None recorded." />
             </Block>

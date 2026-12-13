@@ -279,6 +279,41 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-13 · Simplified Members view; site administrators for administrators only; AD groups editable only by their Entra owners
+
+**What.**
+- Access tab (both themes): Business Owners once at the top, then only the SharePoint groups (collapsed, actual
+  level) and direct library assignments. The Microsoft 365 owners, Members, Technical owners and Site
+  administrators sections are gone; Microsoft 365 owners and members are shown inside the SharePoint group their
+  claim sits in, with the existing Revoke action there.
+- An AD group (in a SharePoint group, given directly, or nested) opens the existing group dialog with its
+  Owners and Members tabs, at its real `via` path (`GroupMembersDialog` gained a `via` prop; `GroupTree` an
+  `onOpenGroup` and `claimActions`).
+- Backend: `members_view` drops `SITE_ADMIN` entries (and `LIBRARY_OWNER` when administrator status couldn't be
+  read; `AccessSnapshot.site_admins_read`) from `GET /workspaces/{id}/access` for every caller.
+  `GET /workspaces/{id}/ownership` returns `siteCollectionAdministrators` only to callers with
+  `workspace.inventory.manage`; Administration → Ownership reconciliation shows them. `GET .../groups/{ref}`
+  no longer lists SharePoint's System Account (it stays locked in the service).
+- `directory_group_refusal`: the `sg-<workspace>-` name exception is removed; only the group's Entra owners may
+  change an AD group here. Dynamic, synced and mail-enabled groups stay read-only; nested groups the same.
+
+**Why.** The product owner's "Simplify Members and Permissions View" request with UAT screenshots showing the
+same people up to four times, and the instruction that RENORYS must not use its application permissions to let
+non-owners of an Entra group change it.
+
+**Alternatives rejected.**
+- *Hide site administrators in the UI only:* the instruction is backend enforcement too.
+- *Keep site administrators on the Access tab for administrators:* the instruction places them in
+  Administration; the existing Ownership reconciliation workspace view already lists them for standalone sites.
+- *Show a library owner whose administrator status couldn't be read:* it may be an administrator; it is left
+  out (read failures only).
+- *Keep the Microsoft 365 Members section so Revoke has a home:* Revoke is offered on the person's row inside
+  the SharePoint group instead, so nothing is listed twice.
+- *Expand AD groups in place, as before:* the request is the existing Owners/Members tabs.
+- *Change the Ownership card above the list:* not asked; it still names the Business Owners in its summary.
+
+**Follow-ups.** UAT visual acceptance (checklist section 21; signed-in screenshots are a manual step).
+
 ### 2026-12-13 · Next delivery decisions: test proposal, recovery policy defaults, delivery sequence (no code)
 
 **What.**
@@ -7939,6 +7974,27 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-13 · Simplified Members view (implementation, tests, UAT image deployment)
+
+**Prompt:** "RENORYS – Simplify Members and Permissions View" (pasted, with three UAT screenshots), plus: AD group
+membership read-only unless the viewer owns the group in Entra ID or is an administrator; dynamic groups
+read-only; the same for nested groups; no use of RENORYS's application permissions to bypass this; UAT
+screenshots before marking complete; no production deployment.
+
+- **Code:** the files listed in the Decisions entry; new `services/api/tests/test_members_view.py`; updated
+  `test_permissions.py` (the `sg-` exception), `test_permission_inventory.py` (System Account not listed) and
+  `e2e/tests/manage-workspace.spec.ts` (simplified view; new two-theme AD group tabs test).
+- **Checks:** `tsc` clean; API `pytest` 1452 passed, 36 skipped; ruff: no new findings in changed files;
+  design check: the 2 known `restore-jobs.tsx` items only; Playwright full suite 92 passed, 2 skipped (94),
+  run alone.
+- **Local servers:** the local API was restarted to load the change (same script and settings).
+- **Screenshots (local, both themes, demo data):** a temporary Playwright spec, deleted after the run, wrote ten
+  screenshots to the session scratchpad (`members-screens`). The demo data grants an AD group to
+  FA-ProjectCedar-CONF and revokes it again in the in-memory API only.
+- **Docs:** checklist section 21 (20.2, 20.4, 20.5 superseded), feature register row 37, delivery report P6.19.
+- **Not changed:** Microsoft 365 permissions, approval workflows, Azure settings, migrations, production. No
+  push or merge.
+
 ### 2026-12-13 · Next delivery decisions (D4 proposal, D3 defaults, N6, sequence)
 
 **Prompt:** "RENORYS — Ownership Corrections and Next Delivery Decisions" (pasted).

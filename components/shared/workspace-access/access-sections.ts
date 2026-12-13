@@ -14,12 +14,6 @@ import type { AccessEntry, WorkspaceAccess } from '@/lib/api/types'
 /** Native ownership held by a technical ownership identity: the deployment's, not an owner's to change. */
 export const isTechnical = (e: AccessEntry) => e.source.startsWith('Technical owner')
 
-/** Site administration (a site collection administrator, or an owner of the library whose administrator
- *  status couldn't be read): technical access, not a library grant and not business ownership
- *  (Part 6, addendum D, R3). */
-export const isSiteAdmin = (e: AccessEntry) =>
-  e.source === 'Site collection administrator' || e.source === 'Owner of the document library (Full Control)'
-
 export interface AccessSection {
   key: string
   title: string
@@ -28,42 +22,25 @@ export interface AccessSection {
   match: (e: AccessEntry) => boolean
 }
 
+/**
+ * The sections under the Business Owners (Members view simplification, 13 Dec): only the site's
+ * SharePoint groups and what is given directly on the library. Microsoft 365 group owners and members
+ * are not listed again on their own: they appear inside the SharePoint group their group's claim sits
+ * in. Site collection administrators and other technical administration aren't returned to this view
+ * at all; administrators see them in Administration (the API enforces it).
+ */
 export const ACCESS_SECTIONS: AccessSection[] = [
-  {
-    key: 'm365-owners',
-    title: 'Microsoft 365 group owners',
-    hint: 'Full Control on the site, through its Owners group',
-    match: (e) => e.role === 'Owner' && !isTechnical(e),
-  },
-  {
-    key: 'technical',
-    title: 'Technical owners',
-    hint: 'Native Microsoft 365 ownership held by the technical ownership identity',
-    match: isTechnical,
-  },
-  {
-    key: 'members',
-    title: 'Members',
-    hint: 'Microsoft 365 group members: Edit, through the site’s Members group',
-    match: (e) => e.role === 'Member' && !isTechnical(e),
-  },
-  {
-    key: 'site-admins',
-    title: 'Site administrators',
-    hint: 'Effective Full Control over the whole site. Technical administration, not business ownership; managed in SharePoint',
-    match: isSiteAdmin,
-  },
   {
     key: 'site-groups',
     title: 'SharePoint groups',
     hint: 'The site’s own groups at their actual permission level. Select one to see who is in it',
-    match: (e) => !e.revocable && !isTechnical(e) && !isSiteAdmin(e),
+    match: (e) => e.source === 'SharePoint site group',
   },
   {
     key: 'additional',
     title: 'Additional permission groups and direct assignments',
     hint: 'Given directly on the document library',
-    match: (e) => e.revocable && (e.role === 'Edit' || e.role === 'Read' || e.role === 'Full control'),
+    match: (e) => e.source === 'Document library permission' || e.source === 'Owner of the document library (Full Control)',
   },
 ]
 
@@ -83,12 +60,9 @@ export function businessOwnerRows(access: WorkspaceAccess): BusinessOwnerRow[] {
   return (access.businessOwners ?? []).map(({ upn, position }) => {
     const theirs = access.entries.filter((e) => e.principal.kind === 'user' && same(e.principal.email, upn))
     const has = (role: string) => theirs.some((e) => e.role === role && !isTechnical(e))
-    const admin = theirs.some((e) => e.source === 'Site collection administrator')
     const holds = has('Owner')
-      ? `In Microsoft 365: a group owner (Full Control)${admin ? ' and a site collection administrator' : ''}`
-      : admin
-        ? 'In Microsoft 365: a site collection administrator (Full Control)'
-        : has('Member')
+      ? 'In Microsoft 365: a group owner (Full Control)'
+      : has('Member')
           ? 'In Microsoft 365: a member (Edit)'
           : theirs.length
             ? `In Microsoft 365: ${theirs.map((e) => e.role).join(', ')} on the library`
