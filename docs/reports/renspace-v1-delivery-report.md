@@ -928,7 +928,10 @@ Not changed: Microsoft 365 permissions, approval workflows, revocation rules, th
 (it still names the Business Owners in its summary of the ownership model).
 
 Tests: API 1452 passed, 36 skipped (new `test_members_view.py`; two existing tests updated for the System Account
-listing and the removed `sg-` exception). Browser: see the development log for the run.
+listing and the removed `sg-` exception). Browser: 92 passed, 2 skipped (94), both themes.
+
+UAT: `a1b4eae` deployed image-only (API `--0000030`, web `--0000027`); rollback `deploy-uat-image.sh c47e939`.
+Signed-in UAT screenshots: pending (checklist section 21).
 
 ## Part 5: final targeted UAT refinements (9 December 2026)
 

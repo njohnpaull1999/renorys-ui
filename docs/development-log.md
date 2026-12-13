@@ -7992,6 +7992,11 @@ screenshots before marking complete; no production deployment.
   screenshots to the session scratchpad (`members-screens`). The demo data grants an AD group to
   FA-ProjectCedar-CONF and revokes it again in the in-memory API only.
 - **Docs:** checklist section 21 (20.2, 20.4, 20.5 superseded), feature register row 37, delivery report P6.19.
+- **UAT deployment:** `deploy/uat/deploy-uat-image.sh a1b4eae` (image only; no setting or secret read or
+  changed). API `ca-renorys-uat-api--0000030`, web `ca-renorys-uat-web--0000027`, both Healthy with 100% traffic;
+  minimum replicas still 0. `/health` 200, web 200, an unauthenticated access read 401. Rollback:
+  `deploy-uat-image.sh c47e939` (no setting to restore).
+- **Not done:** signed-in UAT screenshots (no credentials; MFA not bypassed) — the product owner's step.
 - **Not changed:** Microsoft 365 permissions, approval workflows, Azure settings, migrations, production. No
   push or merge.
 
