@@ -626,13 +626,14 @@ The same workspace (FA-ProjectCedar-CONF, local demo data) in Manage Workspaces 
 | # | Decision | Where |
 |---|---|---|
 | N5 | Build administrative enrolment (about one day) or not | P6.4 |
-| N6 | Min replicas 1 on both UAT apps, at about $24–32 a month (up to ≈ $110), or keep the cold start | P6.6 |
+| ~~N6~~ | **Decided 13 December 2026:** keep UAT minimum replicas at 0; no infrastructure change. Consequence for scheduled work: P6.18, gate G4 | P6.6, P6.18 |
 | N7 | Apply migration `0026` to UAT (optional now, recommended before any large tenant) | P6.7 |
 | N8 | Approve Phase 2 (foundation, recorded only, no new permission), and the scheduling of addendum B within Phase 3 | P6.8 |
 | N9 | Apply migration `0027` (indexed unique-permission detail) to UAT, then raise `PERMISSION_SCAN_MAX_DETAILED` above 500 | P6.15 |
 | ~~N10~~ | Addendum D decisions D1–D5: **decided 12 December 2026 (addendum E)**; built as P6.17 | P6.16, P6.17 |
-| N11 | Approve each live UAT test T1–T9 (and S1–S4) before it runs; supply or approve licensed test identities and the technical owner identity | P6.17 |
-| N12 | Ownership & Recovery open items O4–O7 (approval window, durations, security contact, RBAC placement) | P6.17 |
+| N11 | Approach approved in principle 13 December. **Confirm the proposed identities and disposable workspaces** (including whether John Smith may be used), then approve each test | P6.18 |
+| N12 | Ownership & Recovery: defaults decided 13 December (configurable); **O5 still to confirm** (security contact or deputy as one of the two approvers, or told with a right to object); O6–O7 later | P6.18 |
+| N13 | Lifecycle delivery gates G1–G11, starting with G1 (Phase 2 scope) | P6.18 |
 | — | Confirm Nithish's role, scope and origin (read only) | P6.5, checklist 18.7 |
 
 ### P6.14 Still open
@@ -869,6 +870,41 @@ unchanged at that point). Rollback: set it back with `az containerapp update --s
 **Not done (not approved):** R7 clean-up; any change to existing permissions or ownership (Cloud Aventa's
 existing assignments stay); technical ownership enforcement; migrations; replica settings; push or merge;
 production. The security release blockers stand.
+
+### P6.18 Next delivery decisions (13 December 2026): test proposal, recovery policy, delivery sequence
+
+No code or tenant change. Read only: CloudAventa licences, service plans, users, group memberships and owned
+objects (Graph, through the existing Azure CLI sign-in).
+
+- **D4 live tests: identities and workspaces for your confirmation.** See
+  [../design/uat-live-ownership-tests.md](../design/uat-live-ownership-tests.md), section 2.
+  - **Licences:** only Cloud Aventa (Business Premium) and John Smith (Teams Exploratory) can open SharePoint or
+    Teams, and there is no free seat. Signing in to RENORYS needs no Microsoft 365 licence.
+  - **Proposed test users:** the unlicensed `renorys.test.*` users, which have no directory roles and own
+    nothing. Cloud Aventa stays the administrator and is never chosen as an owner.
+  - **John Smith is optional**, only for the licensed member view in T7 and T8. It needs your confirmation,
+    because of the earlier instruction not to change his assignments.
+  - **Disposable workspaces:** three new ones (`UAT-R-TEST-01` to `03`); you create the standalone site.
+  - **Coverage:** everything else in T1–T9 can be tested in full without new licences.
+- **D3 Ownership & Recovery: defaults recorded as configurable policy.** See
+  [../design/ownership-and-recovery.md](../design/ownership-and-recovery.md), sections 7 and 8.
+  - **Policy defaults:** two Business Owners; two recovery accounts recommended; 1 h escalation, which never
+    approves; 4 h default and 24 h maximum duration; two independent approvers; the security contact or deputy
+    involved; justification mandatory; removal automatic and verified; complete audit.
+  - **Kept separate:** application automation, protected technical ownership and temporary recovery access.
+  - **Alternative route:** a controlled, customer-owned route for when RENORYS can't run, with drift detection
+    and reconciliation afterwards.
+  - O5 is still to be confirmed.
+- **N6:** minimum replicas stay at 0, and nothing was changed. The consequence is that monitoring, reminders and
+  the automatic removal of recovery access can't rely on background loops while UAT is idle. A scheduled job is
+  proposed as gate G4.
+- **Delivery sequence:** see [../design/lifecycle-delivery-sequence.md](../design/lifecycle-delivery-sequence.md).
+  - **Lifecycle track:** Phases 2 to 5 carry every agreed requirement: owner validity monitoring, remediation,
+    renewal and recertification with the staged review and expandable groups, notifications, direct links and
+    My Tasks, guests (bulk creation, sponsors, renewal, disable and re-enable), policies, locking and recovery,
+    and administrator performance.
+  - **Track O:** Ownership & Recovery runs alongside the lifecycle track and doesn't displace it.
+  - **Gates:** G0 to G11, each with its dependencies. Phase 2 can start once G1 is approved.
 
 ## Part 5: final targeted UAT refinements (9 December 2026)
 

@@ -1,6 +1,6 @@
 # UAT live test preparation: ownership and governance corrections (D4)
 
-Status: **prepared, nothing run.** D4 approved the preparation only. **Every test in sections 3 and 4 needs your
+Status: **prepared, nothing run.** D4 approved the preparation; the approach was approved in principle on 13 December 2026, and section 2 awaits your confirmation. **Every test in sections 3 and 4 needs your
 explicit approval before it runs**, because each one changes access or ownership in UAT. Production is never
 used.
 
@@ -21,21 +21,69 @@ used.
 - Technical ownership enforcement stays off. S1 to S4 below switch it on for named pilot workspaces only, and
   only once you approve them.
 
-## 2. Test identities
+## 2. Test identities and workspaces: proposal for your confirmation (13 December 2026)
 
-| Role | Proposed identity | Notes |
+Read from the CloudAventa directory on 13 December 2026 (Graph, read only: users, licences and service plans,
+group memberships, owned objects; nothing changed). The approach was approved in principle; **nothing runs
+until you confirm this section.**
+
+### 2.1 What the licences allow
+
+| Licence in the tenant | Seats used / available | Holder |
 |---|---|---|
-| Requester | `renorys.test.workspace@CloudAventa.onmicrosoft.com` | Existing test identity, disabled. Enable it, reset its password, and disable it again afterwards ([renorys-test-identities.md](renorys-test-identities.md)) |
-| Owner A (primary) | `renorys.test.multi@CloudAventa.onmicrosoft.com` | Existing test identity, disabled. Same handling |
-| Owner B (secondary) | `renorys.test.all@CloudAventa.onmicrosoft.com` | Existing test identity, disabled. Same handling |
-| Governance administrator | `CloudAventa@CloudAventa.onmicrosoft.com` | Stays the UAT administrator (D5): oversight only |
-| Member | `renorys.test.none@CloudAventa.onmicrosoft.com` | No responsibilities |
-| Technical owner (S-tests only) | `RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com` | **Doesn't exist yet.** You provision it ([renspace-ownership.md](renspace-ownership.md)) |
+| Microsoft 365 Business Premium (SPB): SharePoint, Exchange, Teams | 1 / 1 | Cloud Aventa |
+| Teams Exploratory: SharePoint (Plan 1), Teams | 1 / 1 | John Smith |
+| Microsoft 365 Copilot (Business) | 2 / 25 | Cloud Aventa, Daniel Okoro (Copilot service plans only: no SharePoint or Teams of their own) |
+| Rights Management ad hoc | 1 | jp (no SharePoint or Teams) |
 
-**To confirm:**
-- The test identities have no Microsoft 365 licences. To open a site or Team as one, it needs a licence for
-  the test's duration.
-- Please confirm the licence assignment, or choose licensed test users instead.
+**There is no free SharePoint or Teams seat**, so no other user can be licensed without buying or freeing one.
+Only Cloud Aventa and John Smith can open a SharePoint site or a Team. **Signing in to RENORYS needs no Microsoft
+365 licence** (the RENORYS apps don't require assignment), so every RENORYS-side test can use unlicensed test users.
+
+### 2.2 Proposed identities
+
+| Role in the tests | Proposed | Licence | Existing roles and permissions (13 December) | Why |
+|---|---|---|---|---|
+| Requester | `renorys.test.workspace@` | None | No directory role. Groups: `ren-it` (Microsoft 365 group), RENORYS-TEST-Workspace-Users. Owns nothing | Has the Workspace module, no workspace role: shows the requester isn't made an owner |
+| Owner A (primary) | `renorys.test.multi@` | None | No directory role. Groups: `ren-it`, RENORYS-TEST-Workspace-Users, RENORYS-TEST-MultiModule-Users. Owns nothing | Clean history: any ownership seen afterwards came from the test |
+| Owner B (secondary) | `renorys.test.all@` | None | No directory role. Groups: `ren-it`, RENORYS-TEST-Workspace-Users, RENORYS-TEST-AllServices-Users. Owns nothing | As above |
+| Member | `renorys.test.none@` | None | No directory role. Group: `ren-it`. Owns nothing | No responsibilities |
+| Governance administrator | `CloudAventa@` | Business Premium | Global Administrator; UAT governance administrator; existing site and group assignments unchanged (R7 not approved) | Stays administrator (D5). Never chosen as a Business Owner in these tests |
+| Licensed member view (T7, T8 only, **optional**) | `John.Smith@` | Teams Exploratory | No directory role. Owns HR-JoeBloggsProject-SCONF, FIN-SmithSite-CONF, IT-SmithTest-INT; member of IT-testing-INT, IT-NonRenSpace-INT and others | The only licensed non-administrator. **His existing assignments wouldn't change**; he would only be added to the disposable workspaces. You earlier said not to modify his assignments, so he is used only if you confirm |
+| Not proposed | Daniel Okoro | Copilot only | Owns ten existing workspaces | No SharePoint licence, and a large existing footprint |
+
+The `renorys.test.*` accounts are **enabled** (the identities document said they were created disabled; who
+enabled them was not looked up). They have no credentials known to RENORYS or to me. **You** set a temporary
+password and MFA for each one you want to sign in with, and disable them afterwards. No password is stored
+anywhere by this work.
+
+### 2.3 Proposed disposable workspaces (none exists yet)
+
+All new, created for the tests, and deleted afterwards. No existing business workspace is changed.
+
+| Workspace | Created how | Used by | Removed by |
+|---|---|---|---|
+| `UAT-R-TEST-01` (Team Site, Internal) | RENORYS Create, by the Requester, Owners A and B | T1, T2, T5, T6; T7 site part | RENORYS delete, then the group's soft-delete is purged by you if wanted |
+| `UAT-R-TEST-02` (Microsoft Team, Internal) | RENORYS Create, same people | T7 Team part | As above |
+| `UAT-R-TEST-03` (standalone site, no group) | **You**, in the SharePoint admin centre (RENORYS doesn't create standalone sites), with Cloud Aventa as primary administrator | T3 (enrolment), T8, T9 | Unregister in RENORYS, then delete the site in SharePoint |
+
+RENORYS applies its naming convention, so the names become, for example, `IT-UATRTEST01-INT`; the
+`UATRTEST` marker identifies them.
+
+**Read-only checks only (no change):** T4 reads the Access tab of existing workspaces where Cloud Aventa is site
+collection administrator, for example `IT-TestSite01-INT`.
+
+### 2.4 Permissions
+
+None new. Microsoft 365 changes are made by RENORYS's existing application identity (Graph Group.ReadWrite.All,
+SharePoint app-only with its certificate). Your own actions: enable and credential the test accounts, create
+`UAT-R-TEST-03`, and for T7–T8 provision the technical owner identity.
+
+### 2.5 What can't be fully tested without another licence
+
+T7 and T8 include "a Business Owner who is a Member can edit but can't open site permissions or Team settings".
+Without a licensed non-administrator that part is checked by reading permissions (what the Members group holds)
+instead of by signing in, **unless** you confirm John Smith for it. Everything else in T1–T9 is fully testable.
 
 ## 3. Tests of the corrections built in this phase (R1 to R6)
 

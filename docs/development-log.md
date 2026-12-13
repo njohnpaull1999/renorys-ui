@@ -279,6 +279,29 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-13 · Next delivery decisions: test proposal, recovery policy defaults, delivery sequence (no code)
+
+**What.**
+- The D4 test identities and workspaces were proposed from what the directory actually shows.
+- The D3 recovery defaults were written down as one versioned policy record, with nothing in code. A
+  customer-owned alternative route was added for when RENORYS can't run.
+- A consolidated delivery sequence with gates was written.
+
+**Why.** The product owner's "Ownership Corrections and Next Delivery Decisions" message.
+
+**Alternatives rejected.**
+- *Buy or move licences for the test users:* the product owner prefers existing users. The only licensed
+  non-administrator is John Smith, so he is offered as optional and only with confirmation, and the member-view
+  checks fall back to reading permissions.
+- *Use Cloud Aventa as a test Business Owner:* it would muddy the oversight tests (R5, D5).
+- *Use existing workspaces such as IT-TestSite01-INT for the access-changing tests:* the instruction is not to
+  modify existing business workspaces, so they are used for read-only checks only.
+- *Build the recovery policy settings now:* D3 is approved in principle, and the build waits on T7–T9 and O5.
+- *Keep the background loops for monitoring and reminders with minimum replicas at 0:* they don't run while UAT
+  is idle. A scheduled job is proposed under its own approval gate (G4) instead.
+
+**Follow-ups.** N11, N12 (O5) and N13 (G1).
+
 ### 2026-12-12 · Part 6 addendum E: ownership and governance corrections R1–R6
 
 **What.**
@@ -7916,6 +7939,34 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-13 · Next delivery decisions (D4 proposal, D3 defaults, N6, sequence)
+
+**Prompt:** "RENORYS — Ownership Corrections and Next Delivery Decisions" (pasted).
+
+- **Microsoft Graph, read only, as Cloud Aventa through the existing Azure CLI sign-in. No token was printed.**
+  - `subscribedSkus` (licence counts);
+  - licensed users, and `licenseDetails` (service plans) for the 4 licensed users;
+  - the list of all users;
+  - `memberOf` and `ownedObjects` for 7 candidate users;
+  - the `ren-it` group type;
+  - whether the RENORYS apps require assignment (they don't);
+  - groups whose names start with `UAT` (none).
+  - `signInActivity` returned nothing for these users.
+- **Code:** the workspace types were read, confirming that RENORYS can't create standalone sites through Graph.
+- **Documents:**
+  - `docs/design/uat-live-ownership-tests.md`: section 2 rewritten with the proposal.
+  - `docs/design/ownership-and-recovery.md`: policy defaults, application automation, the alternative route, O4 decided.
+  - `docs/design/lifecycle-delivery-sequence.md`: new.
+  - Delivery report P6.18 and the decisions table (N6 decided; N11 to N13).
+  - Feature register row 36.
+  - This log.
+- **Changed nowhere:** nothing in Microsoft 365, Azure, UAT, production or the code.
+  - No live test was run and no recovery identity was activated.
+  - Cloud Aventa and John Smith assignments are unchanged.
+  - No migration was applied; nothing was pushed or merged.
+  - The benchmark was not rerun, as there was no relevant change.
+- **Commit:** local only (below).
+
 ### 2026-12-12/13 · Part 6 addendum E: ownership and governance corrections (R1–R6), D3 design, D4 preparation
 
 **Prompt:** "RENORYS — Approval of Ownership and Governance Corrections" (pasted; saved verbatim as specification addendum E). A follow-up asked for the browser suite's progress.

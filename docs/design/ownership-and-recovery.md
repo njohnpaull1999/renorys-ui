@@ -1,6 +1,8 @@
 # Ownership & Recovery: technical ownership, emergency recovery and approvals (D3)
 
-Status: **design only.** D3 was approved in principle on 12 December 2026. Nothing here is built, configured or enforced.
+Status: **design only.** D3 was approved in principle on 12 December 2026. The initial policy defaults were set on
+13 December 2026 (section 7); they are **configurable policies, not hardcoded values**. Nothing here is built,
+configured or enforced, and no recovery identity is activated.
 Technical ownership enforcement stays **OFF** (`RENORYS_OWNERSHIP_MODEL=native`). Before any build, D3 needs:
 - the open items in section 6 resolved;
 - the live checks in [the UAT live test plan](uat-live-ownership-tests.md) approved and run.
@@ -19,6 +21,11 @@ Related:
 | Native access | Member: Edit through the Members group (business model). Owner only in the native model | Group owner, and through that the site's owners claim and Team owner | None standing. While a recovery is active: what the recovery grants, and nothing more |
 | Reviews, recertification, approvals | Yes | **Never**: listed as a technical identity, not as a person who reviews | **Never** |
 | Can be a Business Owner, reviewer or approver | — | No: refused by the pickers and by the server | No: refused by the pickers and by the server |
+
+**Application automation** is a fourth thing, also kept apart: RENORYS's own app registration (certificate,
+app-only) makes every Microsoft 365 change. It is never named as an owner, never signs in as a person, is never
+eligible for any governance role, and is not a recovery route (recovery needs a named, approved, time-bound
+person).
 
 Governance administrators are not part of this table. They have oversight: they see everything and resolve
 escalated reviews (R5). They hold no native access because they are administrators, they aren't automatically
@@ -57,7 +64,7 @@ than one identity if the Entra ownership limits are reached.
 | Signs in | No. RENORYS acts through its own application identity | Yes, as the recovery account, and only during an active recovery |
 | Standing permission | Yes: native group ownership | **None** |
 | Trigger | Always present (when enforcement is on) | Only these RENORYS conditions: no valid Business Owner remains, or an ownership change has no eligible approver |
-| End | Never; changed only by reconciliation | When the recovery expires (default 4 h, at most 24 h), or earlier when done. RENORYS removes exactly what it granted and verifies the removal |
+| End | Never; changed only by reconciliation | When the recovery expires (policy: default 4 h, at most 24 h), or earlier when done. RENORYS removes exactly what it granted and verifies the removal |
 | Outcome | — | New Business Owners are appointed **through an ownership change request**. Recovery restores governance; it doesn't replace it |
 
 The grant and removal calls are the ones in full-control-investigation-and-break-glass.md §7:
@@ -71,20 +78,25 @@ RENORYS's application identity makes them, and they are audited against the reco
 The risk: recovery is needed exactly when the people who would normally approve are gone.
 
 1. **Two approvers, from a pool independent of the workspace.**
-   - Approvers are the customer's Service Administrators plus a named security contact.
+   - Approvers are the customer's Service Administrators plus a named security contact or their authorised
+     deputy. Policy (section 7): two independent approvers, and the security contact or deputy is involved in
+     every recovery, either as one of the two approvers or, if the policy says so, by being told and able to
+     object before the grant.
    - Business Owners and reviewers of the affected workspace aren't in the pool, because they are the ones who are missing.
    - The person requesting can't approve their own request.
 2. **The configuration is refused if it can't work.** Ownership & Recovery won't save unless:
-   - at least one recovery account exists, is enabled and is eligible;
-   - at least two eligible approvers exist who aren't that account.
+   - at least one recovery account exists, is enabled and is eligible (two are recommended; with one, the page
+     says so as a warning);
+   - at least two eligible, independent approvers exist who aren't a recovery account;
+   - a security contact, or an authorised deputy, is named.
 
    Both conditions are checked daily, and a failure is shown and alerted ("recovery is not currently possible
    because…"). This is how a deadlock is found before an incident instead of during one.
 3. **Escalation instead of waiting forever.**
-   - If no one approves within the configured window (default 8 hours), the request goes to the whole
-     approver pool and the security contact.
+   - If the request isn't fully approved within the escalation window (policy default **1 hour**), it goes to
+     the whole approver pool, the security contact and their deputy.
    - It is never auto-approved: an unattended approval would defeat the control.
-4. **A path outside RENORYS always exists.**
+4. **A controlled path outside RENORYS always exists** (section 8).
    - Global, SharePoint and Teams administrators can still change ownership in Microsoft 365
      (renspace-ownership.md, constraint 4).
    - RENORYS is never the only route, so a RENORYS outage or an empty approver pool can't lock a workspace
@@ -118,7 +130,57 @@ The pickers hide ineligible people, but the server is what enforces the rule.
 | O1 | Group-connected site and Team behaviour when the only owner is the technical owner | Live test T7 (approval needed) |
 | O2 | Standalone site: technical owner as primary site collection administrator | Live test T8 (approval needed) |
 | O3 | SharePoint's handling of removing a site administrator's library-root permission (R3) | Live test T9 (approval needed). Until then the panel shows it as not revocable |
-| O4 | Approval window, maximum recovery duration, number of recovery accounts | Product owner decision. Proposed: 8 h window, 4 h default, 24 h maximum, 1 to 3 accounts |
-| O5 | Whether the security contact must be one of the two approvers | Product owner decision |
+| ~~O4~~ | Escalation window, durations, number of recovery accounts | **Decided 13 December 2026** as configurable defaults: 1 h escalation, 4 h default, 24 h maximum, two accounts recommended (section 7) |
+| O5 | Whether the security contact or deputy must be one of the two approvers, or only told with a right to object | Policy setting (section 7); its default is proposed as "one of the two approvers". Please confirm |
 | O6 | Where the setting lives in RBAC: today `GOVERNANCE_ADMINS`; later the Service Administrator role | Decide with the RBAC enforcement work. Enforcement stays off this phase |
 | O7 | Entra limits on how many objects one identity can own | Confirm with Microsoft before a tenant-wide rollout |
+
+## 7. Policy settings and their defaults (configurable)
+
+Held as one versioned, audited policy record in Administration → Ownership & Recovery (the D11 lifecycle policy
+model; see [lifecycle-delivery-sequence.md](lifecycle-delivery-sequence.md)). Each change records who, when, the
+old and new value and the reason. A change applies to new requests; one in progress keeps the policy it started
+under.
+
+| Policy | Default (13 December 2026) | Allowed | Notes |
+|---|---|---|---|
+| Business Owners per workspace | Two named (primary and secondary) | 2 (fixed lower bound); more by ownership change | Already enforced at creation and enrolment (R1, R4) |
+| Emergency recovery accounts | Two recommended | 1 to 3, chosen by the customer from the directory | One is allowed with a standing warning. Each account is checked on save and daily |
+| Escalation window | 1 hour | 15 minutes to 24 hours | Escalation widens who is asked. It **never approves** |
+| Default recovery duration | 4 hours | ≤ maximum | |
+| Maximum recovery duration | 24 hours | 1 to 24 hours | A longer need is a new request |
+| Independent approvers | Two | 2 (lower bound) | Neither may be the requester, a recovery account, or a Business Owner or reviewer of the affected workspace |
+| Security contact involvement | Security contact or authorised deputy is one of the two approvers | Or: told at request and able to object before the grant | O5 |
+| Written justification | Mandatory | Mandatory (minimum length) | Shown to approvers and kept in the audit record |
+| Automatic removal | On, with verification | Always on | Removal is read back; a failed removal is alerted and retried, never silently left |
+| Audit history | Complete | Always on | Request, each approval or objection, escalation, grant, every action by the account during recovery that RENORYS can see, removal and verification |
+
+No value is in code: the defaults are the policy record's initial content, and the page shows when a setting
+differs from the recommended default.
+
+**What recovery accounts never get** (enforced by the single eligibility check, section 5): Business Ownership,
+ordinary access reviews, recertification tasks or emails, any approval (their own recovery included), delegated
+approver roles, or standing permission on any workspace.
+
+## 8. Controlled alternative route when RENORYS is unavailable
+
+RENORYS must never be the only way to recover a workspace. The alternative route is a documented, customer-owned
+procedure, not a hidden RENORYS feature:
+
+1. **Who:** the customer's Microsoft 365 administrators (Global, SharePoint or Teams administrator) under the
+   customer's own emergency access procedure, with the security contact or deputy informed.
+2. **When:** RENORYS is unavailable, or its approval process can't operate (for example, fewer than two
+   approvers can be reached within the escalation window and the incident can't wait).
+3. **How:** add the person as group owner (Entra or Teams admin centre) or site collection administrator
+   (SharePoint admin centre), time-boxed by the procedure, with written justification recorded in the
+   customer's own ticketing system.
+4. **Afterwards, in RENORYS:** the next directory and permission read shows the change as drift (a native owner
+   not recorded in RENORYS). The administrator records the incident against the workspace (who, why, when,
+   ticket reference), appoints Business Owners through an ownership change request, and the out-of-band access
+   is removed and verified. Until then the workspace shows "Recovered outside RENORYS: reconciliation needed".
+5. **Runbook:** delivered with the build as a one-page procedure the customer adopts; RENORYS supplies the
+   checklist and the drift report, not the tenant permissions.
+
+This route uses the customer's tenant administration, so it needs no new RENORYS permission and can't be
+switched off by a RENORYS failure. Tenant Global Administrator break-glass accounts stay separate from RENORYS
+recovery accounts.
