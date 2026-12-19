@@ -962,6 +962,12 @@ Still outstanding from earlier parts (unchanged): signed-in UAT checks for secti
 and 0027 not applied to UAT; R7, T1 to T9 and O5 awaiting approval; administrator counters 1.7–2.1 s at 10k
 workspaces.
 
+### P6.21 Renewal plan (19 December 2026)
+
+[renewal-implementation-plan.md](../design/renewal-implementation-plan.md) holds the combined plan for Workspace
+Renewal and Recertification and Guest User Creation and Renewal. Decisions P1 to P9 are open. Nothing is built.
+UAT stays on `bc26ce6` while the product owner validates Phase 1.
+
 ## Part 5: final targeted UAT refinements (9 December 2026)
 
 This section reports the "Workspaces V1: Final Targeted UAT Refinements" instruction (saved verbatim as Part 5

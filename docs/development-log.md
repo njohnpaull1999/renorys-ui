@@ -279,6 +279,31 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Renewal implementation plan; answers on migrations, approvals, enforcement and AD groups (no code)
+
+**What.** New `docs/design/renewal-implementation-plan.md`: one plan covering Workspace Renewal and
+Recertification and Guest User Creation and Renewal. It includes:
+- renewal period, first-notice lead time, notice count and interval, grace period and escalation, set
+  independently for INT, CONF, SCONF and EXT;
+- the guest policy;
+- timing validation and a dry run;
+- lifecycle states and the seven-stage guided recertification;
+- locking by SharePoint lock state and Team archive, leaving every permission in place;
+- the guest identity record, creation, renewal and disablement;
+- the scheduler, delivery steps against the existing gates, and decisions P1 to P9.
+
+**Why.** The product owner asked for the combined plan before any renewal development, together with answers on
+migrations 0026 and 0027, R7, T1 to T9, O5, enforcement, and whether AD group changes can widen access.
+
+**Alternatives rejected.**
+- *Lock by removing members and restoring them later:* the instruction is to keep existing permissions, and a
+  restore could widen access.
+- *Microsoft 365 Archive as the lock:* it is billed, slow to reverse, and a different feature.
+- *Sponsors written to Entra ID:* needs User.ReadWrite.All; kept in RENORYS (P7).
+- *A new My Tasks tab or navigation entry:* the specification keeps three tabs.
+
+**Follow-ups.** Decisions P1 to P9; gates G1 to G7.
+
 ### 2026-12-19 · Outstanding UAT fixes, Phase 1
 
 **What.**
@@ -8007,6 +8032,20 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Renewal plan and answers (documentation only)
+
+**Prompt:** explain migrations 0026 and 0027, R7, T1 to T9, O5, outstanding technical ownership enforcement,
+and whether AD group changes can widen access to unrelated workspaces; provide the combined Guest and Workspace
+renewal plan, with INT, CONF, SCONF and EXT periods, notice lead times, counts and intervals, and locking
+without removing permissions. No implementation, migration, enforcement, production change or deployment.
+
+- **Read:** the migration files, the specification (Part 6, D1 to D14 and addendum B), the ownership,
+  recovery, live-test and delivery-sequence designs, `group_members.py`, `group_service.py`, the
+  certification settings and reminders. No Azure or Microsoft 365 call was made.
+- **Wrote:** `docs/design/renewal-implementation-plan.md`; feature register row 39; delivery report P6.21; this
+  entry. Committed locally.
+- **Not done:** no code, migration, setting, enforcement, deployment, push or merge.
+
 ### 2026-12-19 · Outstanding UAT fixes, Phase 1 (implementation, tests, UAT image deployment)
 
 **Prompt:** "RENORYS – Outstanding UAT Fixes and Next Development Requirements" (pasted). Complete Phase 1 only
