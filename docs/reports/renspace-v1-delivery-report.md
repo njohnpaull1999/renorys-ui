@@ -955,6 +955,9 @@ renewal, workspace renewal, AI governance) not started.
 Tests: API 1457 passed, 36 skipped (new `test_directory_search.py`, `SharingLinkTests`); browser 92 passed, 2
 skipped (94), both themes; "Ask for more information" checked at 375, 768 and 1440 px in both themes (no overlap).
 
+UAT: `bc26ce6` deployed image-only (API `--0000031`, web `--0000028`); rollback `deploy-uat-image.sh a1b4eae`.
+Signed-in UAT checks: pending (checklist section 22).
+
 Still outstanding from earlier parts (unchanged): signed-in UAT checks for sections 17 to 22; migrations 0026
 and 0027 not applied to UAT; R7, T1 to T9 and O5 awaiting approval; administrator counters 1.7–2.1 s at 10k
 workspaces.

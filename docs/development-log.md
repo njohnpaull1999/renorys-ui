@@ -8031,6 +8031,12 @@ signed-in UAT testing.
   768 and 1440 px (no overlap found), My Requests Open/Completed, the Access tab expanded, the Ownership card. It
   raised one access request as Tom in the in-memory API and cancelled it.
 - **Docs:** checklist section 22, feature register row 38, delivery report P6.20 (reconciliation).
+- **UAT deployment:** `deploy/uat/deploy-uat-image.sh bc26ce6` (image only; no setting or secret read or
+  changed). API `ca-renorys-uat-api--0000031`, web `ca-renorys-uat-web--0000028`, both Healthy with 100% traffic;
+  minimum replicas still 0. `/health` 200, web 200, an unauthenticated read 401. Rollback:
+  `deploy-uat-image.sh a1b4eae` (no setting to restore).
+- **Not done:** signed-in UAT checks (no credentials; MFA not bypassed): checklist section 22, the product
+  owner's step. Existing permission scans keep the old sharing-link label until a rescan.
 - **Not changed:** Microsoft 365 permissions or memberships, John Smith's or any other directory record, sharing
   links, approval workflows, Azure settings, migrations, technical ownership enforcement, production. No push
   or merge. Phases 2 to 4 not started.
