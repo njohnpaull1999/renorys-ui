@@ -279,6 +279,40 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Guest User Creation, Management and Renewal; Workspace Renewal and Recertification (UAT)
+
+**What.**
+- API: `guest_lifecycle_service.py` (requests, checks, approval stages with leave-out, inventory, enrolment of
+  existing directory guests, sponsor renewal, notices and escalation), `lifecycle_policy_service.py` (policies
+  per INT, CONF, SCONF, EXT and Guests, validation, timeline preview, versions), `workspace_renewal_service.py`
+  (guided renewal that signs off the access review), `lifecycle_tick.py` (one throttled pass in the existing
+  reconcile loop), `providers/guest_directory.py`, routes `guests.py` and `renewals.py`, `OPERATIONS` entries;
+  My Work, Home counters and the Workspaces summary include guest requests, approvals and renewals.
+- Web: `components/shared/lifecycle/` (Guest Users, guest request form, guest renewal, workspace renewal,
+  renewals table, guest request card and approvals, lifecycle policy section, shared step and decision parts),
+  `lib/api/lifecycle.ts`, `lib/lifecycle-target.ts`; the access review's scope fields and outcomes extracted
+  from `access-reviews-page.tsx` and reused by the workspace renewal.
+- Tests: `test_guest_lifecycle.py`; `e2e/tests/guest-lifecycle.spec.ts`; small expectation updates in
+  `renspace.spec.ts`, `renspace-governed-changes.spec.ts`, `test_renspace.py`.
+
+**Why.** The product owner asked for these four processes in this order, in UAT, reusing existing components,
+with the AvePoint screenshots as functional references only and the written requirements taking precedence.
+
+**Alternatives rejected.**
+- *One renewal workflow for guests and workspaces:* they govern different objects (an identity, a workspace)
+  with different owners and outcomes; only the parts are shared.
+- *New tables and migrations:* the records store holds requests, renewals and policy versions; no migration.
+- *Sending invitations through Graph:* needs User.Invite.All, which is not consented; the switch exists and
+  is off, and approved guests read "Approved: invitation not sent".
+- *Locking or removing access when overdue:* not approved; overdue renewals are recorded and escalated only.
+- *A sidebar entry for Guest Users:* proposed for approval instead; reached from the Workspaces home, Guest
+  Access and renewal tasks.
+- *Removing the existing "Certify … every" rows in Settings:* kept, as the policy mirrors them; removal is
+  proposed.
+
+**Follow-ups.** User.Invite.All consent and the invitations switch; the sidebar entry; removing the duplicate
+"Certify … every" rows; scheduler availability at minimum replicas 0 (G4); last sign-in (AuditLog.Read.All).
+
 ### 2026-12-19 · Renewal implementation plan; answers on migrations, approvals, enforcement and AD groups (no code)
 
 **What.** New `docs/design/renewal-implementation-plan.md`: one plan covering Workspace Renewal and
@@ -8032,6 +8066,31 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Guest User Creation, Management and Renewal; Workspace Renewal and Recertification (implementation, tests, UAT image deployment)
+
+**Prompt:** audit Guest User Creation and Registration; implement in UAT, in order, Guest User Creation, Guest
+User Management, Guest User Renewal and the agreed Workspace Renewal and Recertification; reuse components;
+AvePoint screenshots as functional references only, RENORYS style. Clarification: categorise every screenshot
+into Guest Creation, Guest Management and Renewal, Workspace Renewal and Recertification, or Shared; guest and
+workspace renewal are separate processes; the written requirements take precedence; give the mapping before
+finalising. No production change, no migration, no new consent or permission.
+
+- **Read:** the existing guest-add change, `lapse_guests`, Guest Access, certification and access review code;
+  the 15 reference screenshots (mapping in delivery report P6.22, without names or personal data).
+- **Code:** the files in the Decisions entry of the same date. During the full test run the background loop's
+  lifecycle pass made one existing notification test fail intermittently (it wrote a renewal notice into the
+  test's store); the loop now honours `LIFECYCLE_TICK_ENABLED` (default on), set off in `tests/__init__.py`.
+- **Local data:** in the local `renorys_e2e` database only, deleted three `access-review` records and the
+  `workspace-renewal` record of the demo workspace `ws-orion`, written by an earlier version of the browser
+  test; the test no longer submits the renewal. Nothing in UAT or production was touched.
+- **Checks:** `tsc` clean; API `pytest` 1476 passed, 36 skipped (three full runs after the fix); ruff on the
+  new files: only B008, N815 and N818, the rules the codebase already uses throughout; Playwright full suite
+  98 passed, 2 skipped (100), both themes.
+- **Docs:** checklist section 23, register row 40, delivery report P6.22 (audit, screenshot mapping, what was
+  built, limits).
+- **Not done:** no invitation sent, no Graph write, no consent, no setting or secret read or changed, no
+  sidebar entry, no change to Cloud Aventa assignments, no push or merge.
+
 ### 2026-12-19 · Renewal plan and answers (documentation only)
 
 **Prompt:** explain migrations 0026 and 0027, R7, T1 to T9, O5, outstanding technical ownership enforcement,

@@ -352,6 +352,28 @@ Read only on UAT, except 22.2 and 22.3, which add John Smith to the Visitors gro
 
 Existing scans keep the old "Group" label for sharing links until the workspace is rescanned.
 
+## 23. Guest users and renewals (19 December)
+
+Guest invitations stay **off** in UAT (no User.Invite.All consent), so an approved request for someone who is not yet
+a guest ends "Approved: invitation not sent". Use addresses on a domain you control, or an existing guest. Locking
+and access removal are not built: an overdue renewal is recorded and escalated only.
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 23.1 | Any user | Workspaces home → "Ask for a guest" | The guest request form opens, with shared Primary and Secondary sponsors and one row per guest |
+| 23.2 | Requester | Add three guests (paste addresses and one typed row); give one a different sponsor; enter a justification; Submit | Each row is checked as you type (blocked domain, existing guest, duplicate, own address as sponsor); Submit is available only when every row passes; the request is listed under My Tasks → My Requests |
+| 23.3 | Primary sponsor | My Tasks → Approvals → Guest requests; leave one guest out and approve | The request moves to the next stage; the left-out guest reads "Left out by the approver" |
+| 23.4 | Administrator | Approve the last stage (administrator exception needs a justification of 20 characters or more) | Each guest reads "Approved: invitation not sent" (or "Already a guest: added to the inventory"); requester and sponsors are notified |
+| 23.5 | Requester | Raise a second request and cancel it; as a sponsor, reject a third | Cancelled and Rejected, under Completed in My Requests |
+| 23.6 | Sponsor | Guest Users (Guest Access → "Guest Users" link) | Only the guests you sponsor; status filter and search; details show sponsors, invitation state, renewal due date and workspaces |
+| 23.7 | Administrator | Guest Users → Bring in existing guests | Directory guests not yet in RENORYS are listed; adding them needs a Primary sponsor and sets their first renewal date |
+| 23.8 | Sponsor | A guest due for renewal → My Tasks → Access Reviews → renewals table → Open | Four steps: overview, sponsors, access, confirm; "Remind me later", "I am not responsible" and "Ask for removal" need a reason; progress is kept if you leave and come back |
+| 23.9 | Sponsor | Complete the renewal keeping the guest | The next due date moves by the Guests period; the task leaves the list |
+| 23.10 | Business Owner | A workspace due for renewal → renewals table → Open | Six steps: overview, Business Owners, membership and permissions, external users, classification, confirm; anything RENORYS cannot read (for example last sign-in) reads "Unavailable", not a guess |
+| 23.11 | Business Owner | Complete a renewal with no changes | Signed off as a certification; the next due date follows the classification's period; nothing is removed or locked |
+| 23.12 | Administrator | Governance Settings → Lifecycle policies | INT, CONF, SCONF, EXT and Guests each have period, first-notice lead time, notice count and interval, overdue interval and grace; an impossible combination (lead time longer than the period) is refused with a reason; the timeline preview matches the values; saving needs a reason and is listed in the history |
+| 23.13 | Any | Repeat 23.1, 23.6, 23.8 and 23.10 in Classic | The same |
+
 ## What this acceptance does not cover
 
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated

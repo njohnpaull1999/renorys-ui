@@ -7,7 +7,8 @@
  * - My Requests: everything they asked for, and where each request stands.
  * - Approvals: requests they can decide (new workspaces, access, enrolment,
  *   ownership changes, guest access).
- * - Access Reviews: workspaces whose access they must review.
+ * - Access Reviews: workspaces whose access they must review, with the renewals waiting on them
+ *   (workspaces they renew as a Business Owner, guests they sponsor) above the list.
  *
  * Each request is in one tab: the person's own on My Requests, others' waiting on them on
  * Approvals. The tabs use the same lists, checks and service calls as the pages they replaced.
@@ -30,6 +31,7 @@ import { EmbeddedPages, LoadingRows } from '@/components/shared/governance/kit-p
 import { MyRequestsPage } from '@/components/shared/my-work/my-requests-page'
 import { ApprovalsPage } from '@/components/shared/governance/approvals-page'
 import { AccessReviewsPage } from '@/components/shared/governance/access-reviews-page'
+import { RenewalTasks } from '@/components/shared/lifecycle/renewal-tasks'
 
 export type TaskTab = 'requests' | 'approvals' | 'reviews'
 
@@ -83,6 +85,7 @@ export function MyTasksPage({ navigate, tab: asked = 'requests' }: { navigate: N
         {waiting && <LoadingRows rows={3} />}
         {!waiting && tab === 'requests' && <MyRequestsPage navigate={navigate} />}
         {tab === 'approvals' && <ApprovalsPage navigate={navigate} />}
+        {tab === 'reviews' && <RenewalTasks navigate={navigate} />}
         {tab === 'reviews' && <AccessReviewsPage navigate={navigate} />}
       </EmbeddedPages>
     </div>

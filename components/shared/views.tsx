@@ -14,6 +14,9 @@ import { FindAccessPage } from '@/components/shared/access/find-access'
 import { MyTasksPage, taskTabOf } from '@/components/shared/my-work/my-tasks-page'
 import { RenSpaceLandingPage } from '@/components/shared/renspace/landing-page'
 import { GuestAccessPage } from '@/components/shared/renspace/guest-access-page'
+import { GuestUsersPage } from '@/components/shared/lifecycle/guest-users-page'
+import { GuestRenewalPage } from '@/components/shared/lifecycle/guest-renewal-page'
+import { WorkspaceRenewalPage } from '@/components/shared/lifecycle/workspace-renewal-page'
 import {
   AgentFindingsPage,
   AgentRecertificationPage,
@@ -122,6 +125,14 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <RenSpaceLandingPage navigate={navigate} />
     case 'guest-access':
       return <GuestAccessPage navigate={navigate} />
+    // Guest User Creation, Management and Renewal; Workspace Renewal (reached from My Tasks,
+    // the landing page and Guest Access: no navigation entry until one is approved).
+    case 'guest-users':
+      return <GuestUsersPage navigate={navigate} />
+    case 'guest-renewal':
+      return <GuestRenewalPage navigate={navigate} />
+    case 'workspace-renewal':
+      return <WorkspaceRenewalPage navigate={navigate} />
     // Governance
     case 'taxonomy':
       return <TaxonomyPage navigate={navigate} />

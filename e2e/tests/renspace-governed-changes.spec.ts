@@ -120,7 +120,7 @@ for (const theme of ['modern', 'classic'] as const) {
     test('Guest Access lets an owner act, and says plainly where the policy does not allow guests', async ({ page }) => {
       await openAs(page, ELEANOR, theme, 'guest-access')
       const guestPage = page.getByTestId('guest-access-page')
-      await expect(guestPage.getByTestId('guest-access-scope')).toContainText('does not invite new guests or change sharing settings')
+      await expect(guestPage.getByTestId('guest-access-scope')).toContainText('To ask for someone who isn’t a guest yet, use Guest Users')
 
       // Sharing disabled: no request button, and the reason is the workspace's own policy.
       const atlas = guestPage.getByTestId('guest-access-row').filter({ hasText: 'GA-ProjectAtlas-CONF' })

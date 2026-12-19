@@ -212,7 +212,7 @@ export function ChangeRequestDialog({
             />
             <span className="text-xs text-muted-foreground">
               {mode === 'guest'
-                ? `Only a guest who already exists in your organisation’s directory. RENORYS does not invite new guests or change sharing settings.${
+                ? `Only a guest who already exists in your organisation’s directory. To ask for someone new, use Guest Users. RENORYS doesn’t change sharing settings.${
                     approvedDomains.length ? ` Approved domains for this workspace: ${approvedDomains.join(', ')}.` : ''
                   }`
                 : 'A member of your organisation with an active account. Guests can’t be Business Owners.'}

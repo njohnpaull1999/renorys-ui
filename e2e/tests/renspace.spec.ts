@@ -159,7 +159,7 @@ for (const theme of ['modern', 'classic'] as const) {
       const requests = page.getByTestId('my-requests-page')
       await expect(requests).toBeVisible()
       for (const column of ['Request', 'Service', 'Submitted', 'Status', 'Pending action', 'Updated']) {
-        await expect(requests.getByRole('columnheader', { name: column, exact: true })).toBeVisible()
+        await expect(requests.getByRole('columnheader', { name: column, exact: true }).first()).toBeVisible()
       }
       await expect(requests.getByTestId('pending-action').first()).not.toBeEmpty()
 

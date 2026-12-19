@@ -20,6 +20,8 @@ export interface RenSpaceCapabilities {
   governance?: boolean
   /** Administers RenSpace: offered the Guest Access list across workspaces. */
   guestOversight?: boolean
+  /** May ask for guests and see the guests they sponsor (Guest Users). */
+  guestUsers?: boolean
   /** May ask for a workspace. */
   createWorkspace: boolean
 }
@@ -34,6 +36,8 @@ export interface RenSpaceItem {
   tone: string
   view: string
   workspaceId: string | null
+  /** The guest or workspace a renewal row opens on. */
+  target?: string
 }
 
 export interface RenSpaceSummary {

@@ -21,6 +21,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  UserPlus,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -28,6 +29,7 @@ import { ConceptIcon as I } from '@/lib/icons'
 import { isApiConfigured } from '@/lib/api/client'
 import type { RenSpaceItem, RenSpaceSummary } from '@/lib/api/renspace'
 import { RENSPACE, openMyWorkspacesOn } from '@/lib/renspace'
+import { setLifecycleTarget } from '@/lib/lifecycle-target'
 import { forgetRenSpace, useRenSpace } from '@/hooks/use-renspace'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -201,6 +203,18 @@ function Hero({ navigate, canCreate }: { navigate: Navigate; canCreate: boolean 
             <Search aria-hidden />
             Find &amp; request access
           </Button>
+          <Button
+            variant="outline"
+            className="border-rs-dark-border bg-rs-dark-surface text-rs-dark-text hover:bg-rs-navy-secondary hover:text-rs-dark-text"
+            onClick={() => {
+              setLifecycleTarget('guest-users', 'new')
+              navigate('guest-users')
+            }}
+            data-testid="renspace-ask-guest"
+          >
+            <UserPlus aria-hidden />
+            Ask for a guest
+          </Button>
         </div>
       </div>
       <ul className="flex flex-wrap gap-x-5 gap-y-1.5 border-t border-rs-dark-border pt-3" aria-label="The workspace lifecycle">
@@ -290,7 +304,10 @@ function ItemList({ items, navigate, empty }: { items: RenSpaceItem[]; navigate:
         <li key={it.id}>
           <button
             type="button"
-            onClick={() => navigate(it.view)}
+            onClick={() => {
+              if (it.target && (it.view === 'guest-renewal' || it.view === 'workspace-renewal')) setLifecycleTarget(it.view, it.target)
+              navigate(it.view)
+            }}
             className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
           >
             <span className="flex min-w-0 flex-1 flex-col">

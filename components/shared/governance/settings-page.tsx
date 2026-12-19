@@ -36,6 +36,7 @@ import { UI_THEMES, setUiTheme, useUiTheme, type UiTheme } from '@/components/ui
 import { ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { GovernancePage, InfoTip, LoadingRows, RefreshButton, errorText } from '@/components/shared/governance/kit-page'
+import { LifecyclePolicySection } from '@/components/shared/lifecycle/lifecycle-policy-section'
 
 interface Loaded {
   health: Health | null
@@ -237,6 +238,7 @@ export function SettingsPage(_: { navigate: Navigate }) {
           </Row>
         </Section>
       </div>
+      {isApiConfigured && <LifecyclePolicySection />}
     </GovernancePage>
   )
 }

@@ -11,6 +11,7 @@
 import { WorkspaceChangeApprovals } from '@/components/shared/renspace/workspace-changes'
 import { useCurrentUser } from '@/hooks/use-current-user'
 import { EnrolmentRequests } from '@/components/shared/renspace/enrolment-requests'
+import { GuestRequestApprovals } from '@/components/shared/lifecycle/guest-request-card'
 import { useState } from 'react'
 import { Check, ShieldAlert, X } from 'lucide-react'
 
@@ -273,6 +274,8 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
       <EnrolmentRequests scope="approvals" onChange={reload} />
 
       <WorkspaceChangeApprovals />
+
+      <GuestRequestApprovals onChange={reload} />
 
       <FailedWorkspaceRequests onChange={reload} exceptBy={user?.upn ?? null} />
 

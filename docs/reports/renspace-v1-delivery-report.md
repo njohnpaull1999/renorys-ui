@@ -968,6 +968,56 @@ workspaces.
 Renewal and Recertification and Guest User Creation and Renewal. Decisions P1 to P9 are open. Nothing is built.
 UAT stays on `bc26ce6` while the product owner validates Phase 1.
 
+### P6.22 Guest users and renewals, built in UAT (19 December 2026)
+
+Built in the agreed order: Guest User Creation, Guest User Management, Guest User Renewal, then Workspace Renewal
+and Recertification. Guest renewal (an external identity) and workspace renewal (a SharePoint site or Team) are
+separate processes with separate records, tasks and policies. They share the step layout, the sponsor and
+owner pickers, the notices, the policy screen and one renewals table in My Tasks. The plan is in
+[renewal-implementation-plan.md](../design/renewal-implementation-plan.md).
+
+**Audit before this work.** Implemented: adding a guest who already exists in the directory to a workspace (a
+governed `guest-add` change with one sponsor and an expiry), lapsing those additions, and the administrator
+Guest Access list. Partly implemented: workspace certification (a periodic sign-off without notices, grace or
+a guided renewal). Missing: guest creation and invitation, multi-guest requests, Primary and Secondary sponsors,
+a creation approval, a guest inventory, guest renewal, per-classification renewal policies.
+
+**Reference screenshots, by process** (15 images, used as functional references only; the AvePoint screens were
+not copied):
+
+| Process | Screens | Used for |
+|---|---|---|
+| Guest User Creation and Registration | New request menu with "create guest users"; multi-guest invitation, step 2, with the add-guest panel (names, email, required Primary and Secondary contacts, "save and copy") | Multi-guest request form, shared or per-guest sponsors, paste and CSV |
+| Guest User Management and Renewal | Sponsor's renewal e-mail; guest renewal overview (sponsor duties, contacts, manager, last sign-in, invitation accepted, remind later, remove guest, "not responsible", start); contact renewal (two screens); access renewal (workspaces, contacts, submit) | Guest inventory and the four-step guest renewal |
+| Workspace Renewal and Recertification | Overdue renewal e-mail (warns of locking); team renewal overview (owners, members, external users, activity); details pane (phase, assignees, sensitivity, contacts, storage, classification); contact renewal with an invalid contact; contact search; membership renewal (internal or external, last sign-in); data classification step | The six-step workspace renewal |
+| Shared | My Tasks with mixed renewal types, profiles per classification, status and due date; the e-mail notices; step progress | One renewals table, notices, the step layout, the policy screen |
+
+**Where the written requirements override the screenshots.** Locking keeps every permission, and locking or
+removing access is not approved: overdue renewals are recorded and escalated only. Last sign-in is shown as
+"Unavailable" (AuditLog.Read.All is not held). AD group membership is reviewed in the existing access view.
+Invitations are not sent (User.Invite.All is not held; the policy switch is off).
+
+| Area | What was built |
+|---|---|
+| Guest creation | Up to 200 guests a request; shared Primary and Secondary sponsors or different ones per guest; paste and CSV; checks as you type (blocked domains, existing guests, duplicates, sponsor rules); justification; approval by the Primary sponsor, then the delegate stage, then the administrator exception with a 20-character justification; an approver can leave out individual guests; cancel and reject; My Requests and Approvals cards. With invitations off, approved guests read "Approved: invitation not sent" |
+| Guest management | Guest Users page: sponsors see their guests, administrators see all; status filter, search, details (sponsors, invitation, renewal, workspaces); change sponsors; administrators bring in existing directory guests |
+| Guest renewal | Four steps (overview, sponsors, access, confirm), progress saved; remind me later; "not responsible" and "ask for removal" with a reason; first notice, reminders and escalation by the Guests policy |
+| Workspace renewal | Six steps (overview, Business Owners, membership and permissions, external users, classification, confirm), reusing the access review's scope and outcomes; completing it signs off the access review and sets the next due date; values RENORYS can't read show "Unavailable" |
+| Policies | Governance Settings → Lifecycle policies: period, first-notice lead time, notice count and interval, overdue interval and grace for INT, CONF, SCONF, EXT and Guests; guest settings (second sponsor, approval mode, invitations switch, domains, escalation); validation and a timeline preview; versioned with a reason |
+| Scheduler | One throttled lifecycle pass (default every 15 minutes) inside the existing background loop; notices deduplicated |
+
+No migration (the records store holds everything), no new consent or permission, no production change, no
+change to sharing settings or to the existing Cloud Aventa assignments. The sidebar is unchanged: Guest Users is
+reached from the Workspaces home, Guest Access and the renewal tasks (a sidebar entry is proposed, not added).
+
+Tests: `test_guest_lifecycle.py` (19, including a synthetic estate of 12,000 workspaces and 5,000 guests: one
+lifecycle pass in about 0.5 s); `guest-lifecycle.spec.ts` (three journeys in each theme). Full suites: API 1476 passed, 36 skipped;
+browser 98 passed, 2 skipped.
+
+Not covered: sending invitations; disabling or deleting guests; locking workspaces; last sign-in; the scheduler
+runs only while UAT is awake at minimum replicas 0 (gate G4); keep or remove decisions in the membership step are not saved if the
+renewal is left and resumed later; guest-to-workspace links come from RENORYS workspace membership only.
+
 ## Part 5: final targeted UAT refinements (9 December 2026)
 
 This section reports the "Workspaces V1: Final Targeted UAT Refinements" instruction (saved verbatim as Part 5

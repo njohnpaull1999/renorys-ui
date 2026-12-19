@@ -10,8 +10,8 @@
  * a guest RENORYS manages, and review the workspace's access.
  *
  * It uses what RENORYS already holds (owners, members, the latest permission
- * scan, its own requests). It never reads the tenant's guest directory, never
- * invites, and never changes a sharing setting: where the workspace's policy
+ * scan, its own requests). New guests are asked for on Guest Users (approved by
+ * their sponsors first); this page never changes a sharing setting: where the workspace's policy
  * doesn't allow guests it says why. A guest held through SharePoint
  * permissions is shown as an exception with what to do, because RENORYS can't
  * remove it. A workspace that hasn't been scanned says so.
@@ -280,8 +280,12 @@ export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
 
       <p className="text-[13px] text-muted-foreground" data-testid="guest-access-scope">
         You can ask for a guest who already exists in your organisation’s directory to be given access, where the
-        workspace’s sharing policy allows it; the request is approved before anything changes. RENORYS does not
-        invite new guests or change sharing settings.
+        workspace’s sharing policy allows it; the request is approved before anything changes. To ask for someone who
+        isn’t a guest yet, use{' '}
+        <button type="button" className="text-primary underline" onClick={() => navigate('guest-users')} data-testid="guest-access-to-guest-users">
+          Guest Users
+        </button>
+        . RENORYS doesn’t change sharing settings.
       </p>
 
       {breaches.length > 0 && (

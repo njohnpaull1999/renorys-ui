@@ -1,0 +1,367 @@
+import { request, v1 } from '@/lib/api/client'
+
+/**
+ * Guest User Creation, Management and Renewal, Workspace Renewal, and the
+ * lifecycle policies that schedule them (`services/api/app/api/routes/guests.py`
+ * and `renewals.py`). Who may act on which guest, request or workspace is
+ * decided by the server; these are its shapes.
+ */
+
+// --- guest creation --------------------------------------------------------------------------------
+
+/** One guest row of a creation request, as typed. */
+export interface GuestRow {
+  key: string
+  firstName: string
+  lastName: string
+  displayName: string
+  email: string
+  organisation: string
+  primarySponsor: string
+  secondarySponsor: string
+}
+
+/** A row as the server checked it: its problems (blocking) and notes (not blocking). */
+export interface CheckedRow extends GuestRow {
+  problems: string[]
+  notes: string[]
+  existing: { id: string; displayName: string; guest: boolean; invitation: string | null } | null
+}
+
+export interface CheckResult {
+  rows: CheckedRow[]
+  valid: boolean
+}
+
+/** A guest inside a request, with what happened to them once it was decided. */
+export interface RequestGuest extends GuestRow {
+  status: string
+  result?: string | null
+  userId?: string | null
+}
+
+export interface ApprovalStageView {
+  key: string
+  label: string
+  approver: string
+  current?: boolean
+  decision?: string | null
+  decidedBy?: string | null
+  decidedAt?: string | null
+  comment?: string | null
+}
+
+export interface GuestRequest {
+  id: string
+  type: string
+  requester: string
+  division: string | null
+  justification: string
+  status: string
+  guests: RequestGuest[]
+  count: number
+  stages: ApprovalStageView[]
+  events: { at: string; actor: string; action: string; detail?: string }[]
+  createdAt: string
+  updatedAt: string
+  isOwnRequest: boolean
+  canDecide: boolean
+  cannotDecideReason: string | null
+  exceptionPending: boolean
+  minExceptionJustification: number
+  canCancel: boolean
+  open: boolean
+}
+
+export const checkGuests = (guests: GuestRow[], signal?: AbortSignal) =>
+  request<CheckResult>(v1('/guests/check'), { method: 'POST', body: { guests }, signal })
+
+export const submitGuestRequest = (guests: GuestRow[], justification: string) =>
+  request<GuestRequest>(v1('/guest-requests'), { method: 'POST', body: { guests, justification } })
+
+export const getGuestRequestApprovals = (signal?: AbortSignal) =>
+  request<{ items: GuestRequest[] }>(v1('/guest-requests/approvals'), { signal })
+
+export const getGuestRequest = (id: string, signal?: AbortSignal) =>
+  request<GuestRequest>(v1(`/guest-requests/${encodeURIComponent(id)}`), { signal })
+
+export const approveGuestRequest = (id: string, comment: string, exclude: string[]) =>
+  request<GuestRequest>(v1(`/guest-requests/${encodeURIComponent(id)}/approve`), {
+    method: 'POST',
+    body: { comment: comment || null, exclude },
+  })
+
+export const rejectGuestRequest = (id: string, text: string) =>
+  request<GuestRequest>(v1(`/guest-requests/${encodeURIComponent(id)}/reject`), { method: 'POST', body: { text } })
+
+export const cancelGuestRequest = (id: string) =>
+  request<GuestRequest>(v1(`/guest-requests/${encodeURIComponent(id)}/cancel`), { method: 'POST' })
+
+// --- guest inventory and management ------------------------------------------------------------------
+
+export interface GuestFlag {
+  kind: string
+  text: string
+  at: string
+}
+
+export interface GuestWorkspace {
+  workspaceId: string
+  name: string
+  type: string
+  classification: string
+  role: string
+  source: string
+  owners: string[]
+}
+
+export interface GovernedGuest {
+  id: string
+  email: string
+  displayName: string
+  firstName: string
+  lastName: string
+  organisation: string
+  primarySponsor: string
+  secondarySponsor: string
+  userId: string | null
+  /** `Not sent`, `PendingAcceptance`, `Accepted`, or `Account not found`. */
+  invitation: string | null
+  enabled: boolean | null
+  source: string
+  createdAt: string
+  lastRenewedAt: string | null
+  nextRenewalDue: string | null
+  justification: string
+  flags: GuestFlag[]
+  /** `Active`, `Renewal Due`, `Renewal Pending` or `Renewal Overdue`. */
+  renewalStatus: string
+  /** Never a made-up value: null with the reason while sign-in activity can't be read. */
+  lastSignIn: string | null
+  lastSignInNote: string
+  renewalOpen: boolean
+  snoozedUntil: string | null
+  renewals: { at: string; by: string; kept: string[]; removed: string[]; removalAsked: string[]; note: string | null }[]
+  events: { at: string; actor: string; action: string; detail?: string }[]
+  isSponsor?: boolean
+  workspaces?: GuestWorkspace[]
+  pendingActions: string[]
+}
+
+export interface GuestInventory {
+  items: GovernedGuest[]
+  scope: 'mine' | 'all'
+  isAdmin: boolean
+  policy: { periodDays: number; invitations: boolean; secondSponsorRequired: boolean }
+}
+
+export interface DirectoryGuest {
+  id: string
+  displayName: string
+  email: string
+  enabled: boolean
+  invitation: string | null
+  created: string | null
+  organisation: string
+}
+
+export const getGuests = (scope: 'mine' | 'all', q: string, status: string, signal?: AbortSignal) => {
+  const params = new URLSearchParams({ scope })
+  if (q) params.set('q', q)
+  if (status) params.set('status', status)
+  return request<GuestInventory>(v1(`/guests?${params}`), { signal })
+}
+
+export const getGuest = (id: string, signal?: AbortSignal) =>
+  request<GovernedGuest>(v1(`/guests/${encodeURIComponent(id)}`), { signal })
+
+export const changeGuestSponsors = (id: string, primary: string, secondary: string, reason: string) =>
+  request<GovernedGuest>(v1(`/guests/${encodeURIComponent(id)}/sponsors`), {
+    method: 'POST',
+    body: { primary, secondary: secondary || null, reason },
+  })
+
+export const inviteGuest = (id: string) =>
+  request<{ status: string; result: string; guest: GovernedGuest }>(v1(`/guests/${encodeURIComponent(id)}/invite`), {
+    method: 'POST',
+  })
+
+export const getDirectoryGuests = (q: string, signal?: AbortSignal) =>
+  request<{ items: DirectoryGuest[] }>(v1(`/guests/directory${q ? `?q=${encodeURIComponent(q)}` : ''}`), { signal })
+
+export const enrolGuests = (userIds: string[], primary: string, secondary: string, reason: string) =>
+  request<unknown>(v1('/guests/enrol'), {
+    method: 'POST',
+    body: { userIds, primary, secondary: secondary || null, reason },
+  })
+
+// --- guest renewal --------------------------------------------------------------------------------------
+
+export interface GuestRenewal extends GovernedGuest {
+  workspaces: GuestWorkspace[]
+  sponsorChecks: { role: string; upn: string; problem: string | null }[]
+  secondSponsorRequired: boolean
+  progress: { stage?: string; decisions?: Record<string, 'keep' | 'remove'>; snoozedUntil?: string }
+  periodText: string
+  nextIfRenewedNow: string
+}
+
+const guestPath = (id: string, rest = '') => v1(`/guests/${encodeURIComponent(id)}/renewal${rest}`)
+
+export const getGuestRenewal = (id: string, signal?: AbortSignal) => request<GuestRenewal>(guestPath(id), { signal })
+
+export const saveGuestRenewal = (id: string, stage: string, decisions: Record<string, string>) =>
+  request<GuestRenewal>(guestPath(id), { method: 'POST', body: { stage, decisions } })
+
+export const completeGuestRenewal = (id: string, decisions: Record<string, string>, note: string) =>
+  request<GuestRenewal>(guestPath(id, '/complete'), { method: 'POST', body: { decisions, note: note || null } })
+
+export const snoozeGuestRenewal = (id: string) => request<GuestRenewal>(guestPath(id, '/snooze'), { method: 'POST' })
+
+export const notResponsibleForGuest = (id: string, text: string) =>
+  request<unknown>(guestPath(id, '/not-responsible'), { method: 'POST', body: { text } })
+
+export const askGuestRemoval = (id: string, text: string) =>
+  request<unknown>(guestPath(id, '/remove-request'), { method: 'POST', body: { text } })
+
+// --- workspace renewal ------------------------------------------------------------------------------------
+
+export interface RenewalTask {
+  id: string
+  kind: 'workspace' | 'guest'
+  title: string
+  subtitle: string
+  status: string
+  due: string | null
+  view: 'workspace-renewal' | 'guest-renewal'
+  target: string
+}
+
+export interface WorkspaceRenewal {
+  workspaceId: string
+  name: string
+  type: string
+  url: string | null
+  division: string | null
+  classification: string
+  classificationCode: string | null
+  geography: string | null
+  owners: { upn: string; role: string; valid: boolean; problem: string | null }[]
+  minimumOwners: number
+  technicalOwnership: string
+  members: number
+  externalUsers: number
+  visitors: number | null
+  lastActivity: string | null
+  storageUsed: number | null
+  lastRecertification: string | null
+  lastRecertifiedBy: string | null
+  due: string | null
+  deadline: string | null
+  policy: { classification: string | null; period: string; version: number; action: string }
+  status: string
+  progress: {
+    stage?: string | null
+    guests?: Record<string, 'keep' | 'remove'> | null
+    classification?: { decision?: string; to?: string; reason?: string } | null
+    savedBy?: string | null
+    savedAt?: string | null
+    snoozedUntil?: string | null
+  }
+  guests: { key: string; name: string; source: string; removable: boolean }[]
+  canRenew: boolean
+  canManage: boolean
+  scanAt: string | null
+  consequence: string
+}
+
+export const getRenewalTasks = (signal?: AbortSignal) =>
+  request<{ items: RenewalTask[] }>(v1('/renewals/tasks'), { signal })
+
+const wsPath = (id: string, rest = '') => v1(`/workspaces/${encodeURIComponent(id)}/renewal${rest}`)
+
+export const getWorkspaceRenewal = (id: string, signal?: AbortSignal) => request<WorkspaceRenewal>(wsPath(id), { signal })
+
+export const saveWorkspaceRenewal = (
+  id: string,
+  body: { stage: string; guests: Record<string, string>; classification: Record<string, string> | null },
+) => request<WorkspaceRenewal>(wsPath(id), { method: 'POST', body })
+
+export const snoozeWorkspaceRenewal = (id: string) => request<WorkspaceRenewal>(wsPath(id, '/snooze'), { method: 'POST' })
+
+export const completeWorkspaceRenewal = (
+  id: string,
+  body: {
+    outcome: string
+    notes: string | null
+    decisions: Record<string, { decision: string; note: string | null }>
+    guests: Record<string, string>
+    classification: Record<string, string>
+  },
+) => request<Record<string, unknown>>(wsPath(id, '/complete'), { method: 'POST', body })
+
+// --- lifecycle policies ------------------------------------------------------------------------------------
+
+export type Unit = 'hours' | 'days' | 'months'
+export interface Duration {
+  value: number
+  unit: Unit
+}
+
+export interface Schedule {
+  period: Duration
+  leadTime: Duration
+  notices: number
+  interval: Duration
+  grace: Duration
+  overdueInterval: Duration
+  action: string
+}
+
+export interface LifecyclePolicy {
+  version?: number
+  updatedAt?: string
+  updatedBy?: string
+  workspace: Record<'Internal' | 'Confidential' | 'Strictly Confidential' | 'External Limited', Schedule>
+  workspaceEscalation: string[]
+  guest: Schedule & {
+    secondSponsorRequired: boolean
+    allowedDomains: string[]
+    blockedDomains: string[]
+    approval: 'sponsor' | 'sponsor-and-approver'
+    invitations: boolean
+    protected: string[]
+  }
+  guestEscalation: string[]
+}
+
+export interface PolicyHistoryEntry {
+  version: number
+  at: string
+  by: string
+  reason: string
+  changes: string[]
+}
+
+export interface PolicyPage {
+  policy: LifecyclePolicy
+  history: PolicyHistoryEntry[]
+  canChange: boolean
+  timelines: Record<string, string[]>
+  unapprovedActions: string[]
+}
+
+export const getLifecyclePolicy = (signal?: AbortSignal) => request<PolicyPage>(v1('/lifecycle-policy'), { signal })
+
+export const previewLifecyclePolicy = (policy: LifecyclePolicy, signal?: AbortSignal) =>
+  request<{ valid: boolean; problem?: string; timelines?: Record<string, string[]> }>(v1('/lifecycle-policy/preview'), {
+    method: 'POST',
+    body: { policy, reason: 'preview' },
+    signal,
+  })
+
+export const saveLifecyclePolicy = (policy: LifecyclePolicy, reason: string) =>
+  request<{ policy: LifecyclePolicy; history: PolicyHistoryEntry[] }>(v1('/lifecycle-policy'), {
+    method: 'PUT',
+    body: { policy, reason },
+  })

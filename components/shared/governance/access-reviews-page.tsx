@@ -57,12 +57,116 @@ import { AccessOverview } from '@/components/shared/workspace-access/access-over
 
 type Tab = 'Due' | 'Reviewed' | 'all'
 
-const OUTCOMES: { id: string; hint: string }[] = [
+export const REVIEW_OUTCOMES: { id: string; hint: string }[] = [
   { id: 'No changes needed', hint: 'Everyone with access should keep it.' },
   { id: 'Access removed', hint: 'You removed people or groups that should not have access.' },
   { id: 'Changes requested', hint: 'Someone else needs to change access; say who and what.' },
   { id: 'Escalated', hint: 'Needs a governance or security decision; say why.' },
 ]
+
+/** What a review covers and the reviewer's decision on each part: read from the review scope endpoint.
+ *  Shared by the sign-off dialog and the workspace renewal journey, so both decide the same things. */
+export function useReviewScope(workspaceId: string | null, onError: (message: string) => void) {
+  const [categories, setCategories] = useState<ReviewCategory[] | null>(null)
+  const [decisions, setDecisions] = useState<Record<string, { decision: ReviewDecision; note: string }>>({})
+  useEffect(() => {
+    setCategories(null)
+    setDecisions({})
+    if (!workspaceId) return
+    const controller = new AbortController()
+    getAccessReviewScope(workspaceId, controller.signal)
+      .then((r) => setCategories(r.categories))
+      .catch((cause) => !controller.signal.aborted && onError(errorText(cause, "Couldn't read what this review covers.")))
+    return () => controller.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onError is a state setter or stable callback
+  }, [workspaceId])
+  const mandatory = (categories ?? []).filter((c) => c.mandatory)
+  return {
+    categories,
+    decisions,
+    mandatory,
+    undecided: mandatory.filter((c) => !decisions[c.key]),
+    unexplained: mandatory.filter((c) => decisions[c.key]?.decision === 'changes-required' && !decisions[c.key].note.trim()),
+    changesAsked: mandatory.some((c) => decisions[c.key]?.decision === 'changes-required'),
+    decide: (key: string, decision: ReviewDecision) =>
+      setDecisions((d) => ({ ...d, [key]: { decision, note: d[key]?.note ?? '' } })),
+    note: (key: string, text: string) => setDecisions((all) => ({ ...all, [key]: { ...all[key], note: text } })),
+    payload: () =>
+      Object.fromEntries(
+        mandatory.map((c) => [c.key, { decision: decisions[c.key].decision, note: decisions[c.key].note.trim() || null }]),
+      ),
+  }
+}
+
+export type ReviewScope = ReturnType<typeof useReviewScope>
+
+/** One decision for each kind of access the workspace has (`useReviewScope`). */
+export function ReviewScopeFields({ scope, loading }: { scope: ReviewScope; loading: boolean }) {
+  return (
+    <fieldset className="flex flex-col gap-2" data-testid="review-scope">
+      <legend className="mb-1 text-xs font-medium text-foreground">
+        What you are reviewing. A decision is needed on each.
+      </legend>
+      {loading && <span className="text-xs text-muted-foreground">Reading what this review covers…</span>}
+      {(scope.categories ?? []).map((c) => {
+        const d = scope.decisions[c.key]
+        return (
+          <div
+            key={c.key}
+            className="flex flex-col gap-1.5 rounded-md border border-border px-3 py-2"
+            data-testid="review-category"
+            data-key={c.key}
+            data-exception={c.exception ? 'true' : 'false'}
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <span className="text-sm font-medium text-foreground">{c.label}</span>
+              {!c.applicable ? (
+                <span className="text-xs text-muted-foreground">Not applicable</span>
+              ) : c.exception ? (
+                <StatusIndicator tone="warning">Exception</StatusIndicator>
+              ) : null}
+            </div>
+            <span className="text-xs text-muted-foreground">{c.summary}</span>
+            {c.exception && (
+              <p className="rounded-md border border-warning/40 bg-warning-muted/40 px-2.5 py-1.5 text-xs text-foreground">
+                <span className="font-medium">Can’t be fully reviewed or changed in Workspaces.</span> {c.exception.reason}{' '}
+                <span className="font-medium">What to do:</span> {c.exception.remediation}
+              </p>
+            )}
+            {c.mandatory && (
+              <RadioGroup
+                value={d?.decision ?? ''}
+                onValueChange={(v) => scope.decide(c.key, v as ReviewDecision)}
+                aria-label={`Decision on ${c.label}`}
+                className="flex flex-row flex-wrap items-center gap-x-4 gap-y-1"
+              >
+                {(c.exception
+                  ? ([['exception-acknowledged', 'Acknowledge exception'], ['changes-required', 'Changes required']] as const)
+                  : ([['confirmed', 'Confirmed correct'], ['changes-required', 'Changes required']] as const)
+                ).map(([value, text]) => (
+                  <label key={value} className="flex cursor-pointer items-center gap-1.5 text-xs text-foreground">
+                    <RadioGroupItem value={value} />
+                    {text}
+                  </label>
+                ))}
+              </RadioGroup>
+            )}
+            {d?.decision === 'changes-required' && (
+              <input
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                placeholder="What needs to change? (required)"
+                aria-label={`What needs to change for ${c.label}`}
+                maxLength={1000}
+                value={d.note}
+                onChange={(e) => scope.note(c.key, e.target.value)}
+              />
+            )}
+          </div>
+        )
+      })}
+    </fieldset>
+  )
+}
 
 export function SignOffDialog({
   item,
@@ -79,7 +183,7 @@ export function SignOffDialog({
   // While an internal-only site still has guests (or external sharing), it
   // can't be signed off as fine: only Changes requested or Escalated.
   const blocked = Boolean(item?.signOffBlock)
-  const [chosen, setOutcome] = useState(OUTCOMES[0].id)
+  const [chosen, setOutcome] = useState(REVIEW_OUTCOMES[0].id)
   const outcome = blocked && (chosen === 'No changes needed' || chosen === 'Access removed') ? 'Changes requested' : chosen
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
@@ -88,39 +192,18 @@ export function SignOffDialog({
 
   // What the review covers: one decision for every kind of access the workspace has.
   const workspaceId = item?.workspaceId ?? null
-  const [categories, setCategories] = useState<ReviewCategory[] | null>(null)
-  const [decisions, setDecisions] = useState<Record<string, { decision: ReviewDecision; note: string }>>({})
-  useEffect(() => {
-    setCategories(null)
-    setDecisions({})
-    if (!workspaceId) return
-    const controller = new AbortController()
-    getAccessReviewScope(workspaceId, controller.signal)
-      .then((r) => setCategories(r.categories))
-      .catch((cause) => !controller.signal.aborted && setError(errorText(cause, "Couldn't read what this review covers.")))
-    return () => controller.abort()
-  }, [workspaceId])
-  const mandatory = (categories ?? []).filter((c) => c.mandatory)
+  const scope = useReviewScope(workspaceId, setError)
+  const { categories, undecided, unexplained, changesAsked } = scope
   const clean = outcome === 'No changes needed' || outcome === 'Access removed'
-  const undecided = mandatory.filter((c) => !decisions[c.key])
-  const unexplained = mandatory.filter((c) => decisions[c.key]?.decision === 'changes-required' && !decisions[c.key].note.trim())
-  const changesAsked = mandatory.some((c) => decisions[c.key]?.decision === 'changes-required')
-  const decide = (key: string, decision: ReviewDecision) =>
-    setDecisions((d) => ({ ...d, [key]: { decision, note: d[key]?.note ?? '' } }))
 
   const submit = async () => {
     if (!item) return
     setBusy(true)
     setError(null)
     try {
-      await completeAccessReview(
-        item.workspaceId,
-        outcome,
-        notes.trim(),
-        Object.fromEntries(mandatory.map((c) => [c.key, { decision: decisions[c.key].decision, note: decisions[c.key].note.trim() || null }])),
-      )
+      await completeAccessReview(item.workspaceId, outcome, notes.trim(), scope.payload())
       setNotes('')
-      setOutcome(OUTCOMES[0].id)
+      setOutcome(REVIEW_OUTCOMES[0].id)
       onDone()
     } catch (cause) {
       setError(errorText(cause, "Couldn't record the review."))
@@ -159,68 +242,7 @@ export function SignOffDialog({
           </div>
         )}
         {workspaceId && <WhoHasAccess workspaceId={workspaceId} />}
-        <fieldset className="flex flex-col gap-2" data-testid="review-scope">
-          <legend className="mb-1 text-xs font-medium text-foreground">
-            What you are reviewing. A decision is needed on each.
-          </legend>
-          {!categories && !error && <span className="text-xs text-muted-foreground">Reading what this review covers…</span>}
-          {(categories ?? []).map((c) => {
-            const d = decisions[c.key]
-            return (
-              <div
-                key={c.key}
-                className="flex flex-col gap-1.5 rounded-md border border-border px-3 py-2"
-                data-testid="review-category"
-                data-key={c.key}
-                data-exception={c.exception ? 'true' : 'false'}
-              >
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <span className="text-sm font-medium text-foreground">{c.label}</span>
-                  {!c.applicable ? (
-                    <span className="text-xs text-muted-foreground">Not applicable</span>
-                  ) : c.exception ? (
-                    <StatusIndicator tone="warning">Exception</StatusIndicator>
-                  ) : null}
-                </div>
-                <span className="text-xs text-muted-foreground">{c.summary}</span>
-                {c.exception && (
-                  <p className="rounded-md border border-warning/40 bg-warning-muted/40 px-2.5 py-1.5 text-xs text-foreground">
-                    <span className="font-medium">Can’t be fully reviewed or changed in Workspaces.</span> {c.exception.reason}{' '}
-                    <span className="font-medium">What to do:</span> {c.exception.remediation}
-                  </p>
-                )}
-                {c.mandatory && (
-                  <RadioGroup
-                    value={d?.decision ?? ''}
-                    onValueChange={(v) => decide(c.key, v as ReviewDecision)}
-                    aria-label={`Decision on ${c.label}`}
-                    className="flex flex-row flex-wrap items-center gap-x-4 gap-y-1"
-                  >
-                    {(c.exception
-                      ? ([['exception-acknowledged', 'Acknowledge exception'], ['changes-required', 'Changes required']] as const)
-                      : ([['confirmed', 'Confirmed correct'], ['changes-required', 'Changes required']] as const)
-                    ).map(([value, text]) => (
-                      <label key={value} className="flex cursor-pointer items-center gap-1.5 text-xs text-foreground">
-                        <RadioGroupItem value={value} />
-                        {text}
-                      </label>
-                    ))}
-                  </RadioGroup>
-                )}
-                {d?.decision === 'changes-required' && (
-                  <input
-                    className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-                    placeholder="What needs to change? (required)"
-                    aria-label={`What needs to change for ${c.label}`}
-                    maxLength={1000}
-                    value={d.note}
-                    onChange={(e) => setDecisions((all) => ({ ...all, [c.key]: { ...all[c.key], note: e.target.value } }))}
-                  />
-                )}
-              </div>
-            )
-          })}
-        </fieldset>
+        <ReviewScopeFields scope={scope} loading={!categories && !error} />
         {changesAsked && clean && (
           <p className="text-xs text-destructive" data-testid="review-needs-changes">
             Something needs changes, so this can’t be signed off as fine. Choose Changes requested or Escalated.
@@ -233,7 +255,7 @@ export function SignOffDialog({
           </p>
         )}
         <RadioGroup value={outcome} onValueChange={(v) => setOutcome(v as string)} aria-label="Outcome">
-          {OUTCOMES.map((o) => (
+          {REVIEW_OUTCOMES.map((o) => (
             <label key={o.id} className="flex cursor-pointer items-start gap-2.5 rounded-md px-1 py-1">
               <RadioGroupItem
                 value={o.id}
