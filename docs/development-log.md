@@ -8320,6 +8320,39 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Real guest invitations in UAT: what blocks them and who must act (investigation, no change)
+
+**Prompt:** the guest (a Gmail address) exists only in RENORYS, not in Entra ID. Enable real guest provisioning
+and invitations in UAT now. If User.Invite.All or admin consent is missing, say exactly which app registration
+needs it and what to do. Process the existing guest record (no duplicate), create the guest in Entra ID and send
+the invitation. Guest creation isn't complete until account creation and delivery are verified.
+
+**Read only, in the tenant (Microsoft Graph, Azure CLI sign-in):**
+- **App registration:** UAT's `AZURE_CLIENT_ID` is **Polaris Workspace API** (application ID
+  `5247dfcc-4a4d-4a4d-ba13-c8e98e919487`, object ID `32c22455-84ce-4180-8df1-b88a7ad7fd94`; enterprise
+  application object ID `39271b48-8eef-476e-8e77-af8527170123`).
+- **Permissions:** it holds Microsoft Graph application permissions including User.Read.All,
+  Group.ReadWrite.All, Sites.FullControl.All and Mail.Send. It holds **no User.Invite.All**, and doesn't
+  request it in its manifest.
+- **Shared with production:** `deploy/uat/deploy-uat.sh` copies `AZURE_CLIENT_ID` from production
+  (`prod_setting AZURE_CLIENT_ID`), so production uses the same registration. Granting it there applies to
+  both. The production value itself wasn't read.
+- **Tenant guest settings:** `allowInvitesFrom` is `everyone`; the default cross-tenant B2B collaboration
+  inbound is `allowed`. Neither blocks an app-only invitation.
+- **The guest:** no Entra ID guest whose mail starts with that address exists.
+- **Code path:** confirmed. Guest Users → the guest → Invite (`POST /guests/{id}/invite`, `retry_invitation`)
+  uses the existing RENORYS record, refuses if already invited, checks Entra ID for an existing account, then
+  `POST /invitations` with `sendInvitationMessage: true` (Microsoft sends the email). No new record.
+
+**Not done, needing the product owner:**
+- **Admin consent for User.Invite.All** on Polaris Workspace API. This is a permission change in Microsoft
+  365, on a registration production shares. It needs a Global Administrator or Privileged Role
+  Administrator. Not done by Claude.
+- **The guest policy's Invitations switch.** It's set in the UAT application. Claude has no signed-in UAT
+  session (the Azure CLI isn't authorised for the RENORYS API), and changing it in the database isn't allowed.
+
+**Deployment:** recorded in the entry below (All Requests, `9d211e1`).
+
 ### 2026-12-19 · Guest invitation investigation; All Requests; guest requests in My Requests (UAT)
 
 **Prompt:**
@@ -8353,7 +8386,7 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 
 **Checks:** API tests: 1,493 passed, 36 skipped (including the four new `RequestVisibilityTests`). TypeScript type check clean. Ruff clean on the new service; only B008, already used throughout the routes file, on the new routes. Full Playwright suite on the final code (local API and web): 114 passed, 2 skipped, 0 failed, including the new `all-requests.spec.ts` (5 tests, both themes).
 
-**Commit and UAT deployment:** DEPLOY4_PLACEHOLDER
+**Commit and UAT deployment:** Local commit `9d211e1` (not pushed). UAT image-only deployment with `deploy/uat/deploy-uat-image.sh 9d211e1`: API revision `ca-renorys-uat-api--0000036` and web `ca-renorys-uat-web--0000033`, both on image `9d211e1`, Healthy, single revision mode with 100 % on the latest; minimum replicas still 0. Afterwards: `/health` ok; web `?view=all-requests` and `?view=guest-users` return 200; `/api/v1/administration/requests`, `/guest-requests/mine` and `/me/requests` return 401 without sign-in. Signed-in UAT use not tested.
 
 **Not done:**
 - User.Invite.All not granted. It is an admin consent on the app registration, and whether production

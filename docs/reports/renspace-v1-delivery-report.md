@@ -1202,6 +1202,14 @@ show the reason.
 - Guest Users lists your own requests under "Your guest requests", whatever their status. Before, it showed
   only guests you sponsor, and only after approval.
 
+**The app registration** is **Polaris Workspace API** (application ID `5247dfcc-4a4d-4a4d-ba13-c8e98e919487`).
+UAT takes this ID from production, so the consent applies to production as well. The tenant's own settings
+don't block guests: invitations are allowed from everyone, and inbound B2B collaboration is allowed.
+**Guest creation is not functionally complete until a real Entra ID guest has been created and the
+invitation delivered.** That hasn't happened yet.
+
+**UAT:** `9d211e1`, image-only deployment (API revision `--0000036`, web `--0000033`), 19 December 2026.
+
 **All Requests** (Administration, after Audit) is a central, read-only monitoring view for Service
 Administrators, and for each service's administrators over their own service.
 - **Coverage:** every request in the active services:
