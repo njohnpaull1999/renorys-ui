@@ -8290,7 +8290,7 @@ entitlement; enforcement OFF must not bypass RBAC or administrative restrictions
   Requester, switches local enforcement on, and afterwards switches it off and removes those assignments
   (local `renorys_e2e` database only).
 - **Checks:** API tests: 1,525 collected, all passed (exit 0), including the new renspace, guest lifecycle and user access tests. TypeScript type check clean. Ruff on the changed Python files: only findings that were already there. Full Playwright suite on the final code (local API and web, enforcement OFF, with the spec's ON phase): 108 passed, 2 skipped, 1 failed. The failure was `workspace-registration.spec.ts` "someone who isn't an administrator is told so": the Administration gate now refuses first ("For administrators only") instead of the page's own message. The expectation was updated and the spec rerun: 3 passed.
-- **Commit and UAT deployment:** DEPLOY3_PLACEHOLDER
+- **Commit and UAT deployment:** local commit `dfa9cb9` (not pushed). UAT image-only deployment with `deploy/uat/deploy-uat-image.sh dfa9cb9` (ACR builds db59, db5a): API revision `ca-renorys-uat-api--0000035`, web `ca-renorys-uat-web--0000032`, both on image `dfa9cb9`, Healthy; minimum replicas still 0. Afterwards: `/health` ok (`m365ArchiveConfigured` false, unchanged); web `?view=guest-users`, `guest-access`, `taxonomy`, `archive-restore` 200; `/api/v1/me/renspace`, `/me/renspace/guests`, `/lifecycle-policy`, `/renewals/tasks` 401 without sign-in. Signed-in UAT use not tested.
 - **Not done:** UAT's enforcement setting, roles and assignments not changed; no production change; no push
   or merge.
 

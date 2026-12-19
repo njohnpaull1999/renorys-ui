@@ -1126,6 +1126,8 @@ user or group) → Workspaces on → Role User or Administrator → Save; Servic
 To test as an ordinary Workspaces Administrator, use an account that isn't named in the deployment setting:
 Cloud Aventa always has everything.
 
+**UAT for P6.25 to P6.29:** `dfa9cb9`, image-only deployment (API revision `--0000035`, web `--0000032`), 19 December 2026.
+
 ### P6.27 Guest Access lists only workspaces that have guests (19 December 2026)
 
 Guest Access now lists only workspaces that currently contain guests or external users; workspaces without
