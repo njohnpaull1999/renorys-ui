@@ -8088,6 +8088,12 @@ finalising. No production change, no migration, no new consent or permission.
   98 passed, 2 skipped (100), both themes.
 - **Docs:** checklist section 23, register row 40, delivery report P6.22 (audit, screenshot mapping, what was
   built, limits).
+- **Commit:** `5e03c58` (local).
+- **UAT deployment:** `deploy/uat/deploy-uat-image.sh 5e03c58` (image only; no setting or secret read or
+  changed). API `ca-renorys-uat-api--0000032`, web `ca-renorys-uat-web--0000029`, both Healthy with 100%
+  traffic; minimum replicas still 0. `/health` 200, web 200, unauthenticated `/api/v1/guests` and
+  `/api/v1/renewals/tasks` 401. The last 300 API log lines show no error; no "Lifecycle pass" line yet, so the
+  first pass on UAT is not confirmed. Rollback: `deploy-uat-image.sh bc26ce6`.
 - **Not done:** no invitation sent, no Graph write, no consent, no setting or secret read or changed, no
   sidebar entry, no change to Cloud Aventa assignments, no push or merge.
 

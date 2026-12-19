@@ -1014,6 +1014,9 @@ Tests: `test_guest_lifecycle.py` (19, including a synthetic estate of 12,000 wor
 lifecycle pass in about 0.5 s); `guest-lifecycle.spec.ts` (three journeys in each theme). Full suites: API 1476 passed, 36 skipped;
 browser 98 passed, 2 skipped.
 
+UAT: `5e03c58` deployed image-only (API `--0000032`, web `--0000029`); rollback `deploy-uat-image.sh bc26ce6`.
+Signed-in UAT checks: pending (checklist section 23).
+
 Not covered: sending invitations; disabling or deleting guests; locking workspaces; last sign-in; the scheduler
 runs only while UAT is awake at minimum replicas 0 (gate G4); keep or remove decisions in the membership step are not saved if the
 renewal is left and resumed later; guest-to-workspace links come from RENORYS workspace membership only.
