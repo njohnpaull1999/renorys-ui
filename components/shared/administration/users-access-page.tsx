@@ -202,11 +202,22 @@ export function UsersAccessPage(_: { navigate: Navigate }) {
                       <td className={td}><ServiceCells row={r} /></td>
                       <td className={td}><ToneBadge tone={st.tone}>{st.text}</ToneBadge></td>
                       <td className={td}>
-                        {r.serviceAdmin && (
-                          <span className="inline-flex items-center gap-1 text-xs text-governance">
-                            <ShieldCheck className="size-3.5" aria-hidden /> Service Administrator
-                          </span>
-                        )}
+                        <span className="flex flex-col gap-0.5">
+                          {r.serviceAdmin && (
+                            <span className="inline-flex items-center gap-1 text-xs text-governance">
+                              <ShieldCheck className="size-3.5" aria-hidden /> Service Administrator
+                            </span>
+                          )}
+                          {r.deploymentAdmin && (
+                            <span
+                              className="inline-flex items-center gap-1 text-xs text-governance"
+                              title="Named in the deployment (GOVERNANCE_ADMINS): every permission in every licensed service, without a role assignment. Not changed on this page."
+                              data-testid="deployment-admin"
+                            >
+                              <ShieldCheck className="size-3.5" aria-hidden /> Platform Administrator (deployment)
+                            </span>
+                          )}
+                        </span>
                       </td>
                     </tr>
                   )

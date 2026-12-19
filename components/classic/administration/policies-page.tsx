@@ -28,6 +28,8 @@ import { Stat } from '@/components/classic/shared/stat'
 import { ToneBadge } from '@/components/classic/shared/status'
 import { Switch } from '@/components/ui/switch'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { LifecyclePolicySection } from '@/components/shared/lifecycle/lifecycle-policy-section'
+import { isApiConfigured } from '@/lib/api/client'
 
 type Severity = 'Blocking' | 'Warning'
 
@@ -177,6 +179,9 @@ export function PoliciesPage() {
           off is recorded in the audit log. The other policies are shown for reference.
         </AlertDescription>
       </Alert>
+
+      {/* Renewal periods, notices and deadline actions: changed by Workspaces Administrators (also in Settings). */}
+      {isApiConfigured && <LifecyclePolicySection />}
     </div>
   )
 }

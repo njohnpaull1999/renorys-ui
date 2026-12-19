@@ -95,9 +95,21 @@ const ADMIN_PAGES: Record<string, ModuleId | 'platform'> = {
   'ownership-reconciliation': 'workspace',
   'workspace-oversight': 'workspace',
   'access-governance': 'workspace',
+  taxonomy: 'workspace',
   'ai-platform-admin': 'agents',
   audit: 'platform',
   settings: 'platform',
+}
+
+/**
+ * The permission the API requires for an Administration page (by page, else by module). With licence
+ * enforcement on or off, those pages are offered only to someone who holds it (or administers the module,
+ * or is a platform administrator): turning licence enforcement off relaxes which services a person has,
+ * never RBAC.
+ */
+const ADMIN_PAGE_PERMISSION: Record<string, string> = {
+  taxonomy: 'workspace.taxonomy.manage',
+  workspace: 'workspace.inventory.manage',
 }
 
 /** RENORYS Administration: the customer's Service Administrators (the API checks each request). */
@@ -130,16 +142,15 @@ export function moduleOfPage(id: string): ModuleId | 'admin' | 'licensing' | 'se
   // RenSpace is the customer-facing name of the workspace module: its landing page, Guest Users, the
   // guest and workspace renewals and Guest Access too.
   if (['renspace', 'guest-users', 'guest-renewal', 'workspace-renewal', 'guest-access', 'my-workspaces', 'create-workspace',
-       'manage-workspace', 'find-access', 'access-reviews', 'certifications', 'policy-violations', 'approvals', 'taxonomy',
+       'manage-workspace', 'find-access', 'access-reviews', 'certifications', 'policy-violations', 'approvals',
        'recertify-renew'].includes(id)) return 'workspace'
   return null
 }
 
 /**
  * Whether the navigation offers a page. Unknown entitlements (loading, older
- * API) show it, as before. Administration pages are limited to their
- * administrators only once entitlements are enforced, so switching this release on changes
- * nothing until an administrator does.
+ * API) show it, as before. Licence enforcement decides the services a person has; Administration
+ * pages are limited to their administrators whether it is on or off (the API agrees).
  */
 export function canSeePage(id: string, e: MyEntitlements | null): boolean {
   // Only without an API (local demo) or an older API: then the API refuses what isn't allowed.
@@ -153,8 +164,11 @@ export function canSeePage(id: string, e: MyEntitlements | null): boolean {
   if (isTenantWidePage(id)) return e.platformAdmin || e.adminModules.includes('copilot')
   if (PP_GOVERNANCE_PAGES.includes(id)) return e.platformAdmin || e.adminModules.includes('environments')
   if (m === 'admin') {
-    if (!e.enforced || e.platformAdmin) return true
-    return e.adminModules.includes(ADMIN_PAGES[id] as ModuleId)
+    if (e.platformAdmin) return true
+    const owner = ADMIN_PAGES[id] as ModuleId
+    if (e.adminModules.includes(owner)) return true
+    const needed = ADMIN_PAGE_PERMISSION[id] ?? ADMIN_PAGE_PERMISSION[owner]
+    return !!needed && (e.permissions ?? []).includes(needed)
   }
   if (m) return e.modules.includes(m)
   return true

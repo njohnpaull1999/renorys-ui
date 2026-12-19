@@ -1,8 +1,9 @@
 'use client'
 
 /**
- * Guest Access (both themes): the guests who can reach the workspaces the
- * person owns, for a Business Owner to review and act on.
+ * Guest Access (both themes): the workspaces the person owns (every one for an
+ * administrator) that currently hold guests, for a Business Owner to review and
+ * act on. Workspaces without a guest aren't listed.
  *
  * For each workspace: its sharing policy, each guest with what they hold, how,
  * its status, sponsor and end date, and what an owner can do: ask for an
@@ -258,23 +259,22 @@ export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
   return (
     <GovernancePage
       title="Guest Access"
-      description="People from outside your organisation who can reach the workspaces you own: who they are, what they hold, and what you can do about it."
+      description="The workspaces you own that have guests: who the guests are, what they hold, and what you can do about it."
       actions={<RefreshButton onClick={reload} loading={loading} />}
       error={error}
       testId="guest-access-page"
     >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Figure label="Workspaces you own" value={data ? data.totals.workspaces : null} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" data-testid="guest-access-figures">
         <Figure
-          label="With guests"
+          label="Workspaces with guests"
           value={data ? data.totals.withGuests : null}
-          hint={data ? `${data.totals.guests} guest${data.totals.guests === 1 ? '' : 's'} in total` : undefined}
           tone={data && data.totals.withGuests > 0 ? 'warning' : undefined}
         />
+        <Figure label="Guests" value={data ? data.totals.guests : null} />
         <Figure
           label="Not checked yet"
           value={data ? data.totals.notScanned : null}
-          tip="Guests are found by a workspace’s permission scan. Open the workspace and run a scan to check it."
+          tip="Workspaces not yet read by a permission scan: they may hold guests not listed here. Open the workspace and run a scan to check it."
         />
       </div>
 
@@ -316,9 +316,8 @@ export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
           />
           <p className="text-xs text-muted-foreground" data-testid="guest-access-shown">
             {rows.length > 0
-              ? `Showing ${data.offset + 1} to ${data.offset + rows.length} of ${data.total} workspaces, those with guests first.`
-              : `Showing 0 of ${data.total} workspaces.`}{' '}
-            The figures above cover all of them.
+              ? `Showing ${data.offset + 1} to ${data.offset + rows.length} of ${data.total} workspaces with guests.`
+              : `Showing 0 of ${data.total} workspaces with guests.`}
           </p>
         </div>
       )}
@@ -328,7 +327,13 @@ export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
         <EmptyNote>No workspace or guest matches “{searched}”.</EmptyNote>
       )}
       {data && rows.length === 0 && searched === '' && (
-        <EmptyNote>You don’t own a workspace, so there is no guest access for you to review.</EmptyNote>
+        <div data-testid="guest-access-none">
+          <EmptyNote>
+            {data.totals.workspaces === 0
+              ? 'You don’t own a workspace, so there is no guest access for you to review.'
+              : 'No workspace you can review has guests. To give a guest access to a workspace, open the workspace and use Request guest access.'}
+          </EmptyNote>
+        </div>
       )}
       {rows.map((w) => (
         <WorkspaceGuests

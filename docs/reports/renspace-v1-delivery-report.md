@@ -1072,6 +1072,112 @@ Access; nothing else in the navigation moved. Direct UAT address: https://ca-ren
 
 UAT: `fba1b2a` deployed image-only (API `--0000034`, web `--0000031`); rollback `deploy-uat-image.sh d8c7983`.
 
+### P6.25 Guest Users access with licence enforcement OFF and ON (19 December 2026)
+
+**Finding.** With licence enforcement OFF, the sidebar offered every Administration page (Templates, Policies,
+Workspace Registration, Ownership Reconciliation, Workspace Renewal & Ownership, Access Governance, AI &
+Platform) to everyone. The API still refused non-administrators (403), so nothing could be done there, but the
+entries and pages were shown. **Fix:** those pages are now offered only to a platform administrator, a module
+administrator, or someone holding the permission the API requires (`workspace.inventory.manage` for the
+Workspaces pages), whether enforcement is on or off; a direct link reads "For administrators only".
+Licence enforcement now decides only which services a person has.
+
+**Tested** (`guest-users-access.spec.ts`, both themes, local):
+
+| Enforcement | Person | Sidebar | Server |
+|---|---|---|---|
+| OFF | Administrator | Guest Users directly above Guest Access; Workspace Renewal & Ownership | Oversight 200 |
+| OFF | Workspaces user, not an administrator | Guest Users; no Guest Access, no Administration page; direct link: "For administrators only" | Oversight, directory guests, disable, enable and policy change 403; "all guests" returns only their own |
+| ON | Administrator | As OFF | As OFF |
+| ON | Workspaces only (not an administrator) | Guest Users; no Guest Access, no Administration page | As the OFF row above; `/guests` 200 |
+| ON | Migration only (no Workspaces) | No Guest Users, no Guest Access; direct link: "Not part of your RENORYS services" | Guest routes and guest request 403 |
+
+UAT's own enforcement setting was not changed.
+
+### P6.26 Users & Access: one place for service access and administrative roles (19 December 2026)
+
+**Already there, reused.** Administration → Users & Access is the single interface. Selecting a user, or
+"Add user or group", opens the access panel: the **Service Administrator** switch (users only), one switch per
+service, and for Workspaces a **Role**: User or **Administrator** (the built-in Workspaces User and Workspaces
+Administrator roles). Specialist roles (Workspace Approver, Workspaces Reviewer, Auditor, RBAC Administrator
+and the other services' roles) are assigned under Advanced → Identity & Roles, which is the same role
+catalogue. No role is missing for this work; no new interface or role was added.
+
+**Kept separate.** Service entitlement is the service switch; licence allocation is the seat it takes within
+the purchased capacity (Licensing); RBAC is the role behind it (User or Administrator, or a specialist role).
+Service Administrator is administration only: it carries no service.
+
+**Why Cloud Aventa shows "Service Administrator" with "Services: None".** Its only role assignment is Service
+Administrator, which has no service, so the list (built from role assignments) shows no service and
+"Administration only". Separately, the account is named in UAT's deployment administrator setting
+(`GOVERNANCE_ADMINS`), which makes it a **platform administrator**: every permission in every licensed
+service, without an assignment. So it does have Guest Users (all guests, bring in, disable and re-enable),
+Workspace Renewal & Ownership and lifecycle policies. The page didn't show that; it now reads "Platform
+Administrator (deployment)" in the list and the panel, read only.
+
+**Fixed: lifecycle policies were outside RBAC.** Saving a lifecycle policy was limited to the deployment's
+administrator setting, so no one could be given it in Users & Access, and the section sat in Settings, which a
+Workspaces Administrator isn't offered. Now saving needs `workspace.inventory.manage` tenant-wide (Workspaces
+Administrator, or a platform administrator), and the section is also on Administration → Workspaces →
+Policies. A Service Administrator or a division-scoped Workspaces Administrator sees it read only.
+
+**Configuring UAT test users without code or database changes:** Users & Access → select the user (or Add
+user or group) → Workspaces on → Role User or Administrator → Save; Service Administrator with its switch.
+To test as an ordinary Workspaces Administrator, use an account that isn't named in the deployment setting:
+Cloud Aventa always has everything.
+
+### P6.27 Guest Access lists only workspaces that have guests (19 December 2026)
+
+Guest Access now lists only workspaces that currently contain guests or external users; workspaces without
+any are left out, and paging and the total follow. The figures read **Workspaces with guests**, **Guests** and
+**Not checked yet** (workspaces whose sharing hasn't been scanned). Owners still see only their own
+workspaces; administrators see all. When nothing is listed, the page says whether the person owns no workspace
+or none has guests, and points to **Request guest access** on the workspace (Manage Workspaces → the
+workspace → Guest access), which is where a guest is first added.
+
+### P6.28 Simpler navigation for normal Workspaces users; Taxonomy under Administration (19 December 2026)
+
+- **Normal users** see My Workspaces, Create Workspace, Manage Workspaces (when they own one), Find & Request
+  Access, My Tasks and Guest Users. Access Reviews, Certifications and Policy Violations are no longer in
+  their sidebar.
+- **My Tasks** is where their actions arrive, as before: Approvals, Access Reviews, and Renewals (workspace
+  renewal and recertification, owner replacement, guest renewal). Nothing was added to it; it already covered
+  these.
+- **Overview pages** (Access Reviews, Certifications, Policy Violations) are shown to Service Administrators,
+  Workspaces Administrators and Workspaces Reviewers. Their functions and history are unchanged. Under licence
+  enforcement ON, a Service Administrator also needs the Workspaces service (Users & Access → Workspaces on).
+- **Taxonomy** moved to Administration → Workspaces, after Policies, for Workspaces Administrators (or anyone
+  given the taxonomy permission). Its API already refused everyone else.
+- **Administration** appears only with an administrative role, whether licence enforcement is on or off; the
+  API enforces the same.
+- **Known limitation:** the overview pages show all workspaces only to the deployment's platform
+  administrators; a Workspaces Administrator given the role in Users & Access sees only items for workspaces
+  they own there. Raised as a question.
+
+### P6.29 Archiving: what works and why it said "Coming soon" (19 December 2026)
+
+| Function | Built | Tested | In UAT |
+|---|---|---|---|
+| Microsoft 365 site archive and reactivation | Yes (Microsoft Graph archive / unarchive) | Unit tests; live against the tenant, passed 3 October 2026 | Off: UAT doesn't enable Microsoft 365 Archive (pay-as-you-go) |
+| Microsoft 365 file archive and reactivation | Yes | Unit tests; live against the tenant, passed 3 October 2026 | Off, as above |
+| Azure Blob archive and rehydrate | Yes | Unit tests; live configuration check only (15 October 2026) | Available on the page; needs an approved storage account to run |
+
+The "Coming soon" badge and "Preview" buttons appeared because UAT has Microsoft 365 Archive switched off, not
+because anything was missing. They now read **Not enabled** and **View details**, and the forms say what turns
+the feature on. Where it is enabled, the page opens the live forms as before. Licence (Archive service),
+permissions and the switch itself are unchanged.
+
+**Genuine gaps:**
+- no live run of any of the three in UAT;
+- the site restore tracking and its email are not proven live;
+- Azure Blob:
+  - rehydrated files lose their modified date, author and version history;
+  - unique permissions aren't restored, so such files are held for an administrator;
+  - integrity is checked by size only;
+  - there is no automatic retry;
+- the Archive settings tab and storage reporting are not built;
+- there are no browser tests for archive actions.
+
 ## Part 5: final targeted UAT refinements (9 December 2026)
 
 This section reports the "Workspaces V1: Final Targeted UAT Refinements" instruction (saved verbatim as Part 5

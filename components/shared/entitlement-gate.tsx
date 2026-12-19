@@ -25,6 +25,10 @@ export function EntitlementGate({ pageId, children }: { pageId: string; children
   if (!canSeePage(pageId, e)) {
     const m = moduleOfPage(pageId)
     const off = !!m && (e?.inactiveModules ?? []).includes(m as ModuleId)
+    if (m === 'admin' && !off) {
+      return <Notice title="For administrators only"
+                     text="This Administration page is for RENORYS administrators of its service. Ask your RENORYS administrator if you need it." />
+    }
     return <Notice title={off ? 'Disabled for organisation' : 'Not part of your RENORYS services'}
                    text={off
                      ? "Your organisation's RENORYS Service Administrator has switched this service off."

@@ -279,6 +279,129 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Microsoft 365 Archive: "Coming soon" / "Preview" replaced by "Not enabled" wording
+
+**What.** Archive & Restore (both themes): where the deployment has Microsoft 365 Archive off
+(`/health` `m365ArchiveConfigured` false, i.e. `M365_ARCHIVE_ENABLED` not true), the card's badge now reads
+"Not enabled" (was "Coming soon"), its buttons "View details" (was "Preview"), the disabled actions' tooltip
+"Not enabled for this organisation" (the wording Manage Workspaces already uses), and the forms' notice says
+the feature isn't enabled and what turns it on. Where it is on, nothing changes: "Open" and the live forms.
+Out-of-date header comments corrected. No switch, licence (`archive` module) or permission
+(`archive.request`, `archive.restore.request`, `archive.blobmove.execute`) check changed.
+
+**Why.** The product owner asked why working archive functions were labelled "Coming soon". Review found site
+and file archive/reactivate built (Graph beta `archive`/`unarchive`) and passed live against the tenant on
+3 Oct 2026 (`3c8a5bd`; `docs/specs/m365-archive/tasks.md` T10, `docs/specs/m365-file-archive/tasks.md` F7);
+Azure Blob archive/rehydrate built and released (`b32b521`), with only a live configuration check recorded.
+The label came from UAT's `M365_ARCHIVE_ENABLED=false` (deliberate: no pay-as-you-go Archive calls in UAT),
+and "Coming soon" described that wrongly.
+
+**Alternatives rejected.**
+- *Removing the switch so the actions are always enabled:* the API refuses when Archive isn't configured, so
+  the actions would only fail; the switch stays.
+- *Turning `M365_ARCHIVE_ENABLED` on in UAT:* a UAT setting change with a pay-as-you-go cost; needs approval.
+
+**Follow-ups (genuine gaps).** No live run in UAT of any of the three; site restore tracking and email (S7)
+not proven live; Blob: modified date/author and versions lost on rehydrate (ARC-14), unique permissions not
+restored (ARC-15), integrity by size only (BLB-10), no retry (BLB-09), no approved storage account in UAT;
+Archive Settings tab and storage reporting not built; no Playwright archive tests; the traceability matrix
+rows ARC-01, ARC-02, ARC-11 don't cite the October live passes.
+
+### 2026-12-19 · Normal Workspaces users: simpler navigation; Taxonomy under Administration
+
+**What.**
+- `GET /me/renspace` gains the capability `governanceOverview`: administrators, or anyone holding
+  `workspace.inventory.manage`, `workspace.reports.view` (Workspaces Reviewer) or `platform.services.manage`
+  (Service Administrator). Access Reviews, Certifications and Policy Violations in the Workspaces group need it
+  (both themes); an owner's reviews, recertifications, guest renewals and owner replacements stay in My Tasks
+  (Approvals, Access Reviews and Renewals tabs, unchanged).
+- Taxonomy moved from the Workspaces group to Administration → Workspaces (after Policies), offered only to a
+  platform or Workspaces administrator or a holder of `workspace.taxonomy.manage`, the permission its API
+  routes already require (`ADMIN_PAGE_PERMISSION` now per page).
+- Administration is offered only with an administrative role, enforcement on or off (unchanged since the
+  previous entry; now covered by the tests with Taxonomy in it).
+- Tests: `test_renspace.py` (capability for administrator, reviewer, Service Administrator; not for an owner),
+  `guest-users-access.spec.ts`, `renspace.spec.ts` (normal user's order; administrator-only entries absent).
+
+**Why.** The product owner asked that normal users not see separate governance pages, that actions reach them
+through My Tasks, that Service Administrators keep the overview pages, and that Taxonomy be central
+configuration for authorised administrators only, in the UI and the API, regardless of enforcement.
+
+**Alternatives rejected.**
+- *Removing the governance pages:* their functions and history stay; deep links still open them, with data
+  scoped as before.
+- *A new role for the overview:* the existing permissions express it.
+
+**Follow-ups.** The governance pages' tenant-wide data scope still uses the deployment administrator list
+(`governance_service._is_admin`): an RBAC Workspaces Administrator or Service Administrator sees the pages but
+only their own workspaces' items. Question for the product owner. Under enforcement ON a Service Administrator
+without the Workspaces service has no Workspaces entries at all (by design: service entitlement is separate).
+
+### 2026-12-19 · Guest Access lists only workspaces that have guests
+
+**What.** `renspace_service.guests`: the list (and `total`, and paging) contains only workspaces with at least
+one guest or external user; the `totals` (workspaces scanned, with guests, guests, not checked yet) are
+unchanged. Guest Access figures now read "Workspaces with guests", "Guests", "Not checked yet"; the empty
+state explains whether the person owns no workspace or none has guests, and points to "Request guest access"
+on the workspace. Owner scoping (owners see their own; administrators all) unchanged. Tests:
+`test_renspace.py`, `renspace-closure.spec.ts`, `renspace.spec.ts`; the guest request flow test now starts
+from Manage Workspaces → the workspace's Guest access.
+
+**Why.** The product owner asked that Guest Access show only workspaces that currently contain guests, with
+the counters updated, reusing the existing page and RBAC.
+
+**Alternatives rejected.** *Filtering in the browser:* paging and counts would be wrong.
+
+**Follow-ups.** Workspaces never scanned are counted under "Not checked yet" but not listed.
+
+### 2026-12-19 · Users & Access shows deployment platform administrators; lifecycle policy changes follow RBAC
+
+**What.**
+- `user_access_service.list_users` and `detail` return `deploymentAdmin` (the UPN is in `governance_admins`);
+  Users & Access shows "Platform Administrator (deployment)" in the list and a read-only note in the panel.
+- `lifecycle_policy_service.may_change`: changing the policy needs `workspace.inventory.manage` at tenant scope
+  (`authz.permitted`, so platform administrators still pass); `GET /lifecycle-policy` `canChange` and `save` use
+  it. Before, only `app_settings_service.can_change` (the deployment list).
+- The Lifecycle policies section is also rendered on Administration → Workspaces → Policies (both themes); its
+  read-only note names the Workspaces Administrator role.
+- Tests: `test_user_access.py` (deployment administrator shown), `test_guest_lifecycle.py` (Service
+  Administrator and division-scoped Workspaces Administrator read only; tenant Workspaces Administrator saves).
+
+**Why.** The product owner wants Users & Access to be the one place to assign service access and administrative
+roles, and to configure UAT test users without code or database changes. Lifecycle policies could only be
+changed by people named in the deployment, and Cloud Aventa's platform administration was invisible on the page.
+
+**Alternatives rejected.**
+- *A new role or a new user management screen:* the Service Administrator switch and the Workspaces role
+  (User / Administrator) already exist; specialist roles stay under Advanced.
+- *Making `GOVERNANCE_ADMINS` editable on the page:* it is the deployment's recovery path, deliberately outside RBAC.
+- *Moving lifecycle policies out of Settings:* kept there for platform administrators; added to Policies.
+
+**Follow-ups.** None required. Removing Cloud Aventa from `GOVERNANCE_ADMINS` would be a UAT setting change
+and is not proposed.
+
+### 2026-12-19 · Administration pages follow RBAC with licence enforcement off
+
+**What.** `canSeePage` (`hooks/use-entitlements.ts`): an Administration page (the `ADMIN_PAGES` map) is offered
+to a platform administrator, a module administrator, or someone holding the permission the API requires
+(`ADMIN_PAGE_PERMISSION`: `workspace.inventory.manage` for the Workspaces pages), whether licence enforcement
+is on or off; before, enforcement off offered them to everyone. `EntitlementGate` shows "For administrators only"
+for such a page. New `e2e/tests/guest-users-access.spec.ts` (enforcement OFF and ON; administrator,
+Workspaces-only and Migration-only users; both themes).
+
+**Why.** The product owner asked that licence enforcement OFF never bypass RBAC or administrative
+restrictions. The API already refused non-administrators; the sidebar and pages didn't follow it.
+
+**Alternatives rejected.**
+- *Leaving the navigation as it was because the API refuses:* it offered pages that could only fail.
+- *Gating on `adminModules` alone:* with enforcement off it reflects licensing groups only, so a person given
+  an administrator role through RENORYS RBAC would lose the pages the API lets them use.
+- *Changing UAT's enforcement setting to test:* not needed; tested locally, and the setting is not changed.
+
+**Follow-ups.** `canSeePage` still shows pages while entitlements are unknown (loading, or the request failed);
+the API refuses either way. Agents' AI & Platform page has no permission mapped, so it is offered only to
+platform and Agents administrators.
+
 ### 2026-12-19 · Guest Users in the sidebar, above Guest Access
 
 **What.** A `guest-users` entry (label "Guest Users") directly above Guest Access in both nav configs, with no
@@ -8123,6 +8246,54 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Archiving review; Guest Access only with guests; simpler navigation (queued into one UAT deployment)
+
+**Prompts (received while the previous ones were in progress):** (1) Guest Access: list only workspaces with
+guests, update the counters; (2) simplify normal users' navigation, actions through My Tasks, Service
+Administrators keep the overview pages, Taxonomy under Administration → Workspaces, Administration only with
+an administrative role, UI and backend, enforcement on or off; (3) review Microsoft 365 site and file archive
+and Azure Blob archive, explain "Coming soon"/"Preview", remove outdated labels, list genuine gaps; (4) "this
+is in addition…": no attachment was visible; asked about it in the report.
+
+- **Read:** the archive pages, routes, providers, services, tests, specs and deployment scripts (a read-only
+  review agent); My Tasks and the renewal task sources. No secret or production setting read.
+- **Code:** the three Decisions entries of the same date.
+- **Checks and deployment:** recorded in the entry below (Guest Users access), which ships in the same commit.
+- **Not done:** UAT's `M365_ARCHIVE_ENABLED`, `BLOB_ARCHIVE_ACCOUNTS` and enforcement settings not changed; no
+  archive action run against the tenant; no production change; no push or merge.
+
+### 2026-12-19 · Users & Access as the single interface; Cloud Aventa's access (investigation, fixes)
+
+**Prompt (received during the previous one):** confirm whether Users & Access (and Advanced) already assigns
+service access and administrative roles, including Service Administrator and Workspaces Administrator; reuse
+it, extend it only if a role is missing; UAT test users configurable without code or database changes; explain
+why Cloud Aventa is a Service Administrator with no service, and whether it can administer Guest Users,
+Workspace Renewal & Ownership and lifecycle policies; keep entitlement, licence allocation and RBAC separate.
+
+- **Read:** the Users & Access page and panel, the built-in roles, the Settings page, the lifecycle policy
+  authorisation. In UAT, read only whether the deployment administrator and licensing administrator settings
+  name Cloud Aventa (they do; one entry each). No secret read; the setting values were not printed or recorded.
+- **Code:** the files in the Decisions entry of the same date.
+- **Checks and deployment:** recorded in the entry above (Guest Users access), which shipped in the same commit.
+
+### 2026-12-19 · Guest Users access with licence enforcement OFF and ON (tests, fix, UAT image deployment)
+
+**Prompt:** complete the full Playwright run and deploy to UAT; confirm Guest Users is directly above Guest
+Access for authorised users; test licence enforcement ON and OFF with users with and without the Workspaces
+entitlement; enforcement OFF must not bypass RBAC or administrative restrictions; give the URL and version.
+
+- **Found:** locally, enforcement OFF offered every Administration page in the sidebar to non-administrators
+  (the API refused them, 403). Fixed as in the Decisions entry of the same date. The earlier Guest Users
+  navigation test read the sidebar before the responsibilities had loaded (about 2 s), which is why the
+  administrator's Guest Access entry seemed missing; the new spec waits for them.
+- **Local data:** the spec gives Tom Beckett Workspace Governance User and Sofia Marchetti Migration
+  Requester, switches local enforcement on, and afterwards switches it off and removes those assignments
+  (local `renorys_e2e` database only).
+- **Checks:** API tests: 1,525 collected, all passed (exit 0), including the new renspace, guest lifecycle and user access tests. TypeScript type check clean. Ruff on the changed Python files: only findings that were already there. Full Playwright suite on the final code (local API and web, enforcement OFF, with the spec's ON phase): 108 passed, 2 skipped, 1 failed. The failure was `workspace-registration.spec.ts` "someone who isn't an administrator is told so": the Administration gate now refuses first ("For administrators only") instead of the page's own message. The expectation was updated and the spec rerun: 3 passed.
+- **Commit and UAT deployment:** DEPLOY3_PLACEHOLDER
+- **Not done:** UAT's enforcement setting, roles and assignments not changed; no production change; no push
+  or merge.
+
 ### 2026-12-19 · Guest Users in the navigation (implementation, tests, UAT image deployment)
 
 **Prompt:** Guest User Creation and Management could not be found in UAT. Add Guest Users directly above Guest

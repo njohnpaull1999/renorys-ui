@@ -136,6 +136,17 @@ export function UserAccessPanel({ kind, id, canManage, onClose, onSaved }: {
           {!detail && !loadError && <LoadingRows rows={6} />}
           {detail && draft && (
             <>
+              {kind === 'user' && detail.deploymentAdmin && (
+                <p className="flex gap-2 rounded-lg border border-governance/30 bg-governance-muted/40 p-3 text-xs text-foreground" data-testid="panel-deployment-admin">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-governance" aria-hidden />
+                  <span>
+                    <strong>Platform Administrator (deployment).</strong> Named in this deployment&apos;s administrator setting, so
+                    they hold every permission in every licensed service, including Workspaces administration, whatever is
+                    switched on below. That is set with the deployment, not here. To test as an ordinary administrator, use an
+                    account that isn&apos;t named there.
+                  </span>
+                </p>
+              )}
               {kind === 'user' && (
                 <section aria-label="RENORYS administration" className="flex flex-col gap-2 rounded-lg border border-border/70 p-3">
                   <div className="flex items-center gap-3">

@@ -71,20 +71,19 @@ export const navGroups: NavGroup[] = [
     id: 'governance',
     label: 'SharePoint & Teams Governance',
     items: [
-      { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview, metricId: 'm-reviews', capability: 'accessReviews' },
-      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governance' },
+      { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview, metricId: 'm-reviews', capability: 'governanceOverview' },
+      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governanceOverview' },
       {
         id: 'policy-violations',
         label: 'Policy Violations',
         icon: I.violation,
         metricId: 'm-violations',
         risk: true,
-        capability: 'governance',
+        capability: 'governanceOverview',
       },
       // Guest Users: every Workspaces user (sponsors see their guests; administrators see all).
       { id: 'guest-users', label: 'Guest Users', icon: UserRoundPlus },
       { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestOversight' },
-      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
     ],
   },
   {
@@ -140,6 +139,8 @@ export const navGroups: NavGroup[] = [
       { id: 'audit', label: 'Audit', icon: I.audit },
       { id: 'templates', label: 'Templates', icon: I.template },
       { id: 'policies', label: 'Policies', icon: I.policy },
+      // Central configuration: Workspaces administrators who manage the taxonomy.
+      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
       { id: 'workspace-registration', label: 'Workspace Registration', icon: FolderPlus },
       { id: 'ownership-reconciliation', label: 'Ownership Reconciliation', icon: KeyRound },
       { id: 'workspace-oversight', label: 'Workspace Renewal & Ownership', icon: CalendarClock },

@@ -16,10 +16,10 @@ const SHOTS = 'test-results/renspace'
 const EVERYDAY = ['My Workspaces', 'Create Workspace', 'Find & Request Access', 'My Tasks']
 // An owner who reviews access (Eleanor): the agreed order, Manage Workspaces after Create Workspace and
 // the SharePoint & Teams Governance pages after My Tasks.
-const ORDER = [
-  'My Workspaces', 'Create Workspace', 'Manage Workspaces', 'Find & Request Access', 'My Tasks',
-  'Access Reviews', 'Certifications', 'Policy Violations', 'Guest Users', 'Taxonomy',
-]
+// The governance overview pages and Taxonomy are for administrators; an owner meets their reviews,
+// recertifications, guest renewals and owner replacements in My Tasks.
+const ORDER = ['My Workspaces', 'Create Workspace', 'Manage Workspaces', 'Find & Request Access', 'My Tasks', 'Guest Users']
+const ADMIN_ONLY = ['Access Reviews', 'Certifications', 'Policy Violations', 'Taxonomy', 'Guest Access']
 // What My Tasks took in: no longer entries of their own.
 const FOLDED = ['My Requests', 'Approvals']
 
@@ -60,8 +60,9 @@ for (const theme of ['modern', 'classic'] as const) {
       const text = await sidebar(page).innerText()
       const at = (s: string) => text.indexOf(s)
       expect(at('SharePoint & Teams Governance')).toBeGreaterThan(at('My Tasks'))
-      expect(at('SharePoint & Teams Governance')).toBeLessThan(at('Access Reviews'))
-      if (at('Operations') >= 0) expect(at('Operations')).toBeGreaterThan(at('Taxonomy'))
+      expect(at('SharePoint & Teams Governance')).toBeLessThan(at('Guest Users'))
+      if (at('Operations') >= 0) expect(at('Operations')).toBeGreaterThan(at('Guest Users'))
+      for (const name of ADMIN_ONLY) await expect(navItem(page, name)).toHaveCount(0)
       await page.screenshot({ path: `${SHOTS}/${theme}-navigation.png` })
     })
 
@@ -121,10 +122,15 @@ for (const theme of ['modern', 'classic'] as const) {
       await expect(tasks.getByRole('tablist', { name: 'My tasks' }).getByRole('tab')).toHaveText([/^My Requests/])
     })
 
-    test('Guest Access lists the owner’s workspaces and says when one has not been checked', async ({ page }) => {
+    test('Guest Access lists only the owner’s workspaces that have guests, and counts those not checked', async ({ page }) => {
       await openAs(page, ELEANOR, theme, 'guest-access')
-      await expect(page.getByTestId('guest-access-page')).toBeVisible()
-      await expect(page.getByTestId('guest-access-row').first()).toBeVisible()
+      const p = page.getByTestId('guest-access-page')
+      await expect(p).toBeVisible()
+      await expect(p.getByTestId('guest-access-figures')).toContainText('Workspaces with guests')
+      await expect(p.getByTestId('guest-access-figures')).toContainText('Not checked yet')
+      // Every workspace listed holds a guest; with none, the page says so instead of listing empty workspaces.
+      await expect(p.getByTestId('guest-access-row').first().or(p.getByTestId('guest-access-none'))).toBeVisible()
+      for (const row of await p.getByTestId('guest-access-row').all()) await expect(row.getByTestId('guest-row').first()).toBeVisible()
       await page.screenshot({ path: `${SHOTS}/${theme}-guest-access.png`, fullPage: true })
     })
 
@@ -190,10 +196,11 @@ for (const theme of ['modern', 'classic'] as const) {
       // The one navigation entry is lit whichever of its tabs is open.
       await expect(navItem(page, 'My Tasks')).toHaveAttribute('data-active')
 
-      // Access Reviews opens its SharePoint & Teams Governance page, the records My Tasks' tab shows.
+      // The Access Reviews page still opens (from My Tasks and its links), scoped to their own workspaces,
+      // though it isn't an entry of their navigation.
       await page.goto('/?view=access-reviews')
       await expect(page.getByTestId('access-reviews-page')).toBeVisible()
-      await expect(navItem(page, 'Access Reviews')).toHaveAttribute('data-active')
+      await expect(navItem(page, 'Access Reviews')).toHaveCount(0)
       await page.goto('/?view=my-requests')
       await expect(taskTabs.filter({ hasText: /^My Requests/ })).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByTestId('my-requests-page')).toBeVisible()

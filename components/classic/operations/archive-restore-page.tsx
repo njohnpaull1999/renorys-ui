@@ -36,11 +36,12 @@ import { CreateMigrationForm, FormTitle } from '@/components/classic/operations/
  *
  * - **Microsoft 365 Archive**: files or whole sites move to Microsoft 365's
  *   own archive tier; the content stays in the tenant. Both forms are
- *   previews: not connected to Microsoft 365, no API calls, nothing sent.
+ *   live where the deployment enables Microsoft 365 Archive (/health
+ *   m365ArchiveConfigured); elsewhere they show settings only and send nothing.
  *   File-level archive doesn't reduce site storage, so nothing here may say
  *   it does.
  * - **PolarisX Blob Archive**: SharePoint files copied to Azure archive
- *   storage. Archive is a preview; restoring from it doesn't exist yet.
+ *   storage. Archive and rehydrate are live where storage is configured.
  * - **Restore from Azure File Share** is live and unchanged: a file-share
  *   migration with the destination fixed to a governed workspace
  *   (`createFileShareMigration`), shown in Migration history. It is not part
@@ -194,14 +195,14 @@ function Overview({ onSelect, m365Available }: { onSelect: (view: View) => void;
               title="Archive files"
               description="Move selected files to Microsoft 365's archive tier. They stay searchable and can be reactivated."
               onClick={() => onSelect('m365-files')}
-              label={m365Available ? 'Open' : 'Preview'}
+              label={m365Available ? 'Open' : 'View details'}
             />
             <ActionRow
               testId="m365-archive-site"
               title="Archive site"
               description="Archive a whole SharePoint site. It stays in your tenant and can be reactivated when required."
               onClick={() => onSelect('m365-site')}
-              label={m365Available ? 'Open' : 'Preview'}
+              label={m365Available ? 'Open' : 'View details'}
             />
             {m365Available && (
               <ActionRow
@@ -308,7 +309,7 @@ function ApproachCard({
       <CardHeader className="gap-1 py-4">
         <CardTitle className="flex items-center justify-between gap-3">
           {title}
-          {!available && <ToneBadge tone="neutral">Coming soon</ToneBadge>}
+          {!available && <ToneBadge tone="neutral">Not enabled</ToneBadge>}
         </CardTitle>
         {/* Two lines reserved side by side, so both "where content goes"
             bands line up whatever the description's length. */}
@@ -328,13 +329,13 @@ function ApproachCard({
 /** One capability of an approach. Without `onClick` it has no preview yet and is disabled. */
 function ActionRow({
   testId,
-  label = 'Preview',
+  label = 'View details',
   title,
   description,
   onClick,
 }: {
   testId: string
-  /** The button's word: "Preview" for a settings preview, "Open" for something live. */
+  /** The button's word: "View details" when the feature isn't enabled, "Open" for something live. */
   label?: string
   title: string
   description: string
@@ -356,7 +357,7 @@ function ActionRow({
         className="self-start sm:self-auto"
         onClick={onClick}
         disabled={!onClick}
-        title={onClick ? undefined : 'Coming soon'}
+        title={onClick ? undefined : 'Not enabled for this organisation'}
       >
         {label}
         <ChevronRight className="ml-1 size-4" aria-hidden />
@@ -390,7 +391,7 @@ function FormActions({ onBack, label, available }: { onBack: () => void; label: 
       <Button type="button" variant="outline" onClick={onBack}>
         Cancel
       </Button>
-      <Button type="submit" disabled={!available} title={available ? undefined : 'Coming soon'}>
+      <Button type="submit" disabled={!available} title={available ? undefined : 'Not enabled for this organisation'}>
         {label}
       </Button>
     </div>
@@ -510,7 +511,7 @@ function M365FilesForm({
       <FormTitle title="Microsoft 365 Archive: files" onBack={onBack} backLabel="Archive & Restore" />
 
       <PreviewNotice>
-        Microsoft 365 Archive is coming soon. This preview shows its settings: nothing is archived or
+        Microsoft 365 Archive isn&apos;t enabled for this organisation (it needs pay-as-you-go Archive in Microsoft 365 and RENORYS&apos;s archive setting). This page shows its settings: nothing is archived or
         sent, and RENORYS doesn&apos;t connect to Microsoft 365 from this page.
       </PreviewNotice>
 
@@ -630,7 +631,7 @@ function M365SiteForm({
       <FormTitle title="Microsoft 365 Archive: site" onBack={onBack} backLabel="Archive & Restore" />
 
       <PreviewNotice>
-        Microsoft 365 Archive is coming soon. This preview shows its settings: no site is archived or
+        Microsoft 365 Archive isn&apos;t enabled for this organisation (it needs pay-as-you-go Archive in Microsoft 365 and RENORYS&apos;s archive setting). This page shows its settings: no site is archived or
         sent, and RENORYS doesn&apos;t connect to Microsoft 365 from this page.
       </PreviewNotice>
 

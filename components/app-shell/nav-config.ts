@@ -108,9 +108,10 @@ export const navGroups: NavGroup[] = [
       { id: 'find-access', label: 'Find & Request Access', icon: Search },
       // My Requests, Approvals and Access Reviews are its three tabs; the first two addresses open it.
       { id: 'my-tasks', label: 'My Tasks', icon: ClipboardList, metricId: 'm-tasks' },
-      // Governance pages, offered by responsibility: Access Reviews to someone who reviews access,
-      // Certifications and Policy Violations to someone accountable for a workspace, the tenant-wide
-      // Guest Access list to an administrator (owners manage guests from the workspace itself).
+      // Governance overview pages (Access Reviews, Certifications, Policy Violations): administrators and
+      // reviewers only. Everyone else finds what needs them in My Tasks (recertification, access reviews,
+      // guest renewal, owner replacement). Guest Users for every Workspaces user; Guest Access to
+      // administrators (owners manage guests from the workspace itself). Taxonomy is under Administration.
       // When the first is hidden, the heading moves to the next one shown (`visibleGroups`).
       {
         id: 'access-reviews',
@@ -118,14 +119,13 @@ export const navGroups: NavGroup[] = [
         icon: UserCheck,
         heading: 'SharePoint & Teams Governance',
         metricId: 'm-reviews',
-        capability: 'accessReviews',
+        capability: 'governanceOverview',
       },
-      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governance' },
-      { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true, capability: 'governance' },
+      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governanceOverview' },
+      { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true, capability: 'governanceOverview' },
       // Guest Users: every Workspaces user (sponsors see their guests; administrators see all).
       { id: 'guest-users', label: 'Guest Users', icon: UserRoundPlus },
       { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestOversight' },
-      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
       // Migration and Archive & Restore are RENORYS services of their own, entitled separately: a
       // Workspaces licence doesn't show them. Neither entitled, no "Operations" heading either.
       {
@@ -212,6 +212,8 @@ export const navGroups: NavGroup[] = [
       { id: 'audit', label: 'Audit', icon: I.audit },
       { id: 'templates', label: 'Templates', icon: I.template, heading: 'Workspaces' },
       { id: 'policies', label: 'Policies', icon: I.policy },
+      // Central configuration: Workspaces administrators who manage the taxonomy.
+      { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
       { id: 'workspace-registration', label: 'Workspace Registration', icon: FolderPlus },
       { id: 'ownership-reconciliation', label: 'Ownership Reconciliation', icon: KeyRound },
       { id: 'workspace-oversight', label: 'Workspace Renewal & Ownership', icon: CalendarClock },

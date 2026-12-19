@@ -22,6 +22,9 @@ export interface RenSpaceCapabilities {
   guestOversight?: boolean
   /** May ask for guests and see the guests they sponsor (Guest Users). */
   guestUsers?: boolean
+  /** Administers or reviews Workspaces governance (or is a Service Administrator): offered the governance
+   *  overview pages (Access Reviews, Certifications, Policy Violations) in the navigation. */
+  governanceOverview?: boolean
   /** May ask for a workspace. */
   createWorkspace: boolean
 }

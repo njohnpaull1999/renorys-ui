@@ -111,11 +111,19 @@ for (const theme of ['modern', 'classic'] as const) {
     })
 
     test('Guest Access is paged by the server, and an owner only ever gets their own workspaces', async ({ page, request }) => {
-      type Page_ = { workspaces: { workspaceId: string }[]; total: number; offset: number; limit: number; totals: { workspaces: number } }
+      type Page_ = {
+        workspaces: { workspaceId: string; guests: unknown[] }[]
+        total: number
+        offset: number
+        limit: number
+        totals: { workspaces: number; withGuests: number }
+      }
       const get = async (upn: string, qs: string) =>
         (await (await request.get(`${API}/api/v1/me/renspace/guests${qs}`, { headers: who(upn) })).json()) as Page_
       const all = await get(GOV, '')
-      expect(all.total).toBe(all.totals.workspaces)
+      // Only workspaces that hold a guest are listed; the totals still count every workspace in scope.
+      expect(all.total).toBe(all.totals.withGuests)
+      expect(all.workspaces.every((w) => w.guests.length > 0)).toBe(true)
       const one = await get(GOV, '?limit=2')
       const two = await get(GOV, '?limit=2&offset=2')
       expect(one.workspaces).toHaveLength(Math.min(2, all.total))
@@ -126,11 +134,12 @@ for (const theme of ['modern', 'classic'] as const) {
       expect(ids).toEqual(all.workspaces.slice(0, ids.length).map((w) => w.workspaceId))
       expect((await get(GOV, '?limit=100000')).limit).toBe(200)
       const mine = await get(ELEANOR, '')
-      expect(mine.total).toBeLessThan(all.total)
+      expect(mine.total).toBeLessThanOrEqual(all.total)
+      expect(mine.totals.workspaces).toBeLessThan(all.totals.workspaces)
 
       await openAs(page, GOV, theme, 'guest-access')
       await expect(page.getByTestId('guest-access-page')).toBeVisible()
-      await expect(page.getByTestId('guest-access-row').first()).toBeVisible()
+      await expect(page.getByTestId('guest-access-row').first().or(page.getByTestId('guest-access-none'))).toBeVisible()
       // Fewer workspaces than one page here, so no pager is offered.
       if (all.total <= all.limit) await expect(page.getByTestId('guest-access-pages')).toHaveCount(0)
     })

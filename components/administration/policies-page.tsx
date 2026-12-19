@@ -44,6 +44,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { LifecyclePolicySection } from '@/components/shared/lifecycle/lifecycle-policy-section'
+import { isApiConfigured } from '@/lib/api/client'
 
 type Severity = 'Blocking' | 'Warning'
 type Scope = 'all' | 'all-but-external' | 'deal' | 'sensitivity' | 'external'
@@ -437,6 +439,9 @@ export function PoliciesPage() {
           </p>
         </div>
       </section>
+
+      {/* Renewal periods, notices and deadline actions: changed by Workspaces Administrators (also in Settings). */}
+      {isApiConfigured && <LifecyclePolicySection />}
     </div>
   )
 }

@@ -117,18 +117,23 @@ for (const theme of ['modern', 'classic'] as const) {
       await expect(page.getByTestId('my-requests-page').getByRole('row', { name: /Ownership change: add a Business Owner/ }).first()).toContainText('Rejected')
     })
 
-    test('Guest Access lets an owner act, and says plainly where the policy does not allow guests', async ({ page }) => {
+    test('a guest is asked for from the workspace, and the workspace says plainly where its policy does not allow guests', async ({ page }) => {
+      // Guest Access lists only workspaces that already hold guests; asking for a guest starts from the workspace.
       await openAs(page, ELEANOR, theme, 'guest-access')
       const guestPage = page.getByTestId('guest-access-page')
       await expect(guestPage.getByTestId('guest-access-scope')).toContainText('To ask for someone who isn’t a guest yet, use Guest Users')
 
       // Sharing disabled: no request button, and the reason is the workspace's own policy.
-      const atlas = guestPage.getByTestId('guest-access-row').filter({ hasText: 'GA-ProjectAtlas-CONF' })
+      await page.goto('/?view=manage-workspace')
+      await page.getByRole('button', { name: /GA-ProjectAtlas-CONF/ }).first().click()
+      const atlas = page.getByTestId('workspace-guest-access')
+      await expect(atlas).toContainText('External sharing is disabled')
       await expect(atlas.getByTestId('request-guest-access')).toHaveCount(0)
-      await expect(atlas.getByTestId('guest-block')).toContainText('External sharing is disabled')
 
       // Approved domains: a guest can be asked for; only an existing directory guest, with an end date.
-      const cedar = guestPage.getByTestId('guest-access-row').filter({ hasText: 'FA-ProjectCedar-CONF' })
+      await page.goto('/?view=manage-workspace')
+      await page.getByRole('button', { name: /FA-ProjectCedar-CONF/ }).first().click()
+      const cedar = page.getByTestId('workspace-guest-access')
       await cedar.getByTestId('request-guest-access').click()
       const dialog = page.getByTestId('change-request-dialog')
       await expect(dialog).toContainText('Approved domains for this workspace: partnerfirm.com')
@@ -143,7 +148,6 @@ for (const theme of ['modern', 'classic'] as const) {
       await expect(dialog.getByRole('alert').or(dialog.getByText(/No one other than the people involved can approve this/))).toBeVisible()
       await expect(dialog).toContainText(/governance approval|Workspace Approver/)
       await dialog.getByRole('button', { name: 'Cancel' }).click()
-      await expect(cedar.getByTestId('guest-pending')).toHaveCount(0)
       await page.screenshot({ path: `${SHOTS}/${theme}-guest-access.png`, fullPage: true })
     })
 
@@ -230,9 +234,9 @@ for (const theme of ['modern', 'classic'] as const) {
           const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
           expect(overflow, `${view} at ${width}px`).toBeLessThanOrEqual(1)
         }
-        await openAs(page, ELEANOR, theme, 'guest-access')
-        const cedar = page.getByTestId('guest-access-row').filter({ hasText: 'FA-ProjectCedar-CONF' })
-        await cedar.getByTestId('request-guest-access').click()
+        await openAs(page, ELEANOR, theme, 'manage-workspace')
+        await page.getByRole('button', { name: /FA-ProjectCedar-CONF/ }).first().click()
+        await page.getByTestId('workspace-guest-access').getByTestId('request-guest-access').click()
         const dialog = page.getByTestId('change-request-dialog')
         const box = (await dialog.boundingBox())!
         expect(box.x).toBeGreaterThanOrEqual(0)

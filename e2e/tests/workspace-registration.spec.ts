@@ -71,6 +71,7 @@ test.describe('workspace registration', () => {
   test('someone who isn’t an administrator is told so', async ({ page }) => {
     await as(page, AMARA)
     await page.goto('/?view=workspace-registration')
-    await expect(page.getByTestId('registration-denied')).toBeVisible()
+    // The Administration gate now refuses before the page's own check (RBAC, enforcement on or off).
+    await expect(page.getByTestId('entitlement-notice')).toContainText('For administrators only')
   })
 })

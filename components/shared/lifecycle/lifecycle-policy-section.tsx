@@ -235,7 +235,7 @@ export function LifecyclePolicySection() {
           <p className="text-xs text-muted-foreground">
             How often workspaces and guests are renewed, and when owners and sponsors are told.
             {draft?.version ? ` Version ${draft.version}${page?.policy.updatedBy ? `, by ${shortUpn(page.policy.updatedBy)} ${formatWhen(page.policy.updatedAt)}` : ''}.` : ''}
-            {!can && page ? ' Only governance administrators change it.' : ''}
+            {!can && page ? ' Read only: a Workspaces Administrator (Administration → Users & Access) changes it.' : ''}
           </p>
         </div>
       </header>

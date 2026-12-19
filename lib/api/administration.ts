@@ -55,6 +55,8 @@ export interface AccessUserRow {
   department: string | null
   enabled: boolean | null
   serviceAdmin: boolean
+  /** A platform administrator named in the deployment (GOVERNANCE_ADMINS): every service's administration, outside RBAC. */
+  deploymentAdmin?: boolean
   otherAdminRoles: string[]
   services: Record<ServiceId, UserServiceCell>
   status: AccessStatus
@@ -118,6 +120,8 @@ export interface PrincipalDetail {
   members?: number | null
   consuming?: ServiceId[]
   serviceAdmin: boolean
+  /** A platform administrator named in the deployment (GOVERNANCE_ADMINS): read only here. */
+  deploymentAdmin?: boolean
   serviceAdminAssignmentId: string | null
   services: Record<ServiceId, PanelService>
   otherRoles: { assignmentId: string; roleName: string; scope: string; state: string }[]
