@@ -1070,6 +1070,8 @@ Access; nothing else in the navigation moved. Direct UAT address: https://ca-ren
   bringing in, disabling and re-enabling guests. Every Workspaces user sees Guest Users (they may sponsor
   guests); sponsors see their guests and administrators see all. Guest Access stays administrators only.
 
+UAT: `fba1b2a` deployed image-only (API `--0000034`, web `--0000031`); rollback `deploy-uat-image.sh d8c7983`.
+
 ## Part 5: final targeted UAT refinements (9 December 2026)
 
 This section reports the "Workspaces V1: Final Targeted UAT Refinements" instruction (saved verbatim as Part 5

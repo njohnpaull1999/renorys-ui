@@ -8136,7 +8136,12 @@ licensing visibility; give the direct UAT URL; deploy to UAT without restructuri
   nothing still sees it); `personalised-access.spec.ts` (a user with only Workspaces and Migration sees it).
 - **Checks:** `tsc` clean; Playwright full suite 102 passed, 2 skipped, both themes (no API change, so
   `pytest` was not rerun).
-- **Commit and UAT deployment:** DEPLOY2_PLACEHOLDER
+- **Commit and UAT deployment:** code commit `fba1b2a` (local);
+  `deploy/uat/deploy-uat-image.sh fba1b2a` (image only; no setting or secret read or changed). API
+  `ca-renorys-uat-api--0000034`, web `ca-renorys-uat-web--0000031`, both Healthy with 100% traffic; minimum
+  replicas still 0. `/health` 200; `/?view=guest-users` 200; unauthenticated `/api/v1/guests` 401; the served
+  web bundle contains the Guest Users entry. Rollback: `deploy-uat-image.sh d8c7983`. Deployment record
+  committed separately.
 - **Not done:** no change to roles, assignments, licences or settings; no production change; no push or merge.
 
 ### 2026-12-19 · Corrections to guest sponsorship, workspace renewal, owner validity and the administrator view (implementation, tests, UAT image deployment)
