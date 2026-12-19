@@ -396,6 +396,10 @@ except where this section replaces it (23.3, 23.4, 23.8 progress, 23.10 and 23.1
 | 24.10 | Service Administrator | Guest Users → a guest → Disable account, then Re-enable | Recorded as "disable pending" (enforcement off); re-enable is refused while the guest's renewal is overdue |
 | 24.11 | Administrator | Governance Settings → Lifecycle policies | Each schedule has an action at the deadline (record, or lock with a lock mode; for guests record or disable); Enforcement shows both switches off |
 | 24.12 | Any | Repeat 24.1, 24.3 and 24.8 in Classic | The same |
+| 24.13 | Any Workspaces user | SharePoint & Teams Governance → **Guest Users** (directly above Guest Access), or https://ca-renorys-uat-web.delightfulstone-1994ed23.uksouth.azurecontainerapps.io/?view=guest-users | The Guest Users page opens with a prominent **Create Guest Users** button; the table shows each guest's sponsors, invitation, account status (Enabled, Disabled, Disable pending, No account yet) and renewal |
+| 24.14 | Any Workspaces user | Create Guest Users → one guest; then again with several (add rows or paste lines) | Both are one request each; the form is titled "Create Guest Users" |
+| 24.15 | Workspaces administrator | Guest Access | Unchanged: workspace access of existing guests. Guest Access is offered to administrators only; Guest Users to every Workspaces user |
+| 24.16 | A user without the Workspaces service | The sidebar; then open the Guest Users URL directly | No Guest Users entry; the page reads "Not part of your RENORYS services" and the API refuses the guest routes |
 
 ## What this acceptance does not cover
 

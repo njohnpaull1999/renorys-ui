@@ -1055,6 +1055,21 @@ browser 100 passed, 2 skipped.
 UAT: `d8c7983` deployed image-only (API `--0000033`, web `--0000030`); rollback
 `deploy-uat-image.sh 5e03c58`. Signed-in UAT checks: pending (checklist section 24).
 
+### P6.24 Guest Users in the navigation (19 December 2026)
+
+Guest Users is now in the sidebar in both themes, under SharePoint & Teams Governance, directly above Guest
+Access; nothing else in the navigation moved. Direct UAT address: https://ca-renorys-uat-web.delightfulstone-1994ed23.uksouth.azurecontainerapps.io/?view=guest-users.
+
+- **Page.** A prominent **Create Guest Users** button opens the request form (one guest or many: add rows,
+  paste lines). The inventory shows sponsors, invitation, a new **Account** column (Enabled, Disabled, Disable
+  pending, Disabling failed, No account yet) and renewal. Guest Access is unchanged and still manages the
+  workspace access of existing guests.
+- **RBAC and licensing.** Guest Users, the guest renewal and the workspace renewal now belong to the Workspaces
+  service in the entitlement map, so someone without the service doesn't see the entry and can't open the page;
+  the API already requires `workspace.view` for every guest route and `workspace.inventory.manage` for
+  bringing in, disabling and re-enabling guests. Every Workspaces user sees Guest Users (they may sponsor
+  guests); sponsors see their guests and administrators see all. Guest Access stays administrators only.
+
 ## Part 5: final targeted UAT refinements (9 December 2026)
 
 This section reports the "Workspaces V1: Final Targeted UAT Refinements" instruction (saved verbatim as Part 5

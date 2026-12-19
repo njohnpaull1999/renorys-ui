@@ -9,6 +9,7 @@ import {
   PlayCircle,
   Search,
   ToggleRight,
+  UserRoundPlus,
   UserRoundSearch,
   UsersRound,
 } from 'lucide-react'
@@ -80,6 +81,8 @@ export const navGroups: NavGroup[] = [
         risk: true,
         capability: 'governance',
       },
+      // Guest Users: every Workspaces user (sponsors see their guests; administrators see all).
+      { id: 'guest-users', label: 'Guest Users', icon: UserRoundPlus },
       { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestOversight' },
       { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
     ],

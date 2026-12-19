@@ -279,6 +279,24 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Guest Users in the sidebar, above Guest Access
+
+**What.** A `guest-users` entry (label "Guest Users") directly above Guest Access in both nav configs, with no
+capability gate; `guest-users`, `guest-renewal` and `workspace-renewal` added to the Workspaces module in
+`moduleOfPage` (`hooks/use-entitlements.ts`); on the page, the "Create Guest Users" button (larger), an
+Account column (`accountText`), the form titled "Create Guest Users", and texts that still described the
+retired policy-dependent second sponsor and guest approver corrected; the status filter's width fixed.
+
+**Why.** The product owner could not find Guest Users in UAT: it was reachable only from the Workspaces
+home, Guest Access and tasks. They asked for the entry above Guest Access, without restructuring the navigation.
+
+**Alternatives rejected.**
+- *Gating the entry on `guestOversight`:* that is the administrators' Guest Access; every Workspaces user may
+  register and sponsor guests (the API's `guestUsers` capability is already true for all).
+- *Merging Guest Users into Guest Access:* asked to keep Guest Access for the workspace access of existing guests.
+
+**Follow-ups.** None.
+
 ### 2026-12-19 · Corrections: sponsors, simple workspace renewal, continuous owner validity, Workspace Renewal & Ownership (UAT)
 
 **What.**
@@ -8105,6 +8123,22 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Guest Users in the navigation (implementation, tests, UAT image deployment)
+
+**Prompt:** Guest User Creation and Management could not be found in UAT. Add Guest Users directly above Guest
+Access under SharePoint & Teams Governance, with a prominent Create Guest Users button (single and multiple),
+the inventory with sponsors, invitation, account status and renewal; keep Guest Access; verify RBAC and
+licensing visibility; give the direct UAT URL; deploy to UAT without restructuring the navigation.
+
+- **Code:** the files in the Decisions entry of the same date.
+- **Tests:** `guest-lifecycle.spec.ts` (Guest Users in the sidebar, directly above Guest Access when that is
+  shown, opens with Create Guest Users); `renspace.spec.ts` (agreed order includes Guest Users; someone who owns
+  nothing still sees it); `personalised-access.spec.ts` (a user with only Workspaces and Migration sees it).
+- **Checks:** `tsc` clean; Playwright full suite 102 passed, 2 skipped, both themes (no API change, so
+  `pytest` was not rerun).
+- **Commit and UAT deployment:** DEPLOY2_PLACEHOLDER
+- **Not done:** no change to roles, assignments, licences or settings; no production change; no push or merge.
+
 ### 2026-12-19 · Corrections to guest sponsorship, workspace renewal, owner validity and the administrator view (implementation, tests, UAT image deployment)
 
 **Prompt:** apply corrections: requester as default Primary sponsor, both sponsors mandatory, no delegated

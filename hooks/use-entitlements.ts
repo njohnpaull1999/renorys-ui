@@ -127,9 +127,11 @@ export function moduleOfPage(id: string): ModuleId | 'admin' | 'licensing' | 'se
   if (id.startsWith('ai-') || id.startsWith('agent-') || id.startsWith('foundry-')) return 'agents'
   if (id.startsWith('migration') || id === 'rot-detection') return 'migration'
   if (id === 'archive-restore' || id.startsWith('blob-')) return 'archive'
-  // RenSpace is the customer-facing name of the workspace module: its landing page and Guest Access too.
-  if (['renspace', 'guest-access', 'my-workspaces', 'create-workspace', 'manage-workspace', 'find-access', 'access-reviews', 'certifications',
-       'policy-violations', 'approvals', 'taxonomy', 'recertify-renew'].includes(id)) return 'workspace'
+  // RenSpace is the customer-facing name of the workspace module: its landing page, Guest Users, the
+  // guest and workspace renewals and Guest Access too.
+  if (['renspace', 'guest-users', 'guest-renewal', 'workspace-renewal', 'guest-access', 'my-workspaces', 'create-workspace',
+       'manage-workspace', 'find-access', 'access-reviews', 'certifications', 'policy-violations', 'approvals', 'taxonomy',
+       'recertify-renew'].includes(id)) return 'workspace'
   return null
 }
 

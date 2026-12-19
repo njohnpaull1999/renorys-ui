@@ -18,7 +18,7 @@ const EVERYDAY = ['My Workspaces', 'Create Workspace', 'Find & Request Access', 
 // the SharePoint & Teams Governance pages after My Tasks.
 const ORDER = [
   'My Workspaces', 'Create Workspace', 'Manage Workspaces', 'Find & Request Access', 'My Tasks',
-  'Access Reviews', 'Certifications', 'Policy Violations', 'Taxonomy',
+  'Access Reviews', 'Certifications', 'Policy Violations', 'Guest Users', 'Taxonomy',
 ]
 // What My Tasks took in: no longer entries of their own.
 const FOLDED = ['My Requests', 'Approvals']
@@ -103,6 +103,8 @@ for (const theme of ['modern', 'classic'] as const) {
       await expect(page.getByTestId('renspace-landing')).toBeVisible()
       await expect(page.getByTestId('renspace-card-my-requests')).toBeVisible()
       for (const name of EVERYDAY) await expect(navItem(page, name)).toBeVisible()
+      // Anyone with the service registers and sponsors guests; Guest Access is for administrators.
+      await expect(navItem(page, 'Guest Users')).toBeVisible()
       for (const name of [...FOLDED, 'Access Reviews', 'Guest Access', 'Manage Workspaces', 'Certifications', 'Policy Violations']) {
         await expect(navItem(page, name)).toHaveCount(0)
       }

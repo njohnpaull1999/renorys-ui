@@ -63,6 +63,31 @@ for (const theme of ['modern', 'classic'] as const) {
   test.describe(`Guest lifecycle (${theme})`, () => {
     test.skip(!!process.env.PRODUCTION, 'local demo identities only')
 
+    test('Guest Users is in the navigation above Guest Access and opens the inventory', async ({ page }) => {
+      await openAs(page, ELEANOR, theme, 'renspace')
+      const nav = page.locator('[data-sidebar="content"]')
+      await expect(nav).toBeVisible()
+      if (theme === 'modern') {
+        const ws = nav.getByTestId('nav-group-workspaces')
+        if ((await ws.getAttribute('aria-expanded')) !== 'true') await ws.click()
+      }
+      const entries = nav.locator('[data-sidebar="menu-button"], [data-sidebar="menu-sub-button"]')
+      const labels = (await entries.allInnerTexts()).map((t) => t.trim())
+      const users = labels.findIndex((t) => t.startsWith('Guest Users'))
+      expect(users, labels.join(' | ')).toBeGreaterThan(-1)
+      // Guest Access (administrators only) stays, directly below Guest Users.
+      const access = labels.findIndex((t) => t.startsWith('Guest Access'))
+      if (access > -1) expect(access, labels.join(' | ')).toBe(users + 1)
+      await entries.filter({ hasText: 'Guest Users' }).first().click()
+      const p = page.getByTestId('guest-users-page')
+      await expect(p).toBeVisible()
+      await expect(p.getByTestId('guest-new-request')).toHaveText(/Create Guest Users/)
+      await expect(p.getByRole('columnheader', { name: 'Account' }).or(p.getByText(/don’t sponsor a guest yet|No guest is governed/))).toBeVisible()
+      await page.screenshot({ path: `${SHOTS}/${theme}-guest-users-nav.png`, fullPage: true })
+      await p.getByTestId('guest-new-request').click()
+      await expect(page.getByTestId('guest-request-page')).toContainText('Create Guest Users')
+    })
+
     test('several guests are asked for on one request, approved by a sponsor, and listed with both sponsors', async ({ page, request }) => {
       const run = `${theme}-${Date.now()}`
       const first = `ann.${run}@partner-e2e.example`

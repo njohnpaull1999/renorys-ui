@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   ToggleRight,
   UserCheck,
+  UserRoundPlus,
   UserRoundSearch,
   UsersRound,
 } from 'lucide-react'
@@ -121,6 +122,8 @@ export const navGroups: NavGroup[] = [
       },
       { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governance' },
       { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true, capability: 'governance' },
+      // Guest Users: every Workspaces user (sponsors see their guests; administrators see all).
+      { id: 'guest-users', label: 'Guest Users', icon: UserRoundPlus },
       { id: 'guest-access', label: 'Guest Access', icon: UserRoundSearch, capability: 'guestOversight' },
       { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
       // Migration and Archive & Restore are RENORYS services of their own, entitled separately: a

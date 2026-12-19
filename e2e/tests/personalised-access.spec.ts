@@ -116,6 +116,8 @@ test.describe.serial('personalised access under enforcement', () => {
         for (const g of ['Power Platform', 'AI & Agents', 'Administration']) await expect(nav, g).not.toContainText(g)
       }
       await expect(nav).toContainText('Find & Request Access')
+      // Guest Users comes with the Workspaces service: every licensed user may register and sponsor guests.
+      await expect(nav).toContainText('Guest Users')
       await expect(nav).toContainText('Migrations')
       for (const hidden of ['Archive & Restore', 'AI Document Generator', 'Copilot', 'Create Environment', 'Create Agent',
                             'Templates', 'Policies', 'Identity, Roles & Licensing']) {

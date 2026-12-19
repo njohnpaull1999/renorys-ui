@@ -7,7 +7,7 @@
  *   their sponsors, invitation and renewal state, and what is waiting. Opening one shows its
  *   details, the workspaces it can reach, its history, and what the person may do: change the
  *   sponsors, send the invitation, renew.
- * - New guest request: several guests in one request, on a grid. Shared sponsors fill every row
+ * - Create Guest Users (the request form): one or several guests in one request, on a grid. Shared sponsors fill every row
  *   and a row can name its own. Each row is checked as it is typed (address, domain, duplicates,
  *   existing accounts, sponsors) and the problems are shown on the row. The sponsors approve it,
  *   then the policy's guest approver; nobody approves their own request.
@@ -81,6 +81,16 @@ const blankRow = (): GuestRow => ({
 
 // --- the list ------------------------------------------------------------------------------------------------
 
+/** The guest's account in Entra ID as RENORYS knows it; a disablement not carried out reads "pending". */
+function accountText(g: GovernedGuest): { text: string; tone: 'success' | 'warning' | 'danger' | 'neutral' } {
+  const kinds = new Set(g.flags.map((f) => f.kind))
+  if (kinds.has('disable-failed')) return { text: 'Disabling failed', tone: 'danger' }
+  if (kinds.has('disable-pending')) return { text: 'Disable pending', tone: 'warning' }
+  if (g.enabled === false) return { text: 'Disabled', tone: 'danger' }
+  if (g.enabled === true) return { text: 'Enabled', tone: 'success' }
+  return { text: g.invitation === 'Not sent' || !g.userId ? 'No account yet' : 'Not checked', tone: 'neutral' }
+}
+
 export function GuestUsersPage({ navigate }: { navigate: Navigate }) {
   const [mode, setMode] = useState<'list' | 'new'>(() => (lifecycleTarget('guest-users') === 'new' ? 'new' : 'list'))
   useEffect(() => {
@@ -116,7 +126,7 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
   return (
     <GovernancePage
       title="Guest Users"
-      description="People from outside your organisation that you sponsor: who they are, who answers for them, and when their access is next confirmed."
+      description="Register guests from outside your organisation, one or many at a time, and manage the guests you sponsor: their sponsors, invitation, account and renewal. Workspace access for existing guests stays in Guest Access."
       actions={
         <>
           <RefreshButton onClick={reload} loading={loading} />
@@ -125,8 +135,8 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
               <Users className="size-4" aria-hidden /> Bring in existing guests
             </Button>
           )}
-          <Button onClick={onNew} data-testid="guest-new-request">
-            <UserPlus className="size-4" aria-hidden /> New guest request
+          <Button size="lg" onClick={onNew} data-testid="guest-new-request">
+            <UserPlus className="size-4" aria-hidden /> Create Guest Users
           </Button>
         </>
       }
@@ -171,7 +181,7 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
           <span />
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <select className={`${selectClass} w-48`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+          <select className={selectClass.replace('w-full', 'w-48')} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
             {STATUSES.map((s) => (
               <option key={s} value={s}>
                 {s || 'Any status'}
@@ -188,7 +198,7 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
           {q || status
             ? 'No guest matches these filters.'
             : scope === 'mine'
-              ? 'You don’t sponsor a guest yet. Ask for one with New guest request.'
+              ? 'You don’t sponsor a guest yet. Register one with Create Guest Users.'
               : 'No guest is governed in RENORYS yet.'}
         </EmptyNote>
       )}
@@ -201,6 +211,7 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
                 <TableHead className="hidden lg:table-cell">Organisation</TableHead>
                 <TableHead className="hidden md:table-cell">Sponsors</TableHead>
                 <TableHead>Invitation</TableHead>
+                <TableHead>Account</TableHead>
                 <TableHead>Renewal</TableHead>
                 <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
@@ -208,6 +219,7 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
             <TableBody>
               {rows.map((g) => {
                 const inv = invitationText(g.invitation)
+                const acct = accountText(g)
                 return (
                   <TableRow key={g.id} data-testid="guest-user-row">
                     <TableCell className="max-w-[16rem]">
@@ -223,6 +235,9 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
                     </TableCell>
                     <TableCell>
                       <StatusIndicator tone={inv.tone}>{inv.text}</StatusIndicator>
+                    </TableCell>
+                    <TableCell data-testid="guest-account-status">
+                      <StatusIndicator tone={acct.tone}>{acct.text}</StatusIndicator>
                     </TableCell>
                     <TableCell>
                       <StatusIndicator tone={renewalTone(g.renewalStatus)}>{g.renewalStatus}</StatusIndicator>
@@ -590,7 +605,7 @@ function NewGuestRequest({ onDone }: { onDone: () => void }) {
 
   if (done) {
     return (
-      <GovernancePage title="Guest request sent" description="Your sponsors approve it first, then the guest approver if your policy asks for one." testId="guest-request-done">
+      <GovernancePage title="Guest request sent" description="The sponsors other than you approve it; you are told when the guests are registered." testId="guest-request-done">
         <Alert>
           <MailPlus />
           <AlertTitle>
@@ -610,8 +625,8 @@ function NewGuestRequest({ onDone }: { onDone: () => void }) {
 
   return (
     <GovernancePage
-      title="New guest request"
-      description="Ask for accounts for people outside your organisation. Add one or many; each needs a primary sponsor and, where your policy asks, a secondary sponsor."
+      title="Create Guest Users"
+      description="Register one guest or many from outside your organisation. Each needs a Primary and a Secondary sponsor; you are proposed as Primary sponsor and may be one of the two."
       actions={<Button variant="outline" onClick={onDone}>Cancel</Button>}
       testId="guest-request-page"
     >
