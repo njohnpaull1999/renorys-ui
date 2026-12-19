@@ -23,6 +23,7 @@ export function renewalTone(status: string | null | undefined): Tone {
       return 'danger'
     case 'Renewal Due':
     case 'Renewal Pending':
+    case 'Owner replacement needed':
       return 'warning'
     case 'Active':
       return 'success'

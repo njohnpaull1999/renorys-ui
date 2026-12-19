@@ -152,7 +152,7 @@ export interface GuestInventory {
   items: GovernedGuest[]
   scope: 'mine' | 'all'
   isAdmin: boolean
-  policy: { periodDays: number; invitations: boolean; secondSponsorRequired: boolean }
+  policy: { periodDays: number; invitations: boolean; secondSponsorRequired: boolean; disableEnforced: boolean }
 }
 
 export interface DirectoryGuest {
@@ -221,6 +221,12 @@ export const snoozeGuestRenewal = (id: string) => request<GuestRenewal>(guestPat
 export const notResponsibleForGuest = (id: string, text: string) =>
   request<unknown>(guestPath(id, '/not-responsible'), { method: 'POST', body: { text } })
 
+export const disableGuest = (id: string, text: string) =>
+  request<GovernedGuest>(v1(`/guests/${encodeURIComponent(id)}/disable`), { method: 'POST', body: { text } })
+
+export const enableGuest = (id: string, text: string) =>
+  request<GovernedGuest>(v1(`/guests/${encodeURIComponent(id)}/enable`), { method: 'POST', body: { text } })
+
 export const askGuestRemoval = (id: string, text: string) =>
   request<unknown>(guestPath(id, '/remove-request'), { method: 'POST', body: { text } })
 
@@ -228,13 +234,35 @@ export const askGuestRemoval = (id: string, text: string) =>
 
 export interface RenewalTask {
   id: string
-  kind: 'workspace' | 'guest'
+  kind: 'workspace' | 'guest' | 'owner'
   title: string
   subtitle: string
   status: string
   due: string | null
   view: 'workspace-renewal' | 'guest-renewal'
   target: string
+}
+
+export interface OwnerCheck {
+  upn: string
+  position: 'Primary' | 'Secondary'
+  /** null: the directory couldn't be asked (never guessed invalid). */
+  valid: boolean | null
+  problem: string | null
+  replacement?: { id: string; subject: string; status: string } | null
+}
+
+export interface RenewalPerson {
+  /** The removal handle the API accepts. */
+  key: string
+  name: string
+  email: string | null
+  source: string
+  guest: boolean
+  removable: boolean
+  notRemovable: string | null
+  valid: boolean | null
+  problem: string | null
 }
 
 export interface WorkspaceRenewal {
@@ -245,34 +273,31 @@ export interface WorkspaceRenewal {
   division: string | null
   classification: string
   classificationCode: string | null
-  geography: string | null
-  owners: { upn: string; role: string; valid: boolean; problem: string | null }[]
   minimumOwners: number
-  technicalOwnership: string
-  members: number
-  externalUsers: number
-  visitors: number | null
-  lastActivity: string | null
-  storageUsed: number | null
-  lastRecertification: string | null
-  lastRecertifiedBy: string | null
+  owners: OwnerCheck[]
+  ownerState: 'valid' | 'one-invalid' | 'none-valid' | 'unknown'
+  ownerStateLabel: string
+  lastRenewal: string | null
+  lastRenewedBy: string | null
   due: string | null
   deadline: string | null
-  policy: { classification: string | null; period: string; version: number; action: string }
   status: string
-  progress: {
-    stage?: string | null
-    guests?: Record<string, 'keep' | 'remove'> | null
-    classification?: { decision?: string; to?: string; reason?: string } | null
-    savedBy?: string | null
-    savedAt?: string | null
-    snoozedUntil?: string | null
+  snoozedUntil: string | null
+  lock: { locked: boolean; status: string; reasons: string[]; note: string | null }
+  policy: { classification: string | null; period: string; version: number; action: string }
+  consequence: string
+  reviewExceptions: { label: string; reason: string }[]
+  people: {
+    sections: { key: 'owners' | 'members' | 'visitors'; title: string; level: string; people: RenewalPerson[] }[]
+    groups: { name: string; level: string; note: string }[]
+    invalid: number
+    truncated: boolean
+    live: boolean
+    error: string | null
   }
-  guests: { key: string; name: string; source: string; removable: boolean }[]
   canRenew: boolean
   canManage: boolean
-  scanAt: string | null
-  consequence: string
+  lastCompleted: { at: string; by: string; nextDue: string | null } | null
 }
 
 export const getRenewalTasks = (signal?: AbortSignal) =>
@@ -282,23 +307,84 @@ const wsPath = (id: string, rest = '') => v1(`/workspaces/${encodeURIComponent(i
 
 export const getWorkspaceRenewal = (id: string, signal?: AbortSignal) => request<WorkspaceRenewal>(wsPath(id), { signal })
 
-export const saveWorkspaceRenewal = (
-  id: string,
-  body: { stage: string; guests: Record<string, string>; classification: Record<string, string> | null },
-) => request<WorkspaceRenewal>(wsPath(id), { method: 'POST', body })
-
 export const snoozeWorkspaceRenewal = (id: string) => request<WorkspaceRenewal>(wsPath(id, '/snooze'), { method: 'POST' })
+
+export const nominateOwner = (id: string, replaces: string, subject: string, reason: string) =>
+  request<WorkspaceRenewal>(wsPath(id, '/owner'), { method: 'POST', body: { replaces, subject, reason } })
 
 export const completeWorkspaceRenewal = (
   id: string,
-  body: {
-    outcome: string
-    notes: string | null
-    decisions: Record<string, { decision: string; note: string | null }>
-    guests: Record<string, string>
-    classification: Record<string, string>
-  },
-) => request<Record<string, unknown>>(wsPath(id, '/complete'), { method: 'POST', body })
+  body: { remove: string[]; classification: { decision: string; to?: string; reason?: string }; notes?: string | null },
+) =>
+  request<{ review: Record<string, unknown>; renewal: { removed: string[]; invalidRemoved: string[]; nextDue: string | null } }>(
+    wsPath(id, '/complete'),
+    { method: 'POST', body },
+  )
+
+// --- Administration: workspace renewal and ownership -------------------------------------------------------
+
+export type OversightView = 'all' | 'upcoming' | 'overdue' | 'invalid-owners' | 'no-valid-owners' | 'locked'
+
+export interface OversightRow {
+  id: string
+  name: string
+  url: string | null
+  type: string
+  division: string
+  label: string
+  classification: string | null
+  externalSharing: string
+  primaryOwner: OwnerCheck | null
+  secondaryOwner: OwnerCheck | null
+  ownerState: WorkspaceRenewal['ownerState']
+  ownerStateLabel: string
+  ownersCheckedAt: string | null
+  lastRenewal: string | null
+  nextRenewal: string | null
+  renewalStatus: string
+  invalidUsers: number | null
+  invalidUsersAt: string | null
+  locked: boolean
+  lockStatus: string
+  lockReasons: string[]
+  lockNote: string | null
+  lockHistory?: { at: string; by: string; what: string; detail: string }[]
+}
+
+export interface Oversight {
+  counts: Record<OversightView, number>
+  view: OversightView
+  total: number
+  offset: number
+  limit: number
+  items: OversightRow[]
+  ownersCheckedAt: string | null
+  enforcement: { workspaceLock: boolean; guestDisable: boolean }
+}
+
+const ovPath = (id = '', rest = '') => v1(`/workspace-oversight${id ? `/${encodeURIComponent(id)}` : ''}${rest}`)
+
+export const getOversight = (view: OversightView, q: string, offset: number, signal?: AbortSignal) => {
+  const params = new URLSearchParams({ view, offset: String(offset), limit: '50' })
+  if (q.trim()) params.set('q', q.trim())
+  return request<Oversight>(`${ovPath()}?${params}`, { signal })
+}
+
+export const getOversightRow = (id: string, signal?: AbortSignal) => request<OversightRow>(ovPath(id), { signal })
+
+export const checkOwnersNow = (id: string) => request<OversightRow>(ovPath(id, '/check'), { method: 'POST' })
+
+export const escalateWorkspace = (id: string, text: string) =>
+  request<OversightRow & { escalatedTo: string[] }>(ovPath(id, '/escalate'), { method: 'POST', body: { text } })
+
+export const lockWorkspace = (id: string, text: string) =>
+  request<OversightRow>(ovPath(id, '/lock'), { method: 'POST', body: { text } })
+
+export const unlockWorkspace = (id: string, text: string) =>
+  request<OversightRow>(ovPath(id, '/unlock'), { method: 'POST', body: { text } })
+
+export const remediateOwner = (id: string, subject: string, replaces: string | null, reason: string) =>
+  request<OversightRow>(ovPath(id, '/owner'), { method: 'POST', body: { subject, replaces, reason } })
 
 // --- lifecycle policies ------------------------------------------------------------------------------------
 
@@ -316,6 +402,8 @@ export interface Schedule {
   grace: Duration
   overdueInterval: Duration
   action: string
+  /** Workspaces only: the SharePoint lock state used when the action is "lock". */
+  lockMode?: 'NoAccess' | 'ReadOnly'
 }
 
 export interface LifecyclePolicy {
@@ -325,14 +413,14 @@ export interface LifecyclePolicy {
   workspace: Record<'Internal' | 'Confidential' | 'Strictly Confidential' | 'External Limited', Schedule>
   workspaceEscalation: string[]
   guest: Schedule & {
-    secondSponsorRequired: boolean
     allowedDomains: string[]
     blockedDomains: string[]
-    approval: 'sponsor' | 'sponsor-and-approver'
     invitations: boolean
     protected: string[]
   }
   guestEscalation: string[]
+  /** Whether locks and disablements are carried out in Microsoft 365 (off: recorded as pending). */
+  enforcement: { workspaceLock: boolean; guestDisable: boolean }
 }
 
 export interface PolicyHistoryEntry {
@@ -348,7 +436,7 @@ export interface PolicyPage {
   history: PolicyHistoryEntry[]
   canChange: boolean
   timelines: Record<string, string[]>
-  unapprovedActions: string[]
+  lockModes: string[]
 }
 
 export const getLifecyclePolicy = (signal?: AbortSignal) => request<PolicyPage>(v1('/lifecycle-policy'), { signal })

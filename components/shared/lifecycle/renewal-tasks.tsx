@@ -28,7 +28,8 @@ export function RenewalTasks({ navigate }: { navigate: Navigate }) {
       <div>
         <h2 className="text-sm font-semibold text-foreground">Renewals ({items.length})</h2>
         <p className="text-xs text-muted-foreground">
-          Workspaces you renew as a Business Owner, and guests you sponsor. Renewing a workspace signs off its access review.
+          Workspaces you renew as a Business Owner, owners to replace, and guests you sponsor. Renewing a workspace signs off its access
+          review.
         </p>
       </div>
       <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
@@ -58,14 +59,16 @@ export function RenewalTasks({ navigate }: { navigate: Navigate }) {
                     </span>
                   </span>
                 </TableCell>
-                <TableCell className="hidden sm:table-cell">{t.kind === 'guest' ? 'Guest renewal' : 'Workspace renewal'}</TableCell>
+                <TableCell className="hidden sm:table-cell">
+                  {t.kind === 'guest' ? 'Guest renewal' : t.kind === 'owner' ? 'Owner replacement' : 'Workspace renewal'}
+                </TableCell>
                 <TableCell>
                   <StatusIndicator tone={renewalTone(t.status)}>{t.status}</StatusIndicator>
                 </TableCell>
                 <TableCell className="tabular-nums">{day(t.due)}</TableCell>
                 <TableCell className="text-right">
                   <Button size="sm" onClick={() => openWithTarget(navigate, t.view, t.target)} data-testid="renewal-open">
-                    {t.status === 'Renewal Pending' ? 'Continue' : 'Renew'}
+                    {t.kind === 'owner' ? 'Nominate' : t.status === 'Renewal Pending' ? 'Continue' : 'Renew'}
                   </Button>
                 </TableCell>
               </TableRow>

@@ -1,105 +1,84 @@
 'use client'
 
 /**
- * Workspace renewal (both themes): a Business Owner recertifies a SharePoint site or Team.
+ * Workspace renewal (both themes): one page, read fresh each time.
  *
- * Guided steps, saved as they are left: an overview of the workspace and what is asked; its
- * Business Owners (each must still be valid, and the classification's minimum met; replacing one
- * is an ownership change in Manage Workspaces); who has access, with a decision on each kind of
- * access (the same review the Access Reviews sign-off asks for, read from the same scope); its
- * guests, keep or remove; its classification, confirm or ask for a change; then the sign-off.
+ * A Business Owner sees the workspace's Business Owners, then its Owners, Members and Visitors (the
+ * people in its SharePoint groups, its Microsoft 365 group and direct library permissions), each
+ * checked against the directory. Invalid people (left the organisation, or disabled) are
+ * highlighted: invalid Members and Visitors are removed as part of the renewal and can't be kept;
+ * an invalid Business Owner must be replaced first (a replacement is nominated here, recorded in
+ * RENORYS only and approved as any ownership change). Valid people are kept unless the owner
+ * chooses to remove them. Then the classification is confirmed (or a change asked for) and the
+ * renewal completed: that is the workspace's access review sign-off, which sets the next due date.
  *
- * Completing it is the access review sign-off itself (one record, one audit entry), so the next
- * due date follows the lifecycle policy for its classification. Values RENORYS can't read are
- * shown as unavailable, never as zero. Nothing is locked: locking isn't switched on.
+ * No steps, nothing saved half-way: leaving the page and coming back reads it again.
  */
 
-import { useEffect, useMemo, useState } from 'react'
-import { AlarmClock, ArrowRight, ShieldAlert } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AlarmClock, Lock, ShieldAlert, User, UserX, Users } from 'lucide-react'
 
 import {
   completeWorkspaceRenewal,
   getWorkspaceRenewal,
-  saveWorkspaceRenewal,
+  nominateOwner,
   snoozeWorkspaceRenewal,
+  type RenewalPerson,
   type WorkspaceRenewal,
 } from '@/lib/api/lifecycle'
 import { lifecycleTarget } from '@/lib/lifecycle-target'
+import { cn } from '@/lib/utils'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Textarea } from '@/components/ui/textarea'
+import { Input } from '@/components/ui/input'
 import { StatusIndicator } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
-import { ActionError, EmptyNote, Figure, GovernancePage, LoadingRows, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
-import { REVIEW_OUTCOMES, ReviewScopeFields, useReviewScope } from '@/components/shared/governance/access-reviews-page'
-import { AccessOverview } from '@/components/shared/workspace-access/access-overview'
-import { KeepRemove, StepList, day, renewalTone, selectClass, type Step } from '@/components/shared/lifecycle/common'
-
-const STEPS: Step[] = [
-  { key: 'overview', label: 'Overview', hint: 'The workspace, its figures, and what is asked of you.' },
-  { key: 'owners', label: 'Business Owners', hint: 'Confirm the owners are still right and still here.' },
-  { key: 'access', label: 'Membership and permissions', hint: 'Who has access, and a decision on each kind of access.' },
-  { key: 'guests', label: 'External users', hint: 'Keep or remove each guest.' },
-  { key: 'classification', label: 'Classification', hint: 'Confirm the classification, or ask for a change.' },
-  { key: 'submit', label: 'Confirm', hint: 'Sign off the renewal.' },
-]
+import { ActionError, EmptyNote, GovernancePage, LoadingRows, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
+import { KeepRemove, SponsorField, day, renewalTone, selectClass } from '@/components/shared/lifecycle/common'
 
 const CLASSES = ['Internal', 'Confidential', 'Strictly Confidential', 'External Limited']
 
-const unknown = <span className="text-muted-foreground">Unavailable</span>
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="truncate text-sm text-foreground">{children}</span>
+    </div>
+  )
+}
 
 export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
   const id = lifecycleTarget('workspace-renewal')
   const openWorkspace = useOpenWorkspace()
   const [data, setData] = useState<WorkspaceRenewal | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [step, setStep] = useState('overview')
-  const [guests, setGuests] = useState<Record<string, 'keep' | 'remove'>>({})
-  const [klass, setKlass] = useState<{ decision?: string; to?: string; reason?: string }>({})
-  const [outcome, setOutcome] = useState(REVIEW_OUTCOMES[0].id)
-  const [notes, setNotes] = useState('')
+  const [removed, setRemoved] = useState<Set<string>>(() => new Set())
+  const [klass, setKlass] = useState<{ decision?: 'confirmed' | 'change'; to?: string; reason?: string }>({})
   const [busy, setBusy] = useState(false)
   const [finished, setFinished] = useState<string | null>(null)
-  const scope = useReviewScope(id, setError)
 
+  const load = useCallback(
+    (signal?: AbortSignal) => {
+      if (!id) return
+      getWorkspaceRenewal(id, signal)
+        .then((r) => {
+          setData(r)
+          // Invalid people who can be removed are removed: chosen from the start, and fixed.
+          setRemoved(
+            new Set(r.people.sections.flatMap((s) => s.people.filter((p) => p.valid === false && p.removable).map((p) => p.key))),
+          )
+        })
+        .catch((cause) => !signal?.aborted && setError(errorText(cause, "Couldn't open this renewal.")))
+    },
+    [id],
+  )
   useEffect(() => {
-    if (!id) return
     const controller = new AbortController()
-    getWorkspaceRenewal(id, controller.signal)
-      .then((r) => {
-        setData(r)
-        setGuests((r.progress.guests ?? {}) as Record<string, 'keep' | 'remove'>)
-        setKlass(r.progress.classification ?? {})
-        const saved = r.progress.stage === 'invalid-owners' ? 'owners' : r.progress.stage
-        if (saved && STEPS.some((s) => s.key === saved)) setStep(saved)
-      })
-      .catch((cause) => !controller.signal.aborted && setError(errorText(cause, "Couldn't open this renewal.")))
+    load(controller.signal)
     return () => controller.abort()
-  }, [id])
-
-  const invalid = (data?.owners ?? []).filter((o) => !o.valid)
-  const tooFew = data ? data.owners.length < data.minimumOwners : false
-  const undecidedGuests = (data?.guests ?? []).filter((g) => !guests[g.key])
-  const classDecided = klass.decision === 'confirmed' || (klass.decision === 'change' && !!klass.to && (klass.reason ?? '').trim().length >= 10)
-  const clean = outcome === 'No changes needed' || outcome === 'Access removed'
-  const needsNotes = outcome !== 'No changes needed'
-  const blocked = {
-    owners: invalid.length > 0 || tooFew,
-    access: !scope.categories || scope.undecided.length > 0 || scope.unexplained.length > 0,
-    guests: undecidedGuests.length > 0,
-    classification: !classDecided,
-  }
-  const done = useMemo(() => {
-    const s = new Set<string>()
-    const at = STEPS.findIndex((x) => x.key === step)
-    STEPS.forEach((x, i) => {
-      if (i < at && !(blocked as Record<string, boolean>)[x.key]) s.add(x.key)
-    })
-    return s
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, blocked.owners, blocked.access, blocked.guests, blocked.classification])
+  }, [load])
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -112,25 +91,37 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
       setBusy(false)
     }
   }
-  const go = (next: string) =>
-    run(async () => {
-      if (data && data.canRenew) {
-        setData(await saveWorkspaceRenewal(data.workspaceId, { stage: next, guests, classification: klass as Record<string, string> }))
-      }
-      setStep(next)
-    })
+
+  const invalidOwners = (data?.owners ?? []).filter((o) => o.valid === false)
+  const tooFew = data ? data.owners.length < data.minimumOwners : false
+  const classDecided =
+    klass.decision === 'confirmed' || (klass.decision === 'change' && !!klass.to && (klass.reason ?? '').trim().length >= 10)
+  const blockers = useMemo(() => {
+    if (!data) return []
+    const out: string[] = []
+    if (invalidOwners.length) out.push(`Replace the invalid Business Owner${invalidOwners.length > 1 ? 's' : ''} first.`)
+    if (tooFew) out.push(`${data.classification} workspaces need ${data.minimumOwners} Business Owners.`)
+    if (data.people.error) out.push(data.people.error)
+    if (!classDecided) out.push('Confirm the classification, or ask for a change.')
+    return out
+  }, [data, invalidOwners.length, tooFew, classDecided])
 
   if (!id) {
     return (
       <GovernancePage title="Workspace renewal" description="Open a workspace renewal from My Tasks." testId="workspace-renewal-page">
-        <EmptyNote>No workspace is selected. <button className="text-primary underline" onClick={() => navigate('my-tasks')}>Open My Tasks</button></EmptyNote>
+        <EmptyNote>
+          No workspace is selected.{' '}
+          <button className="text-primary underline" onClick={() => navigate('my-tasks')}>
+            Open My Tasks
+          </button>
+        </EmptyNote>
       </GovernancePage>
     )
   }
   if (finished) {
     return (
       <GovernancePage title="Workspace renewed" description={data?.name ?? ''} testId="workspace-renewal-page">
-        <Alert>
+        <Alert data-testid="workspace-renewal-done">
           <AlertTitle>{finished}</AlertTitle>
           <AlertDescription>The renewal is the workspace’s access review sign-off, recorded under your name in the audit log.</AlertDescription>
         </Alert>
@@ -141,258 +132,357 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
     )
   }
 
+  const toggle = (p: RenewalPerson, v: 'keep' | 'remove') =>
+    setRemoved((prev) => {
+      const next = new Set(prev)
+      if (v === 'remove') next.add(p.key)
+      else next.delete(p.key)
+      return next
+    })
+
   return (
     <GovernancePage
       title={data ? `Renew ${data.name}` : 'Workspace renewal'}
-      description="You are a Business Owner of this workspace. Confirm who owns it, who has access, its guests and its classification."
+      description="Check who owns this workspace and who has access. Invalid people are removed as part of the renewal."
       error={!data ? error : null}
       testId="workspace-renewal-page"
+      actions={
+        data?.canRenew ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy || data.status === 'Renewal Overdue'}
+            onClick={() => run(async () => setData(await snoozeWorkspaceRenewal(data.workspaceId)))}
+            data-testid="workspace-remind-later"
+          >
+            <AlarmClock className="size-4" aria-hidden /> Remind me later
+          </Button>
+        ) : undefined
+      }
     >
-      {!data && !error && <LoadingRows rows={4} />}
+      {!data && !error && <LoadingRows rows={5} />}
       {data && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_1fr]">
-          <aside className="flex flex-col gap-3 rounded-lg border border-border/70 bg-card p-3">
-            <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-4" data-testid="workspace-renewal">
+          {!data.canRenew && (
+            <Alert>
+              <ShieldAlert />
+              <AlertTitle>Read only</AlertTitle>
+              <AlertDescription>Only the workspace’s Business Owners or reviewers renew it.</AlertDescription>
+            </Alert>
+          )}
+          {data.lock.locked && (
+            <Alert variant="destructive" data-testid="workspace-renewal-locked">
+              <Lock />
+              <AlertTitle>{data.lock.status}</AlertTitle>
+              <AlertDescription>
+                {data.lock.reasons.join('; ')}. Content and permissions are kept. {data.lock.note}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <section className="grid grid-cols-2 gap-3 rounded-lg border border-border/70 bg-card p-4 sm:grid-cols-3 lg:grid-cols-6">
+            <Fact label="Status">
               <StatusIndicator tone={renewalTone(data.status)}>{data.status}</StatusIndicator>
-              <span className="truncate text-sm font-medium" title={data.name}>{data.name}</span>
-              <span className="text-xs text-muted-foreground">
-                {data.classificationCode} · due {day(data.due)}
-              </span>
-            </div>
-            <StepList steps={STEPS} current={step} done={done} onSelect={(k) => go(k)} />
-            {step === 'overview' && data.canRenew && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy || data.status === 'Renewal Overdue'}
-                onClick={() => run(async () => setData(await snoozeWorkspaceRenewal(data.workspaceId)))}
-                data-testid="workspace-remind-later"
-              >
-                <AlarmClock className="size-4" aria-hidden /> Remind me later
-              </Button>
-            )}
-            {data.progress.snoozedUntil && <p className="text-xs text-muted-foreground">Reminders paused until {formatWhen(data.progress.snoozedUntil)}.</p>}
-          </aside>
+            </Fact>
+            <Fact label="Due">{day(data.due)}</Fact>
+            <Fact label="Classification">
+              {data.classification} ({data.classificationCode})
+            </Fact>
+            <Fact label="Type">{data.type}</Fact>
+            <Fact label="Last renewed">{data.lastRenewal ? `${day(data.lastRenewal)} · ${shortUpn(data.lastRenewedBy)}` : 'Not yet'}</Fact>
+            <Fact label="Renewal period">{data.policy.period}</Fact>
+            <p className="col-span-full text-xs text-muted-foreground">
+              {data.consequence}
+              {data.snoozedUntil ? ` Reminders paused until ${formatWhen(data.snoozedUntil)}.` : ''}
+              {data.url && (
+                <>
+                  {' '}
+                  <button type="button" className="text-primary underline" onClick={() => openWorkspace(data.workspaceId)}>
+                    Open the workspace
+                  </button>
+                </>
+              )}
+            </p>
+          </section>
 
-          <section className="flex min-w-0 flex-col gap-4 rounded-lg border border-border/70 bg-card p-4" data-testid={`workspace-renewal-${step}`}>
-            {!data.canRenew && (
-              <Alert>
-                <ShieldAlert />
-                <AlertTitle>You can look, not renew</AlertTitle>
-                <AlertDescription>Only this workspace’s Business Owners and named reviewers renew it.</AlertDescription>
-              </Alert>
-            )}
+          <OwnersSection data={data} busy={busy} run={run} onChanged={setData} />
 
-            {step === 'overview' && (
-              <>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <Figure label="Business Owners" value={data.owners.length} tone={invalid.length > 0 || tooFew ? 'danger' : undefined} hint={`${data.minimumOwners} needed`} />
-                  <Figure label="Members" value={data.members} />
-                  <Figure label="External users" value={data.externalUsers} tone={data.externalUsers > 0 ? 'warning' : undefined} />
-                  <Figure label="Visitors" value={data.visitors ?? '—'} tip="Not read yet: shown when the site's visitor group is read." />
-                </div>
-                <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-                  <Fact label="Type">{data.type}</Fact>
-                  <Fact label="Classification">{data.classification} ({data.classificationCode})</Fact>
-                  <Fact label="Division">{data.division || '—'}</Fact>
-                  <Fact label="Data location">{data.geography ?? unknown}</Fact>
-                  <Fact label="Last activity">{data.lastActivity ? formatWhen(data.lastActivity) : unknown}</Fact>
-                  <Fact label="Storage used">{data.storageUsed ?? unknown}</Fact>
-                  <Fact label="Last recertified">{data.lastRecertification ? `${formatWhen(data.lastRecertification)} by ${shortUpn(data.lastRecertifiedBy)}` : 'Not yet'}</Fact>
-                  <Fact label="Renewal period">{data.policy.period} ({data.policy.classification} policy, version {data.policy.version})</Fact>
-                  <Fact label="Technical ownership">{data.technicalOwnership}</Fact>
-                  <Fact label="Permissions last scanned">{data.scanAt ? formatWhen(data.scanAt) : 'Not scanned yet'}</Fact>
-                </dl>
-                <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-[13px] text-foreground/90">
-                  Due {day(data.due)}. {data.consequence}
-                </p>
-                <div className="flex flex-wrap justify-between gap-2 border-t border-border/70 pt-3">
-                  <Button variant="outline" onClick={() => openWorkspace(data.workspaceId)}>
-                    Open the workspace <ArrowRight className="size-4" aria-hidden />
-                  </Button>
-                  <Button onClick={() => go('owners')} disabled={busy} data-testid="workspace-start-renewal">Start renewal</Button>
-                </div>
-              </>
-            )}
-
-            {step === 'owners' && (
-              <>
-                <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {data.owners.map((o) => (
-                    <li key={o.upn} className="flex flex-col gap-1 rounded-md border border-border/70 px-3 py-2" data-testid="owner-check">
-                      <span className="text-xs text-muted-foreground">{o.role}</span>
-                      <span className="truncate text-sm font-medium" title={o.upn}>{shortUpn(o.upn)}</span>
-                      {o.valid ? <StatusIndicator tone="success">Valid</StatusIndicator> : <StatusIndicator tone="danger">{o.problem}</StatusIndicator>}
-                    </li>
-                  ))}
-                </ul>
-                {(invalid.length > 0 || tooFew) && (
-                  <Alert variant="destructive" data-testid="owners-blocked">
-                    <ShieldAlert />
-                    <AlertTitle>{invalid.length > 0 ? 'A Business Owner needs replacing' : `${data.minimumOwners} Business Owners are needed`}</AlertTitle>
-                    <AlertDescription>
-                      Ask for the change in Manage Workspaces → Ownership; it is approved before anything changes. Come back to finish the renewal once it is done.
-                    </AlertDescription>
-                  </Alert>
-                )}
-                <div className="flex flex-wrap justify-between gap-2 border-t border-border/70 pt-3">
-                  <Button variant="outline" onClick={() => go('overview')} disabled={busy}>Back</Button>
-                  <div className="flex gap-2">
-                    {(invalid.length > 0 || tooFew) && data.canManage && (
-                      <Button variant="outline" onClick={() => openWorkspace(data.workspaceId)}>Change ownership</Button>
-                    )}
-                    <Button onClick={() => go('access')} disabled={busy}>Continue</Button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {step === 'access' && (
-              <>
-                <details className="rounded-md border border-border px-3 py-2" open>
-                  <summary className="cursor-pointer text-xs font-medium text-foreground">
-                    Who has access: Business Owners, members, visitors, groups and their members
-                  </summary>
-                  <div className="mt-2">
-                    <AccessOverview workspaceId={data.workspaceId} />
-                  </div>
-                </details>
-                <ReviewScopeFields scope={scope} loading={!scope.categories} />
-                <div className="flex justify-between border-t border-border/70 pt-3">
-                  <Button variant="outline" onClick={() => go('owners')} disabled={busy}>Back</Button>
-                  <Button onClick={() => go('guests')} disabled={busy || blocked.access}>Continue</Button>
-                </div>
-              </>
-            )}
-
-            {step === 'guests' && (
-              <>
-                {data.guests.length === 0 ? (
-                  <EmptyNote>No external user was found in this workspace{data.scanAt ? '' : ' (its permissions haven’t been scanned yet)'}.</EmptyNote>
+          <section className="flex flex-col gap-3 rounded-lg border border-border/70 bg-card p-4" data-testid="renewal-people">
+            <header className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-foreground">Owners, Members and Visitors</h2>
+              {data.people.invalid > 0 && (
+                <span className="text-xs font-medium text-destructive" data-testid="renewal-invalid-count">
+                  {data.people.invalid} invalid {data.people.invalid === 1 ? 'person' : 'people'}: removed as part of the renewal
+                </span>
+              )}
+            </header>
+            {data.people.error && <ActionError message={data.people.error} />}
+            {data.people.sections.map((section) => (
+              <div key={section.key} className="flex flex-col gap-1" data-testid={`renewal-section-${section.key}`}>
+                <h3 className="text-xs font-medium text-foreground">
+                  {section.title} · {section.people.length}{' '}
+                  <span className="font-normal text-muted-foreground">({section.level})</span>
+                </h3>
+                {section.people.length === 0 ? (
+                  <p className="px-3 py-1.5 text-xs text-muted-foreground">Nobody.</p>
                 ) : (
-                  <ul className="flex flex-col gap-2">
-                    {data.guests.map((g) => (
-                      <li key={g.key} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 px-3 py-2" data-testid="workspace-guest">
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-medium">{g.name}</span>
-                          <span className="block text-xs text-muted-foreground">
-                            {g.source}
-                            {!g.removable ? ' · removal is asked of a site administrator' : ''}
-                          </span>
-                        </span>
-                        <KeepRemove value={guests[g.key]} onChange={(v) => setGuests((d) => ({ ...d, [g.key]: v }))} label={`Decision on ${g.name}`} />
-                      </li>
+                  <ul className="flex flex-col rounded-md border border-border">
+                    {section.people.map((p) => (
+                      <PersonRow
+                        key={p.key}
+                        person={p}
+                        removed={removed.has(p.key)}
+                        onDecide={(v) => toggle(p, v)}
+                        disabled={!data.canRenew || busy}
+                      />
                     ))}
                   </ul>
                 )}
-                <div className="flex justify-between border-t border-border/70 pt-3">
-                  <Button variant="outline" onClick={() => go('access')} disabled={busy}>Back</Button>
-                  <Button onClick={() => go('classification')} disabled={busy || blocked.guests}>Continue</Button>
-                </div>
-              </>
-            )}
-
-            {step === 'classification' && (
-              <>
-                <RadioGroup value={klass.decision ?? ''} onValueChange={(v) => setKlass((k) => ({ ...k, decision: v as string }))} aria-label="Classification">
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-1 py-1">
-                    <RadioGroupItem value="confirmed" className="mt-0.5" />
-                    <span className="text-sm">
-                      <span className="font-medium">{data.classification} is still right</span>
-                    </span>
-                  </label>
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-1 py-1">
-                    <RadioGroupItem value="change" className="mt-0.5" />
-                    <span className="text-sm">
-                      <span className="font-medium">It should change</span>
-                      <span className="block text-xs text-muted-foreground">The governance administrators are asked; the label isn’t changed during the renewal.</span>
-                    </span>
-                  </label>
-                </RadioGroup>
-                {klass.decision === 'change' && (
-                  <div className="flex flex-col gap-2">
-                    <select className={`${selectClass} max-w-xs`} value={klass.to ?? ''} onChange={(e) => setKlass((k) => ({ ...k, to: e.target.value }))} aria-label="New classification">
-                      <option value="">Choose a classification</option>
-                      {CLASSES.filter((c) => c !== data.classification).map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                    <Textarea value={klass.reason ?? ''} onChange={(e) => setKlass((k) => ({ ...k, reason: e.target.value }))} rows={2} maxLength={1000} aria-label="Why" placeholder="Why it should change (at least 10 characters)" />
-                  </div>
-                )}
-                <div className="flex justify-between border-t border-border/70 pt-3">
-                  <Button variant="outline" onClick={() => go('guests')} disabled={busy}>Back</Button>
-                  <Button onClick={() => go('submit')} disabled={busy || blocked.classification}>Continue</Button>
-                </div>
-              </>
-            )}
-
-            {step === 'submit' && (
-              <>
-                <ul className="flex flex-col gap-1 text-sm">
-                  <li>Business Owners: {data.owners.map((o) => shortUpn(o.upn)).join(', ')}.</li>
-                  <li>Access: {scope.changesAsked ? 'changes are needed on some kinds of access.' : 'every kind of access confirmed.'}</li>
-                  <li>
-                    External users kept {data.guests.filter((g) => guests[g.key] === 'keep').length}, removed{' '}
-                    {data.guests.filter((g) => guests[g.key] === 'remove').length}.
-                  </li>
-                  <li>Classification: {klass.decision === 'change' ? `change to ${klass.to} asked` : `${data.classification} confirmed`}.</li>
-                </ul>
-                <RadioGroup value={outcome} onValueChange={(v) => setOutcome(v as string)} aria-label="Outcome">
-                  {REVIEW_OUTCOMES.map((o) => (
-                    <label key={o.id} className="flex cursor-pointer items-start gap-2.5 rounded-md px-1 py-1">
-                      <RadioGroupItem value={o.id} className="mt-0.5" />
-                      <span className="flex flex-col">
-                        <span className="text-sm font-medium text-foreground">{o.id}</span>
-                        <span className="text-xs text-muted-foreground">{o.hint}</span>
-                      </span>
-                    </label>
+              </div>
+            ))}
+            {data.people.groups.length > 0 && (
+              <div className="flex flex-col gap-1">
+                <h3 className="text-xs font-medium text-foreground">Groups with access</h3>
+                <ul className="flex flex-col rounded-md border border-border">
+                  {data.people.groups.map((g, i) => (
+                    <li key={`${g.name}-${i}`} className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5 text-sm last:border-b-0">
+                      <Users className="size-3.5 text-muted-foreground" aria-hidden />
+                      <span className="text-foreground">{g.name}</span>
+                      <span className="text-xs text-muted-foreground">{g.note}</span>
+                      <Badge variant="secondary" className="ml-auto">{g.level}</Badge>
+                    </li>
                   ))}
-                </RadioGroup>
-                {scope.changesAsked && clean && (
-                  <p className="text-xs text-destructive">Something needs changes, so this can’t be signed off as fine. Choose Changes requested or Escalated.</p>
-                )}
-                <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={2000} aria-label="Renewal notes" placeholder={needsNotes ? 'What changed, or why is it escalated? (required)' : 'Notes (optional)'} />
-                <p className="text-xs text-muted-foreground">
-                  A clean sign-off renews the workspace for {data.policy.period}. Changes requested or Escalated records the review without renewing it.
-                </p>
-                <div className="flex justify-between border-t border-border/70 pt-3">
-                  <Button variant="outline" onClick={() => go('classification')} disabled={busy}>Back</Button>
-                  <Button
-                    disabled={!data.canRenew || busy || blocked.owners || blocked.access || blocked.guests || blocked.classification || (scope.changesAsked && clean) || (needsNotes && !notes.trim())}
-                    onClick={() =>
-                      run(async () => {
-                        const r = await completeWorkspaceRenewal(data.workspaceId, {
-                          outcome,
-                          notes: notes.trim() || null,
-                          decisions: scope.payload(),
-                          guests,
-                          classification: klass as Record<string, string>,
-                        })
-                        const until = (r as { review?: { certifiedUntil?: string } }).review?.certifiedUntil
-                        setFinished(until ? `${data.name} is renewed until ${until}.` : `${data.name}: the review is recorded (${outcome}); the renewal stays open.`)
-                      })
-                    }
-                    data-testid="workspace-renew-submit"
-                  >
-                    Sign off renewal
-                  </Button>
-                </div>
-              </>
+                </ul>
+                <p className="text-xs text-muted-foreground">Membership of groups is managed by their owners, not reviewed here.</p>
+              </div>
             )}
-            <ActionError message={data ? error : null} />
+            {data.people.truncated && (
+              <p className="text-xs text-warning-foreground">Only the first 500 people are listed. Remove access in Manage Workspaces for the rest.</p>
+            )}
           </section>
+
+          <section className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4" data-testid="renewal-classification">
+            <h2 className="text-sm font-semibold text-foreground">Classification</h2>
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="classification"
+                  checked={klass.decision === 'confirmed'}
+                  onChange={() => setKlass({ decision: 'confirmed' })}
+                  disabled={!data.canRenew}
+                  data-testid="classification-confirm"
+                />
+                {data.classification} is still right
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="classification"
+                  checked={klass.decision === 'change'}
+                  onChange={() => setKlass({ decision: 'change', to: '', reason: '' })}
+                  disabled={!data.canRenew}
+                  data-testid="classification-change"
+                />
+                Ask for a change
+              </label>
+            </div>
+            {klass.decision === 'change' && (
+              <div className="flex flex-wrap gap-2">
+                <select
+                  className={selectClass}
+                  value={klass.to ?? ''}
+                  onChange={(e) => setKlass({ ...klass, to: e.target.value })}
+                  aria-label="New classification"
+                >
+                  <option value="">Choose…</option>
+                  {CLASSES.filter((c) => c !== data.classification).map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+                <Input
+                  className="min-w-[16rem] flex-1"
+                  placeholder="Why (at least 10 characters)"
+                  value={klass.reason ?? ''}
+                  onChange={(e) => setKlass({ ...klass, reason: e.target.value })}
+                  aria-label="Why the classification should change"
+                />
+                <p className="w-full text-xs text-muted-foreground">RENORYS doesn’t change labels here: the administrators are asked.</p>
+              </div>
+            )}
+          </section>
+
+          {data.reviewExceptions.length > 0 && (
+            <p className="text-xs text-muted-foreground" data-testid="renewal-exceptions">
+              Completing the renewal also acknowledges what RENORYS can’t show:{' '}
+              {data.reviewExceptions.map((x) => `${x.label} (${x.reason})`).join('; ')}
+            </p>
+          )}
+
+          {data.canRenew && (
+            <footer className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4">
+              {blockers.length > 0 && (
+                <ul className="list-disc pl-5 text-xs text-muted-foreground" data-testid="renewal-blockers">
+                  {blockers.map((b) => (
+                    <li key={b}>{b}</li>
+                  ))}
+                </ul>
+              )}
+              <ActionError message={error} />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  disabled={busy || blockers.length > 0}
+                  onClick={() =>
+                    run(async () => {
+                      const out = await completeWorkspaceRenewal(data.workspaceId, {
+                        remove: [...removed],
+                        classification: klass as { decision: string },
+                      })
+                      setFinished(
+                        `Renewed${out.renewal.removed.length ? `; removed ${out.renewal.removed.length}` : ''}. Next renewal ${day(out.renewal.nextDue)}.`,
+                      )
+                    })
+                  }
+                  data-testid="workspace-renew-submit"
+                >
+                  Complete renewal
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  {removed.size ? `${removed.size} to be removed.` : 'Nobody to be removed.'}
+                </span>
+              </div>
+            </footer>
+          )}
         </div>
       )}
     </GovernancePage>
   )
 }
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+function PersonRow({
+  person: p,
+  removed,
+  onDecide,
+  disabled,
+}: {
+  person: RenewalPerson
+  removed: boolean
+  onDecide: (v: 'keep' | 'remove') => void
+  disabled: boolean
+}) {
+  const invalid = p.valid === false
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="break-words text-foreground [overflow-wrap:anywhere]">{children}</dd>
-    </div>
+    <li
+      className={cn('flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5 text-sm last:border-b-0', invalid && 'bg-destructive/5')}
+      data-testid="renewal-person"
+      data-invalid={invalid ? 'true' : undefined}
+    >
+      {invalid ? <UserX className="size-3.5 text-destructive" aria-hidden /> : <User className="size-3.5 text-muted-foreground" aria-hidden />}
+      <span className="text-foreground">{p.name}</span>
+      <span className="truncate text-xs text-muted-foreground">{p.email ?? ''}</span>
+      {p.guest && <Badge variant="outline">Guest</Badge>}
+      {invalid && (
+        <Badge variant="destructive" data-testid="renewal-person-invalid">
+          {p.problem}
+        </Badge>
+      )}
+      <span className="hidden text-xs text-muted-foreground md:inline">{p.source}</span>
+      <span className="ml-auto">
+        {p.removable ? (
+          invalid ? (
+            <span className="text-xs font-medium text-destructive">Removed at renewal</span>
+          ) : (
+            <KeepRemove value={removed ? 'remove' : 'keep'} onChange={onDecide} label={`Keep or remove ${p.name}`} disabled={disabled} />
+          )
+        ) : (
+          <span className="text-xs text-muted-foreground">{p.notRemovable}</span>
+        )}
+      </span>
+    </li>
+  )
+}
+
+function OwnersSection({
+  data,
+  busy,
+  run,
+  onChanged,
+}: {
+  data: WorkspaceRenewal
+  busy: boolean
+  run: (fn: () => Promise<void>) => Promise<void>
+  onChanged: (d: WorkspaceRenewal) => void
+}) {
+  const [choosing, setChoosing] = useState<string | null>(null)
+  const [who, setWho] = useState('')
+  const [why, setWhy] = useState('')
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4" data-testid="renewal-owners">
+      <h2 className="text-sm font-semibold text-foreground">
+        Business Owners{' '}
+        <span className="font-normal text-muted-foreground">({data.minimumOwners} needed; accountable in RENORYS)</span>
+      </h2>
+      <ul className="flex flex-col rounded-md border border-border">
+        {data.owners.map((o) => {
+          const invalid = o.valid === false
+          return (
+            <li
+              key={o.upn}
+              className={cn('flex flex-col gap-2 border-b border-border px-3 py-2 text-sm last:border-b-0', invalid && 'bg-destructive/5')}
+              data-testid="owner-check"
+              data-invalid={invalid ? 'true' : undefined}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {invalid ? <UserX className="size-3.5 text-destructive" aria-hidden /> : <User className="size-3.5 text-muted-foreground" aria-hidden />}
+                <span className="text-foreground">{o.upn}</span>
+                <Badge variant="secondary">{o.position}</Badge>
+                {invalid && <Badge variant="destructive">{o.problem}</Badge>}
+                {o.valid === null && <span className="text-xs text-muted-foreground">Couldn’t be checked just now</span>}
+                {invalid && o.replacement && (
+                  <span className="ml-auto text-xs text-muted-foreground" data-testid="owner-replacement-pending">
+                    Replacement asked: {shortUpn(o.replacement.subject)} ({o.replacement.status})
+                  </span>
+                )}
+                {invalid && !o.replacement && data.canManage && choosing !== o.upn && (
+                  <Button size="xs" variant="outline" className="ml-auto" onClick={() => setChoosing(o.upn)} data-testid="owner-replace-open">
+                    Nominate a replacement
+                  </Button>
+                )}
+              </div>
+              {choosing === o.upn && (
+                <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/20 p-2">
+                  <SponsorField label="New Business Owner" value={who} onChange={setWho} testId="owner-replace-person" />
+                  <Input placeholder="Why (optional)" value={why} onChange={(e) => setWhy(e.target.value)} aria-label="Why" />
+                  <p className="text-xs text-muted-foreground">
+                    Recorded in RENORYS only: it doesn’t make them a SharePoint or Microsoft 365 group owner. Approved like any
+                    ownership change.
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      disabled={busy || !who}
+                      onClick={() =>
+                        run(async () => {
+                          onChanged(await nominateOwner(data.workspaceId, o.upn, who, why))
+                          setChoosing(null)
+                          setWho('')
+                          setWhy('')
+                        })
+                      }
+                      data-testid="owner-replace-submit"
+                    >
+                      Ask for the replacement
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setChoosing(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }

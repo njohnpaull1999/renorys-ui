@@ -7,8 +7,9 @@
  * changed. Each schedule's timeline is previewed before saving.
  *
  * The workspace periods are the same values as "Certify … workspaces every" above (either place
- * changes both). Locking a workspace or disabling a guest isn't offered: overdue renewals are
- * recorded and escalated only, until that is approved.
+ * changes both). At the deadline a workspace can be locked (NoAccess or ReadOnly; permissions are
+ * kept) and a guest disabled (never deleted). Whether those are carried out in Microsoft 365 is a
+ * separate switch, off by default: while it is off they are recorded as pending only.
  */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -69,7 +70,27 @@ const FIELDS: { key: keyof Schedule; label: string; tip: string }[] = [
   { key: 'grace', label: 'Escalate after due', tip: 'How long after the due date it is escalated to the administrators. 0: on the due date.' },
 ]
 
-function ScheduleRow({ name, schedule, onChange, disabled, timeline }: { name: string; schedule: Schedule; onChange: (s: Schedule) => void; disabled: boolean; timeline?: string[] }) {
+const ACTION_TEXT: Record<string, string> = {
+  record: 'Mark overdue and escalate',
+  lock: 'Lock the workspace (permissions kept)',
+  disable: 'Disable the guest account (never deleted)',
+}
+
+function ScheduleRow({
+  name,
+  schedule,
+  onChange,
+  disabled,
+  timeline,
+  actions,
+}: {
+  name: string
+  schedule: Schedule
+  onChange: (s: Schedule) => void
+  disabled: boolean
+  timeline?: string[]
+  actions: string[]
+}) {
   return (
     <div className="flex flex-col gap-2 border-t border-border/70 px-4 py-3 first:border-t-0" data-testid={`policy-${(CODES[name] ?? name).toLowerCase()}`}>
       <span className="text-sm font-medium text-foreground">
@@ -101,10 +122,41 @@ function ScheduleRow({ name, schedule, onChange, disabled, timeline }: { name: s
             onChange={(e) => onChange({ ...schedule, notices: Math.max(1, Math.min(10, Number(e.target.value))) })}
           />
         </label>
-        <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          If not renewed
-          <span className="text-foreground">Marked overdue and escalated</span>
-        </span>
+        <label className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          At the deadline
+          <select
+            className={small}
+            value={schedule.action}
+            disabled={disabled}
+            aria-label={`${name} action at the deadline`}
+            onChange={(e) => onChange({ ...schedule, action: e.target.value })}
+            data-testid="policy-action"
+          >
+            {actions.map((a) => (
+              <option key={a} value={a}>{ACTION_TEXT[a]}</option>
+            ))}
+          </select>
+        </label>
+        {schedule.action === 'lock' && (
+          <label className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1">
+              Lock as
+              <InfoTip label="About the lock">
+                NoAccess: nobody can open the site. ReadOnly: it can be read, not changed. Either way groups, members, sharing links and content are untouched, and unlocking restores access as it was.
+              </InfoTip>
+            </span>
+            <select
+              className={small}
+              value={schedule.lockMode ?? 'NoAccess'}
+              disabled={disabled}
+              aria-label={`${name} lock as`}
+              onChange={(e) => onChange({ ...schedule, lockMode: e.target.value as 'NoAccess' | 'ReadOnly' })}
+            >
+              <option value="NoAccess">NoAccess</option>
+              <option value="ReadOnly">ReadOnly</option>
+            </select>
+          </label>
+        )}
       </div>
       {timeline && (
         <p className="text-xs text-muted-foreground" data-testid="policy-timeline">
@@ -199,6 +251,7 @@ export function LifecyclePolicySection() {
                 schedule={draft.workspace[name]}
                 disabled={!can || busy}
                 timeline={timelines?.[name]}
+                actions={['record', 'lock']}
                 onChange={(s) => setDraft({ ...draft, workspace: { ...draft.workspace, [name]: s } })}
               />
             ))}
@@ -210,20 +263,13 @@ export function LifecyclePolicySection() {
               schedule={draft.guest}
               disabled={!can || busy}
               timeline={timelines?.Guests}
+              actions={['record', 'disable']}
               onChange={(s) => setDraft({ ...draft, guest: { ...draft.guest, ...s } })}
             />
             <div className="grid grid-cols-1 gap-x-6 gap-y-2 border-t border-border/70 px-4 py-3 text-xs text-muted-foreground md:grid-cols-2">
-              <label className="flex items-center justify-between gap-2">
-                Secondary sponsor required
-                <Switch checked={draft.guest.secondSponsorRequired} disabled={!can || busy} onCheckedChange={(v: boolean) => setDraft({ ...draft, guest: { ...draft.guest, secondSponsorRequired: v } })} aria-label="Secondary sponsor required" />
-              </label>
-              <label className="flex items-center justify-between gap-2">
-                Approval
-                <select className={small} value={draft.guest.approval} disabled={!can || busy} onChange={(e) => setDraft({ ...draft, guest: { ...draft.guest, approval: e.target.value as 'sponsor' | 'sponsor-and-approver' } })} aria-label="Guest approval">
-                  <option value="sponsor">Sponsors only</option>
-                  <option value="sponsor-and-approver">Sponsors, then a guest approver</option>
-                </select>
-              </label>
+              <p className="md:col-span-2">
+                Every guest has a Primary and a Secondary sponsor, and a request is approved by a sponsor who isn’t the requester.
+              </p>
               <label className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1">
                   Send invitations
@@ -248,6 +294,41 @@ export function LifecyclePolicySection() {
               <label className="flex flex-col gap-1">
                 Escalate overdue workspace renewals to (empty: governance administrators)
                 <Input className="h-8 text-xs" defaultValue={draft.workspaceEscalation.join(', ')} disabled={!can || busy} onBlur={(e) => setDraft({ ...draft, workspaceEscalation: list(e.target.value) })} aria-label="Workspace escalation" />
+              </label>
+            </div>
+          </div>
+          <div className="flex flex-col border-t border-border/70" data-testid="policy-enforcement">
+            <span className="px-4 pt-2.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Carrying out in Microsoft 365</span>
+            <div className="grid grid-cols-1 gap-x-6 gap-y-2 px-4 py-3 text-xs text-muted-foreground md:grid-cols-2">
+              <label className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1">
+                  Lock workspaces in SharePoint
+                  <InfoTip label="About locking in SharePoint">
+                    Off: a lock is recorded in RENORYS and reported, and nothing changes in SharePoint (“Lock pending”). On: the site’s lock state is set. Not yet proven on this tenant: try it on a disposable site first.
+                  </InfoTip>
+                </span>
+                <Switch
+                  checked={draft.enforcement.workspaceLock}
+                  disabled={!can || busy}
+                  onCheckedChange={(v: boolean) => setDraft({ ...draft, enforcement: { ...draft.enforcement, workspaceLock: v } })}
+                  aria-label="Lock workspaces in SharePoint"
+                  data-testid="policy-enforce-lock"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1">
+                  Disable guest accounts in Entra ID
+                  <InfoTip label="About disabling guests">
+                    Off: a disablement is recorded and reported (“Disable pending”). On: the account is disabled; it needs the User.EnableDisableAccount.All permission, which isn’t granted yet.
+                  </InfoTip>
+                </span>
+                <Switch
+                  checked={draft.enforcement.guestDisable}
+                  disabled={!can || busy}
+                  onCheckedChange={(v: boolean) => setDraft({ ...draft, enforcement: { ...draft.enforcement, guestDisable: v } })}
+                  aria-label="Disable guest accounts in Entra ID"
+                  data-testid="policy-enforce-disable"
+                />
               </label>
             </div>
           </div>

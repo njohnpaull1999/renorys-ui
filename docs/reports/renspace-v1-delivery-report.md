@@ -1021,6 +1021,39 @@ Not covered: sending invitations; disabling or deleting guests; locking workspac
 runs only while UAT is awake at minimum replicas 0 (gate G4); keep or remove decisions in the membership step are not saved if the
 renewal is left and resumed later; guest-to-workspace links come from RENORYS workspace membership only.
 
+### P6.23 Corrections: sponsors, simple renewal, owner validity, oversight (19 December 2026)
+
+The product owner's corrections to P6.22, applied in UAT. Where this section differs from P6.22, this section is
+the current statement.
+
+| Area | Correction | What was built |
+|---|---|---|
+| Guest creation | Requester proposed as Primary sponsor; both sponsors mandatory; the requester may be one of them; no delegated approvers; no guest review through dynamic groups | The form proposes the signed-in person as Primary sponsor (changeable); a Secondary sponsor is always required (the policy switch is retired); one "Sponsor approval" stage decided by the sponsors other than the requester, with an administrator exception only when there is no other sponsor. Nothing reads dynamic group membership for guests |
+| Workspace renewal | One simple page; invalid people highlighted; invalid direct Members and Visitors removed; valid ones kept or removed; invalid Business Owners replaced first; no review stages or save-and-resume | One page with the Business Owners and their validity, then Owners, Members and Visitors from the existing Members view (SharePoint groups expanded; the System Account hidden, as in the Members view), then the classification. Invalid rows read "Removed at renewal"; Complete is unavailable while a Business Owner is invalid, the minimum number of owners is not met or the classification is not decided. Completion removes the chosen and the invalid people through the existing access and group services and signs off the access review |
+| Business Owner validity | Continuous, independent of renewal | A daily check (`OWNER_CHECK_HOURS`, default 24) in the lifecycle pass. One owner invalid: the valid owner is notified and gets an "Owner replacement" task. Both invalid: Service Administrators are notified, the workspace reads "No valid Business Owners" and is locked (reason "owners"); content and permissions are kept. Access is restored when a valid owner is recorded and no renewal requirement is outstanding. RENORYS never makes a Business Owner a SharePoint or Microsoft 365 group owner from these flows |
+| Service Administrator portal | Administration → Workspace Renewal & Ownership | Built on the existing inventory and governance components (no second inventory). Every governed workspace with name and URL, type and division, label and classification, external sharing, Primary and Secondary Business Owners, owner validity, last and next renewal, renewal status, invalid user count and lock status and reasons. Counters and filters: upcoming, overdue, invalid owners, no valid owners, locked. Actions with a reason, audited: check owners now, escalate, replace an invalid owner (record-only), lock, unlock |
+| Guest disabling | Disable and re-enable | Administrators (and the guest policy's deadline action) disable a guest; re-enabling is refused while the renewal is overdue. Through Microsoft Graph only when the Enforcement switch is on and the permission is held |
+| Policies | Configurable deadline action | Each workspace schedule: record, or lock (NoAccess or ReadOnly); Guests: record or disable. A new Enforcement section with two switches, both off |
+
+**Enforcement.** Locking uses the SharePoint site lock state (NoAccess or ReadOnly), which keeps content and
+permissions; it is unproven in this tenant (gate G7). Disabling uses `accountEnabled` in Microsoft Graph, which
+needs User.EnableDisableAccount.All (not held; gate G6). Both switches are off: a lock or disablement is recorded
+as "pending" and escalated, and nothing changes in Microsoft 365.
+
+**Owner replacements.** Replacements made from the renewal page or the oversight page are recorded in RENORYS
+only. The existing ownership change flow (Manage Workspaces) still grants native ownership under UAT's native
+ownership model; whether it should also become record-only is a decision for the product owner.
+
+No migration, no new consent or permission, no production change, no change to the existing Cloud Aventa
+assignments. The new Administration entry was requested; the Guest Users sidebar entry is still proposed, not added.
+
+Tests: `test_guest_lifecycle.py` (sponsors, guest disable and re-enable, owner validity and lock, single-page
+renewal, the synthetic 12,000-workspace estate including the owner check); `guest-lifecycle.spec.ts` (four
+journeys in each theme, including the oversight page). Full suites: API 1486 passed, 36 skipped;
+browser 100 passed, 2 skipped.
+
+UAT: UAT_PLACEHOLDER Signed-in UAT checks: pending (checklist section 24).
+
 ## Part 5: final targeted UAT refinements (9 December 2026)
 
 This section reports the "Workspaces V1: Final Targeted UAT Refinements" instruction (saved verbatim as Part 5

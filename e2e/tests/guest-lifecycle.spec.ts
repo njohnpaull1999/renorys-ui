@@ -7,9 +7,13 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  * - A requester asks for two guests on one request, with shared sponsors; each row is checked;
  *   a sponsor approves from My Tasks and the remaining stage is approved; the guests are recorded
  *   (invitations are off, so "not sent") and listed for their sponsors with both sponsors.
+ *   The requester is proposed as Primary sponsor and changes it.
  * - A sponsor renews a guest through the guided steps.
- * - A Business Owner works through a workspace renewal from My Tasks up to the sign-off, which
- *   is left unsent so no review record is left behind.
+ * - A Business Owner opens a workspace renewal from My Tasks: one page with the Business Owners,
+ *   the Members and Visitors and the classification, up to completion, which is left unsent so no
+ *   review record is left behind.
+ * - A Service Administrator opens Administration → Workspace Renewal & Ownership: the counters,
+ *   the filters and a workspace's actions (nothing is changed).
  * - A governance administrator changes a schedule, sees its timeline, saves with a reason and
  *   puts it back.
  *
@@ -68,6 +72,8 @@ for (const theme of ['modern', 'classic'] as const) {
       await page.getByTestId('renspace-ask-guest').click()
       const form = page.getByTestId('guest-request-page')
       await expect(form).toBeVisible()
+      // The requester is proposed as Primary sponsor; both sponsors are required.
+      await expect(form.getByTestId('shared-primary').getByLabel('Primary sponsor')).toHaveAttribute('placeholder', ELEANOR)
       await form.getByTestId('shared-primary').getByLabel('Primary sponsor').fill('James')
       await page.getByRole('option', { name: /James Whitfield/ }).click()
       await form.getByTestId('shared-secondary').getByLabel('Secondary sponsor').fill('Priya')
@@ -157,7 +163,7 @@ for (const theme of ['modern', 'classic'] as const) {
       await page.screenshot({ path: `${SHOTS}/${theme}-guest-renewed.png` })
     })
 
-    test('a Business Owner works through a workspace renewal from My Tasks', async ({ page }) => {
+    test('a Business Owner renews a workspace on one page from My Tasks', async ({ page }) => {
       await openAs(page, ELEANOR, theme, 'my-tasks')
       await page.getByRole('tab', { name: /Access Reviews/ }).click()
       const tasks = page.getByTestId('renewal-tasks')
@@ -166,35 +172,60 @@ for (const theme of ['modern', 'classic'] as const) {
       await tasks.locator('[data-kind="workspace"]').first().getByTestId('renewal-open').click()
 
       const p = page.getByTestId('workspace-renewal-page')
-      // A renewal opens where it was left (saved progress); start again from the overview.
-      await p.getByTestId('renewal-steps').getByRole('button', { name: /Overview/ }).click()
-      await expect(p.getByTestId('workspace-renewal-overview')).toContainText("Locking isn't switched on")
-      await page.screenshot({ path: `${SHOTS}/${theme}-workspace-renewal-overview.png`, fullPage: true })
-      await p.getByTestId('workspace-start-renewal').click()
-      await expect(p.getByTestId('owner-check').first()).toBeVisible()
-      await p.getByRole('button', { name: 'Continue' }).click()
-
-      // Membership and permissions: the same decisions as the Access Reviews sign-off.
-      const scope = p.getByTestId('review-scope')
-      await expect(scope.getByTestId('review-category').first()).toBeVisible()
-      for (const c of await scope.getByTestId('review-category').all()) {
-        const option = c.getByText(/Confirmed correct|Acknowledge exception/).first()
-        if (await option.count()) await option.click()
+      // Business Owners with their validity, then the Owners, Members and Visitors, then the classification.
+      await expect(p.getByTestId('renewal-owners').getByTestId('owner-check').first()).toBeVisible()
+      await expect(p.getByTestId('renewal-people')).toBeVisible()
+      await expect(p.getByTestId('renewal-section-owners')).toBeVisible()
+      // Invalid people are never offered "Keep": they are removed as part of the renewal.
+      for (const row of await p.locator('[data-testid="renewal-person"][data-invalid="true"]').all()) {
+        await expect(row.getByTestId('renewal-person-invalid')).toBeVisible()
+        await expect(row.getByTestId('decision-keep')).toHaveCount(0)
       }
-      await page.screenshot({ path: `${SHOTS}/${theme}-workspace-renewal-access.png`, fullPage: true })
-      await p.getByRole('button', { name: 'Continue' }).click()
+      await page.screenshot({ path: `${SHOTS}/${theme}-workspace-renewal.png`, fullPage: true })
 
-      for (const g of await p.getByTestId('workspace-guest').all()) await g.getByTestId('decision-keep').click()
-      await p.getByRole('button', { name: 'Continue' }).click()
-      await p.getByText(/is still right/).click()
-      await p.getByRole('button', { name: 'Continue' }).click()
+      const submit = p.getByTestId('workspace-renew-submit')
+      if (await submit.count()) {
+        await expect(submit).toBeDisabled() // no classification decision yet
+        await p.getByTestId('classification-confirm').click()
+        // An invalid Business Owner must be replaced first; otherwise it is ready to complete.
+        const invalidOwner = (await p.locator('[data-testid="owner-check"][data-invalid="true"]').count()) > 0
+        if (invalidOwner) await expect(p.getByTestId('renewal-blockers')).toContainText('Replace the invalid Business Owner')
+        if (await p.getByTestId('renewal-blockers').count()) await expect(p.getByTestId('renewal-blockers')).not.toContainText('Confirm the classification')
+        else await expect(submit).toBeEnabled()
+        await page.screenshot({ path: `${SHOTS}/${theme}-workspace-renewal-ready.png`, fullPage: true })
+      }
+      // Not completed here: completion is a lasting review record that other suites read; it is
+      // covered by the API tests (test_guest_lifecycle.py).
+    })
 
-      await p.getByText('Escalated', { exact: true }).click()
-      await p.getByLabel('Renewal notes').fill('End-to-end test: recorded without renewing.')
-      await page.screenshot({ path: `${SHOTS}/${theme}-workspace-renewal-confirm.png`, fullPage: true })
-      // Ready to sign off. It isn't sent here: a sign-off is a lasting review record that other suites
-      // read; signing off is covered by the API tests (test_guest_lifecycle.py).
-      await expect(p.getByTestId('workspace-renew-submit')).toBeEnabled()
+    test('a Service Administrator reviews workspace renewal and ownership', async ({ page }) => {
+      await openAs(page, GOV, theme, 'workspace-oversight')
+      const p = page.getByTestId('workspace-oversight-page')
+      await expect(p.getByTestId('oversight-figures')).toBeVisible()
+      await expect(p.getByTestId('oversight-table')).toBeVisible()
+      await expect(p.getByTestId('oversight-enforcement')).toContainText('RENORYS only')
+      await page.screenshot({ path: `${SHOTS}/${theme}-workspace-oversight.png`, fullPage: true })
+      for (const name of [/Upcoming renewals/, /Overdue/, /Invalid owners/, /No valid owners/, /Locked/, /^All/]) {
+        await p.getByRole('tab', { name }).click()
+        await expect(p.getByTestId('oversight-table')).toBeVisible()
+      }
+      const row = p.getByTestId('oversight-row').first()
+      if (await row.count()) {
+        await row.click()
+        const d = page.getByTestId('oversight-details')
+        await expect(d.getByTestId('oversight-check')).toBeVisible()
+        await expect(d.getByTestId('oversight-escalate')).toBeVisible()
+        await expect(d.getByTestId('oversight-lock').or(d.getByTestId('oversight-unlock'))).toBeVisible()
+        // A lock needs a reason of at least 20 characters; cancelled, so nothing changes.
+        if (await d.getByTestId('oversight-lock').count()) {
+          await d.getByTestId('oversight-lock').click()
+          await d.getByLabel('Reason').fill('too short')
+          await expect(d.getByTestId('oversight-submit')).toBeDisabled()
+          await d.getByRole('button', { name: 'Cancel' }).click()
+        }
+        await page.screenshot({ path: `${SHOTS}/${theme}-workspace-oversight-details.png` })
+        await page.keyboard.press('Escape')
+      }
     })
 
     test('a governance administrator changes a schedule with a reason and sees its timeline', async ({ page, request }) => {

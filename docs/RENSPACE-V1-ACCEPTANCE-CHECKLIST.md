@@ -374,6 +374,29 @@ and access removal are not built: an overdue renewal is recorded and escalated o
 | 23.12 | Administrator | Governance Settings → Lifecycle policies | INT, CONF, SCONF, EXT and Guests each have period, first-notice lead time, notice count and interval, overdue interval and grace; an impossible combination (lead time longer than the period) is refused with a reason; the timeline preview matches the values; saving needs a reason and is listed in the history |
 | 23.13 | Any | Repeat 23.1, 23.6, 23.8 and 23.10 in Classic | The same |
 
+## 24. Corrections: sponsors, simple renewal, owner validity, oversight (19 December)
+
+Carrying out locks in SharePoint and disabling guests in Entra ID are both **switched off** in the lifecycle
+policy (Enforcement). While off, a lock or a disablement is recorded in RENORYS and reads "pending"; nothing
+changes in Microsoft 365. Owner replacements made from the renewal page or the oversight page are recorded in
+RENORYS only: they do not make the person a SharePoint or Microsoft 365 group owner. Section 23 still applies
+except where this section replaces it (23.3, 23.4, 23.8 progress, 23.10 and 23.11).
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 24.1 | Any user | Ask for a guest | You are proposed as Primary sponsor and can choose someone else; the Secondary sponsor is required; you may be one of the two sponsors but not both |
+| 24.2 | The other sponsor | My Tasks → Approvals → approve | One "Sponsor approval" stage, decided by the sponsors other than the requester; no delegate stage. If you are both the requester and the only other sponsor is missing, an administrator decides with a reason |
+| 24.3 | Business Owner | A workspace due for renewal → Open | One page: Business Owners with their validity, then Owners, Members and Visitors as in the Members view, then the classification. Invalid, disabled or departed people are highlighted and read "Removed at renewal"; valid people can be kept or removed. No steps and no save-and-resume |
+| 24.4 | Business Owner | A renewal where a Business Owner is invalid | "Complete renewal" is unavailable until the owner is replaced; "Nominate a replacement" records the new owner (RENORYS only) |
+| 24.5 | Business Owner | Complete a renewal with invalid members | The invalid direct members and visitors are removed; the next due date follows the classification's period |
+| 24.6 | Remaining valid owner | One Business Owner becomes invalid (disabled or deleted in Entra ID) | Within a day the valid owner is notified and has an "Owner replacement" task in My Tasks → Access Reviews; the workspace reads "An owner is invalid" in the oversight page |
+| 24.7 | Service Administrator | Both Business Owners become invalid | Administrators are notified; the workspace reads "No valid Business Owners" and "Lock pending" (enforcement off) |
+| 24.8 | Service Administrator | Administration → Workspace Renewal & Ownership | Counters and filters: upcoming, overdue, invalid owners, no valid owners, locked; columns as specified; search; paging |
+| 24.9 | Service Administrator | Open a workspace → Check owners now; Escalate; Replace an invalid owner; Lock; Unlock | Each needs a reason (lock, unlock and replacement: 20 characters or more) and is audited; unlock is refused while there are no valid owners or the renewal is overdue |
+| 24.10 | Service Administrator | Guest Users → a guest → Disable account, then Re-enable | Recorded as "disable pending" (enforcement off); re-enable is refused while the guest's renewal is overdue |
+| 24.11 | Administrator | Governance Settings → Lifecycle policies | Each schedule has an action at the deadline (record, or lock with a lock mode; for guests record or disable); Enforcement shows both switches off |
+| 24.12 | Any | Repeat 24.1, 24.3 and 24.8 in Classic | The same |
+
 ## What this acceptance does not cover
 
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated

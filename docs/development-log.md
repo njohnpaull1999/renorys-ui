@@ -279,6 +279,45 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Corrections: sponsors, simple workspace renewal, continuous owner validity, Workspace Renewal & Ownership (UAT)
+
+**What.**
+- Guest creation: the requester is proposed as Primary sponsor; a Secondary sponsor is always required (the
+  `secondSponsorRequired` and `approval` policy keys are retired and stripped from stored policies); one
+  "Sponsor approval" stage (`_route` in `guest_lifecycle_service.py`).
+- Workspace renewal (`workspace_renewal_service.py`, `workspace-renewal-page.tsx`) rewritten as one page with
+  no stages or saved progress: Business Owners with validity, people from the Members view (`members_view`,
+  site groups expanded, System Account hidden), classification; invalid people must be removed; invalid
+  Business Owners block completion; owner nomination is a record-only `OWNER_REPLACE`.
+- New `owner_validity_service.py` (daily check in the lifecycle pass, notices, tasks, escalation, lock reason
+  "owners"), `workspace_lock_service.py` (lock reasons owners, renewal and manual; unlocked only when none
+  remain), `providers/site_lock.py` (SharePoint site lock state through the tenant admin endpoint),
+  `workspace_oversight_service.py` and the `/workspace-oversight` routes, Administration → Workspace Renewal &
+  Ownership (`workspace-oversight-page.tsx`, both nav configs, `ADMIN_PAGES`).
+- Guest disable and re-enable (`guest_lifecycle_service.disable`/`enable`, `GraphGuestDirectory.set_enabled`).
+- Lifecycle policy: deadline action per schedule (workspaces record or lock with a lock mode; guests record or
+  disable) and an `enforcement` section (`workspaceLock`, `guestDisable`, both false by default).
+- `workspace_change_service.submit(record_only=...)` and `remediate_owner` for record-only owner changes.
+
+**Why.** The product owner's corrections to the previous delivery: simpler guest sponsorship, a simple
+renewal, continuous ownership validation independent of renewal, and a central administrator view.
+
+**Alternatives rejected.**
+- *Locking by removing permissions:* the requirement is to keep content and permissions; the SharePoint site
+  lock state does that and is reversible.
+- *Carrying out locks and disablement straight away:* site locking is unproven in this tenant (G7) and
+  disabling needs User.EnableDisableAccount.All (not held, G6); both sit behind switches that are off.
+- *Granting native ownership to replacement owners:* the instruction is not to assign SharePoint or Microsoft
+  365 group ownership to Business Owners automatically; the new flows are record-only. The existing ownership
+  change flow is unchanged and raised as a question.
+- *Paths under `/admin/...`:* that prefix belongs to the operator router; the routes are `/workspace-oversight`.
+- *A separate inventory for the portal:* the view reads the existing workspace records, review history, owner
+  validity and lock records.
+
+**Follow-ups.** Approval to switch on locking and to prove it on a disposable site (G7); User.EnableDisableAccount.All
+and the disable switch (G6); whether the existing ownership change flow should become record-only; the
+sidebar Guest Users entry; the duplicate "Certify … every" rows; scheduler availability (G4).
+
 ### 2026-12-19 · Guest User Creation, Management and Renewal; Workspace Renewal and Recertification (UAT)
 
 **What.**
@@ -8066,6 +8105,29 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Corrections to guest sponsorship, workspace renewal, owner validity and the administrator view (implementation, tests, UAT image deployment)
+
+**Prompt:** apply corrections: requester as default Primary sponsor, both sponsors mandatory, no delegated
+approvers, no guest review through dynamic groups; a simple single-page workspace renewal (invalid members and
+visitors removed, invalid Business Owners replaced first, no save-and-resume); continuous Business Owner
+validation with notices, tasks, escalation and a lock that keeps content and permissions; a central Workspace
+Renewal and Ownership view under Administration; continue in UAT without waiting for manual testing; no
+production deployment.
+
+- **Code:** the files in the Decisions entry of the same date.
+- **Test fix:** `test_notifications_follow_module_entitlements` failed intermittently because each test client
+  start-up runs the tenant sync, which can send certification reminders into the test's notification store;
+  it now asserts that the expected notices are present rather than the exact list.
+- **Checks:** `tsc` clean; API `pytest` 1486 passed, 36 skipped; ruff on the changed files: only
+  B008, N815 and N818 (used throughout the codebase) and one pre-existing C416; Playwright full suite 100
+  passed, 2 skipped, both themes. The oversight table was narrowed after a screenshot showed its right-hand
+  columns cut off at 1280 px.
+- **Docs:** checklist section 24, register row 41, delivery report P6.23.
+- **Commit and UAT deployment:** DEPLOY_PLACEHOLDER
+- **Not done:** no lock or disablement carried out in Microsoft 365 (both switches off), no Graph write, no
+  consent or permission, no setting or secret read or changed, no change to Cloud Aventa assignments, no
+  production change, no push or merge.
+
 ### 2026-12-19 · Guest User Creation, Management and Renewal; Workspace Renewal and Recertification (implementation, tests, UAT image deployment)
 
 **Prompt:** audit Guest User Creation and Registration; implement in UAT, in order, Guest User Creation, Guest

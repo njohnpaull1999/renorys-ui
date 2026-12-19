@@ -29,6 +29,8 @@ import {
   getGuest,
   getGuests,
   inviteGuest,
+  disableGuest,
+  enableGuest,
   submitGuestRequest,
   type CheckedRow,
   type DirectoryGuest,
@@ -47,6 +49,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { CountTabs, ListSearch } from '@/components/shared/list-page'
 import { StatusIndicator } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
+import { useCurrentUser } from '@/hooks/use-current-user'
 import {
   ActionError,
   EmptyNote,
@@ -245,7 +248,14 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
         </div>
       )}
 
-      <GuestDetails id={open} onClose={() => setOpen(null)} onChanged={reload} navigate={navigate} />
+      <GuestDetails
+        id={open}
+        onClose={() => setOpen(null)}
+        onChanged={reload}
+        navigate={navigate}
+        admin={Boolean(data?.isAdmin)}
+        disableEnforced={Boolean(data?.policy.disableEnforced)}
+      />
       {data?.isAdmin && <EnrolDialog open={enrolling} onClose={() => setEnrolling(false)} onDone={reload} />}
     </GovernancePage>
   )
@@ -262,8 +272,24 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   )
 }
 
-function GuestDetails({ id, onClose, onChanged, navigate }: { id: string | null; onClose: () => void; onChanged: () => void; navigate: Navigate }) {
+function GuestDetails({
+  id,
+  onClose,
+  onChanged,
+  navigate,
+  admin,
+  disableEnforced,
+}: {
+  id: string | null
+  onClose: () => void
+  onChanged: () => void
+  navigate: Navigate
+  admin: boolean
+  disableEnforced: boolean
+}) {
   const [guest, setGuest] = useState<GovernedGuest | null>(null)
+  const [asking, setAsking] = useState<'disable' | 'enable' | null>(null)
+  const [askWhy, setAskWhy] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [primary, setPrimary] = useState('')
@@ -277,6 +303,7 @@ function GuestDetails({ id, onClose, onChanged, navigate }: { id: string | null;
     setError(null)
     setEditing(false)
     setNotice(null)
+    setAsking(null)
     if (!id) return
     const controller = new AbortController()
     getGuest(id, controller.signal)
@@ -355,13 +382,13 @@ function GuestDetails({ id, onClose, onChanged, navigate }: { id: string | null;
             {editing && (
               <section className="flex flex-col gap-2 rounded-md border border-border p-3" aria-label="Change sponsors" data-testid="guest-sponsors-form">
                 <SponsorField label="Primary sponsor" value={primary} onChange={setPrimary} />
-                <SponsorField label="Secondary sponsor" value={secondary} onChange={setSecondary} optional />
+                <SponsorField label="Secondary sponsor" value={secondary} onChange={setSecondary} />
                 <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={1000} aria-label="Reason" placeholder="Why the sponsors change (at least 10 characters)" />
                 <div className="flex justify-end gap-2">
                   <Button variant="outline" size="sm" onClick={() => setEditing(false)} disabled={busy}>Cancel</Button>
                   <Button
                     size="sm"
-                    disabled={busy || !primary || reason.trim().length < 10}
+                    disabled={busy || !primary || !secondary || reason.trim().length < 10}
                     onClick={() =>
                       act(async () => {
                         const g = await changeGuestSponsors(guest.id, primary, secondary, reason.trim())
@@ -393,6 +420,36 @@ function GuestDetails({ id, onClose, onChanged, navigate }: { id: string | null;
             )}
           </>
         )}
+        {asking && guest && (
+          <section className="flex flex-col gap-2 rounded-md border border-border p-3" aria-label={asking === 'disable' ? 'Disable account' : 'Re-enable account'} data-testid="guest-enable-form">
+            <p className="text-xs text-muted-foreground">
+              {asking === 'disable'
+                ? 'The account is disabled, never deleted, and can be re-enabled after the guest is renewed.'
+                : 'Re-enabling needs the guest to be renewed first.'}{' '}
+              {disableEnforced ? '' : 'Carrying this out in Entra ID is switched off in the lifecycle policy, so it is recorded only.'}
+            </p>
+            <Textarea value={askWhy} onChange={(e) => setAskWhy(e.target.value)} rows={2} maxLength={1000} aria-label="Reason" placeholder="Why (at least 10 characters)" />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setAsking(null)} disabled={busy}>Cancel</Button>
+              <Button
+                size="sm"
+                disabled={busy || askWhy.trim().length < 10}
+                onClick={() =>
+                  act(async () => {
+                    const g = asking === 'disable' ? await disableGuest(guest.id, askWhy.trim()) : await enableGuest(guest.id, askWhy.trim())
+                    setGuest({ ...guest, ...g })
+                    setAsking(null)
+                    setAskWhy('')
+                    setNotice(asking === 'disable' ? 'Recorded. The sponsors were told.' : 'Re-enabled.')
+                  })
+                }
+                data-testid="guest-enable-submit"
+              >
+                {asking === 'disable' ? 'Disable account' : 'Re-enable account'}
+              </Button>
+            </div>
+          </section>
+        )}
         {notice && <p className="text-xs text-success-foreground" role="status">{notice}</p>}
         <ActionError message={error} />
         <DialogFooter className="flex-wrap">
@@ -415,6 +472,16 @@ function GuestDetails({ id, onClose, onChanged, navigate }: { id: string | null;
               data-testid="guest-invite"
             >
               <MailPlus className="size-4" aria-hidden /> Send invitation
+            </Button>
+          )}
+          {guest && admin && guest.enabled !== false && !guest.pendingActions.some((p) => p.startsWith('Disable')) && (
+            <Button variant="outline" disabled={busy} onClick={() => setAsking('disable')} data-testid="guest-disable">
+              Disable account
+            </Button>
+          )}
+          {guest && admin && (guest.enabled === false || guest.pendingActions.some((p) => p.startsWith('Disabl'))) && (
+            <Button variant="outline" disabled={busy} onClick={() => setAsking('enable')} data-testid="guest-enable">
+              Re-enable account
             </Button>
           )}
           {guest?.renewalOpen && guest.isSponsor && (
@@ -448,8 +515,17 @@ function parseRows(text: string): GuestRow[] {
 }
 
 function NewGuestRequest({ onDone }: { onDone: () => void }) {
+  const { user: me } = useCurrentUser()
   const [rows, setRows] = useState<GuestRow[]>(() => [blankRow()])
   const [primary, setPrimary] = useState('')
+  // The requester is proposed as Primary sponsor; another person can be chosen.
+  const proposed = useRef(false)
+  useEffect(() => {
+    if (me?.upn && !proposed.current) {
+      proposed.current = true
+      setPrimary((p) => p || me.upn)
+    }
+  }, [me?.upn])
   const [secondary, setSecondary] = useState('')
   const [own, setOwn] = useState<Set<string>>(new Set())
   const [why, setWhy] = useState('')
@@ -543,8 +619,9 @@ function NewGuestRequest({ onDone }: { onDone: () => void }) {
         <div>
           <h2 className="text-sm font-semibold text-foreground">Sponsors</h2>
           <p className="text-xs text-muted-foreground">
-            The people in your organisation who answer for these guests, confirm their access at each renewal, and approve this request.
-            They apply to every guest below unless a guest names their own.
+            Both are required. They answer for these guests and confirm their access at each renewal; one who isn’t you approves this
+            request. You are proposed as Primary sponsor; choose someone else if it should be another person. They apply to every guest
+            below unless a guest names their own.
           </p>
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

@@ -211,6 +211,7 @@ export const navGroups: NavGroup[] = [
       { id: 'policies', label: 'Policies', icon: I.policy },
       { id: 'workspace-registration', label: 'Workspace Registration', icon: FolderPlus },
       { id: 'ownership-reconciliation', label: 'Ownership Reconciliation', icon: KeyRound },
+      { id: 'workspace-oversight', label: 'Workspace Renewal & Ownership', icon: CalendarClock },
       { id: 'access-governance', label: 'Access Governance', icon: I.accessGovernance },
       { id: 'settings', label: 'Settings', icon: I.settings },
       { id: 'licensing', label: 'Identity & Roles', icon: KeyRound, heading: 'Advanced' },
