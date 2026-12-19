@@ -1052,7 +1052,8 @@ renewal, the synthetic 12,000-workspace estate including the owner check); `gues
 journeys in each theme, including the oversight page). Full suites: API 1486 passed, 36 skipped;
 browser 100 passed, 2 skipped.
 
-UAT: UAT_PLACEHOLDER Signed-in UAT checks: pending (checklist section 24).
+UAT: `d8c7983` deployed image-only (API `--0000033`, web `--0000030`); rollback
+`deploy-uat-image.sh 5e03c58`. Signed-in UAT checks: pending (checklist section 24).
 
 ## Part 5: final targeted UAT refinements (9 December 2026)
 

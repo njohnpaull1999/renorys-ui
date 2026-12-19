@@ -8123,7 +8123,13 @@ production deployment.
   passed, 2 skipped, both themes. The oversight table was narrowed after a screenshot showed its right-hand
   columns cut off at 1280 px.
 - **Docs:** checklist section 24, register row 41, delivery report P6.23.
-- **Commit and UAT deployment:** DEPLOY_PLACEHOLDER
+- **Commit and UAT deployment:** code commit `d8c7983` (local);
+  `deploy/uat/deploy-uat-image.sh d8c7983` (image only; no setting or secret read or changed). API
+  `ca-renorys-uat-api--0000033`, web `ca-renorys-uat-web--0000030`, both Healthy with 100% traffic; minimum
+  replicas still 0. `/health` 200, web 200; unauthenticated `/api/v1/workspace-oversight`,
+  `/api/v1/renewals/tasks` and `/api/v1/guests` 401. The last 300 API log lines show no error; no "Lifecycle
+  pass" line yet, so the first pass (and the first owner check) on UAT is not confirmed. Rollback:
+  `deploy-uat-image.sh 5e03c58`. Deployment record committed separately.
 - **Not done:** no lock or disablement carried out in Microsoft 365 (both switches off), no Graph write, no
   consent or permission, no setting or secret read or changed, no change to Cloud Aventa assignments, no
   production change, no push or merge.
