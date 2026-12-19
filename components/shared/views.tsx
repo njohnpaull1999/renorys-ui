@@ -44,6 +44,7 @@ import {
 import { UsersAccessPage } from '@/components/shared/administration/users-access-page'
 import { OwnershipReconciliationPage } from '@/components/shared/administration/ownership-reconciliation-page'
 import { WorkspaceOversightPage } from '@/components/shared/administration/workspace-oversight-page'
+import { AllRequestsPage } from '@/components/shared/administration/all-requests-page'
 import { LicenceManagementPage } from '@/components/shared/administration/licence-management-page'
 import { WorkspaceRegistrationPage } from '@/components/shared/governance/workspace-registration-page'
 import {
@@ -163,6 +164,8 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <LicenceManagementPage navigate={navigate} />
     case 'workspace-oversight':
       return <WorkspaceOversightPage />
+    case 'all-requests':
+      return <AllRequestsPage navigate={navigate} />
     case 'ownership-reconciliation':
       return <OwnershipReconciliationPage navigate={navigate} />
     case 'workspace-registration':

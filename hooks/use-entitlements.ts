@@ -99,6 +99,7 @@ const ADMIN_PAGES: Record<string, ModuleId | 'platform'> = {
   'ai-platform-admin': 'agents',
   audit: 'platform',
   settings: 'platform',
+  'all-requests': 'platform',
 }
 
 /**
@@ -159,6 +160,9 @@ export function canSeePage(id: string, e: MyEntitlements | null): boolean {
   if (m === 'service-admin') return isServiceAdmin(e)
   if (m === 'licensing') return e.licensingAdmin || e.platformAdmin || (e.permissions?.includes('platform.identity.view') ?? false)
   if (m && m !== 'admin' && (e.inactiveModules ?? []).includes(m)) return false
+  // All Requests: Service Administrators (every service) and each service's administrators (theirs).
+  if (id === 'all-requests')
+    return e.platformAdmin || isServiceAdmin(e) || e.adminModules.length > 0 || (e.permissions ?? []).includes('workspace.inventory.manage')
   // Tenant-wide pages: the API serves them to administrators only, enforced or not.
   if (ADMIN_PAGES[id] === 'platform') return e.platformAdmin || isServiceAdmin(e)
   if (isTenantWidePage(id)) return e.platformAdmin || e.adminModules.includes('copilot')

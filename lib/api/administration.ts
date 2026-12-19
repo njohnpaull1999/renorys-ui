@@ -237,7 +237,7 @@ export const getAdminOverview = (signal?: AbortSignal) =>
   request<{ services: { active: number; licensed: number; total: number }; users: AccessSummary; serviceAdmin: boolean; serviceAdministrators: number }>(base('/overview'), { signal })
 
 /** CSV exports go through the API with the signed-in person's token, then save as a file. */
-export async function downloadCsv(path: '/users/export' | '/licensing/consumption/export', params: Record<string, string | undefined>) {
+export async function downloadCsv(path: '/users/export' | '/licensing/consumption/export' | '/requests/export', params: Record<string, string | undefined>) {
   const { downloadFile } = await import('@/lib/api/client')
   return downloadFile(base(`${path}${qs(params)}`))
 }
@@ -249,3 +249,70 @@ export function confirmationOf(e: unknown): { message: string; details: string[]
   if (d?.detail?.needsConfirmation) return { message: d.detail.message ?? 'Confirm', details: d.detail.confirm ?? [] }
   return null
 }
+
+// --- All Requests: every request in the services the caller oversees (read only) ---------------
+
+export interface AdminRequestRow {
+  family: string
+  id: string
+  reference: string
+  module: string
+  type: string
+  target: string
+  requester: string | null
+  createdAt: string | null
+  updatedAt: string | null
+  status: string
+  moduleStatus: string
+  stage: string | null
+  pendingApprover: string | null
+  reason: string | null
+  view: string | null
+  open: boolean
+}
+
+export interface AdminRequestsPage {
+  items: AdminRequestRow[]
+  total: number
+  offset: number
+  limit: number
+  totals: { all: number; open: number; failed: number; awaiting: number }
+  types: string[]
+  statuses: string[]
+  services: string[]
+  unread: string[]
+}
+
+export interface AdminRequestFilters {
+  q?: string
+  type?: string
+  status?: string
+  service?: string
+  state?: 'open' | 'closed'
+  offset?: number
+  limit?: number
+}
+
+export interface AdminRequestDetail {
+  item: AdminRequestRow
+  facts: Record<string, string | number>
+  decisions: {
+    stage: string | null
+    approver: string | null
+    decision: string | null
+    decidedBy: string | null
+    decidedAt: string | null
+    comment: string | null
+    basis: string | null
+    current: boolean
+  }[]
+  history: { at: string | null; actor: string | null; action: string | null; detail: string | null }[]
+  execution: { step: string | null; status: string | null; detail: string | null }[]
+  audit: { at: string | null; actor: string; action: string; target: string; detail: string }[]
+}
+
+export const getAllRequests = (f: AdminRequestFilters, signal?: AbortSignal) =>
+  request<AdminRequestsPage>(base(`/requests${qs({ ...f })}`), { signal })
+
+export const getAdminRequest = (family: string, id: string, signal?: AbortSignal) =>
+  request<AdminRequestDetail>(base(`/requests/${enc(family)}/${enc(id)}`), { signal })

@@ -14,6 +14,8 @@ export type WorkStatus =
   | 'Approved'
   | 'Provisioning'
   | 'Completed'
+  /** A guest creation request approved, but not every guest invited yet. */
+  | 'Completed with exceptions'
   | 'Failed'
   | 'Rejected'
   | 'Cancelled'

@@ -412,6 +412,11 @@ except where this section replaces it (23.3, 23.4, 23.8 progress, 23.10 and 23.1
 | 24.26 | Service Administrator; Workspaces administrator; Workspaces Reviewer | The sidebar | Access Reviews, Certifications and Policy Violations are shown (a Service Administrator also needs the Workspaces service when enforcement is ON) |
 | 24.27 | Workspaces administrator | Administration → Workspaces | Taxonomy is listed after Policies and opens; a non-administrator opening `?view=taxonomy` reads "For administrators only" and the API refuses taxonomy changes (403) |
 | 24.28 | Any, with the Archive service | Archive & Restore | Where Microsoft 365 Archive isn't enabled for the deployment (UAT): the card reads "Not enabled", the buttons "View details", and the forms say what turns it on; nothing is sent. Azure Blob Archive: "Open" |
+| 24.29 | Any Workspaces user | Create Guest Users → submit; then My Tasks → My Requests, and Guest Users | The request is in My Requests at once (Open, Awaiting Approval), and on Guest Users under "Your guest requests" with who it waits on |
+| 24.30 | Same, after the sponsor approves with invitations not possible | My Requests; Guest Users → Your guest requests → Open | It stays Open as "Completed with exceptions": "Invitation not sent" and the reason (policy switch off, or the User.Invite.All permission missing) |
+| 24.31 | Service Administrator | Administration → **All Requests** | Every request in the active services: reference, type, requester, target, submitted, status, stage, pending approver, updated. Search, type, status and service filters, Open/Closed; Export downloads a CSV |
+| 24.32 | Service Administrator | All Requests → Open a request | Approval stages and decisions, execution (e.g. each guest's result), history and audit trail; read only, with "Open where it is handled" |
+| 24.33 | Workspaces user who isn't an administrator | The sidebar; open `?view=all-requests` | No All Requests entry; the page reads "For administrators only" and the API refuses (403) |
 
 ## What this acceptance does not cover
 

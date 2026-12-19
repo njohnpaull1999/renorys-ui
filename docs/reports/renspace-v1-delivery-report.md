@@ -1180,6 +1180,48 @@ permissions and the switch itself are unchanged.
 - the Archive settings tab and storage reporting are not built;
 - there are no browser tests for archive actions.
 
+### P6.30 Your guest request, and All Requests (19 December 2026)
+
+**Your request in UAT.** It was recorded (submitted 20:12 UTC) and approved (20:21 UTC). The guest was
+recorded in RENORYS, but no invitation was sent. Microsoft 365 can't accept an invitation from RENORYS,
+because the RENORYS app registration hasn't been granted the **User.Invite.All** permission (checked in the
+tenant). The guest policy's **Invitations** switch is also off by default. The guest record and the request
+show the reason.
+
+**To send real invitations in UAT, two things are needed:**
+1. **User.Invite.All** granted, by admin consent, to the RENORYS app registration. This is a permission
+   change in Microsoft 365. If production uses the same app registration, it applies there too. It needs
+   your explicit approval and a Global or Privileged Role Administrator. Once it is granted, the guest can
+   be invited from Guest Users → the guest → Invite, without a new request.
+2. **The Invitations switch on**, in Administration → Workspaces → Policies → Lifecycle policies → Guests.
+   This is a UAT data setting you can change yourself.
+
+**Visibility, now:**
+- A guest request is in My Tasks → My Requests from the moment it is submitted.
+- If a guest couldn't be invited, it stays Open with the reason.
+- Guest Users lists your own requests under "Your guest requests", whatever their status. Before, it showed
+  only guests you sponsor, and only after approval.
+
+**All Requests** (Administration, after Audit) is a central, read-only monitoring view for Service
+Administrators, and for each service's administrators over their own service.
+- **Coverage:** every request in the active services:
+  - workspace creation and access;
+  - ownership, guest access and permission changes;
+  - guest creation and invitations, and guest renewal;
+  - workspace renewal and recertification;
+  - workspace registration;
+  - environments;
+  - migrations;
+  - file archive, site reactivation and Azure Blob archive.
+- **Columns:** reference, type, requester, target, submitted, status, current stage, pending approver and
+  last updated. There are search, filters and a CSV export.
+- **Opening a request** shows its approval decisions, execution, history and audit trail.
+- **Read only:** it makes no decisions and copies no records. Approvals stay where they are made, under
+  their own rules.
+- **Not listed:**
+  - site archiving, which happens immediately without a request (it is in Audit);
+  - access review and certification campaigns, which stay on their pages.
+
 ## Part 5: final targeted UAT refinements (9 December 2026)
 
 This section reports the "Workspaces V1: Final Targeted UAT Refinements" instruction (saved verbatim as Part 5

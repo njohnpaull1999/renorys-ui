@@ -2,6 +2,7 @@
 import {
   CalendarClock,
   ClipboardList,
+  ListChecks,
   CreditCard,
   FolderPlus,
   KeyRound,
@@ -137,6 +138,8 @@ export const navGroups: NavGroup[] = [
       { id: 'users-access', label: 'Users & Access', icon: UsersRound },
       { id: 'licence-management', label: 'Licensing', icon: CreditCard },
       { id: 'audit', label: 'Audit', icon: I.audit },
+      // Every request in the services the person administers (read only; decisions stay where they are made).
+      { id: 'all-requests', label: 'All Requests', icon: ListChecks },
       { id: 'templates', label: 'Templates', icon: I.template },
       { id: 'policies', label: 'Policies', icon: I.policy },
       // Central configuration: Workspaces administrators who manage the taxonomy.

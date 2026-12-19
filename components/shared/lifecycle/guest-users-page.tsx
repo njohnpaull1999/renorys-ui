@@ -28,6 +28,7 @@ import {
   getDirectoryGuests,
   getGuest,
   getGuests,
+  getMyGuestRequests,
   inviteGuest,
   disableGuest,
   enableGuest,
@@ -50,6 +51,8 @@ import { CountTabs, ListSearch } from '@/components/shared/list-page'
 import { StatusIndicator } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { useCurrentUser } from '@/hooks/use-current-user'
+import { forgetCounters } from '@/hooks/use-counters'
+import { GuestRequestCard } from '@/components/shared/lifecycle/guest-request-card'
 import {
   ActionError,
   EmptyNote,
@@ -263,6 +266,8 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
         </div>
       )}
 
+      <MyGuestRequests />
+
       <GuestDetails
         id={open}
         onClose={() => setOpen(null)}
@@ -273,6 +278,77 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
       />
       {data?.isAdmin && <EnrolDialog open={enrolling} onClose={() => setEnrolling(false)} onDone={reload} />}
     </GovernancePage>
+  )
+}
+
+// --- the person's own guest requests ----------------------------------------------------------------------------
+
+/**
+ * The guest creation requests this person made, whatever their status: waiting for a sponsor, approved
+ * with an invitation not sent (and why), rejected or cancelled. The same requests are in My Tasks → My
+ * Requests; opening one shows its stages, decisions and each guest's result.
+ */
+function MyGuestRequests() {
+  const { data, reload } = useLoad(getMyGuestRequests)
+  const [open, setOpen] = useState<string | null>(null)
+  const items = data?.items ?? []
+  if (!data || items.length === 0) return null
+  return (
+    <section className="flex flex-col gap-2" aria-label="Your guest requests" data-testid="my-guest-requests">
+      <h3 className="text-sm font-medium text-foreground">Your guest requests · {items.length}</h3>
+      <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Guests</TableHead>
+              <TableHead className="hidden md:table-cell">Submitted</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="hidden lg:table-cell">Waiting on · result</TableHead>
+              <TableHead className="text-right"><span className="sr-only">Open</span></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((r) => {
+              const waiting = r.stages.find((s) => s.current && !s.decision)
+              const problem = r.guests.find((g) => g.result && !['Invited', 'Awaiting approval'].includes(g.status))
+              return (
+                <TableRow key={r.id} data-testid="my-guest-request-row">
+                  <TableCell>
+                    <span className="block max-w-[18rem] truncate font-medium" title={r.guests.map((g) => g.email).join(', ')}>
+                      {r.guests.map((g) => g.displayName || g.email).join(', ')}
+                    </span>
+                    <span className="block font-mono text-xs text-muted-foreground">{r.id}</span>
+                  </TableCell>
+                  <TableCell className="hidden tabular-nums md:table-cell">{formatWhen(r.createdAt)}</TableCell>
+                  <TableCell>
+                    <StatusIndicator tone={r.status === 'Awaiting Approval' || r.status.startsWith('Completed with') ? 'warning' : r.status === 'Completed' ? 'success' : r.status === 'Rejected' ? 'danger' : 'neutral'}>
+                      {r.status}
+                    </StatusIndicator>
+                  </TableCell>
+                  <TableCell className="hidden max-w-[22rem] lg:table-cell">
+                    <span className="block truncate text-[13px] text-muted-foreground" title={problem?.result ?? undefined} data-testid="my-guest-request-next">
+                      {waiting ? `Waiting on ${waiting.approver}` : problem ? `${problem.status}: ${problem.result}` : '—'}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button size="sm" variant="outline" onClick={() => setOpen(r.id)}>Open</Button>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </div>
+      <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="my-guest-request-details">
+          <DialogHeader>
+            <DialogTitle>Guest request</DialogTitle>
+            <DialogDescription>Its stages, decisions and each guest’s result.</DialogDescription>
+          </DialogHeader>
+          {open && <GuestRequestCard id={open} onDone={() => { reload(); forgetCounters() }} />}
+        </DialogContent>
+      </Dialog>
+    </section>
   )
 }
 
@@ -596,6 +672,8 @@ function NewGuestRequest({ onDone }: { onDone: () => void }) {
     setError(null)
     try {
       setDone(await submitGuestRequest(filled, why.trim()))
+      // My Tasks → My Requests and its counter show the request at once.
+      forgetCounters()
     } catch (cause) {
       setError(errorText(cause, "Couldn't send the request."))
     } finally {

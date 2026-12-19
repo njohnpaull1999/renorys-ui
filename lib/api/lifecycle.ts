@@ -79,6 +79,10 @@ export const checkGuests = (guests: GuestRow[], signal?: AbortSignal) =>
 export const submitGuestRequest = (guests: GuestRow[], justification: string) =>
   request<GuestRequest>(v1('/guest-requests'), { method: 'POST', body: { guests, justification } })
 
+/** The caller's own guest creation requests, newest first (whatever their status). */
+export const getMyGuestRequests = (signal?: AbortSignal) =>
+  request<{ items: GuestRequest[] }>(v1('/guest-requests/mine'), { signal })
+
 export const getGuestRequestApprovals = (signal?: AbortSignal) =>
   request<{ items: GuestRequest[] }>(v1('/guest-requests/approvals'), { signal })
 

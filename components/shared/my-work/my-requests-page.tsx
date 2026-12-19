@@ -36,6 +36,7 @@ const tone: Record<WorkStatus, Tone> = {
   Approved: 'info',
   Provisioning: 'info',
   Completed: 'success',
+  'Completed with exceptions': 'warning',
   Failed: 'danger',
   Rejected: 'danger',
   Cancelled: 'neutral',
@@ -60,6 +61,7 @@ function pendingAction(i: WorkItem, approvals: boolean): string {
     case 'Provisioning': return 'Being set up'
     case 'Failed': return 'Open it to retry or close'
     case 'Completed': return 'None: applied'
+    case 'Completed with exceptions': return i.open ? 'Invitation not sent: open it for the reason' : 'None: applied'
     case 'Rejected': return 'None: rejected'
     case 'Cancelled': return 'None: cancelled'
     default: return 'None'

@@ -279,6 +279,80 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · All Requests (Administration): a central, read-only view of every request
+
+**What.**
+- New `services/api/app/services/all_requests_service.py`. It lists every request in the services the caller
+  oversees, reading each module's own records (the ones My Requests reads):
+  - workspace creation;
+  - workspace access;
+  - ownership, guest access and permission changes;
+  - guest creation and invitation;
+  - guest renewal;
+  - workspace renewal and recertification (open and completed);
+  - workspace registration;
+  - environments;
+  - migrations;
+  - file archive, site reactivation and Azure Blob archive jobs.
+- Each row gives the reference, type, service, requester, target, submitted, status (the My Requests
+  vocabulary, with the module's own status kept), current stage, pending approver, last updated and the
+  failure or exception reason. A closed request has no stage or approver.
+- Opening a request reads only its own source. It returns the approval stages and decisions (with
+  alternates), the record's own history, the execution (provisioning steps, each guest's result, renewals)
+  and the audit trail linked by correlation id.
+- Routes:
+  - `GET /administration/requests` (search, type, status, service, open/closed filters, paging);
+  - `GET /administration/requests/export` (CSV; the export is audited);
+  - `GET /administration/requests/{family}/{id}`.
+- Who may see it:
+  - a platform administrator or Service Administrator (`platform.services.manage`): every active service;
+  - a service's administrator: that service (Workspaces: tenant-wide `workspace.inventory.manage`);
+  - everyone else: 403.
+- Page: `components/shared/administration/all-requests-page.tsx`, under Administration after Audit, in both
+  themes. It reuses the existing page building blocks (GovernancePage, Figure, CountTabs, ListSearch, Table,
+  Dialog, `downloadCsv`). `canSeePage` offers it to the same people.
+- Tests:
+  - `test_guest_lifecycle.py` `RequestVisibilityTests`;
+  - `e2e/tests/all-requests.spec.ts`.
+
+**Why.** The product owner asked for a central administrative monitoring view of all requests, reusing My
+Requests, Approvals, My Tasks and Audit, without a new approval engine or duplicated records.
+
+**Alternatives rejected.**
+- *Copying requests into one table:* duplicates records, and they drift.
+- *Reusing each module's `get` for the details:* those show a request only to the people involved, so a
+  Service Administrator would be refused. The details are read directly, read only, behind the oversight check.
+- *Deciding from this page:* not wanted; "Open where it is handled" goes to the module's page.
+
+**Follow-ups.**
+- Site archive itself is immediate (no request record), so only reactivations are listed; the archive is in
+  the audit log.
+- Access reviews and certifications are campaigns, not requests, and stay on their pages.
+- The list reads every source on each load (about 1.2 s for about 500 requests locally). Paging the sources
+  is the next step if the estate grows.
+
+### 2026-12-19 · Guest creation requests: visible at once, and open while an invitation is outstanding
+
+**What.**
+- `my_work_service._guest_item`: a guest creation request that was approved but where a guest wasn't invited
+  (invitations switched off, User.Invite.All missing, or Microsoft 365 refused) stays **open** in My Requests.
+  The detail reads "Invitation not sent: <reason>". Before, it was "Completed with exceptions" under
+  Completed with "None" to do.
+- My Requests adds that status (warning tone and a pending action).
+- Guest Users gains "Your guest requests": the person's own requests, from `/guest-requests/mine`, whatever
+  their status. They open the existing guest request card (stages, decisions, each guest's result). Before,
+  Guest Users showed only guests the person sponsors, and only after approval.
+- Submitting refreshes the counters, so My Tasks shows the request at once.
+
+**Why.** In UAT the product owner submitted a guest request, received no invitation and couldn't see the
+request on Guest Users. The request was recorded and approved, but the invitation couldn't be sent, and
+nothing on Guest Users showed the request or why.
+
+**Alternatives rejected.** *A separate guest request history page:* My Requests and Guest Users already hold it.
+
+**Follow-ups.** Sending invitations needs User.Invite.All granted to the RENORYS app registration, and the
+guest policy's Invitations switch on (see the audit entry).
+
 ### 2026-12-19 · Microsoft 365 Archive: "Coming soon" / "Preview" replaced by "Not enabled" wording
 
 **What.** Archive & Restore (both themes): where the deployment has Microsoft 365 Archive off
@@ -8246,6 +8320,49 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Guest invitation investigation; All Requests; guest requests in My Requests (UAT)
+
+**Prompt:**
+- Investigate my UAT guest creation request (Gmail address, no invitation, not visible on Guest Users):
+  whether it was recorded, its approval status and approver, whether the invitation was sent, and what
+  prevents it. "We have already approved enabling actual guest invitations in UAT."
+- Make guest creation requests appear in My Requests immediately.
+- Add an All Requests page under Administration for Service Administrators: read only, reusing My Requests,
+  Approvals, My Tasks and Audit, with search, filters and export.
+
+**Investigation (read only):**
+- **UAT API logs (Log Analytics, revision `--0000035`):**
+  - `POST /guest-requests` 201 at 20:12:03 UTC (request `gr-468ab326c9ab`);
+  - `POST /guest-requests/gr-468ab326c9ab/approve` 200 at 20:21:00, from the same client address;
+  - the guest record `gst-e4393cc2067d07` was opened at 20:21:36;
+  - no invitation failure and no error logged;
+  - `/me/requests` was loaded at 20:17, 20:20 and 20:21.
+- **Tenant (Microsoft Graph, read only):** the RENORYS app registration used by UAT (`AZURE_CLIENT_ID`) holds
+  none of User.Invite.All, User.EnableDisableAccount.All, User.ReadWrite.All or Directory.ReadWrite.All.
+  So Microsoft 365 can't accept an invitation from RENORYS. The guest is recorded with "Invitation not
+  sent", either because the guest policy's Invitations switch is off (the default) or because of the missing
+  permission.
+- **Not readable:**
+  - the request record itself: the UAT database address derives from a production secret, which wasn't
+    read;
+  - the Azure CLI isn't authorised for the RENORYS API;
+  - which of the two reasons applied is shown on the guest record and the request.
+- No setting, permission or consent was changed.
+
+**Code:** the two Decisions entries of the same date.
+
+**Checks:** API tests: 1,493 passed, 36 skipped (including the four new `RequestVisibilityTests`). TypeScript type check clean. Ruff clean on the new service; only B008, already used throughout the routes file, on the new routes. Full Playwright suite on the final code (local API and web): 114 passed, 2 skipped, 0 failed, including the new `all-requests.spec.ts` (5 tests, both themes).
+
+**Commit and UAT deployment:** DEPLOY4_PLACEHOLDER
+
+**Not done:**
+- User.Invite.All not granted. It is an admin consent on the app registration, and whether production
+  shares that registration wasn't checked, because that is a production setting. Approval is asked
+  separately.
+- The guest policy's Invitations switch not changed: it's a lifecycle policy setting the product owner (as
+  an administrator) changes in Administration → Workspaces → Policies.
+- No production change; no push or merge.
+
 ### 2026-12-19 · Archiving review; Guest Access only with guests; simpler navigation (queued into one UAT deployment)
 
 **Prompts (received while the previous ones were in progress):** (1) Guest Access: list only workspaces with
