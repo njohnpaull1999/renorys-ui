@@ -135,6 +135,8 @@ export function MyRequestsPage({ navigate }: { navigate: Navigate }) {
   const requests = useLoad(getMyRequests)
   const [opened, setOpened] = useState<WorkItem | null>(null)
   const mine = requests.data?.items ?? []
+  const open = mine.filter((i) => i.open)
+  const closed = mine.filter((i) => !i.open)
   const changed = () => {
     requests.reload()
     forgetCounters()
@@ -159,7 +161,26 @@ export function MyRequestsPage({ navigate }: { navigate: Navigate }) {
       </div>
       {requests.loading && !requests.data && <LoadingRows rows={3} />}
       {requests.data && mine.length === 0 && <EmptyNote>You haven’t requested anything yet.</EmptyNote>}
-      {mine.length > 0 && <WorkTable items={mine} onOpen={setOpened} approvals={false} />}
+      {/* Open first, then Completed: headings on one page, not tabs inside My Tasks' tab (UAT, 19 Dec). */}
+      {mine.length > 0 && (
+        <section className="flex flex-col gap-2" data-testid="my-requests-open">
+          <h3 className="text-sm font-medium text-foreground">Open · {open.length}</h3>
+          {open.length > 0 ? (
+            <WorkTable items={open} onOpen={setOpened} approvals={false} />
+          ) : (
+            <EmptyNote>Nothing is open: every request you made has been completed or closed.</EmptyNote>
+          )}
+        </section>
+      )}
+      {closed.length > 0 && (
+        <section className="flex flex-col gap-2" data-testid="my-requests-completed">
+          <h3 className="text-sm font-medium text-foreground">
+            Completed · {closed.length}{' '}
+            <span className="font-normal text-muted-foreground">(done, rejected, cancelled or expired)</span>
+          </h3>
+          <WorkTable items={closed} onOpen={setOpened} approvals={false} />
+        </section>
+      )}
       <RequestDetails
         item={opened}
         decide={false}

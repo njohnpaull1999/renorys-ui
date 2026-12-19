@@ -70,5 +70,12 @@ test.describe('my requests and approvals', () => {
     const open = page.getByTestId('my-access-requests').getByRole('row', { name: /Awaiting Approval/ }).first()
     await open.getByRole('button', { name: 'Cancel request' }).click()
     await expect(page.getByTestId('my-access-requests').getByRole('row', { name: /Awaiting Approval/ })).toHaveCount(0)
+
+    // Once cancelled, My Requests lists it under Completed, not Open (UAT, 19 December).
+    await page.goto('/?view=my-requests')
+    const completed = page.getByTestId('my-requests-completed')
+    await expect(completed.getByRole('heading', { name: /Completed/ })).toBeVisible()
+    await expect(completed.getByRole('row', { name: /Finance Legacy 2015/ }).first()).toBeVisible()
+    await expect(page.getByTestId('my-requests-open').getByRole('row', { name: /Finance Legacy 2015.*Awaiting Approval/ })).toHaveCount(0)
   })
 })

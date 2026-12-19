@@ -131,7 +131,8 @@ for (const theme of ['modern', 'classic'] as const) {
       await page.getByRole('button', { name: /FA-ProjectCedar-CONF/ }).first().click()
       const summary = page.getByTestId('ownership-summary')
       await expect(summary).toBeVisible()
-      await expect(summary.getByTestId('ownership-business')).toContainText('(primary)')
+      // Named once, in the Business Owners list, not again in the card (UAT, 19 Dec).
+      await expect(summary.getByTestId('ownership-business')).toContainText('listed below')
       // What the panel says is what the service read, never more: this deployment's model decides it.
       const r = await page.request.get(`${process.env.API_URL ?? 'http://localhost:8000'}/api/v1/workspaces`, {
         headers: { 'x-polaris-user': ELEANOR },

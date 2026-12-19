@@ -331,6 +331,27 @@ Read only on UAT, except 21.6, which needs a group you own in Entra ID on a disp
 | 21.7 | Administrator | Administration → Ownership reconciliation → a workspace | "Site collection administrators (shown, never changed)" lists them; they are not on the Access tab |
 | 21.8 | Any | Repeat 21.1 to 21.5 in Classic | The same |
 
+## 22. Outstanding UAT fixes, Phase 1 (19 December)
+
+Read only on UAT, except 22.2 and 22.3, which add John Smith to the Visitors group of HR-GramaProject-CONF
+(the change originally attempted on 13 December). Use a disposable workspace instead if preferred.
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 22.1 | Owner | Any workspace → Access → Add people or groups; type "Smith", then "John", then "Patel", "Aventa" | John Smith is offered for "Smith" (his Entra surname field holds "John", so prefix matching alone missed him) as well as for "John"; the other searches still work |
+| 22.2 | Owner | HR-GramaProject-CONF → Access → Visitors → add John Smith; wait more than a minute before adding | The group dialog keeps showing its members (no lasting "Loading members…"); after adding, John Smith appears in Visitors in the dialog and on the Access tab |
+| 22.3 | Owner | Refresh the browser and open Visitors again | John Smith is still listed (if not, check the same group in SharePoint and report both) |
+| 22.4 | Owner | Expand Owners or Members where a person is both direct and in the Microsoft 365 group | One row for the person, marked "Direct" as well as "Via Microsoft 365 group …"; no second row |
+| 22.5 | Owner | Expand a SharePoint group that contains an AD group | The AD group row shows the group's permission level (Full control / Edit / Read) and opens the Owners and Members tabs |
+| 22.6 | Owner | A workspace with a "Specific people" sharing link → Unique permissions, after a rescan | The row reads "Sharing link: Specific people · no recipients added" (or "· N recipients"), "Sharing link, not an assignment to a person or group"; it is not removed and offers no Remove; filter "Sharing links" lists only links |
+| 22.7 | Requester | My Work → My requests | "Open" and "Completed" headings; done, rejected, cancelled and expired requests under Completed |
+| 22.8 | Owner | Approve or decline anything, then look at the navigation badges without refreshing | Counters update within a second or two |
+| 22.9 | Owner | Workspace → Ownership card | Business Owners line reads "Primary and Secondary, listed below." (names not repeated) |
+| 22.10 | Approver | My Tasks → Approvals → Ask for more information, at a narrow and a wide window | No overlapping text or buttons |
+| 22.11 | Any | Repeat 22.4 to 22.10 in Classic | The same |
+
+Existing scans keep the old "Group" label for sharing links until the workspace is rescanned.
+
 ## What this acceptance does not cover
 
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated

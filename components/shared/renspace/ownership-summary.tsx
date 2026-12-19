@@ -103,17 +103,9 @@ export function OwnershipSummary({
       <dl className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1" data-testid="ownership-business">
           <dt className="text-xs font-medium text-muted-foreground">Business Owners</dt>
+          {/* Named once, in the list below (UAT, 19 Dec): here only whether any is recorded. */}
           <dd className="text-sm text-foreground">
-            {data.primaryOwner ? (
-              <>
-                <span className="font-medium">{short(data.primaryOwner)}</span> (primary)
-                {data.secondaryOwners.map((o) => (
-                  <span key={o}>, <span className="font-medium">{short(o)}</span> (secondary)</span>
-                ))}
-              </>
-            ) : (
-              'No Business Owner is recorded.'
-            )}
+            {data.primaryOwner ? 'Primary and Secondary, listed below.' : 'No Business Owner is recorded.'}
           </dd>
           <dd className="text-[13px] text-muted-foreground">
             Accountable for the workspace: who has access, its reviews and its lifecycle, all through Workspaces.

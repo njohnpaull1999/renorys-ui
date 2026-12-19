@@ -657,6 +657,8 @@ export type GrantKind =
   | 'security group'
   | 'Microsoft 365 group'
   | 'SharePoint group'
+  /** A SharePoint sharing link (its hidden SharingLinks group): not a permission given to a person or group. */
+  | 'sharing link'
   | 'everyone'
   | 'other'
 
@@ -773,7 +775,7 @@ export interface ScopeFilters {
   q?: string
   kind?: 'library' | 'folder' | 'file'
   change?: 'added' | 'removed' | 'changed' | 'none'
-  principal?: 'user' | 'security group' | 'Microsoft 365 group' | 'SharePoint group' | 'everyone' | 'guest'
+  principal?: 'user' | 'security group' | 'Microsoft 365 group' | 'SharePoint group' | 'sharing link' | 'everyone' | 'guest'
 }
 
 // --- site templates -----------------------------------------------------------

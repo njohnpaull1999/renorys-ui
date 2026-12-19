@@ -120,9 +120,20 @@ function countSummary(added: number, removed: number, changed: number) {
 }
 
 function changeSummary(changes: GrantChange[]) {
+  if (linksOnly(changes)) return 'Sharing link only'
   const count = (kind: GrantChange['change']) => changes.filter((c) => c.change === kind).length
   return countSummary(count('added'), count('removed'), count('changed'))
 }
+
+/** Every difference from the parent is a sharing link: the item is unique only because a link was made. */
+const linksOnly = (changes: GrantChange[]) =>
+  changes.length > 0 && changes.every((c) => c.grant.kind === 'sharing link')
+
+/** The line under a grant's name: what kind of access it is. A sharing link says it isn't an assignment. */
+const kindText = (g: PermissionGrant) =>
+  g.kind === 'sharing link'
+    ? 'Sharing link, not an assignment to a person or group · managed in SharePoint (Manage access)'
+    : [g.kind, g.email].filter(Boolean).join(' · ')
 
 interface Level {
   nodes: TreeNode[]
@@ -326,6 +337,12 @@ function ScopeSheet({
                   Compared with {scope.comparedWith === 'the site' ? 'the site' : scope.comparedWith}, which it would
                   otherwise inherit from.
                 </p>
+                {linksOnly(scope.changes) && (
+                  <p className="text-xs text-muted-foreground" data-testid="links-only-note">
+                    Only sharing links differ: SharePoint stopped this {scope.kind} inheriting when the link was made.
+                    Nobody has been given a permission here directly.
+                  </p>
+                )}
                 {scope.changes.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
                     The same people have the same access, but it no longer follows the parent: a change there won’t
@@ -343,7 +360,7 @@ function ScopeSheet({
                             </ToneBadge>
                             <div className="flex min-w-0 flex-1 flex-col">
                               <GrantName grant={c.grant} open={openGroups.has(k)} onToggle={() => toggle(k)} />
-                              <span className="truncate text-xs text-muted-foreground">{c.grant.kind}</span>
+                              <span className="truncate text-xs text-muted-foreground">{kindText(c.grant)}</span>
                             </div>
                             <span className="shrink-0 text-xs text-muted-foreground">
                               {c.change === 'changed'
@@ -373,9 +390,7 @@ function ScopeSheet({
                         <div className="flex items-center gap-3 px-3 py-2">
                           <div className="flex min-w-0 flex-1 flex-col">
                             <GrantName grant={g} open={openGroups.has(k)} onToggle={() => toggle(k)} />
-                            <span className="truncate text-xs text-muted-foreground">
-                              {[g.kind, g.email].filter(Boolean).join(' · ')}
-                            </span>
+                            <span className="truncate text-xs text-muted-foreground">{kindText(g)}</span>
                           </div>
                           <Badge variant="secondary">{g.roles.join(', ')}</Badge>
                         </div>
@@ -423,6 +438,7 @@ const PRINCIPAL_OPTIONS: [ScopeFilters['principal'] | '', string][] = [
   ['security group', 'Security groups'],
   ['Microsoft 365 group', 'Microsoft 365 groups'],
   ['SharePoint group', 'SharePoint groups'],
+  ['sharing link', 'Sharing links'],
   ['guest', 'Guests'],
   ['everyone', 'Everyone'],
 ]

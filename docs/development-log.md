@@ -279,6 +279,39 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Outstanding UAT fixes, Phase 1
+
+**What.**
+- People search (`GraphWorkspaceAccess.search`, `GraphDirectory.search`): the `startswith` filters are kept and
+  Graph `$search` (`ConsistencyLevel: eventual`) is added on users and groups; results merged, deduplicated by
+  id, prefix matches first. `search_words` strips quotes and backslashes.
+- Group dialog (both themes): a cached group is still shown once older than 60 seconds (`shown`) while it is
+  reloaded; `onChanged` lets the Access tab reload its group tree after an add or remove.
+- `lib/api/client.ts`: any successful non-GET call notifies `onApiChanged` listeners (debounced 400 ms);
+  counters and the RenSpace summary reload on it.
+- My Requests: "Open" and "Completed" headings over the same rows.
+- Sharing links: SharePoint's `SharingLinks.<item>.<type>.<id>` groups become `GrantKind.SHARING_LINK`, labelled
+  with their type; a specific-people link gets its recipient count (one read per link during the scan). Not
+  removable from RENORYS; a "Sharing links" filter.
+- Ownership card: Business Owners line points to the list below instead of repeating names. Group tree: a
+  direct row for a person also shown via the Microsoft 365 group claim is hidden and the claim row marked
+  "Direct"; AD group rows show the SharePoint group's level.
+
+**Why.** "RENORYS – Outstanding UAT Fixes and Next Development Requirements", Phase 1. John Smith's Entra
+surname field holds "John" (first name empty), so prefix search never matched "Smith"; UAT logs show his
+Visitors add returned 201 while the dialog had dropped its expired cache and showed "Loading members…".
+
+**Alternatives rejected.**
+- *Fix John Smith's directory record:* not ours to change, and others will have the same shape.
+- *Remove sharing links without recipients:* they are legitimate SharePoint objects; the instruction is not to
+  remove them. Labelled instead.
+- *Force Access Reviews and Manage Workspaces counts to match:* different data, as the instruction allows.
+- *Nested Open/Completed tabs in My Requests:* headings are enough and keep the existing rows and tests.
+- *Reading recipients for every link type:* only specific-people links have recipients.
+
+**Follow-ups.** Rescan to relabel existing sharing links; PO validation, checklist section 22; Phases 2 and 3
+design once Phase 1 is accepted.
+
 ### 2026-12-13 · Simplified Members view; site administrators for administrators only; AD groups editable only by their Entra owners
 
 **What.**
@@ -7974,6 +8007,34 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-19 · Outstanding UAT fixes, Phase 1 (implementation, tests, UAT image deployment)
+
+**Prompt:** "RENORYS – Outstanding UAT Fixes and Next Development Requirements" (pasted). Complete Phase 1 only
+(people picker, My Tasks and My Requests, sharing links, simplified Access view, AD groups, ownership model,
+preserved scope, acceptance evidence); Phases 2 to 4 not to start; no production change; no claim of
+signed-in UAT testing.
+
+- **Investigation (read only):** UAT Log Analytics queries (`az rest` to the Log Analytics query API) for the
+  13 December Visitors add on HR-GramaProject-CONF (201 returned; group dialog read a minute earlier). Graph read
+  of John Smith's display name, given name and surname through the existing Azure CLI sign-in. SharePoint site
+  groups could not be read with that token (`invalid_request`); no other route tried. A sub-agent reconciled the
+  items against the checklist, register, delivery report and this log.
+- **Code:** the files listed in the Decisions entry; new `services/api/tests/test_directory_search.py`;
+  `test_permissions.py` (`SharingLinkTests`); `e2e/tests/renspace.spec.ts` (Ownership card) and
+  `my-requests.spec.ts` (a cancelled request listed under Completed).
+- **Checks:** `tsc` clean; API `pytest` 1457 passed, 36 skipped; ruff: the changed files have the same two
+  findings as at HEAD, none new; design check: the 2 known `restore-jobs.tsx` items only; Playwright full suite
+  92 passed, 2 skipped (94), run alone, then `my-requests.spec.ts` again after the new assertion (passed).
+- **Local servers:** the local API restarted to load the change (same script and settings).
+- **Screenshots (local, both themes, demo data):** a temporary spec, deleted after the run, wrote 18 screenshots
+  to the session scratchpad (`phase1-screens`): the approval card and "Ask for more information" dialog at 375,
+  768 and 1440 px (no overlap found), My Requests Open/Completed, the Access tab expanded, the Ownership card. It
+  raised one access request as Tom in the in-memory API and cancelled it.
+- **Docs:** checklist section 22, feature register row 38, delivery report P6.20 (reconciliation).
+- **Not changed:** Microsoft 365 permissions or memberships, John Smith's or any other directory record, sharing
+  links, approval workflows, Azure settings, migrations, technical ownership enforcement, production. No push
+  or merge. Phases 2 to 4 not started.
+
 ### 2026-12-13 · Simplified Members view (implementation, tests, UAT image deployment)
 
 **Prompt:** "RENORYS – Simplify Members and Permissions View" (pasted, with three UAT screenshots), plus: AD group

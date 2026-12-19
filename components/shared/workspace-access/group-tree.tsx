@@ -68,7 +68,10 @@ export function GroupTree({
   depth = 0,
   onOpenGroup,
   claimActions,
+  level,
 }: {
+  /** The permission level the group grants (its SharePoint group's), shown on AD groups inside it. */
+  level?: string
   workspaceId: string
   /** `sitegroup:<id>` or an Entra object ID. */
   groupRef: string
@@ -152,6 +155,19 @@ export function GroupTree({
     )
   }
 
+  // One row per person: someone who is both a direct member and in through the Microsoft 365 group's
+  // claim is listed once, with both sources (UAT, 19 Dec).
+  const viaClaim = new Set(
+    access
+      ? group.members
+          .filter((m) => m.claim)
+          .flatMap((m) => claimPeople(access, m.claim!).map((e) => (e.principal.email ?? '').toLowerCase()))
+          .filter(Boolean)
+      : [],
+  )
+  const directEmails = new Set(
+    group.members.filter((m) => m.kind === 'user' && !m.claim && m.email).map((m) => m.email!.toLowerCase()),
+  )
   const nested = group.members.filter((m) => m.kind === 'group' && !m.claim)
   const people = group.members.filter((m) => m.kind === 'user')
   const owners = group.owners ?? []
@@ -202,9 +218,12 @@ export function GroupTree({
         </p>
       ) : (
         <ul className="flex flex-col">
-          {group.members.map((m) => (
+          {group.members
+            .filter((m) => !(m.kind === 'user' && !m.claim && m.email && viaClaim.has(m.email.toLowerCase())))
+            .map((m) => (
             <MemberRow
               key={`${m.id}-${m.displayName}`}
+              alsoDirect={directEmails}
               member={m}
               workspaceId={workspaceId}
               access={access}
@@ -212,6 +231,7 @@ export function GroupTree({
               depth={depth}
               onOpenGroup={onOpenGroup}
               claimActions={claimActions}
+              level={level}
             />
           ))}
         </ul>
@@ -244,7 +264,12 @@ function MemberRow({
   depth,
   onOpenGroup,
   claimActions,
+  alsoDirect,
+  level,
 }: {
+  level?: string
+  /** People who are also direct members of this group: their claim row says so. */
+  alsoDirect?: ReadonlySet<string>
   member: GroupMember
   workspaceId: string
   access?: WorkspaceAccess
@@ -288,6 +313,11 @@ function MemberRow({
             <Badge variant="secondary" className="ml-auto shrink-0">
               Via {via}s
             </Badge>
+            {alsoDirect?.has((e.principal.email ?? '').toLowerCase()) && (
+              <Badge variant="outline" className="shrink-0" title="Also added to this group directly">
+                Direct
+              </Badge>
+            )}
             {m.locked && (
               <span className="flex shrink-0 items-center" title={m.locked} aria-label={`Protected: ${m.locked}`}>
                 <Lock className="size-3.5 text-muted-foreground" aria-hidden />
@@ -317,6 +347,11 @@ function MemberRow({
             <Users className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             <Name m={m} label={m.groupType ?? 'Group'} />
           </button>
+          {level && (
+            <Badge variant="secondary" className="shrink-0" title="The permission level this group's members have here">
+              {level}
+            </Badge>
+          )}
           <Badge variant="outline" className="shrink-0">Direct</Badge>
           {m.locked && (
             <span className="flex shrink-0 items-center" title={m.locked} aria-label={`Protected: ${m.locked}`}>
@@ -412,6 +447,7 @@ function MemberRow({
           depth={depth + 1}
           onOpenGroup={onOpenGroup}
           claimActions={claimActions}
+          level={level}
         />
       )}
     </li>

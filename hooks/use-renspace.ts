@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 
-import { isApiConfigured } from '@/lib/api/client'
+import { isApiConfigured, onApiChanged } from '@/lib/api/client'
 import { getRenSpace, type RenSpaceCapabilities, type RenSpaceSummary } from '@/lib/api/renspace'
 
 /**
@@ -25,6 +25,10 @@ export function forgetRenSpace() {
   if (listeners.size === 0) return
   void load().then((s) => listeners.forEach((fn) => fn(s)))
 }
+
+// After any change through the API (a request made, a review signed off), the summary behind My Tasks'
+// "My Requests" count and Home's figures is read again (UAT, 19 Dec).
+if (typeof window !== 'undefined') onApiChanged(forgetRenSpace)
 
 export function useRenSpace(): { summary: RenSpaceSummary | null; loaded: boolean } {
   const [state, setState] = useState<{ summary: RenSpaceSummary | null; loaded: boolean }>({

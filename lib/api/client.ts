@@ -214,8 +214,29 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new ApiError(detail ?? fallbackMessage(response.status), response.status, detail, payload)
   }
 
+  // A change was made: whatever counts or summarises the person's work may now be out of date.
+  if (method !== 'GET') notifyChanged()
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
+}
+
+const changeListeners = new Set<() => void>()
+let changeTimer: ReturnType<typeof setTimeout> | null = null
+
+/** Run `listener` (debounced) after any successful change through the API: a decision, a review, a
+ *  request, a membership change. The badges and the summary use it to read themselves again, so they
+ *  don't wait for a full page reload (UAT, 19 Dec). Returns the unsubscribe. */
+export function onApiChanged(listener: () => void): () => void {
+  changeListeners.add(listener)
+  return () => changeListeners.delete(listener)
+}
+
+function notifyChanged() {
+  if (changeTimer) clearTimeout(changeTimer)
+  changeTimer = setTimeout(() => {
+    changeTimer = null
+    changeListeners.forEach((fn) => fn())
+  }, 400)
 }
 
 export const v1 = (path: string) => `/api/v1${path}`

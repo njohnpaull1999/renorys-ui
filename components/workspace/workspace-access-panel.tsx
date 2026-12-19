@@ -87,6 +87,8 @@ export function WorkspaceAccessPanel({
   const [busy, setBusy] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [openGroup, setOpenGroup] = useState<{ ref: string; name: string; via: string[] } | null>(null)
+  /** Bumped when the group dialog changes a group, so groups expanded in place are read again. */
+  const [treeRevision, setTreeRevision] = useState(0)
   /** Groups expanded in place, by entry key. */
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const toggle = (key: string) =>
@@ -342,10 +344,12 @@ export function WorkspaceAccessPanel({
                     {inPlace && isOpen && (
                       <div className="border-t border-border/60 bg-muted/20">
                         <GroupTree
+                          key={treeRevision}
                           workspaceId={access.workspaceId}
                           groupRef={p.id}
                           access={access}
                           onOpenGroup={(ref, name, via) => setOpenGroup({ ref, name, via })}
+                          level={entry.role}
                           claimActions={access.canManage ? (e) => actions(e, `${e.principal.id}-${e.source}`) : undefined}
                         />
                       </div>
@@ -374,6 +378,7 @@ export function WorkspaceAccessPanel({
         groupRef={openGroup?.ref ?? null}
         fallbackName={openGroup?.name}
         via={openGroup?.via}
+        onChanged={() => setTreeRevision((n) => n + 1)}
         onOpenChange={(open) => !open && setOpenGroup(null)}
       />
     </div>

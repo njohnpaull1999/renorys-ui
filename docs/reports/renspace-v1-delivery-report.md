@@ -933,6 +933,32 @@ listing and the removed `sg-` exception). Browser: 92 passed, 2 skipped (94), bo
 UAT: `a1b4eae` deployed image-only (API `--0000030`, web `--0000027`); rollback `deploy-uat-image.sh c47e939`.
 Signed-in UAT screenshots: pending (checklist section 21).
 
+### P6.20 Outstanding UAT fixes, Phase 1 (19 December 2026)
+
+From "RENORYS – Outstanding UAT Fixes and Next Development Requirements". Phase 1 only; Phases 2 to 4 (guest
+renewal, workspace renewal, AI governance) not started.
+
+| Item | Finding | Status |
+|---|---|---|
+| 2a. "Smith" doesn't find John Smith | In Entra his surname field holds "John" and his first name is empty, so the `startswith` search never saw "Smith". The pickers now also run Graph `$search` (any word of the name, mail or sign-in name; the `ConsistencyLevel: eventual` header, no new permission), merged after the prefix matches | **Fixed**; UAT check 22.1 |
+| 2b. Adding John Smith to Visitors stuck on "Loading members…" | UAT logs: the add (`POST …/groups/sitegroup:4/members`) returned 201 on 13 December. The dialog's cached group expired after 60 seconds and was then treated as "not loaded", with nothing reloading it. The dialog now keeps showing what it has while refreshing, and the Access tab's group tree reloads after a change | **Fixed**; whether the person is in the SharePoint group can't be read from here: **PO validation** 22.2–22.3 |
+| 3a. My Tasks showed completed workspaces | Access Reviews opens on "Due"; reviewed workspaces move to "Reviewed". The counters were not refreshed after an action, so badges could lag | **Fixed** (counters and the RenSpace summary reload after any change); PO validation 22.8 |
+| 3b. My Requests showed one request; completed should show under Completed | All modules were already listed; the page now has "Open" and "Completed" headings (done, rejected, cancelled, expired) | **Fixed**; 22.7 |
+| 3c. Access Reviews 4 vs Manage Workspaces 6 | Different data: reviews cover workspaces under review management; Manage Workspaces lists every workspace the person owns (labelled since Part 4) | **No change (by design)** |
+| 3d. "Ask for more information" overlap | Not reproduced at 375–1440 px in either theme (screenshots); an existing long-text layout test covers it | **PO validation** 22.10 with the case that overlapped |
+| 4. Sharing link with no recipients under Unique Permissions | It is a real unique-permission entry: SharePoint stores each sharing link as a hidden group with its own permission on the item. It was labelled as a group. Now a "Sharing link" kind with its type ("Specific people", "People in your organisation…", "Anyone…") and, for specific-people links, "no recipients added" or the count; "not an assignment to a person or group"; a "Sharing links" filter; never removable from RENORYS | **Fixed** (labels after a rescan); 22.6. Nothing removed |
+| 5. Simplified Access view, checklist 21.1–21.8 | Validated locally in both themes; Ownership card no longer repeats the Business Owners' names; a person both direct and via the Microsoft 365 group is one row marked "Direct" too | **Fixed**; PO validation (sections 21 and 22.4, 22.9) |
+| 6. AD groups | Open the Owners/Members tabs (nested too, loaded on demand); now show their permission level; editable only by Entra owners, dynamic always read-only; no `sg-` exception | **Fixed**; 22.5, 21.4–21.6 |
+| 7. Business Owners not automatically M365/SharePoint owners; admin access only for administrators; System Account hidden | Business Owners are recorded in RENORYS only (enforcement OFF); site collection administrators returned only to administrators (server side); System Account not listed | **Done** (P6.19); turning enforcement on needs separate approval |
+| 8. Scope preserved | No tenant-wide discovery; 10–15k scale; four My Workspaces tabs; filters; navigation; approval chain (another Business Owner → delegated approver → administrator exception with justification, no self-approval) | **Unchanged**; covered by the existing regression tests |
+
+Tests: API 1457 passed, 36 skipped (new `test_directory_search.py`, `SharingLinkTests`); browser 92 passed, 2
+skipped (94), both themes; "Ask for more information" checked at 375, 768 and 1440 px in both themes (no overlap).
+
+Still outstanding from earlier parts (unchanged): signed-in UAT checks for sections 17 to 22; migrations 0026
+and 0027 not applied to UAT; R7, T1 to T9 and O5 awaiting approval; administrator counters 1.7–2.1 s at 10k
+workspaces.
+
 ## Part 5: final targeted UAT refinements (9 December 2026)
 
 This section reports the "Workspaces V1: Final Targeted UAT Refinements" instruction (saved verbatim as Part 5

@@ -84,6 +84,10 @@ const cached = (key: string | null) => {
   const hit = key ? cache.get(key) : undefined
   return hit && Date.now() - hit.at < CACHE_MS ? hit.group : null
 }
+/** The last read of a group, however old: what stays on screen while a fresh read is made. Without
+ *  it, a group open for over a minute (picking someone to add) fell back to "Loading members…" with
+ *  nothing reloading it (UAT, 13 Dec). */
+const shown = (key: string | null) => (key ? cache.get(key)?.group ?? null : null)
 /** Reads under way, so opening one group twice at once makes one request. */
 const inflight = new Map<string, Promise<GroupDetail>>()
 function load(key: string, read: () => Promise<GroupDetail>) {
@@ -127,6 +131,7 @@ export function GroupMembersDialog({
   fallbackName,
   via: rootVia,
   onOpenChange,
+  onChanged,
 }: {
   /** The workspace whose group this is; or pass `api` for another scope (an agent's audience). */
   workspaceId?: string
@@ -138,6 +143,8 @@ export function GroupMembersDialog({
    *  (the service re-checks it). Opened from a SharePoint group's members, for instance. */
   via?: readonly string[]
   onOpenChange: (open: boolean) => void
+  /** Called after a member is added or removed, so the page can re-read what it shows. */
+  onChanged?: () => void
 }) {
   const api = useMemo(() => apiProp ?? workspaceGroupApi(workspaceId), [apiProp, workspaceId])
   const scope = api.scope
@@ -176,7 +183,7 @@ export function GroupMembersDialog({
     setShowAll(new Set())
   }
 
-  const group = cached(key)
+  const group = shown(key)
   const loadError = failure?.key === key ? failure.message : null
   const staleError = refreshError?.key === key ? refreshError.message : null
   const showEffective = effective?.key === key
@@ -184,6 +191,7 @@ export function GroupMembersDialog({
   // Load the level being viewed, unless the session already has it. The read is
   // shared and left to finish if the dialog closes, so reopening finds it cached.
   useEffect(() => {
+    // Read when there is nothing fresh; whatever was read before stays shown meanwhile.
     if (!key || !level || cached(key)) return
     let live = true
     load(key, () => api.get(level.ref, undefined, level.via))
@@ -258,8 +266,9 @@ export function GroupMembersDialog({
       setEffective(null)
       setRefreshError(null)
       rerender()
+      onChanged?.()
     },
-    [scope, key],
+    [scope, key, onChanged],
   )
 
   const existing = useMemo(
@@ -321,7 +330,7 @@ export function GroupMembersDialog({
   const groups = group?.members.filter((m) => m.kind === 'group') ?? []
   const nested = stack.length > 1
   const inPath = new Set(stack.map((l) => l.ref.toLowerCase()))
-  const crumbName = (l: Level) => cached(keyOf(scope, l))?.displayName ?? l.name
+  const crumbName = (l: Level) => shown(keyOf(scope, l))?.displayName ?? l.name
 
   const listId = (name: string) => `${key}:${name}`
   const visible = <T,>(items: T[], name: string) => (showAll.has(listId(name)) ? items : items.slice(0, PAGE))

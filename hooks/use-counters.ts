@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 
-import { isApiConfigured, request, v1 } from '@/lib/api/client'
+import { isApiConfigured, onApiChanged, request, v1 } from '@/lib/api/client'
 
 /**
  * The navigation's badges for the signed-in person (`GET /me/counters`):
@@ -13,6 +13,8 @@ import { isApiConfigured, request, v1 } from '@/lib/api/client'
 export type Counters = Record<string, number>
 
 let shared: Promise<Counters | null> | null = null
+/** Every mounted badge set (sidebar, My Tasks tabs, Home), told when the counts are read again. */
+const listeners = new Set<(c: Counters | null) => void>()
 
 function load(): Promise<Counters | null> {
   if (!isApiConfigured) return Promise.resolve(null)
@@ -20,18 +22,26 @@ function load(): Promise<Counters | null> {
   return shared
 }
 
-/** Read the badges again (after a decision or a review changes them). */
+/** Read the badges again (after a decision or a review changes them), and show the new counts
+ *  wherever they are on screen. Any change through the API does this by itself (`onApiChanged`). */
 export function forgetCounters() {
   shared = null
+  if (listeners.size === 0) return
+  void load().then((c) => listeners.forEach((fn) => fn(c)))
 }
+
+if (typeof window !== 'undefined') onApiChanged(forgetCounters)
 
 export function useMyCounters(): Counters | null {
   const [value, setValue] = useState<Counters | null>(null)
   useEffect(() => {
     let live = true
-    void load().then((c) => live && setValue(c))
+    const set = (c: Counters | null) => live && setValue(c)
+    listeners.add(set)
+    void load().then(set)
     return () => {
       live = false
+      listeners.delete(set)
     }
   }, [])
   return value
