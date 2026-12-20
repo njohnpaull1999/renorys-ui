@@ -102,4 +102,37 @@ test.describe('Policy governance and remediation', () => {
       }
     })
   }
+
+  // UAT feedback on 9dc0c65.
+  for (const theme of ['modern', 'classic'] as const) {
+    test(`a workspace opened from Access Reviews lists only the review list; Manage Workspaces lists all (${theme})`, async ({ page }) => {
+      await openAs(page, ELEANOR, theme, 'access-reviews')
+      const rows = page.getByTestId('access-review-row')
+      await expect(rows.first()).toBeVisible()
+      const due = await rows.count()
+      await rows.first().getByTestId('access-review-open').click()
+      const list = page.getByTestId('manage-review-list')
+      await expect(list).toBeVisible()
+      await expect(list.getByTestId('manage-review-row')).toHaveCount(due)
+      await expect(list.getByTestId('manage-review-title')).toContainText(`(${due})`)
+      await expect(page.getByTestId('inventory-rows')).toHaveCount(0)
+      await page.screenshot({ path: `${SHOTS}/${theme}-review-scoped-list.png`, fullPage: true })
+      await list.getByTestId('manage-review-all').click()
+      await expect(page.getByTestId('manage-review-list')).toHaveCount(0)
+      await expect(page.getByTestId('inventory-rows')).toBeVisible()
+    })
+
+    test(`Manage Workspaces opened normally shows the whole list (${theme})`, async ({ page }) => {
+      await openAs(page, ELEANOR, theme, 'manage-workspace')
+      await expect(page.getByTestId('inventory-rows')).toBeVisible()
+      await expect(page.getByTestId('manage-review-list')).toHaveCount(0)
+    })
+  }
+
+  test('My Tasks: the My Requests tab counts what the page counts as open', async ({ page, request }) => {
+    const mine = await (await request.get(`${API}/api/v1/me/requests`, { headers: headers(JAMES) })).json()
+    await openAs(page, JAMES, 'modern', 'my-requests')
+    await expect(page.getByRole('tab', { name: new RegExp(`My Requests\\D*${mine.open}`) })).toBeVisible()
+  })
+
 })

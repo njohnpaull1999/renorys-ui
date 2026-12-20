@@ -2,6 +2,8 @@
 
 import { createContext, useCallback, useContext, useRef } from 'react'
 
+import type { ReviewScope } from '@/components/shared/governance/review-scope-list'
+
 /**
  * Opens the Manage Workspace page — on a given workspace when there is one,
  * otherwise on the first in the list. Both shells (Polaris Modern and Classic)
@@ -23,6 +25,8 @@ export interface ManageOptions {
   tab?: string | null
   action?: string | null
   returnTo?: string | null
+  /** Opened from Access Reviews: the list shows that review list (its tab and search), not every workspace. */
+  reviewScope?: ReviewScope | null
 }
 
 /** Where a corrective action returns to, by view id. `access-reviews` and `approvals` open their My Tasks tab. */

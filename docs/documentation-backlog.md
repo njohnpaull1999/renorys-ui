@@ -108,3 +108,15 @@ Guides:
   - the workspaces the guest can reach, with a statement of what that list covers;
   - both sponsors, the invitation status and the deadline;
   - any recovery date.
+
+## Additions from UAT feedback on 9dc0c65
+
+- **User Guide:**
+  - Opening a workspace from My Tasks → Access Reviews lists only the workspaces in that review list. "Show all workspaces" returns to the full list.
+  - An ownership change request shows who can approve it.
+  - The person nominated never approves their own appointment.
+  - The My Requests counter counts every open request on the My Requests page, in all modules.
+- **Workspace Administrator Guide:** in a workspace with one Business Owner, an ownership change goes to a delegated Workspace Approver for the division. When there is none, it goes to a Workspaces administrator as an audited exception, with a business justification.
+- **Service Administrator Guide:**
+  - A request that no one independent could approve is refused when it is raised, and the requester is told why.
+  - To prevent this, assign at least one Workspace Approver for each division (Administration → Users & Access), or a second Workspaces administrator whose scope reaches the division.

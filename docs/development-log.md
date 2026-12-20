@@ -279,6 +279,32 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · UAT feedback on 9dc0c65: Access Reviews context, ownership approvers, My Requests counter
+
+**Why.** The product owner's UAT feedback on 9dc0c65 raised three issues. Functionality already validated in that round was not revisited.
+
+- **Access Reviews keeps its list.**
+  - What: a workspace opened from My Tasks → Access Reviews passes `reviewScope` (the tab's state and search) through `ManageOptions`. Manage Workspaces then lists the same Access Reviews rows (`ReviewScopeList`, read from the existing `/governance/access-reviews/page`) instead of the inventory. "Show all workspaces" returns to the ordinary list. Opened any other way, nothing changes.
+  - Rejected: filtering the inventory list on the client (it is paged, so it would miss rows); a new endpoint (the Access Reviews list already answers this).
+- **Ownership change approvers: who, and never nobody.**
+  - Found: an ownership change is never decided by the requester, by the person it is about (the nominee), or by a person it replaces. This is segregation of duties, by design. So a nominee has no approval task, and in a single-owner workspace no other Business Owner can decide either.
+  - The route then goes, in order:
+    1. a delegated Workspace Approver for the division or workspace (escalation);
+    2. failing that, one administrator-exception stage, decided by a Workspaces administrator whose scope reaches the workspace. That is the deployment administrator (`GOVERNANCE_ADMINS`) or an assignment holding `workspace.inventory.manage` there.
+  - When the requester is the only such administrator, nobody can decide the request. Before this change it waited anyway.
+  - What:
+    - `workspace_change_service.deciders` names who may decide the current stage (people, groups, or none), by the same rules `_authority` applies.
+    - `submit` refuses (Conflict) a request that nobody could decide, and says what to do: assign a Workspace Approver for the division.
+    - The requester's view (`waitingOn`), the My Requests row and the change card show who can approve.
+    - Named administrators are now notified in-app of an exception waiting for them. Before, nobody was notified.
+    - `approval_authority.holders` lists assignments by permission and scope.
+  - Rejected:
+    - letting the nominee approve their own appointment (self-approval);
+    - letting the sole owner self-approve or use Override Approval for ownership (Override Approval is limited to Guest and Workspace Creation, by the earlier decision);
+    - creating any role assignment automatically.
+  - A request raised before this change stays open. It now shows who can decide it, or that no one is assigned.
+- **My Requests counter.** The My Tasks tab and the Workspaces home counted only Workspaces requests. The My Requests page's "Open requests" figure counted every module the person uses: environments and migrations as well. The page is the one My Requests list, so the summary now counts the same rows (`my_work_service.my_requests`). The difference in UAT (2 against 3) is consistent with one open environment or migration request. The UAT data was not read.
+
 ### 2026-12-20 · One policy catalogue; two Business Owners mandatory (High); corrective actions from tasks and violations
 
 **Decided by the product owner** (after the UAT review): proposals 1–6, in UAT only.
@@ -8455,6 +8481,34 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · UAT feedback on 9dc0c65: Access Reviews context, ownership approvers, counters (UAT only)
+
+**Prompt:** three remaining issues from UAT:
+- Manage Workspaces lists all six workspaces when opened from Access Reviews;
+- the nominee John Smith has no approval task for the NonRenSpaceTeams nomination: find out who was assigned it, explain independent approval with one owner, prevent stuck requests, and show the requester whose approval is outstanding;
+- My Requests shows 2 while Open requests shows 3.
+
+Do not revisit validated functionality. No Production changes.
+
+- Investigation (code only): the UAT request record was not read, and nothing about it was approved, changed or cancelled. Signed-in UAT data needs MFA, and the database needs secrets. The findings are recorded in Decisions above.
+- Backend:
+  - `approval_authority.holders`;
+  - `workspace_change_service` (`deciders`, `_administrators`, refusal at submit, `waitingOn` in the views, approvers notified);
+  - `my_work_service._change_item` (who is waited on);
+  - `renspace_service` (the My Requests count is the My Requests page's).
+- Frontend:
+  - `review-scope-list.tsx` (new);
+  - `workspace-navigation.tsx` (`reviewScope`), both `app-shell.tsx` files, both `manage-workspace-page.tsx` files;
+  - `access-reviews-page.tsx` (passes the context);
+  - `lib/api/renspace.ts`, `workspace-changes.tsx` ("Can be approved by").
+- Tests:
+  - `test_workspace_changes.py`: the administrator fixture also names the administrators; the self-approval test now has a second administrator; 2 new tests (refused when nobody could decide; the requester sees who may decide).
+  - Full API suite: 1519 passed, 36 skipped. `tsc` clean. Ruff: no new findings.
+  - E2E: `policy-remediation.spec.ts` has 5 new tests: the review list in both themes, the whole list in both themes, and the counter. 11 passed, 1 skipped (as before).
+  - Related specs (manage-workspace, guest-lifecycle, renspace, workspace-governance): 53 passed, 1 skipped.
+  - `renspace-governed-changes`: 9 failures with 2 workers; 10 of 10 passed when re-run alone (load).
+- No Microsoft 365, Graph, permission, role assignment or policy setting was changed. Production was not touched.
+
 ### 2026-12-20 · One policy catalogue, two mandatory Business Owners, corrective actions (UAT only)
 
 **Prompt:** proceed with review proposals 1–6 in UAT, subject to the product owner's decisions. The decisions:

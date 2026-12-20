@@ -26,6 +26,7 @@ import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { openWithTarget, setLifecycleTarget } from '@/lib/lifecycle-target'
 import type { Violation } from '@/lib/api/governance'
 import { DataSourceBanner } from '@/components/shared/data-source'
+import { ReviewScopeList, type ReviewScope } from '@/components/shared/governance/review-scope-list'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -85,6 +86,7 @@ export function ManageWorkspacePage({
   initialView = null,
   initialAction = null,
   returnTo = null,
+  reviewScope = null,
 }: {
   /** Open on this workspace (a RENORYS workspace id), or on this site when `initialView` is a view. */
   initialWorkspaceId?: string | null
@@ -96,7 +98,10 @@ export function ManageWorkspacePage({
   initialAction?: string | null
   /** The page (view id) the action was opened from, to return to. */
   returnTo?: string | null
+  /** Opened from Access Reviews: list those workspaces, not the whole inventory. */
+  reviewScope?: ReviewScope | null
 } = {}) {
+  const [scope, setScope] = useState<ReviewScope | null>(reviewScope)
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
@@ -146,6 +151,15 @@ export function ManageWorkspacePage({
 
       <div className="grid flex-1 gap-6 lg:grid-cols-[19rem_1fr]">
         <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3">
+          {scope ? (
+            <ReviewScopeList
+              scope={scope}
+              selectedWorkspaceId={workspaceId}
+              onSelect={manage.openWorkspace}
+              onShowAll={() => setScope(null)}
+            />
+          ) : (
+          <>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -207,6 +221,8 @@ export function ManageWorkspacePage({
               emptyText={query.trim() || filter !== 'all' ? 'Nothing matches.' : 'Nothing here yet.'}
             />
           </div>
+          </>
+          )}
         </div>
 
         {!selected && selectedSite && !manage.pinnedWorkspaceId ? (

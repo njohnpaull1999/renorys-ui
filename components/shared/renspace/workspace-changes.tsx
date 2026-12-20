@@ -59,7 +59,12 @@ const wrap = 'break-words [overflow-wrap:anywhere]'
 function waitingText(r: WorkspaceChange): string {
   if (r.status === 'Awaiting Approval') {
     const stage = r.stages.find((s) => !s.decision)
-    return stage ? `Waiting for: ${stage.label}` : 'Waiting for a decision'
+    const head = stage ? `Waiting for: ${stage.label}` : 'Waiting for a decision'
+    const w = r.waitingOn
+    if (!w) return head
+    if (w.none) return `${head}. No one who may decide it is assigned: ask a Service Administrator to assign a Workspace Approver.`
+    const who = [...w.people.map(shortUpn), ...w.groups.map((g) => `members of ${g}`)]
+    return `${head}. Can be approved by: ${who.join(', ')}`
   }
   if (r.status === 'Failed') return r.error ?? 'Approved, but the change could not be made.'
   if (r.status === 'Rejected') return r.error ? `Rejected: ${r.error}` : 'Rejected'

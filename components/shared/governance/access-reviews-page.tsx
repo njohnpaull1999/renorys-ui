@@ -515,7 +515,8 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
                   <TableCell className="max-w-56">
                     <button
                       type="button"
-                      onClick={() => openWorkspace(r.workspaceId, null, { returnTo: 'access-reviews' })}
+                      onClick={() => openWorkspace(r.workspaceId, null, { returnTo: 'access-reviews', reviewScope: { state, q: search } })}
+                      data-testid="access-review-open"
                       className="block max-w-full truncate text-left font-medium text-foreground hover:text-primary hover:underline"
                     >
                       {r.workspaceTitle}
@@ -588,7 +589,7 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
                         </TooltipContent>
                       </Tooltip>
                       <Tooltip>
-                        <TooltipTrigger render={<Button variant="ghost" size="sm" onClick={() => openWorkspace(r.workspaceId, null, { tab: 'access', returnTo: 'access-reviews' })} />}>
+                        <TooltipTrigger render={<Button variant="ghost" size="sm" onClick={() => openWorkspace(r.workspaceId, null, { tab: 'access', returnTo: 'access-reviews', reviewScope: { state, q: search } })} />}>
                           <ExternalLink data-icon="inline-start" />
                           Access
                         </TooltipTrigger>

@@ -154,6 +154,7 @@ export function AppShell({
         initialTab={manageTarget.tab}
         initialAction={manageTarget.action}
         returnTo={manageTarget.returnTo}
+        reviewScope={manageTarget.reviewScope}
       />
     )
   } else if (activeItem === 'templates') {

@@ -48,6 +48,7 @@ import type { ApiWorkspace, PermissionScanSummary } from '@/lib/api/types'
 import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { DataSourceBanner } from '@/components/shared/data-source'
+import { ReviewScopeList, type ReviewScope } from '@/components/shared/governance/review-scope-list'
 import { ReturnLink, WorkspaceViolationsBanner, useWorkspaceQuestions, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
 import { RETURN_LABELS } from '@/components/shared/workspace-navigation'
 import { openWithTarget, setLifecycleTarget } from '@/lib/lifecycle-target'
@@ -119,6 +120,7 @@ export function ManageWorkspacePage({
   initialTab = null,
   initialAction = null,
   returnTo = null,
+  reviewScope = null,
 }: {
   /** Open on this workspace (a RENORYS workspace id), or on this site when `initialView` is a view. */
   initialWorkspaceId?: string | null
@@ -129,8 +131,11 @@ export function ManageWorkspacePage({
   initialAction?: string | null
   /** The page (view id) the action was opened from, to return to. */
   returnTo?: string | null
+  /** Opened from Access Reviews: list those workspaces, not the whole inventory. */
+  reviewScope?: ReviewScope | null
 } = {}) {
   const navigate = useShellNavigation()
+  const [scope, setScope] = useState<ReviewScope | null>(reviewScope)
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
@@ -203,7 +208,7 @@ export function ManageWorkspacePage({
             className="flex items-center gap-2 rounded-xl border border-border/70 bg-card px-3 py-2.5 text-sm font-medium text-foreground shadow-xs transition-colors hover:bg-muted/50 lg:sticky lg:top-4 lg:flex-col lg:px-0 lg:py-3"
           >
             <PanelLeftOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="lg:[writing-mode:vertical-rl]">Workspaces ({listCount})</span>
+            <span className="lg:[writing-mode:vertical-rl]">{scope ? 'Access Reviews' : `Workspaces (${listCount})`}</span>
           </button>
         ) : (
         <aside
@@ -211,7 +216,7 @@ export function ManageWorkspacePage({
           className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/70 bg-card p-4 shadow-xs lg:sticky lg:top-4"
         >
           <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1">
+          <div className={cn('relative min-w-0 flex-1', scope && 'invisible')}>
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <input
               value={query}
@@ -233,6 +238,18 @@ export function ManageWorkspacePage({
             </Button>
           </div>
 
+          {scope ? (
+            <ReviewScopeList
+              scope={scope}
+              selectedWorkspaceId={workspaceId}
+              onSelect={(id) => {
+                manage.openWorkspace(id)
+                setListCollapsed(true)
+              }}
+              onShowAll={() => setScope(null)}
+            />
+          ) : (
+          <>
           <ManageViewPicker value={manage.view} onChange={manage.changeView} counts={manage.counts} />
 
           <div className="flex flex-wrap gap-1.5" aria-label="Filter by permissions">
@@ -297,6 +314,8 @@ export function ManageWorkspacePage({
             onMore={inventory.more}
             emptyText={query.trim() || filter !== 'all' ? 'Nothing matches.' : 'Nothing here yet.'}
           />
+          </>
+          )}
         </aside>
         )}
 

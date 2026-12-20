@@ -345,6 +345,9 @@ export interface WorkspaceChange {
   canCancel: boolean
   canRetry: boolean
   open: boolean
+  /** Who may decide the stage now waiting: named people, groups whose members may, and `none` when
+   *  nobody but the people involved could (the request is then refused when asked). */
+  waitingOn?: { stage: string; people: string[]; groups: string[]; none: boolean } | null
 }
 
 const changesUrl = (workspaceId: string) => v1(`/workspaces/${encodeURIComponent(workspaceId)}/changes`)
