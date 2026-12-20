@@ -279,6 +279,19 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Terms of Use simplified to two templates; UI designs for branding, email templates and terms (design only)
+
+- **What changed:** the design document `docs/design/customer-branding-email-templates-terms.md` and the documentation backlog, following the product owner's decisions. No code changed.
+  - Terms of Use are now exactly two templates, Workspace Terms of Use (Business Owners) and Guest User Terms of Use (Guest Sponsors), with no scoping by classification or workspace template. The scope-matching rule and its decision question were removed.
+  - Bodies are HTML with formatting and hyperlinks, sanitised on the server with an allow-list (`p br h2 h3 strong b em i u ul ol li a`; links `https:` / `mailto:` only). Email template bodies use the same editor and allow-list, for consistency.
+  - The Guest User Terms cover the sponsor's lifecycle responsibilities, including reviewing the requirements before renewing a guest.
+  - "Permanent" retention of acceptance records was removed: retention is to be clarified, and no deletion job is built until then.
+  - Where the Guest Sponsor accepts is proposed (the sponsor approval stage of a guest request and of a sponsor change) and left for confirmation. Showing terms again at renewal is not included, since it would be a new acceptance rule.
+- **UI designs:** an illustrative design canvas (private Claude artifact "RENORYS branding, email templates and Terms of Use: UI designs") with six screens: Customer Branding, Email Template editor, branded email preview, Terms editor (two templates, insert-link dialog), and the Business Owner and Guest Sponsor acceptance screens. Sample company "Northwind Group" and sample people are placeholders.
+- **Policies / Activity / Settings tabs (explained, not changed):** they are placeholders in `components/workspace/manage-workspace-page.tsx` (`available: false`, "Coming soon") from the 2026-09-29 Manage Workspace redesign; requirements traceability WG-42 lists them as "Partially implemented, decide if required for release". No backend exists for them.
+- **Alternatives rejected:** Markdown bodies (the product owner asked for HTML formatting); per-classification terms (replaced by intranet links, as decided).
+- **Follow-ups:** product owner review of the designs and the open questions in section 9 of the design document.
+
 ### 2026-12-20 · Governance approval configurable per workspace template; a sole owner's replacement nominates a Secondary
 
 **Why.** Product owner decisions of 20 Dec 2026 ("Consolidated UAT Decisions"):
@@ -8646,6 +8659,14 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Terms of Use decisions; UI designs; Policies/Activity/Settings tabs explained (docs only)
+
+**Prompt:** latest UAT decisions: two Terms of Use templates with HTML and hyperlinks; retention to be clarified; explain the greyed-out Policies, Activity and Settings tabs without changing them; provide UI designs for branding, email template editor, branded email preview, terms editor and acceptance screen; update the design document and backlog.
+- Read `components/workspace/manage-workspace-page.tsx`, `docs/reports/requirements-traceability.md` (WG-42) and earlier log entries to explain the three tabs. No change.
+- Created a private design canvas (Claude artifact, owner-only) with six illustrative screens. Nothing shared.
+- Updated `docs/design/customer-branding-email-templates-terms.md` and `docs/documentation-backlog.md`; this log.
+- No code, no deployment, no Azure / Microsoft 365 change, no production access, no email change.
+
 ### 2026-12-20 · Consolidated UAT decisions: governance approval by template, sole-owner replacement, email investigation, branding/terms design (UAT only)
 
 **Prompt:** "RENORYS – Consolidated UAT Decisions and Additional Requirements".

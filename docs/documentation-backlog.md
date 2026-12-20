@@ -17,8 +17,8 @@ Guides:
   - Replacing a workspace's only Business Owner needs a Secondary Business Owner nominated in the same request, so the workspace has two afterwards. The new Primary approves first, then the Secondary, and both join together.
   - A template with governance approval shows "Awaiting Governance Approval" after both owners have approved.
 - **To be written once built (design proposed, `docs/design/customer-branding-email-templates-terms.md`):**
-  - **Service Administrator Guide:** Customer Branding (logo, company name, email header and footer); Email Templates (subjects, bodies, dynamic fields, preview, test send, restore default); Terms of Use (create, edit, preview, publish, version; acceptance records).
-  - **User Guide:** accepting the Terms of Use as part of a Business Owner approval; Guest Sponsor responsibilities later.
+  - **Service Administrator Guide:** Customer Branding (logo, company name, brand colour, email header and footer); Email Templates (subjects, bodies, dynamic fields, preview, test send, restore default); Terms of Use: exactly two templates, **Workspace Terms of Use** and **Guest User Terms of Use**, each edited with HTML formatting and hyperlinks (only https and mailto links; other HTML is removed), previewed, published with a reason and versioned. There are no separate terms per classification or workspace template: link to the intranet for classification requirements and company policies. Acceptance records: how long they are kept is still to be decided (revised 20 Dec 2026).
+  - **User Guide:** accepting the Workspace Terms of Use as part of a Business Owner approval; accepting the Guest User Terms of Use as a Guest Sponsor, which cover the sponsor's responsibilities for the whole guest lifecycle, including reviewing the requirements before renewing a guest. Where the sponsor accepts is still to be confirmed.
   - The email footer "Sent by Polaris Workspace Governance" is to be replaced with RENORYS branding.
 
 ## 2026-12-20 · Sequential nominee approval, approval stage display, override presentation

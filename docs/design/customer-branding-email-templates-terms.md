@@ -1,7 +1,11 @@
 # Customer Branding, Email Templates and Terms of Use: proposed design
 
 Status: **proposed, for product owner review.** Nothing in this document is built yet.
-Raised: 20 Dec 2026 (UAT decisions, section 5).
+Raised: 20 Dec 2026 (UAT decisions, section 5). Revised 20 Dec 2026 with the product owner's
+Terms of Use decisions (two templates, HTML formatting, retention to be clarified).
+
+UI designs for review (illustrative, not built): the canvas "RENORYS branding, email templates and
+Terms of Use: UI designs" (see section 10).
 
 ## 1. Goals and boundaries
 
@@ -11,14 +15,21 @@ customer tenant:
 1. **Customer Branding**: company name, logo, email header and footer.
 2. **Email Templates**: per-notification subject and body, with dynamic fields, preview, test send
    and "restore default".
-3. **Terms of Use and Compliance Acknowledgements**: versioned terms that a nominated Business
-   Owner accepts as part of their own approval stage, with a permanent acceptance record.
+3. **Terms of Use**: two configurable, versioned templates, both with HTML formatting and
+   hyperlinks:
+   - **Workspace Terms of Use**, accepted by a nominated Business Owner in their own approval stage;
+   - **Guest User Terms of Use**, covering the Guest Sponsor's responsibilities throughout the
+     guest's lifecycle, accepted by the sponsor.
+
+   Each acceptance is recorded. How long acceptance records are kept is still to be decided
+   (section 5.4).
 
 Out of scope until separately approved:
-- No new mandatory acceptance or re-acceptance rule. Terms apply only where a Service
-  Administrator has published them for a template and classification.
-- No acceptance for Guest Sponsors, external collaboration, access requests or AI usage yet. The
-  model supports them (section 5.6).
+- No new mandatory acceptance or re-acceptance rule beyond what the product owner approves. Terms
+  apply only once a Service Administrator has published that template.
+- No separate terms by workspace classification or workspace template. Classification-specific
+  requirements and company policies are covered by hyperlinks to the customer's intranet.
+- No terms for external collaboration, access requests or AI usage.
 - Email is not switched on by this work (see the UAT email findings in the development log).
 
 ## 2. Who can do what
@@ -26,8 +37,8 @@ Out of scope until separately approved:
 | Action | Who |
 |---|---|
 | Edit branding, email templates, terms; publish terms; send a test email | Service Administrator (platform administrator or `platform.services.manage`) |
-| View published terms, accept them in an approval | The nominated Business Owner whose approval stage it is |
-| View acceptance records | Service Administrators (All Requests detail, audit log); the Business Owner sees their own acceptance on the request |
+| View published terms, accept them in an approval | Workspace Terms: the nominated Business Owner whose approval stage it is. Guest User Terms: the Guest Sponsor (section 5.3) |
+| View acceptance records | Service Administrators (All Requests detail, audit log); the person who accepted sees their own acceptance on the request |
 | Workspaces Administrator, Workspace Approver | No access to these settings |
 
 Every change is audited: who, when, what changed, and a reason for publishing terms.
@@ -70,9 +81,9 @@ Every change is audited: who, when, what changed, and a reason for publishing te
 
 ## 5. Terms of Use and Compliance Acknowledgements
 
-### 5.1 What the nominee sees
+### 5.1 What the reader sees
 
-In the approval card, as in the reviewed mock-up:
+**Business Owner (Workspace Terms of Use).** In the approval card, as in the reviewed mock-up:
 - Title: "Business Owner Responsibilities".
 - The workspace name and its classification.
 - The responsibilities text.
@@ -81,40 +92,55 @@ In the approval card, as in the reviewed mock-up:
   as a Business Owner".
 - **Accept & Approve**, which stays disabled until the box is ticked, and **Reject**.
 
-The customer's logo and company name head the card. The same card serves the Primary and the
-Secondary, each in their own turn of the sequential approval.
+The customer's logo and company name head the card, and the branding footer closes it. The same
+card serves the Primary and the Secondary, each in their own turn of the sequential approval.
 
-### 5.2 Terms documents (record `terms`)
+**Guest Sponsor (Guest User Terms of Use).** The same card with:
+- Title: "Guest Sponsor Responsibilities".
+- The guest, the workspace and its classification.
+- The checkbox: "I have read and understood the Terms of Use and accept my responsibilities as a
+  Guest Sponsor".
+
+### 5.2 The two templates (record `terms`, one per template)
 
 | Field | Notes |
 |---|---|
-| Title | For example "Business Owner Responsibilities". |
-| Audience | `business-owner` now. Reserved for later: `guest-sponsor`, `external-collaboration`, `access-request`, `ai-usage`. |
-| Applies to | Workspace templates (types) and classifications (sensitivity labels); "all" allowed for each. |
+| Template | `workspace` (Workspace Terms of Use) or `guest` (Guest User Terms of Use). A closed list of two; no other templates can be created. |
+| Title | Shown to the reader, for example "Business Owner Responsibilities" or "Guest Sponsor Responsibilities". |
 | Versions | Each has a number, status (Draft, Published, Retired), body, created/published by and when, and a SHA-256 hash of the published text. |
 
-- **Body.** Restricted Markdown: headings, paragraphs, bullet lists, bold, italic, links. Raw HTML
-  is stripped, so no script can be stored.
+- **No scoping.** Neither template varies by workspace classification or workspace template.
+  Classification-specific requirements and company policies are linked from the text to the
+  customer's intranet.
+- **Body: HTML with formatting and hyperlinks.** The editor offers text styles (paragraph, heading,
+  subheading), bold, italic, underline, bulleted and numbered lists, and insert or remove a link.
+  - The body is stored as HTML and **sanitised on the server**, on save and again when shown, with an
+    allow-list: `p`, `br`, `h2`, `h3`, `strong`, `b`, `em`, `i`, `u`, `ul`, `ol`, `li`, `a`.
+  - Links keep only `href`, and only `https:` or `mailto:` addresses. Every link opens in a new tab
+    with `rel="noopener noreferrer"`.
+  - Everything else (scripts, styles, event attributes, images, frames, embedded content) is
+    removed, so no script can be stored or run.
+- **Content of the Guest User Terms.** They cover the sponsor's responsibilities throughout the
+  guest's lifecycle: when sponsoring, while the guest has access, **before renewing the guest
+  (reviewing the requirements that apply at that time)**, and when the sponsor's role changes. The
+  wording is the customer's; the design shows sample text.
 - **Placeholders.** The body may use `{{workspace.name}}`, `{{workspace.classification}}`,
-  `{{company.name}}` and `{{role}}`.
+  `{{company.name}}`, `{{role}}` and, in the Guest User Terms, `{{guest.name}}`.
 - **Publishing.** A published version is never edited. Changing the text creates a new draft, and
-  publishing it makes it the current version for new approvals. The previous version is retired
-  but kept.
-- **Which terms apply.** The most specific published terms for the audience win: template and
-  classification, then template only, then classification only, then "all". Two published terms
-  with the same scope are refused at publish time.
-- **Preview.** Shows the card exactly as a nominee will see it, with sample values.
+  publishing it (with a reason) makes it the current version from that moment. The previous version
+  is retired but kept.
+- **Preview.** Shows the card exactly as the reader will see it, with sample values.
 
 ### 5.3 Where acceptance is required
 
-Only in a **nominee stage** of:
+**Workspace Terms of Use:** only in a **nominee stage** of:
 - workspace creation (Primary and Secondary Business Owner);
 - Business Owner addition and replacement, including a sole owner's replacement with its
   Secondary.
 
 In those stages:
-- **When it applies.** Only if published terms apply to the workspace's template and
-  classification *at the moment of the decision*. Otherwise approval is exactly as today.
+- **When it applies.** Only if the template has a published version *at the moment of the
+  decision*. Otherwise approval is exactly as today.
 - **Approving.** The approve request carries `{termsId, version, hash}`. The server checks it is the
   current applicable version. If the terms changed while the card was open, the server refuses and
   asks the nominee to read the new version.
@@ -125,18 +151,26 @@ In those stages:
   shows "Terms not accepted: approved by override". Whether to allow this is a decision for you
   (section 9).
 
+**Guest User Terms of Use (proposed, to confirm in section 9):** in the Guest Sponsor's approval
+stage of a guest request and of a sponsor change, with the same rules (applies only once published,
+rejecting needs no acceptance, the server checks the version). Showing the terms again when a
+sponsor renews a guest would be a new rule, so it is **not** included unless you approve it.
+
 ### 5.4 Acceptance record (record `terms-acceptance`, append-only)
 
 | Field | |
 |---|---|
 | Person | UPN, Entra object ID and display name, from the signed-in token, never from the request body |
-| Role | Primary, Secondary or Additional Business Owner |
-| Workspace and request | Workspace ID and name (or the proposed name for a new workspace), request ID |
-| Terms | Terms ID, version number, hash of the accepted text |
+| Role | Primary, Secondary or Additional Business Owner, or Guest Sponsor |
+| Workspace and request | Workspace ID and name (or the proposed name for a new workspace), the guest for Guest User Terms, request ID |
+| Terms | Template (`workspace` or `guest`), version number, hash of the accepted text |
 | When | UTC date and time |
 | Context | The approval stage label; tenant ID |
 
-- Acceptances are never updated or deleted.
+- Acceptances are never edited.
+- **Retention is to be clarified.** How long acceptance records are kept will be decided later;
+  this design does not assume permanent retention. Until then no deletion job is built, and the
+  retention period will be added as a setting once decided.
 - Publishing a new version does not touch earlier acceptances. **No re-acceptance is required**
   (no rule is added).
 - Each acceptance is also written to the audit log: "accepted Terms of Use v3 as Secondary Business
@@ -146,19 +180,18 @@ In those stages:
 ### 5.5 Administration UI
 
 Administration → **Terms of Use**:
-- the list of terms, with audience, scope, current version and status;
-- create, edit draft, preview, publish (with a reason) and retire;
+- two tabs, **Workspace Terms of Use** and **Guest User Terms of Use**, each with its title, the
+  HTML editor, current version and status;
+- edit draft, insert link, preview as reader, publish (with a reason) and retire;
 - version history, and a read-only view of any version;
-- an "Acceptances" tab, filterable by workspace, person and version, with CSV export for audit.
+- an "Acceptances" tab, filterable by template, workspace, person and version, with CSV export for
+  audit.
 
 ### 5.6 Extensibility
 
-- Audience is a closed list in code. Adding Guest Sponsor responsibilities later means:
-  1. allow `guest-sponsor` in the admin UI;
-  2. call the same `terms.applicable()` / `terms.accept()` from the sponsor approval stages (guest
-     creation, sponsor change).
-- No data model change is needed.
-- The same applies to external collaboration, access requests and AI Usage Approval.
+- The templates are a closed list of two in code. Adding another (for example external
+  collaboration or AI usage) would need your approval and a small code change, but no data model
+  change: the same `terms.applicable()` / `terms.accept()` calls serve every template.
 
 ## 6. Email Templates
 
@@ -166,7 +199,8 @@ Administration → **Terms of Use**:
 
 - **Defaults stay in code.** No record means the RENORYS default. "Restore default" deletes the
   override, and the deletion is audited.
-- **Fields.** An override holds the subject and body (restricted Markdown, as for the terms), plus
+- **Fields.** An override holds the subject and body (formatted text stored as sanitised HTML, with
+  the same allow-list as the terms), plus
   updated by, updated at and a version.
 - **Families covered:**
   - **Approvals:** workspace request awaiting, approved and rejected; ownership and access changes;
@@ -206,8 +240,8 @@ Administration → **Terms of Use**:
 |---|---|
 | Branding | `GET/PUT branding`; `PUT branding/logo` (upload); `DELETE branding/logo` |
 | Email templates | `GET email-templates`; `GET/PUT/DELETE email-templates/{kind}`; `POST email-templates/{kind}/preview`; `POST email-templates/{kind}/test` |
-| Terms | `GET/POST terms`; `GET/PUT terms/{id}` (draft); `POST terms/{id}/publish`; `POST terms/{id}/retire`; `GET terms/{id}/versions/{n}`; `GET terms-acceptances` (+ CSV) |
-| Approvals | `GET …/terms` on each nominee request, for the applicable terms; approve bodies gain an optional `terms` object, required only when terms apply |
+| Terms | `GET terms` (both templates); `GET/PUT terms/{workspace\|guest}` (draft); `POST terms/{template}/publish`; `POST terms/{template}/retire`; `GET terms/{template}/versions/{n}`; `GET terms-acceptances` (+ CSV) |
+| Approvals | `GET …/terms` on each nominee (and, if approved, sponsor) request, for the applicable terms; approve bodies gain an optional `terms` object, required only when terms apply |
 
 ## 8. Delivery plan (UAT first, each phase separately approved)
 
@@ -215,21 +249,45 @@ Administration → **Terms of Use**:
    Polaris footer.
 2. **Email templates:** templates, editor, preview and test send. The test send needs email
    enabled in UAT.
-3. **Terms of Use:** authoring and versioning, the acceptance card in the Business Owner nominee
-   stages, acceptance records and audit.
-4. **Later, on request:** Guest Sponsor responsibilities and the other audiences.
+3. **Terms of Use:** the two templates with the HTML editor and versioning, the acceptance card in
+   the Business Owner nominee stages and (once confirmed) the Guest Sponsor stages, acceptance
+   records and audit. Retention is added once decided.
 
 Each phase comes with backend tests, acceptance (E2E) tests, a development log entry and
 documentation backlog items.
 
 ## 9. Decisions needed from the product owner
 
+Decided on 20 Dec 2026: two templates only (Workspace, Guest User), HTML formatting with hyperlinks,
+no scoping by classification or workspace template, Guest User Terms cover the sponsor's lifecycle
+responsibilities, and acceptance retention to be clarified later.
+
+Still open:
+
 1. **Terms with an override:** may a Service Administrator's override complete a nominee stage
    whose terms were not accepted (recorded as "not accepted"), or must the override be refused while
    terms apply?
-2. **Existing owners:** when terms are first published, should existing Business Owners be asked to
-   accept? This design says **no**, since no new rule was approved.
+2. **Existing owners and sponsors:** when terms are first published, should existing Business
+   Owners or Guest Sponsors be asked to accept? This design says **no**, since no new rule was
+   approved.
 3. **Logo and colour only:** are a logo, one brand colour, header text and footer text enough, or is
    a full colour theme needed?
-4. **Template scope:** do the terms apply by workspace template **and** classification, as this
-   design proposes, or by template only?
+4. **Where the Guest Sponsor accepts:** confirm the sponsor's approval stage of a guest request and
+   of a sponsor change (section 5.3). Should the terms also be shown when a sponsor renews a guest?
+   That would be a new acceptance rule.
+5. **Retention of acceptance records:** to be clarified later.
+
+## 10. UI designs
+
+Illustrative designs, for review before any build, on the canvas "RENORYS branding, email templates
+and Terms of Use: UI designs" (a private Claude artifact owned by the product owner's account):
+
+1. Customer Branding configuration (with contrast check and live preview).
+2. Email Template editor (formatting toolbar, insert field, restore default, test send disabled
+   while email is off).
+3. Branded email preview (HTML and plain text).
+4. Terms of Use editor with the two templates, HTML toolbar and insert-link dialog, versions and
+   publish with a reason.
+5. Terms of Use acceptance screens: Business Owner, and Guest Sponsor.
+
+Sample company, people and text in the designs are placeholders.
