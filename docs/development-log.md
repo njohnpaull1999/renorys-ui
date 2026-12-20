@@ -279,6 +279,25 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Guest invitation: record what Microsoft Graph answered, read the account back, allow resend
+
+**Why.** UAT reported "Invitation sent" at 15:00 for the test guest while the Account field said "Not created yet". The tester received no email in any folder. The product owner asked for the actual Graph response, the Entra object id and the delivery status, and said that the RENORYS history alone is not enough.
+
+- **Found (read-only, through the existing Azure CLI sign-in):**
+  - Entra holds the guest: object id `f4c0bd15-…`, `userType` Guest, `creationType` Invitation, enabled, `externalUserState` PendingAcceptance, created 2026-12-20 15:00:22 UTC.
+  - The Entra audit log shows "Invite external user", result success, initiated by the Polaris Workspace API app at 15:00:23 UTC, for the tester's address.
+  - So Graph accepted the invitation and created the account. Microsoft sends the email itself, from invites@microsoft.com. Neither Graph nor the audit log reports whether it was delivered, and the UAT test stays failed on delivery.
+  - "Not created yet" was a RENORYS defect: the invitation step never recorded the account's state, and the screens read "no state" as "not created".
+- **What:**
+  - `_invite` records Graph's answer (`graphInvitation`: invitation id, status, guest object id, time). It then reads the account back from Entra (enabled, invitation state). The event says exactly that, and says that delivery is not reported.
+  - The guest details show the Entra object id and the Graph answer.
+  - "Account" reads "Created in Entra ID; state not read yet" rather than "Not created yet" when an object id is known.
+  - "Resend invitation" (sponsor or administrator) is offered while the guest has not accepted. Microsoft Graph sends the invitation again when the same address is invited again, which needs User.Invite.All (already granted). Once the guest has accepted, it is refused.
+- **Rejected:**
+  - claiming delivery (not observable);
+  - storing or showing the redemption URL (a sign-in link best not kept in RENORYS records);
+  - sending a custom email (no sender is configured in UAT, by design).
+
 ### 2026-12-20 · UAT feedback on 9dc0c65: Access Reviews context, ownership approvers, My Requests counter
 
 **Why.** The product owner's UAT feedback on 9dc0c65 raised three issues. Functionality already validated in that round was not revisited.
@@ -8481,6 +8500,23 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Guest invitation not received: Graph evidence, account read-back, resend (UAT only)
+
+**Prompt:** the tester received no invitation email (checked every folder). RENORYS says "Invitation sent" at 15:00 but "Not created yet". Investigate the actual Graph response, the Entra guest object id and the delivery status, without assuming delivery.
+
+- Read-only checks with the existing Azure CLI sign-in:
+  - Graph `GET /users` filtered on the address: one Guest, created by invitation 15:00:22 UTC, enabled, PendingAcceptance.
+  - Graph `GET /auditLogs/directoryAudits` for 14:55 to 15:10 UTC: "Invite external user" success by the Polaris Workspace API, with "Add user" and "Update user" events.
+  - UAT Container Apps logs (Log Analytics) for 14:59 to 16:00: no entries (a successful invitation is not logged).
+  - Nothing in Entra or Microsoft 365 was changed, and no invitation was resent from here.
+- Code:
+  - `providers/guest_directory.py`: the invitation id is recorded; the demo directory records each send;
+  - `guest_lifecycle_service.py`: `_invite` records the evidence and reads the account back; `retry_invitation` resends while the invitation is pending acceptance; the view exposes `invitedAt` and `graphInvitation`;
+  - `guest-users-page.tsx` (object id, Graph answer, Resend invitation, Account wording), `guest-renewal-page.tsx` (Account wording), `lib/api/lifecycle.ts`.
+- Tests: `test_guest_lifecycle.py`, the invitation test extended (evidence recorded, account enabled, resend sends again, refused once accepted). Full API suite: 1519 passed, 36 skipped. `tsc` clean. E2E guest-users-access and guest-lifecycle: 17 passed.
+- The earlier commit `93767ac` (UAT feedback on 9dc0c65) was deployed with `deploy/uat/deploy-uat-image.sh 93767ac`: API `ca-renorys-uat-api--0000041`, web `ca-renorys-uat-web--0000038`, both Healthy at 100%.
+  - Smoke check: `/health` 200; web 200; `/me/requests`, `/workspace-changes/mine` and `/governance/access-reviews/page` answer 401 without sign-in; minimum replicas 0; `ENVIRONMENT=development`.
+
 ### 2026-12-20 · UAT feedback on 9dc0c65: Access Reviews context, ownership approvers, counters (UAT only)
 
 **Prompt:** three remaining issues from UAT:

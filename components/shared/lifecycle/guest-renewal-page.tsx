@@ -176,7 +176,7 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
                   <Fact label="Primary sponsor">{data.primarySponsor || 'None'}</Fact>
                   <Fact label="Secondary sponsor">{data.secondarySponsor || 'None'}</Fact>
                   <Fact label="Invitation accepted"><StatusIndicator tone={inv.tone}>{inv.text}</StatusIndicator></Fact>
-                  <Fact label="Account">{data.enabled === true ? 'Enabled' : data.enabled === false ? 'Disabled' : 'Not created yet'}</Fact>
+                  <Fact label="Account">{data.enabled === true ? 'Enabled' : data.enabled === false ? 'Disabled' : data.userId ? 'Created in Entra ID; state not read yet' : 'Not created yet'}</Fact>
                   <Fact label="Last successful sign-in"><SignInValue guest={data} /></Fact>
                   <Fact label="Workspaces they can reach">{data.workspaces.length}</Fact>
                   <Fact label="Renewal deadline">{day(data.nextRenewalDue)}</Fact>

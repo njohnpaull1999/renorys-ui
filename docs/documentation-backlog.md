@@ -120,3 +120,10 @@ Guides:
 - **Service Administrator Guide:**
   - A request that no one independent could approve is refused when it is raised, and the requester is told why.
   - To prevent this, assign at least one Workspace Approver for each division (Administration → Users & Access), or a second Workspaces administrator whose scope reaches the division.
+
+## Guest invitations (UAT, 20 Dec)
+
+- **User Guide:**
+  - Microsoft sends the invitation email from invites@microsoft.com. RENORYS records what Microsoft 365 answered (the guest's Entra object id and the invitation status), but it cannot see whether the email arrived.
+  - While the guest has not accepted, a sponsor can use "Resend invitation".
+- **Service Administrator Guide:** to check an invitation, open the guest in Guest Users and compare the Entra object id and the Microsoft Graph answer with Entra ID's audit log ("Invite external user").

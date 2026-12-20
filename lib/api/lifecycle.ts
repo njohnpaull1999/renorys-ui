@@ -145,6 +145,9 @@ export interface GovernedGuest {
   /** `Not sent`, `PendingAcceptance`, `Accepted`, or `Account not found`. */
   invitation: string | null
   enabled: boolean | null
+  /** When the last invitation was sent, and what Microsoft Graph answered (never the email's delivery). */
+  invitedAt?: string | null
+  graphInvitation?: { invitationId: string | null; status: string; userId: string; at: string; resend: boolean } | null
   source: string
   createdAt: string
   lastRenewedAt: string | null

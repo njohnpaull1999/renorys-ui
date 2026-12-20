@@ -93,7 +93,7 @@ function accountText(g: GovernedGuest): { text: string; tone: 'success' | 'warni
   if (kinds.has('disable-pending')) return { text: 'Disable pending', tone: 'warning' }
   if (g.enabled === false) return { text: 'Disabled', tone: 'danger' }
   if (g.enabled === true) return { text: 'Enabled', tone: 'success' }
-  return { text: g.invitation === 'Not sent' || !g.userId ? 'No account yet' : 'Not checked', tone: 'neutral' }
+  return { text: g.invitation === 'Not sent' || !g.userId ? 'No account yet' : 'Created; not read yet', tone: 'neutral' }
 }
 
 export function GuestUsersPage({ navigate }: { navigate: Navigate }) {
@@ -447,7 +447,25 @@ function GuestDetails({
               <Fact label="Invitation"><StatusIndicator tone={inv.tone}>{inv.text}</StatusIndicator></Fact>
               <Fact label="Primary sponsor">{guest.primarySponsor}</Fact>
               <Fact label="Secondary sponsor">{guest.secondarySponsor || 'None'}</Fact>
-              <Fact label="Account">{guest.enabled === true ? 'Enabled' : guest.enabled === false ? 'Disabled' : 'Not created yet'}</Fact>
+              <Fact label="Account">
+                {guest.enabled === true
+                  ? 'Enabled'
+                  : guest.enabled === false
+                    ? 'Disabled'
+                    : guest.userId
+                      ? 'Created in Entra ID; state not read yet'
+                      : 'Not created yet'}
+              </Fact>
+              {guest.userId && <Fact label="Entra object ID"><span className="font-mono text-xs" data-testid="guest-object-id">{guest.userId}</span></Fact>}
+              {guest.graphInvitation && (
+                <Fact label="Microsoft Graph answer">
+                  <span data-testid="guest-graph-invitation">
+                    {guest.graphInvitation.resend ? 'Resent' : 'Sent'} {formatWhen(guest.graphInvitation.at)} · status {guest.graphInvitation.status}
+                    {guest.graphInvitation.invitationId ? ` · invitation ${guest.graphInvitation.invitationId}` : ''}. Microsoft sends the email from
+                    invites@microsoft.com; its delivery isn’t reported to RENORYS.
+                  </span>
+                </Fact>
+              )}
               <Fact label="Last successful sign-in"><SignInValue guest={guest} /></Fact>
               <Fact label="Renewal">
                 <StatusIndicator tone={renewalTone(guest.renewalStatus)}>{guest.renewalStatus}</StatusIndicator> · due {day(guest.nextRenewalDue)}
@@ -566,6 +584,22 @@ function GuestDetails({
               data-testid="guest-invite"
             >
               <MailPlus className="size-4" aria-hidden /> Send invitation
+            </Button>
+          )}
+          {guest?.invitation === 'PendingAcceptance' && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                act(async () => {
+                  const out = await inviteGuest(guest.id)
+                  setGuest({ ...guest, ...out.guest })
+                  setNotice(out.result)
+                })
+              }
+              data-testid="guest-resend"
+            >
+              <MailPlus className="size-4" aria-hidden /> Resend invitation
             </Button>
           )}
           {guest && admin && guest.enabled !== false && !guest.pendingActions.some((p) => p.startsWith('Disable')) && (
