@@ -29,6 +29,9 @@ import { StatusIndicator, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { Figure, GovernancePage, LoadingRows, RefreshButton, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
 import { selectClass } from '@/components/shared/lifecycle/common'
+import { OVERRIDE_LABEL, OutstandingApprovals, OverrideApproval } from '@/components/shared/approvals/approval-rules'
+import { overrideRequest } from '@/lib/api/client'
+import { overrideGuestRequest } from '@/lib/api/lifecycle'
 
 type State = 'all' | 'open' | 'closed'
 
@@ -241,7 +244,7 @@ export function AllRequestsPage({ navigate }: { navigate: Navigate }) {
           </Button>
         </div>
       )}
-      <RequestDialog row={opened} onClose={() => setOpened(null)} navigate={navigate} />
+      <RequestDialog row={opened} onClose={() => setOpened(null)} navigate={navigate} onChanged={reload} />
     </GovernancePage>
   )
 }
@@ -255,20 +258,33 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
-function RequestDialog({ row, onClose, navigate }: { row: AdminRequestRow | null; onClose: () => void; navigate: Navigate }) {
+function RequestDialog({
+  row: opened,
+  onClose,
+  navigate,
+  onChanged,
+}: {
+  row: AdminRequestRow | null
+  onClose: () => void
+  navigate: Navigate
+  onChanged?: () => void
+}) {
   const [detail, setDetail] = useState<AdminRequestDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [version, setVersion] = useState(0)
+  // The latest read of the request (after an override, say), falling back to the list's row.
+  const row = opened && detail?.item.id === opened.id ? detail.item : opened
 
   useEffect(() => {
-    if (!row) return
+    if (!opened) return
     const controller = new AbortController()
-    setDetail(null)
     setError(null)
-    getAdminRequest(row.family, row.id, controller.signal)
+    setDetail((d) => (d && d.item.id === opened.id ? d : null))
+    getAdminRequest(opened.family, opened.id, controller.signal)
       .then(setDetail)
       .catch((cause) => !controller.signal.aborted && setError(errorText(cause, "The request couldn't be read.")))
     return () => controller.abort()
-  }, [row])
+  }, [opened, version])
 
   return (
     <Dialog open={!!row} onOpenChange={(o) => !o && onClose()}>
@@ -302,6 +318,21 @@ function RequestDialog({ row, onClose, navigate }: { row: AdminRequestRow | null
             {!detail && !error && <LoadingRows rows={3} />}
             {detail && (
               <div className="flex flex-col gap-4">
+                <OutstandingApprovals items={detail.outstanding} testId="request-outstanding" />
+                {detail.canOverride && (row.family === 'workspace' || row.family === 'guest-request') && (
+                  <div className="flex justify-end">
+                    <OverrideApproval
+                      name={row.reference}
+                      onOverride={(text) =>
+                        row.family === 'workspace' ? overrideRequest(row.id, text) : overrideGuestRequest(row.id, text)
+                      }
+                      onDone={() => {
+                        setVersion((v) => v + 1)
+                        onChanged?.()
+                      }}
+                    />
+                  </div>
+                )}
                 {detail.decisions.length > 0 && (
                   <Section title="Approval stages and decisions">
                     <ul className="flex flex-col gap-1 text-sm" data-testid="request-decisions">
@@ -309,9 +340,18 @@ function RequestDialog({ row, onClose, navigate }: { row: AdminRequestRow | null
                         <li key={i} className="rounded-md border border-border/70 px-3 py-2">
                           <span className="font-medium">{d.stage}</span>{' '}
                           {d.decision ? (
-                            <span>: {d.decision} by {d.decidedBy ?? '—'} {d.decidedAt ? `on ${formatWhen(d.decidedAt)}` : ''}{d.basis ? ` (${d.basis})` : ''}</span>
+                            <span>
+                              : {d.override ? OVERRIDE_LABEL : d.decision} by {d.decidedBy ?? '—'} {d.decidedAt ? `on ${formatWhen(d.decidedAt)}` : ''}
+                              {d.basis && !d.override ? ` (${d.basis})` : ''}
+                            </span>
                           ) : (
                             <span className="text-muted-foreground">: {d.current ? 'waiting on' : 'not reached'} {d.approver}</span>
+                          )}
+                          {d.requesterApproval && (
+                            <span className="block text-xs text-muted-foreground">
+                              The requester ({shortUpn(d.requesterApproval.by)}) recorded their own approval on {formatWhen(d.requesterApproval.at)}; it
+                              doesn’t complete the approval on its own.
+                            </span>
                           )}
                           {d.comment && <span className="block text-xs text-muted-foreground">“{d.comment}”</span>}
                         </li>

@@ -1,4 +1,5 @@
 import { request, v1 } from '@/lib/api/client'
+import type { ApprovalRules } from '@/lib/api/governance'
 
 /**
  * Guest User Creation, Management and Renewal, Workspace Renewal, and the
@@ -49,9 +50,12 @@ export interface ApprovalStageView {
   decidedBy?: string | null
   decidedAt?: string | null
   comment?: string | null
+  override?: boolean
+  selfApproval?: boolean
+  requesterApproval?: { by: string; at: string; comment: string | null } | null
 }
 
-export interface GuestRequest {
+export interface GuestRequest extends ApprovalRules {
   id: string
   type: string
   requester: string
@@ -71,6 +75,8 @@ export interface GuestRequest {
   minExceptionJustification: number
   canCancel: boolean
   open: boolean
+  /** Set when a Service Administrator approved by override. */
+  override?: { by: string; at: string; justification: string } | null
 }
 
 export const checkGuests = (guests: GuestRow[], signal?: AbortSignal) =>
@@ -97,6 +103,13 @@ export const approveGuestRequest = (id: string, comment: string, exclude: string
 
 export const rejectGuestRequest = (id: string, text: string) =>
   request<GuestRequest>(v1(`/guest-requests/${encodeURIComponent(id)}/reject`), { method: 'POST', body: { text } })
+
+/** Approve by override (a Service Administrator, where the setting allows it); justification required. */
+export const overrideGuestRequest = (id: string, justification: string) =>
+  request<GuestRequest>(v1(`/guest-requests/${encodeURIComponent(id)}/override`), {
+    method: 'POST',
+    body: { justification },
+  })
 
 export const cancelGuestRequest = (id: string) =>
   request<GuestRequest>(v1(`/guest-requests/${encodeURIComponent(id)}/cancel`), { method: 'POST' })

@@ -325,6 +325,10 @@ export const approveRequest = (id: string, signal?: AbortSignal) =>
     signal,
   })
 
+/** Approve by override (a Service Administrator, where the setting allows it); justification required. */
+export const overrideRequest = (id: string, justification: string) =>
+  request<ProvisioningRequest>(v1(`/requests/${id}/override`), { method: 'POST', body: { justification } })
+
 /** Reject a gated request as the signed-in user; the same permission rules as approval. */
 export const rejectRequest = (id: string, comment?: string, signal?: AbortSignal) =>
   request<ProvisioningRequest>(v1(`/requests/${id}/reject`), {

@@ -9,8 +9,9 @@
  *   sponsors, send the invitation, renew.
  * - Create Guest Users (the request form): one or several guests in one request, on a grid. Shared sponsors fill every row
  *   and a row can name its own. Each row is checked as it is typed (address, domain, duplicates,
- *   existing accounts, sponsors) and the problems are shown on the row. The sponsors approve it,
- *   then the policy's guest approver; nobody approves their own request.
+ *   existing accounts, sponsors) and the problems are shown on the row. A nominated sponsor other
+ *   than the requester approves it (one is enough); a requester who is a sponsor may record their own
+ *   approval, which never completes it. A Service Administrator may approve by override where allowed.
  * - Administrators bring existing directory guests under sponsorship.
  *
  * A guest's last sign-in is shown only when it can be read: otherwise it says why.
@@ -66,6 +67,7 @@ import {
   useLoad,
 } from '@/components/shared/governance/kit-page'
 import { SponsorField, day, invitationText, renewalTone, selectClass } from '@/components/shared/lifecycle/common'
+import { independentApprovalText } from '@/components/shared/approvals/approval-rules'
 
 const STATUSES = ['', 'Renewal Due', 'Renewal Pending', 'Renewal Overdue', 'Active', 'Invitation not sent']
 const MAX_ROWS = 200
@@ -704,7 +706,7 @@ function NewGuestRequest({ onDone }: { onDone: () => void }) {
   return (
     <GovernancePage
       title="Create Guest Users"
-      description="Register one guest or many from outside your organisation. Each needs a Primary and a Secondary sponsor; you are proposed as Primary sponsor and may be one of the two."
+      description="Register one guest or many from outside your organisation. Each needs a Primary and a Secondary sponsor, two different people; you are the default Primary sponsor and can choose someone else."
       actions={<Button variant="outline" onClick={onDone}>Cancel</Button>}
       testId="guest-request-page"
     >
@@ -712,9 +714,9 @@ function NewGuestRequest({ onDone }: { onDone: () => void }) {
         <div>
           <h2 className="text-sm font-semibold text-foreground">Sponsors</h2>
           <p className="text-xs text-muted-foreground">
-            Both are required. They answer for these guests and confirm their access at each renewal; one who isn’t you approves this
-            request. You are proposed as Primary sponsor; choose someone else if it should be another person. They apply to every guest
-            below unless a guest names their own.
+            Both are required and must be different people. They answer for these guests and confirm their access at each renewal. You
+            are the default Primary sponsor; choose someone else if it should be another person. {independentApprovalText('sponsors')} They
+            apply to every guest below unless a guest names their own.
           </p>
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

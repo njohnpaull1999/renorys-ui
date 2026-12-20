@@ -3,9 +3,11 @@
 /**
  * Approvals: requests waiting for a decision (new workspaces, access,
  * enrolment, ownership changes, guest access). Approving a workspace request
- * starts provisioning; Reject needs a reason, which the requester sees. Segregation
- * of duties is enforced by the service (nobody approves their own request) and
- * mirrored here so the button explains itself rather than failing.
+ * starts provisioning; Reject needs a reason, which the requester sees. Independent
+ * approval is enforced by the service: a requester who is a nominated Business Owner
+ * may record their own approval, but one of the other nominees must approve before
+ * anything is created. A Service Administrator may approve by override where the
+ * setting allows it (justification required). Mirrored here so buttons explain themselves.
  */
 
 import { WorkspaceChangeApprovals } from '@/components/shared/renspace/workspace-changes'
@@ -15,7 +17,13 @@ import { GuestRequestApprovals } from '@/components/shared/lifecycle/guest-reque
 import { useState } from 'react'
 import { Check, ShieldAlert, X } from 'lucide-react'
 
-import { approveRequest, rejectRequest } from '@/lib/api/client'
+import { approveRequest, overrideRequest, rejectRequest } from '@/lib/api/client'
+import {
+  OutstandingApprovals,
+  OverrideApproval,
+  independentApprovalText,
+  stageDecisionText,
+} from '@/components/shared/approvals/approval-rules'
 import { getApprovals, type Approval } from '@/lib/api/governance'
 import { Button } from '@/components/ui/button'
 import {
@@ -167,21 +175,34 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
       {item.approvalStages.length > 0 && (
         <ol className="flex flex-wrap gap-2" aria-label="Required approvals">
           {item.approvalStages.map((s, i) => (
-            <li key={`${s.key}-${i}`} title={s.basis ? `Decided as ${s.basis}` : undefined}>
+            <li key={`${s.key}-${i}`} title={s.override && s.comment ? `Justification: ${s.comment}` : s.basis ? `Decided as ${s.basis}` : undefined}>
               <ToneBadge tone={s.decision === 'approved' ? 'success' : s.decision === 'rejected' ? 'danger' : s.current ? 'warning' : 'neutral'}>
                 {s.label}:{' '}
-                {s.decision ? `${s.decision} by ${shortUpn(s.decidedBy)}` : s.current ? `waiting on ${s.approver.includes('@') ? shortUpn(s.approver) : s.approver}` : 'next'}
+                {s.decision || s.requesterApproval
+                  ? stageDecisionText(s)
+                  : s.current
+                    ? `waiting on ${s.approver.includes('@') ? shortUpn(s.approver) : s.approver}`
+                    : 'next'}
               </ToneBadge>
             </li>
           ))}
         </ol>
       )}
 
+      <OutstandingApprovals items={item.outstanding} />
+
       <ActionError message={error} />
 
       <footer className="flex flex-wrap items-center justify-end gap-2">
         {!item.canDecide && item.cannotDecideReason && (
           <span className="mr-auto text-xs text-muted-foreground">{item.cannotDecideReason}</span>
+        )}
+        {item.canOverride && (
+          <OverrideApproval
+            name={item.workspaceName || item.displayName}
+            onOverride={(text) => overrideRequest(item.id, text)}
+            onDone={onDone}
+          />
         )}
         <Tooltip>
           <TooltipTrigger
@@ -193,11 +214,17 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
           <TooltipContent>Decline the request. You'll be asked for a reason the requester will see.</TooltipContent>
         </Tooltip>
         <Tooltip>
-          <TooltipTrigger render={<Button onClick={approve} disabled={!item.canDecide || busy !== null} />}>
+          <TooltipTrigger
+            render={<Button onClick={approve} disabled={!(item.canDecide || item.canSelfApprove) || busy !== null} data-testid="approval-approve" />}
+          >
             <Check data-icon="inline-start" />
-            {busy === 'approve' ? 'Approving…' : 'Approve'}
+            {busy === 'approve' ? 'Approving…' : item.canSelfApprove ? 'Record my approval' : 'Approve'}
           </TooltipTrigger>
-          <TooltipContent>Approve and start provisioning the workspace in Microsoft 365.</TooltipContent>
+          <TooltipContent>
+            {item.canSelfApprove
+              ? 'You are a nominated Business Owner: your approval is recorded, and another nominated Business Owner must still approve.'
+              : 'Approve. Once every required approval is in, the workspace is provisioned in Microsoft 365.'}
+          </TooltipContent>
         </Tooltip>
       </footer>
 
@@ -234,8 +261,9 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
 
 export function ApprovalsPage(_: { navigate: Navigate }) {
   const { data, error, loading, reload } = useLoad(getApprovals)
-  // Requests this person raised are on My Requests; here, what others asked for.
-  const pending = (data?.pending ?? []).filter((p) => !p.isOwnRequest)
+  // Requests this person raised are on My Requests; here, what others asked for, and their own only
+  // while they, as a nominated Business Owner, can still record their approval.
+  const pending = (data?.pending ?? []).filter((p) => !p.isOwnRequest || p.canSelfApprove)
   const { user } = useCurrentUser()
   const recent = data?.recent ?? []
   const mine = pending.filter((p) => p.canDecide).length
@@ -253,7 +281,7 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
         <Figure
           label="You can decide"
           value={data ? mine : null}
-          tip="Requests you didn't raise yourself. Segregation of duties: nobody approves their own request."
+          tip={independentApprovalText('Business Owners')}
         />
         <Figure
           label="With blocking findings"

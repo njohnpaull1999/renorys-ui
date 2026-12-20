@@ -78,14 +78,20 @@ import { featureFlags } from '@/lib/config'
  *  the duplicate-question guard compares prompt text exactly. */
 const TYPE_QUESTION = 'What type of workspace are you setting up?'
 
-/** The named owner who approves, as the service decides it: the secondary owner unless that is
- *  the requester, then the primary owner; null when the requester is every owner (a delegated
- *  approver decides). */
+/** Who approves, as the service decides it: any nominated Business Owner other than the requester
+ *  (one is enough), in words; null when the requester is every owner (a delegated approver decides). */
 function ownerApprover(body: WorkspaceRequestBody): string | null {
   const me = ACTING_USER.toLowerCase()
-  if (body.secondaryOwner && body.secondaryOwner.toLowerCase() !== me) return body.secondaryOwner
-  if (body.primaryOwner && body.primaryOwner.toLowerCase() !== me) return body.primaryOwner
-  return null
+  const others = [body.primaryOwner, body.secondaryOwner].filter((o): o is string => !!o && o.toLowerCase() !== me)
+  return others.length ? others.join(' or ') : null
+}
+
+/** People for an owner question, the requester first and marked as the default. */
+function ownerChoices(people: { displayName: string; upn: string }[]) {
+  const me = ACTING_USER.toLowerCase()
+  return [...people]
+    .sort((a, b) => Number(b.upn.toLowerCase() === me) - Number(a.upn.toLowerCase() === me))
+    .map((p) => ({ label: p.displayName, hint: p.upn.toLowerCase() === me ? `${p.upn} · you (default)` : p.upn }))
 }
 
 /** A new request. While the AI-ready question is hidden, it answers "No" for it. */
@@ -334,17 +340,15 @@ function buildSteps(
     })
   }
 
-  // Both Business Owners are chosen explicitly (Part 6, addendum D, R1): nobody, the requester
-  // included, becomes an owner by default. The requester may choose themselves.
+  // The requester is the default primary Business Owner (listed first) and may choose someone else
+  // (supersedes Part 6, addendum D, R1). The secondary Business Owner is mandatory and a different person.
   steps.push({
     key: 'primaryOwner',
-    prompt: 'Who should be the primary Business Owner? You can choose yourself.',
+    prompt:
+      'Who should be the primary Business Owner? You are the default; choose yourself or someone else.',
     kind: 'choice',
     placeholder: 'Search people by name or email…',
-    choices: people.map((p) => ({
-      label: p.displayName,
-      hint: p.upn === ACTING_USER ? `${p.upn} · you` : p.upn,
-    })),
+    choices: ownerChoices(people),
     apply: (answer) => ({
       primaryOwner: people.find((p) => p.displayName === answer)?.upn ?? answer,
     }),
@@ -354,7 +358,8 @@ function buildSteps(
     steps.push({
       key: 'secondaryOwner',
       prompt:
-        'Governance requires two named owners. Who should be the secondary Business Owner?',
+        'A secondary Business Owner is required, and must be a different person. Who should it be?' +
+        (spec.requiresApproval ? ' One of the Business Owners other than you approves this request.' : ''),
       kind: 'choice',
       placeholder: 'Search people by name or email…',
       choices: people

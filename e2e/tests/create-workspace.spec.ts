@@ -149,13 +149,15 @@ test.describe('create a GADD deal site', () => {
     // Asked only because the service says this type requires it.
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0142')
 
-    // Both Business Owners are chosen explicitly (addendum D, R1): the requester is not filled in.
-    await expect(page.getByText('Who should be the primary Business Owner? You can choose yourself.')).toBeVisible()
-    await expect(page.getByRole('combobox')).toHaveValue('')
+    // The requester is the default primary Business Owner, listed first, and can choose someone else.
+    await expect(
+      page.getByText('Who should be the primary Business Owner? You are the default; choose yourself or someone else.'),
+    ).toBeVisible()
+    await expect(page.getByRole('option').first()).toContainText('you (default)')
     // Search matches the hint as well as the label: an email finds its owner.
     await searchAndChoose(page, 'eleanor.vance@', 'Eleanor Vance')
     // The primary owner isn't offered again as secondary.
-    await expect(page.getByText('Who should be the secondary Business Owner?', { exact: false })).toBeVisible()
+    await expect(page.getByText('A secondary Business Owner is required', { exact: false })).toBeVisible()
     await page.getByRole('combobox').fill('eleanor.vance@')
     await expect(page.getByRole('option')).toHaveCount(0)
     await page.getByRole('combobox').fill('')

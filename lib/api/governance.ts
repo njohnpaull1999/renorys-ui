@@ -56,9 +56,48 @@ export interface ApprovalStage {
   decidedBy: string | null
   decidedAt: string | null
   current: boolean
+  /** Decided by "Approved by Override" (a Service Administrator), not by an approver. */
+  override?: boolean
+  /** The requester is a nominee of this stage and may record their own approval. */
+  selfApproval?: boolean
+  /** The requester's own recorded approval (kept in the history; never completes the stage). */
+  requesterApproval?: { by: string; at: string; comment: string | null } | null
+  comment?: string | null
 }
 
-export interface Approval {
+/** An approval still needed: the stage and who may give it. */
+export interface OutstandingApproval {
+  label: string
+  who: string[]
+  requesterApproved: boolean
+}
+
+/** Fields every request awaiting approval carries for the independent-approval and override rules. */
+export interface ApprovalRules {
+  /** The requester, a nominated sponsor or Business Owner, may record their own approval now. */
+  canSelfApprove?: boolean
+  outstanding?: OutstandingApproval[]
+  /** A Service Administrator may approve by override now (the setting is on). */
+  canOverride?: boolean
+  overrideReason?: string | null
+}
+
+export interface ApprovalOverrideSetting {
+  enabled: boolean
+  /** On outside production, off in production, while nobody has set it. */
+  default: boolean
+  configured: boolean
+  canChange: boolean
+  minJustification: number
+}
+
+export const getApprovalOverride = (signal?: AbortSignal) =>
+  request<ApprovalOverrideSetting>(v1('/governance/approval-override'), { signal })
+
+export const setApprovalOverride = (enabled: boolean, reason: string) =>
+  request<ApprovalOverrideSetting>(v1('/governance/approval-override'), { method: 'PUT', body: { enabled, reason } })
+
+export interface Approval extends ApprovalRules {
   id: string
   displayName: string
   workspaceName: string | null

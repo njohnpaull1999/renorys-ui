@@ -13,8 +13,11 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { API_BASE_URL, getHealth, getMe, isApiConfigured } from '@/lib/api/client'
 import {
+  getApprovalOverride,
   getFeatureSettings,
   getGovernanceSettings,
+  setApprovalOverride,
+  type ApprovalOverrideSetting,
   getTenantSync,
   runTenantSync,
   updateFeatureSettings,
@@ -333,6 +336,7 @@ function WorkspaceRequestSwitches() {
           </select>
         )}
       </Row>
+      <OverrideApprovalRow />
       {features?.approvalPolicy && (
         <ApprovalPolicyRows
           policy={features.approvalPolicy}
@@ -377,6 +381,81 @@ const DIVISION_MODES: { value: ApprovalPolicy['divisionApprovals']; label: strin
 ]
 
 /** Who approves access to registered workspaces. Owners always; delegated approvers by this policy. */
+/** Override Approval: a Service Administrator switches it on or off, with a reason (audited). */
+function OverrideApprovalRow() {
+  const [setting, setSetting] = useState<ApprovalOverrideSetting | null>(null)
+  const [pending, setPending] = useState<boolean | null>(null)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isApiConfigured) return
+    const controller = new AbortController()
+    getApprovalOverride(controller.signal)
+      .then(setSetting)
+      .catch((e) => !controller.signal.aborted && setError(errorText(e, "Couldn't load Override Approval.")))
+    return () => controller.abort()
+  }, [])
+
+  const apply = async () => {
+    if (pending === null) return
+    setBusy(true)
+    setError(null)
+    try {
+      setSetting(await setApprovalOverride(pending, reason.trim()))
+      setPending(null)
+      setReason('')
+    } catch (e) {
+      setError(errorText(e, "Couldn't change Override Approval."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!setting && !error) return null
+  const on = pending ?? setting?.enabled ?? false
+  return (
+    <Row
+      label="Override Approval (new workspaces and guests)"
+      tip={
+        'For demonstrations and exceptional administrative cases: a Service Administrator may approve a waiting request without its ' +
+        'approvers, with a written justification. The request history shows "Approved by Override" with the administrator, ' +
+        'justification and time. Only the approval is bypassed; sponsorship, ownership, policy and provisioning checks still apply. ' +
+        'Off by default in production; on by default in UAT.'
+      }
+    >
+      {error && <span className="text-xs text-destructive">{error}</span>}
+      {setting && (
+        <>
+          {!setting.configured && <span className="text-xs">Default for this environment</span>}
+          <Switch
+            checked={on}
+            disabled={busy || !setting.canChange}
+            onCheckedChange={(v) => setPending(v === setting.enabled ? null : v)}
+            aria-label="Override Approval"
+            data-testid="setting-approval-override"
+          />
+          {pending !== null && (
+            <>
+              <input
+                className="h-8 w-56 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Reason (at least 10 characters)"
+                aria-label="Reason for changing Override Approval"
+              />
+              <Button size="sm" onClick={apply} disabled={busy || reason.trim().length < 10}>
+                Save
+              </Button>
+            </>
+          )}
+        </>
+      )}
+    </Row>
+  )
+}
+
 function ApprovalPolicyRows({
   policy,
   labels,

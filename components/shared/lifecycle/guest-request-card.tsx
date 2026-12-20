@@ -4,7 +4,9 @@
  * A guest creation request, opened from My Tasks (both themes): its guests with their sponsors and
  * outcome, the approval stages, and what this person may do. A sponsor or guest approver approves
  * all of it or leaves some guests out, or rejects it; an administrator exception needs a written
- * justification; the requester can cancel while it waits. Nobody decides their own request.
+ * justification; the requester can cancel while it waits. A requester who is a nominated sponsor may
+ * record their own approval, which never completes it: another nominated sponsor must approve. A
+ * Service Administrator may approve by override where the setting allows it (justification required).
  */
 
 import { useEffect, useState } from 'react'
@@ -14,6 +16,7 @@ import {
   cancelGuestRequest,
   getGuestRequest,
   getGuestRequestApprovals,
+  overrideGuestRequest,
   rejectGuestRequest,
   type GuestRequest,
 } from '@/lib/api/lifecycle'
@@ -22,6 +25,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator } from '@/components/shared/status'
 import { ActionError, LoadingRows, errorText, formatWhen, shortUpn, useLoad } from '@/components/shared/governance/kit-page'
+import { OutstandingApprovals, OverrideApproval, stageDecisionText } from '@/components/shared/approvals/approval-rules'
 
 const RESULT_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
   Invited: 'success',
@@ -39,13 +43,14 @@ export function GuestRequestCard({ id, onDone }: { id: string; onDone: () => voi
   const [left, setLeft] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
 
+  const [version, setVersion] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     getGuestRequest(id, controller.signal)
       .then(setReq)
       .catch((cause) => !controller.signal.aborted && setError(errorText(cause, "Couldn't read this request.")))
     return () => controller.abort()
-  }, [id])
+  }, [id, version])
 
   const act = async (fn: () => Promise<GuestRequest>) => {
     setBusy(true)
@@ -108,14 +113,17 @@ export function GuestRequestCard({ id, onDone }: { id: string; onDone: () => voi
           <li key={`${s.key}-${i}`}>
             {s.label}:{' '}
             {s.decision
-              ? `${s.decision} by ${shortUpn(s.decidedBy ?? '')} · ${formatWhen(s.decidedAt)}`
-              : s.current
-                ? `waiting on ${s.approver}`
-                : 'not reached yet'}
+              ? `${stageDecisionText(s)} · ${formatWhen(s.decidedAt)}${s.override && s.comment ? ` · justification: ${s.comment}` : ''}`
+              : s.requesterApproval
+                ? stageDecisionText(s)
+                : s.current
+                  ? `waiting on ${s.approver}`
+                  : 'not reached yet'}
           </li>
         ))}
       </ol>
-      {!req.canDecide && req.cannotDecideReason && req.status === 'Awaiting Approval' && (
+      <OutstandingApprovals items={req.outstanding} />
+      {!req.canDecide && !req.canSelfApprove && req.cannotDecideReason && req.status === 'Awaiting Approval' && (
         <p className="text-xs text-muted-foreground">{req.cannotDecideReason}</p>
       )}
       {deciding && (
@@ -146,6 +154,28 @@ export function GuestRequestCard({ id, onDone }: { id: string; onDone: () => voi
             </Button>
           </div>
         </>
+      )}
+      {req.canSelfApprove && !deciding && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <span className="mr-auto text-xs text-muted-foreground">
+            You are a nominated sponsor: your approval is recorded, and another nominated sponsor must still approve.
+          </span>
+          <Button disabled={busy} onClick={() => act(() => approveGuestRequest(req.id, '', []))} data-testid="guest-request-self-approve">
+            Record my approval
+          </Button>
+        </div>
+      )}
+      {req.canOverride && (
+        <div className="flex justify-end">
+          <OverrideApproval
+            name="this guest request"
+            onOverride={(text) => overrideGuestRequest(req.id, text)}
+            onDone={() => {
+              setVersion((v) => v + 1)
+              onDone()
+            }}
+          />
+        </div>
       )}
       {req.canCancel && (
         <div className="flex justify-end">
