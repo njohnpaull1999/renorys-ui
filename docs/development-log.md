@@ -279,6 +279,23 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · A later guest invitation is carried back to the request that created the guest
+
+**What:** `retry_invitation` (Guest Users → Invite, `POST /guests/{id}/invite`) now calls a new
+`_reconcile_request` in `guest_lifecycle_service.py`. When the guest record came from a request
+(`source = "request gr-…"`), that request's row for the guest gets the new status and result, an
+"Invitation: …" history entry is added, the request status is recomputed (Completed when every guest is
+Invited or Already a guest) and the outcome is audited under the request reference. Commit `75decc2`.
+
+**Why:** before this, inviting later updated only the guest record. The request stayed "Completed with
+exceptions / Invitation not sent" in My Requests and All Requests even after a successful invitation, so the
+request history the product owner asked to verify would have been wrong.
+
+**Rejected:** re-running the approval (would duplicate decisions); creating a new request (duplicate
+record); leaving the request untouched and pointing people to the guest record (inconsistent views).
+
+**Follow-ups:** none. Test `test_inviting_later_reuses_the_guest_and_closes_the_request`.
+
 ### 2026-12-19 · All Requests (Administration): a central, read-only view of every request
 
 **What.**
@@ -8320,6 +8337,33 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · User.Invite.All granted: validation and UAT retest of the existing Gmail guest
+
+**Prompt:** admin consent for Graph User.Invite.All has been granted; validate it, retest the existing Gmail
+guest invitation in UAT without duplicates, confirm the Entra ID guest and the email, verify status and
+history in the admin panel, report errors; no production changes.
+
+**Actions**
+- Read-only Graph: the "Polaris Workspace API" service principal holds User.Invite.All (app role
+  `09850681-…`), assigned 2026-12-20 10:43 UTC; it is also listed in the registration's required permissions.
+- Read-only Graph: no Entra ID user for the guest's address yet.
+- UAT logs (Log Analytics, read-only): the API replica started 10:40 UTC, three minutes before the consent, so
+  its in-memory Graph token (cached up to about an hour, `app/providers/graph.py`) could predate the role. No
+  invitation or lifecycle-policy change had been made in UAT since the consent.
+- Code: found that a later invitation did not update the originating request; fixed (Decisions entry above).
+  Tests: guest lifecycle 35 passed; full API suite 1494 passed, 36 skipped. Ruff: only the four existing N818
+  names in the file.
+- Commit `75decc2` (local, not pushed).
+- UAT deploy with `deploy/uat/deploy-uat-image.sh 75decc2`: API `ca-renorys-uat-api--0000037`, web
+  `ca-renorys-uat-web--0000034`; health 200, API 401 without sign-in, web 200, new revision Healthy at 100 %,
+  minimum replicas 0. The new revision also gets a fresh Graph token carrying the new permission.
+- Started a read-only watch on Entra ID and the UAT logs for the invitation.
+
+**Not done (and why):** the Invitations switch in the guest policy and the Invite action both need a signed-in
+UAT administrator or sponsor; I have no UAT session and must not change the database directly. Email delivery
+can only be confirmed in the Gmail inbox. No production change; no settings, secrets, enforcement or
+migrations touched.
+
 ### 2026-12-19 · Real guest invitations in UAT: what blocks them and who must act (investigation, no change)
 
 **Prompt:** the guest (a Gmail address) exists only in RENORYS, not in Entra ID. Enable real guest provisioning
