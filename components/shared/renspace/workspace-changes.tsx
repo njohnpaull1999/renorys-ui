@@ -20,7 +20,6 @@ import {
   approveWorkspaceChange,
   cancelWorkspaceChange,
   getMyWorkspaceChanges,
-  getWorkspaceChangeApprovals,
   getWorkspaceChanges,
   rejectWorkspaceChange,
   requestWorkspaceChange,
@@ -40,7 +39,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator } from '@/components/shared/status'
 import { PrincipalPicker } from '@/components/workspace/principal-picker'
-import { ActionError, EmptyNote, LoadingRows, formatWhen, shortUpn, useLoad } from '@/components/shared/governance/kit-page'
+import { ActionError, formatWhen, shortUpn, useLoad } from '@/components/shared/governance/kit-page'
 
 const TONE: Record<WorkspaceChange['status'], 'success' | 'warning' | 'danger' | 'neutral' | 'info'> = {
   'Awaiting Approval': 'warning',
@@ -489,23 +488,6 @@ export function ChangeCard({ item, onDone, compact = false }: { item: WorkspaceC
       <RejectDialog item={rejecting ? item : null} onClose={() => setRejecting(false)} onDone={onDone} />
       <ExceptionDialog item={excepting ? item : null} onClose={() => setExcepting(false)} onDone={onDone} />
     </article>
-  )
-}
-
-/** On the Approvals page: ownership and guest requests waiting on this person. */
-export function WorkspaceChangeApprovals() {
-  const { data, error, loading, reload } = useLoad(getWorkspaceChangeApprovals)
-  const items = data?.items ?? []
-  return (
-    <section className="flex flex-col gap-3" aria-label="Ownership and guest requests" data-testid="change-approvals">
-      <h2 className="text-base font-semibold text-foreground">Ownership and guest requests</h2>
-      <ActionError message={error} />
-      {loading && !data && <LoadingRows rows={1} />}
-      {data && items.length === 0 && <EmptyNote>No ownership or guest request is waiting for you.</EmptyNote>}
-      {items.map((item) => (
-        <ChangeCard key={item.id} item={item} onDone={reload} />
-      ))}
-    </section>
   )
 }
 

@@ -9,6 +9,13 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-20 · My Tasks → Approvals layout
+
+- **User Guide:**
+  - Approvals lists everything waiting for your decision in one list at the top, oldest first, each labelled with its category: Workspace Creation, Workspace Access, Workspace Enrolment, Business Owner Change, Workspace Guest Access, Guest User Creation or Guest Sponsor Change.
+  - The counters "Awaiting approval" and "You can decide" count that list.
+  - Completed decisions are in one table below it. Failed workspace requests appear only when there are some.
+
 ## 2026-12-20 · Nominee approval (supersedes the "independent approval" items below)
 
 - **User Guide (requesters, Business Owners, sponsors):**

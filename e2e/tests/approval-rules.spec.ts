@@ -154,4 +154,33 @@ test.describe.serial('Independent approval and Override Approval', () => {
     g = await (await request.get(`${API}/api/v1/guests/${guest.id}`, { headers: headers(GOV) })).json()
     expect([g.primarySponsor, g.secondarySponsor]).toEqual([PRIYA, TOM])
   })
+
+  test('Approvals: one pending list with categories, counters that match it, completed below', async ({ page, request }) => {
+    const guestId = await guestRequest(request) // James is the Secondary sponsor
+    const wsId = await workspaceRequest(request) // James is the Secondary Business Owner
+    await as(page, JAMES)
+    await page.goto('/?view=approvals')
+    const list = page.getByTestId('pending-approvals')
+    const entries = list.getByTestId('pending-approval')
+    await expect(entries.filter({ hasText: lastWorkspace })).toHaveCount(1)
+    await expect(entries.filter({ hasText: lastWorkspace }).getByTestId('approval-category')).toHaveText('Workspace Creation')
+    await expect(entries.filter({ has: page.getByTestId('guest-request-card') }).first().getByTestId('approval-category')).toHaveText('Guest User Creation')
+    const n = await entries.count()
+    await expect(page.getByTestId('approvals-awaiting')).toContainText(String(n))
+    const decidable = await entries.evaluateAll((els) => els.length)
+    expect(decidable).toBe(n)
+    await expect(page.getByTestId('approvals-can-decide')).not.toContainText(/^\D*0\D*$/)
+    // Completed decisions, when there are any, come after every pending approval.
+    const completed = page.getByTestId('completed-approvals')
+    if (await completed.count()) {
+      const pendingBox = await list.boundingBox()
+      const completedBox = await completed.boundingBox()
+      expect(completedBox!.y).toBeGreaterThan(pendingBox!.y + pendingBox!.height - 1)
+    }
+    await page.screenshot({ path: `${SHOTS}/approvals-consolidated.png`, fullPage: true })
+    // Leave nothing waiting on James from this test.
+    for (const [path, id] of [['guest-requests', guestId], ['requests', wsId]] as const) {
+      await request.post(`${API}/api/v1/${path}/${id}/reject`, { headers: headers(JAMES), data: path === 'requests' ? { comment: 'End-to-end check.' } : { text: 'End-to-end check.' } })
+    }
+  })
 })

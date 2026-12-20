@@ -14,7 +14,6 @@ import {
   approveSponsorChange,
   cancelSponsorChange,
   getSponsorChange,
-  getSponsorChangeApprovals,
   overrideSponsorChange,
   rejectSponsorChange,
   type SponsorChange,
@@ -22,7 +21,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator } from '@/components/shared/status'
-import { ActionError, LoadingRows, errorText, formatWhen, shortUpn, useLoad } from '@/components/shared/governance/kit-page'
+import { ActionError, LoadingRows, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
 import { OutstandingApprovals, OverrideApproval, stageDecisionText } from '@/components/shared/approvals/approval-rules'
 
 const TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
@@ -158,27 +157,3 @@ export function SponsorChangeCard({ id, initial, onDone }: { id: string; initial
   )
 }
 
-/** On My Tasks → Approvals: sponsor changes waiting on this person's nomination (shown only when there are some). */
-export function SponsorChangeApprovals({ onChange }: { onChange?: () => void }) {
-  const { data, error, reload } = useLoad(getSponsorChangeApprovals)
-  const items = data?.items ?? []
-  if (!error && items.length === 0) return null
-  return (
-    <section className="flex flex-col gap-3" aria-label="Guest sponsor changes" data-testid="sponsor-change-approvals">
-      <h2 className="text-base font-semibold text-foreground">Guest sponsor changes</h2>
-      <ActionError message={error} />
-      {items.map((c) => (
-        <article key={c.id} className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4" data-testid="sponsor-change-approval">
-          <SponsorChangeCard
-            id={c.id}
-            initial={c}
-            onDone={() => {
-              reload()
-              onChange?.()
-            }}
-          />
-        </article>
-      ))}
-    </section>
-  )
-}

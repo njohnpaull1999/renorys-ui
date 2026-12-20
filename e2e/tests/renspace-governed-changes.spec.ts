@@ -98,20 +98,21 @@ for (const theme of ['modern', 'classic'] as const) {
       for (const outsider of [PRIYA, TOM]) {
         await as(page, outsider)
         await page.goto('/?view=approvals')
-        await expect(page.getByTestId('change-approvals')).toContainText('No ownership or guest request is waiting for you')
+        await expect(page.getByTestId('pending-approvals')).toBeVisible()
+        await expect(page.getByTestId('pending-approvals').getByTestId('workspace-change-card').filter({ hasText: WORKSPACE })).toHaveCount(0)
       }
 
       // The nominee decides their nomination.
       await as(page, SOFIA)
       await page.goto('/?view=approvals')
-      const pending = page.getByTestId('change-approvals').getByTestId('workspace-change-card').filter({ hasText: WORKSPACE }).first()
+      const pending = page.getByTestId('pending-approvals').getByTestId('workspace-change-card').filter({ hasText: WORKSPACE }).first()
       await expect(pending.getByTestId('approve-change')).toBeVisible()
-      await page.getByTestId('change-approvals').scrollIntoViewIfNeeded()
+      await page.getByTestId('pending-approvals').scrollIntoViewIfNeeded()
       await page.screenshot({ path: `${SHOTS}/${theme}-ownership-change-approval.png` })
       await pending.getByRole('button', { name: 'Reject' }).click()
       await page.getByRole('dialog').getByLabel('Reason').fill('Not agreed with the service owner yet.')
       await page.getByRole('dialog').getByRole('button', { name: 'Reject request' }).click()
-      await expect(page.getByTestId('change-approvals').getByTestId('workspace-change-card').filter({ hasText: WORKSPACE })).toHaveCount(0)
+      await expect(page.getByTestId('pending-approvals').getByTestId('workspace-change-card').filter({ hasText: WORKSPACE })).toHaveCount(0)
 
       // Nothing changed: the owners are who they were.
       const after = await (await request.get(`${API}/api/v1/workspaces`, { headers: { 'x-polaris-user': ELEANOR } })).json()

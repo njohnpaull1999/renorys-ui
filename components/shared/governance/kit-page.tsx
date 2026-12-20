@@ -219,15 +219,17 @@ export function Figure({
   hint,
   tone,
   tip,
+  testId,
 }: {
   label: string
   value: number | string | null
   hint?: string
   tone?: Tone
   tip?: React.ReactNode
+  testId?: string
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-lg border border-border/70 bg-card px-4 py-3 shadow-xs">
+    <div className="flex min-w-0 flex-col gap-1 rounded-lg border border-border/70 bg-card px-4 py-3 shadow-xs" data-testid={testId}>
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
         {label}
         {tip && <InfoTip label={`About ${label.toLowerCase()}`}>{tip}</InfoTip>}

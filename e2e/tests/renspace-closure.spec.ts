@@ -2,8 +2,8 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 /**
  * RenSpace V1 closure (Part 3) through the real UI, in both themes:
- * a single-owner workspace's ownership request goes to an administrator as an
- * audited exception that needs a justification; a standalone SharePoint site's
+ * a single-owner workspace's Business Owner addition is approved by the owner and
+ * the nominee, never an administrator; a standalone SharePoint site's
  * ownership is shown from its own groups and can't be changed while the model
  * is off; the technical ownership identity is checked, not assumed; and Guest
  * Access is paged by the server.
@@ -44,45 +44,35 @@ for (const theme of ['modern', 'classic'] as const) {
     test.beforeEach(async ({ request }) => cancelOpen(request))
     test.afterEach(async ({ request }) => cancelOpen(request))
 
-    test('a single-owner workspace goes to an administrator exception that needs a justification', async ({ page, request }) => {
+    test('a single-owner workspace: the owner and the nominee approve a Business Owner addition, not an administrator', async ({ page, request }) => {
       const raised = await request.post(`${API}/api/v1/workspaces/${SINGLE}/changes`, {
         headers: who(JAMES),
         data: { kind: 'owner-add', subject: SOFIA, justification: 'Sofia will co-own this workspace from next quarter.' },
       })
       expect(raised.status(), await raised.text()).toBe(201)
-      const change = (await raised.json()) as { id: string; exceptionPending: boolean }
-      test.skip(!change.exceptionPending, 'this workspace has another owner or a delegated approver in this database')
+      const change = (await raised.json()) as { id: string; exceptionPending: boolean; stages: { key: string; approver: string }[] }
+      expect(change.exceptionPending).toBe(false)
+      expect(change.stages.map((s) => [s.key, s.approver.toLowerCase()])).toEqual([['nominee', JAMES], ['nominee', SOFIA]])
 
-      // An owner of other workspaces is not asked, and can't decide it.
-      const others = (await (await request.get(`${API}/api/v1/workspace-changes/approvals`, { headers: who(ELEANOR) })).json()) as { items: { id: string }[] }
-      expect(others.items.map((i) => i.id)).not.toContain(change.id)
-      const refused = await request.post(`${API}/api/v1/workspace-changes/${change.id}/approve`, { headers: who(ELEANOR), data: { comment: 'x'.repeat(40) } })
-      expect([403, 404]).toContain(refused.status())
-      // Nor can the requester.
-      const own = await request.post(`${API}/api/v1/workspace-changes/${change.id}/approve`, { headers: who(JAMES), data: { comment: 'x'.repeat(40) } })
-      expect([403, 404]).toContain(own.status())
+      // Neither an administrator nor an owner of other workspaces is asked, or can decide it.
+      for (const outsider of [GOV, ELEANOR]) {
+        const list = (await (await request.get(`${API}/api/v1/workspace-changes/approvals`, { headers: who(outsider) })).json()) as { items: { id: string }[] }
+        expect(list.items.map((i) => i.id)).not.toContain(change.id)
+        const refused = await request.post(`${API}/api/v1/workspace-changes/${change.id}/approve`, { headers: who(outsider), data: { comment: 'x'.repeat(40) } })
+        expect([403, 404]).toContain(refused.status())
+      }
+      // The requester (the sole owner) and the nominee both have it to approve.
+      const mine = (await (await request.get(`${API}/api/v1/workspace-changes/approvals`, { headers: who(JAMES) })).json()) as { items: { id: string }[] }
+      expect(mine.items.map((i) => i.id)).toContain(change.id)
 
-      // The administrator is asked, as an exception, and must say why.
-      await openAs(page, GOV, theme, 'approvals')
-      const card = page.getByTestId('change-approvals').getByTestId('workspace-change-card').filter({ hasText: 'Sofia Marchetti' }).first()
-      await expect(card).toBeVisible()
-      const approve = card.getByTestId('approve-change')
-      await expect(approve).toHaveText(/Approve as an exception/)
-      await approve.click()
-      const dialog = page.getByTestId('exception-dialog')
-      await expect(dialog).toContainText('No other Business Owner or delegated Workspace Approver')
-      await expect(dialog.getByTestId('confirm-exception')).toBeDisabled()
-      await dialog.locator('#exception-justification').fill('too short')
-      await expect(dialog.getByTestId('confirm-exception')).toBeDisabled()
-      await dialog.locator('#exception-justification').fill('The sole owner is leaving; the successor is confirmed by the practice head.')
-      await expect(dialog.getByTestId('confirm-exception')).toBeEnabled()
-      await page.screenshot({ path: `${SHOTS}/${theme}-administrator-exception.png` })
-      await dialog.getByRole('button', { name: 'Cancel' }).click()
-      await expect(dialog).toHaveCount(0)
-
-      // Without a justification the service refuses too, whatever the browser does.
-      const bare = await request.post(`${API}/api/v1/workspace-changes/${change.id}/approve`, { headers: who(GOV) })
-      expect(bare.status()).toBe(409)
+      await openAs(page, SOFIA, theme, 'approvals')
+      const entry = page.getByTestId('pending-approvals').getByTestId('pending-approval').filter({ hasText: 'Sofia Marchetti' }).first()
+      await expect(entry.getByTestId('approval-category')).toHaveText('Business Owner Change')
+      const card = entry.getByTestId('workspace-change-card')
+      await expect(card.getByTestId('approve-change')).toHaveText(/^\s*Approve\s*$/)
+      await expect(card.getByTestId('change-waiting')).toContainText('Both nominated Business Owners approve')
+      await page.screenshot({ path: `${SHOTS}/${theme}-single-owner-nominee.png` })
+      // Left undecided: cancelled after the test, so no owner changes.
     })
 
     test('a standalone site shows its own groups, and the technical identity is checked, not assumed', async ({ page }) => {

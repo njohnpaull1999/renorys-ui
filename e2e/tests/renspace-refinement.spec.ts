@@ -158,7 +158,7 @@ for (const theme of ['modern', 'classic'] as const) {
       await page.screenshot({ path: `${SHOTS}/${theme}-my-tasks-my-requests.png` })
 
       await tabs.filter({ hasText: /^Approvals/ }).click()
-      await expect(tasks.getByTestId('enrolment-approvals')).toBeAttached()
+      await expect(tasks.getByTestId('pending-approvals')).toBeAttached()
       await page.screenshot({ path: `${SHOTS}/${theme}-my-tasks-approvals.png` })
 
       await tabs.filter({ hasText: /^Access Reviews/ }).click()
@@ -196,7 +196,7 @@ for (const theme of ['modern', 'classic'] as const) {
 
         // An authorised approver finds it under My Tasks > Approvals.
         await openAs(page, GOV, theme, 'approvals')
-        const card = page.getByTestId('enrolment-approvals').getByTestId('enrolment-card')
+        const card = page.getByTestId('pending-approvals').getByTestId('enrolment-card')
           .filter({ hasText: SITE.name }).filter({ hasText: 'Awaiting decision' })
         await expect(card).toBeVisible()
         await expect(card).toContainText(AMARA.split('@')[0])

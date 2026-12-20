@@ -1,8 +1,10 @@
 'use client'
 
 /**
- * Approvals: requests waiting for a decision (new workspaces, access,
- * enrolment, ownership changes, guest access). Approving a workspace request
+ * Approvals: everything waiting for this person's decision in one list at the top, each labelled
+ * with its request category (workspace creation, access, enrolment, Business Owner changes, guest
+ * access, guest users, guest sponsors), with each category's own card and actions; the counters
+ * count the same list. Completed decisions follow in one table. Approving a workspace request
  * starts provisioning; Reject needs a reason, which the requester sees. Independent
  * approval is enforced by the service: a requester who is a nominated Business Owner
  * may record their own approval, but one of the other nominees must approve before
@@ -10,13 +12,22 @@
  * setting allows it (justification required). Mirrored here so buttons explain themselves.
  */
 
-import { WorkspaceChangeApprovals } from '@/components/shared/renspace/workspace-changes'
+import { ChangeCard } from '@/components/shared/renspace/workspace-changes'
 import { useCurrentUser } from '@/hooks/use-current-user'
-import { EnrolmentRequests } from '@/components/shared/renspace/enrolment-requests'
-import { GuestRequestApprovals } from '@/components/shared/lifecycle/guest-request-card'
-import { SponsorChangeApprovals } from '@/components/shared/lifecycle/sponsor-change-card'
+import { EnrolmentCard } from '@/components/shared/renspace/enrolment-requests'
+import { GuestRequestCard } from '@/components/shared/lifecycle/guest-request-card'
+import { SponsorChangeCard } from '@/components/shared/lifecycle/sponsor-change-card'
 import { useState } from 'react'
-import { Check, ShieldAlert, X } from 'lucide-react'
+import { Check, RotateCcw, ShieldAlert, X } from 'lucide-react'
+import { listAccessApprovals, retryAccessRequest, type AccessRequest } from '@/lib/api/access-requests'
+import { listEnrolments, type EnrolmentItem } from '@/lib/api/my-workspaces'
+import { getWorkspaceChangeApprovals, type WorkspaceChange } from '@/lib/api/renspace'
+import {
+  getGuestRequestApprovals,
+  getSponsorChangeApprovals,
+  type GuestRequest,
+  type SponsorChange,
+} from '@/lib/api/lifecycle'
 
 import { approveRequest, overrideRequest, rejectRequest } from '@/lib/api/client'
 import {
@@ -40,7 +51,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { StatusIndicator, ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
-import { AccessApprovals } from '@/components/shared/access/find-access'
+import { AccessApprovalCard, accessTone } from '@/components/shared/access/find-access'
 import { FailedWorkspaceRequests } from '@/components/shared/workspace/failed-requests'
 import {
   ActionError,
@@ -260,93 +271,266 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
   )
 }
 
+/** The request categories shown on Approvals, in words the requester and approver both use. */
+const CATEGORY = {
+  workspace: 'Workspace Creation',
+  access: 'Workspace Access',
+  enrolment: 'Workspace Enrolment',
+  owner: 'Business Owner Change',
+  guestAccess: 'Workspace Guest Access',
+  permission: 'Workspace Permission Change',
+  guestRequest: 'Guest User Creation',
+  sponsor: 'Guest Sponsor Change',
+} as const
+
+type Category = (typeof CATEGORY)[keyof typeof CATEGORY]
+
+function changeCategory(c: WorkspaceChange): Category {
+  if (c.kind.startsWith('owner-')) return CATEGORY.owner
+  if (c.kind.startsWith('guest-')) return CATEGORY.guestAccess
+  return CATEGORY.permission
+}
+
+/** Every source Approvals reads, read together; one failing never empties the others. */
+interface ApprovalSources {
+  workspace: { pending: Approval[]; recent: Approval[] } | null
+  access: { pending: AccessRequest[]; recent: AccessRequest[] } | null
+  enrolments: EnrolmentItem[] | null
+  changes: WorkspaceChange[] | null
+  guestRequests: GuestRequest[] | null
+  sponsorChanges: SponsorChange[] | null
+  unread: string[]
+}
+
+async function loadApprovals(signal: AbortSignal): Promise<ApprovalSources> {
+  const [workspace, access, enrolments, changes, guestRequests, sponsorChanges] = await Promise.allSettled([
+    getApprovals(signal),
+    listAccessApprovals(signal),
+    listEnrolments(signal),
+    getWorkspaceChangeApprovals(signal).then((r) => r.items),
+    getGuestRequestApprovals(signal).then((r) => r.items),
+    getSponsorChangeApprovals(signal).then((r) => r.items),
+  ])
+  if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
+  const unread: string[] = []
+  const value = <T,>(r: PromiseSettledResult<T>, label: string): T | null => {
+    if (r.status === 'fulfilled') return r.value
+    unread.push(label)
+    return null
+  }
+  return {
+    workspace: value(workspace, 'workspace requests'),
+    access: value(access, 'access requests'),
+    enrolments: value(enrolments, 'enrolment requests'),
+    changes: value(changes, 'ownership and guest access requests'),
+    guestRequests: value(guestRequests, 'guest user requests'),
+    sponsorChanges: value(sponsorChanges, 'guest sponsor changes'),
+    unread,
+  }
+}
+
+interface PendingEntry {
+  key: string
+  category: Category
+  createdAt: string
+  canDecide: boolean
+  blocking: boolean
+  node: React.ReactNode
+}
+
+interface CompletedEntry {
+  key: string
+  category: Category
+  name: string
+  detail?: string
+  status: string
+  tone: Tone
+  decidedBy: string | null
+  requestedBy: string | null
+  at: string
+  comment?: string | null
+  action?: React.ReactNode
+}
+
+const ENROLMENT_RECENT_MS = 30 * 86_400_000
+
 export function ApprovalsPage(_: { navigate: Navigate }) {
-  const { data, error, loading, reload } = useLoad(getApprovals)
-  // Requests this person raised are on My Requests; here, what others asked for, and their own only
-  // while they, as a nominated Business Owner, can still approve their nomination.
-  const pending = (data?.pending ?? []).filter((p) => !p.isOwnRequest || p.canDecide || p.canSelfApprove)
+  const { data, error, loading, reload } = useLoad(loadApprovals)
   const { user } = useCurrentUser()
-  const recent = data?.recent ?? []
+  const [retryError, setRetryError] = useState<string | null>(null)
+
+  const retryAccess = async (r: AccessRequest) => {
+    setRetryError(null)
+    try {
+      const out = await retryAccessRequest(r.id)
+      if (out.status === 'Failed') setRetryError(out.lastError ?? 'The retry failed.')
+      reload()
+    } catch (cause) {
+      setRetryError(errorText(cause, 'That didn’t work. Try again.'))
+    }
+  }
+
+  // One list of everything waiting, whatever its category. Requests this person raised are on My
+  // Requests; here, what others asked for, and their own only while they can approve their nomination.
+  const pending: PendingEntry[] = []
+  const completed: CompletedEntry[] = []
+  if (data) {
+    for (const item of data.workspace?.pending ?? []) {
+      if (item.isOwnRequest && !item.canDecide && !item.canSelfApprove) continue
+      pending.push({ key: `workspace:${item.id}`, category: CATEGORY.workspace, createdAt: item.createdAt,
+        canDecide: item.canDecide || !!item.canSelfApprove, blocking: item.blockingCount > 0,
+        node: <ApprovalCard item={item} onDone={reload} /> })
+    }
+    for (const item of data.access?.pending ?? []) {
+      pending.push({ key: `access:${item.id}`, category: CATEGORY.access, createdAt: item.createdAt,
+        canDecide: item.canDecide, blocking: false, node: <AccessApprovalCard item={item} onDone={reload} /> })
+    }
+    for (const item of data.enrolments ?? []) {
+      if (item.isOwnRequest) continue
+      if (item.status === 'Pending') {
+        pending.push({ key: `enrolment:${item.id}`, category: CATEGORY.enrolment, createdAt: item.createdAt,
+          canDecide: item.canDecide, blocking: false, node: <EnrolmentCard item={item} onDone={reload} /> })
+      } else if (Date.now() - Date.parse(item.decidedAt ?? item.createdAt) < ENROLMENT_RECENT_MS) {
+        completed.push({ key: `enrolment:${item.id}`, category: CATEGORY.enrolment, name: item.siteName,
+          status: item.status, tone: item.status === 'Approved' ? 'success' : 'danger', decidedBy: item.decidedBy,
+          requestedBy: item.requestedBy, at: item.decidedAt ?? item.createdAt, comment: item.comment })
+      }
+    }
+    for (const item of data.changes ?? []) {
+      pending.push({ key: `change:${item.id}`, category: changeCategory(item), createdAt: item.createdAt,
+        canDecide: item.canDecide, blocking: false, node: <ChangeCard item={item} onDone={reload} /> })
+    }
+    for (const item of data.guestRequests ?? []) {
+      pending.push({ key: `guest-request:${item.id}`, category: CATEGORY.guestRequest, createdAt: item.createdAt,
+        canDecide: item.canDecide || !!item.canSelfApprove, blocking: false,
+        node: (
+          <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4" data-testid="guest-request-approval">
+            <h3 className="text-sm font-semibold text-foreground">
+              {item.count} new guest{item.count === 1 ? '' : 's'} · asked by {shortUpn(item.requester)}
+            </h3>
+            <GuestRequestCard id={item.id} onDone={reload} />
+          </div>
+        ) })
+    }
+    for (const item of data.sponsorChanges ?? []) {
+      pending.push({ key: `sponsor-change:${item.id}`, category: CATEGORY.sponsor, createdAt: item.createdAt,
+        canDecide: item.canDecide, blocking: false,
+        node: (
+          <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4" data-testid="sponsor-change-approval">
+            <SponsorChangeCard id={item.id} initial={item} onDone={reload} />
+          </div>
+        ) })
+    }
+    pending.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''))
+
+    for (const r of data.workspace?.recent ?? []) {
+      completed.push({ key: `workspace:${r.id}`, category: CATEGORY.workspace, name: r.workspaceName || r.displayName,
+        detail: r.workspaceType, status: r.status, tone: statusTone[r.status] ?? 'neutral', decidedBy: r.approver,
+        requestedBy: r.requestedBy, at: r.updatedAt, comment: r.comment })
+    }
+    for (const r of data.access?.recent ?? []) {
+      completed.push({ key: `access:${r.id}`, category: CATEGORY.access, name: r.siteName,
+        detail: (r.grantedOption ?? r.requestedOption).label, status: r.status, tone: accessTone[r.status] ?? 'neutral',
+        decidedBy: null, requestedBy: r.requester, at: r.updatedAt, comment: r.lastError,
+        action: r.canRetry ? (
+          <Button size="sm" variant="outline" onClick={() => retryAccess(r)}>
+            <RotateCcw className="size-4" /> Retry
+          </Button>
+        ) : undefined })
+    }
+    completed.sort((a, b) => (b.at || '').localeCompare(a.at || ''))
+  }
   const mine = pending.filter((p) => p.canDecide).length
 
   return (
     <GovernancePage
       title="Approvals"
-      description="Requests waiting for a decision: new workspaces, access, enrolment, ownership changes and guest access. Rejecting needs a reason."
+      description="Everything waiting for your decision, in one list: workspace creation, access, enrolment, Business Owner changes, guest users and guest sponsors. Rejecting needs a reason."
       actions={<RefreshButton onClick={reload} loading={loading} />}
       error={error}
       testId="approvals-page"
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Figure label="Awaiting approval" value={data ? pending.length : null} tone="governance" />
+        <Figure label="Awaiting approval" value={data ? pending.length : null} tone="governance" testId="approvals-awaiting" />
         <Figure
           label="You can decide"
           value={data ? mine : null}
           tip={independentApprovalText('Business Owners')}
+          testId="approvals-can-decide"
         />
         <Figure
           label="With blocking findings"
-          value={data ? pending.filter((p) => p.blockingCount > 0).length : null}
+          value={data ? pending.filter((p) => p.blocking).length : null}
           tone="danger"
-          tip="Requests where a policy rule failed. Read the findings before approving."
+          tip="Workspace requests where a policy rule failed. Read the findings before approving."
         />
       </div>
 
-      {loading && !data && <LoadingRows rows={3} />}
-      {data && pending.length === 0 && <EmptyNote>Nothing is waiting for approval.</EmptyNote>}
-      {pending.map((item) => (
-        <ApprovalCard key={item.id} item={item} onDone={reload} />
-      ))}
+      {data && data.unread.length > 0 && (
+        <ActionError message={`Couldn't read ${data.unread.join(', ')}. The rest is shown; refresh to try again.`} />
+      )}
+      <ActionError message={retryError} />
 
-      <AccessApprovals />
-
-      <EnrolmentRequests scope="approvals" onChange={reload} />
-
-      <WorkspaceChangeApprovals />
-
-      <GuestRequestApprovals onChange={reload} />
-
-      <SponsorChangeApprovals onChange={reload} />
+      <section className="flex flex-col gap-3" aria-label="Pending approvals" data-testid="pending-approvals">
+        <h2 className="text-base font-semibold text-foreground">Pending approvals{data ? ` (${pending.length})` : ''}</h2>
+        {loading && !data && <LoadingRows rows={3} />}
+        {data && pending.length === 0 && <EmptyNote>Nothing is waiting for your approval.</EmptyNote>}
+        {pending.map((entry) => (
+          <div key={entry.key} className="flex flex-col gap-1.5" data-testid="pending-approval" data-category={entry.category}>
+            <span className="flex items-center gap-2">
+              <span data-testid="approval-category"><ToneBadge tone="info">{entry.category}</ToneBadge></span>
+              <span className="text-xs text-muted-foreground">Submitted {formatWhen(entry.createdAt)}</span>
+            </span>
+            {entry.node}
+          </div>
+        ))}
+      </section>
 
       <FailedWorkspaceRequests onChange={reload} exceptBy={user?.upn ?? null} />
 
-      {recent.length > 0 && (
-        <section className="flex flex-col gap-2" aria-label="Recent decisions">
-          <h2 className="text-base font-semibold text-foreground">Recent decisions</h2>
+      {completed.length > 0 && (
+        <section className="flex flex-col gap-2" aria-label="Completed approvals" data-testid="completed-approvals">
+          <h2 className="text-base font-semibold text-foreground">Completed approvals</h2>
           <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Request</TableHead>
+                  <TableHead className="hidden sm:table-cell">Category</TableHead>
                   <TableHead>Outcome</TableHead>
                   <TableHead className="hidden md:table-cell">Decided by</TableHead>
                   <TableHead className="hidden md:table-cell">Requested by</TableHead>
                   <TableHead>When</TableHead>
+                  <TableHead className="text-right">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {recent.map((r) => (
-                  <TableRow key={r.id}>
+                {completed.map((r) => (
+                  <TableRow key={r.key} data-testid="completed-approval">
                     <TableCell className="max-w-xs">
-                      <span className="block truncate font-medium">{r.workspaceName || r.displayName}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{r.workspaceType}</span>
+                      <span className="block truncate font-medium" title={r.name}>{r.name}</span>
+                      {r.detail && <span className="block truncate text-xs text-muted-foreground" title={r.detail}>{r.detail}</span>}
                     </TableCell>
+                    <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{r.category}</TableCell>
                     <TableCell>
                       {r.comment ? (
                         <WithTip tip={r.comment}>
-                          <StatusIndicator tone={statusTone[r.status] ?? 'neutral'}>{r.status}</StatusIndicator>
+                          <StatusIndicator tone={r.tone}>{r.status}</StatusIndicator>
                         </WithTip>
                       ) : (
-                        <StatusIndicator tone={statusTone[r.status] ?? 'neutral'}>{r.status}</StatusIndicator>
+                        <StatusIndicator tone={r.tone}>{r.status}</StatusIndicator>
                       )}
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
-                      <WithTip tip={r.approver ?? '—'}>{shortUpn(r.approver)}</WithTip>
+                      <WithTip tip={r.decidedBy ?? '—'}>{r.decidedBy ? shortUpn(r.decidedBy) : '—'}</WithTip>
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
                       <WithTip tip={r.requestedBy ?? '—'}>{shortUpn(r.requestedBy)}</WithTip>
                     </TableCell>
-                    <TableCell className="tabular-nums">{formatWhen(r.updatedAt)}</TableCell>
+                    <TableCell className="tabular-nums">{formatWhen(r.at)}</TableCell>
+                    <TableCell className="text-right">{r.action}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

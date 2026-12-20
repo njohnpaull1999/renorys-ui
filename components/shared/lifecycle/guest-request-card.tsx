@@ -15,7 +15,6 @@ import {
   approveGuestRequest,
   cancelGuestRequest,
   getGuestRequest,
-  getGuestRequestApprovals,
   overrideGuestRequest,
   rejectGuestRequest,
   type GuestRequest,
@@ -24,7 +23,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator } from '@/components/shared/status'
-import { ActionError, LoadingRows, errorText, formatWhen, shortUpn, useLoad } from '@/components/shared/governance/kit-page'
+import { ActionError, LoadingRows, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
 import { OutstandingApprovals, OverrideApproval, stageDecisionText } from '@/components/shared/approvals/approval-rules'
 
 const RESULT_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
@@ -187,32 +186,3 @@ export function GuestRequestCard({ id, onDone }: { id: string; onDone: () => voi
   )
 }
 
-/** On My Tasks → Approvals: requests for new guests waiting on this person (shown only when there are some). */
-export function GuestRequestApprovals({ onChange }: { onChange?: () => void }) {
-  const { data, error, reload } = useLoad(getGuestRequestApprovals)
-  const items = data?.items ?? []
-  if (!error && items.length === 0) return null
-  return (
-    <section className="flex flex-col gap-3" aria-label="New guest requests" data-testid="guest-request-approvals">
-      <h2 className="text-base font-semibold text-foreground">New guest requests</h2>
-      <ActionError message={error} />
-      {items.map((r) => (
-        <article key={r.id} className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4" data-testid="guest-request-approval">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-sm font-semibold text-foreground">
-              {r.count} new guest{r.count === 1 ? '' : 's'} · asked by {shortUpn(r.requester)}
-            </h3>
-            <span className="text-xs text-muted-foreground">{formatWhen(r.createdAt)}</span>
-          </div>
-          <GuestRequestCard
-            id={r.id}
-            onDone={() => {
-              reload()
-              onChange?.()
-            }}
-          />
-        </article>
-      ))}
-    </section>
-  )
-}

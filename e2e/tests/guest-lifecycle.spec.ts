@@ -144,7 +144,7 @@ for (const theme of ['modern', 'classic'] as const) {
       // A sponsor decides it from My Tasks → Approvals.
       await as(page, JAMES)
       await page.goto('/?view=approvals')
-      const section = page.getByTestId('guest-request-approvals')
+      const section = page.getByTestId('pending-approvals')
       const card = section.getByTestId('guest-request-approval').filter({ hasText: first }).getByTestId('guest-request-card')
       await expect(card.getByTestId('guest-request-guest')).toHaveCount(2)
       await page.screenshot({ path: `${SHOTS}/${theme}-sponsor-approval.png` })

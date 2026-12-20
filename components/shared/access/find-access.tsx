@@ -12,7 +12,7 @@
  */
 
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, ChevronRight, Loader2, MessageCircleQuestion, RotateCcw, Search, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Loader2, MessageCircleQuestion, Search, X } from 'lucide-react'
 
 import {
   approveAccess,
@@ -22,13 +22,11 @@ import {
   durationLabel,
   getAccessOptions,
   getDecisionOptions,
-  listAccessApprovals,
   listMyAccessRequests,
   optionText,
   raiseAccessRequest,
   rejectAccess,
   respondMoreInfo,
-  retryAccessRequest,
   searchAccess,
   type AccessOption,
   type AccessRequest,
@@ -864,7 +862,7 @@ function ApproveDialog({ item, open, onClose, onDone }: { item: AccessRequest; o
   )
 }
 
-function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDone: () => void }) {
+export function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDone: () => void }) {
   const [dialog, setDialog] = useState<'approve' | 'reject' | 'info' | null>(null)
   const waitingForAnswer = item.status === 'More Information Requested'
   return (
@@ -942,81 +940,3 @@ function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDone: () 
   )
 }
 
-/** Access requests on the Approvals page: waiting on you, and recent outcomes. */
-export function AccessApprovals() {
-  const { data, error, loading, reload } = useLoad(listAccessApprovals)
-  const [retryError, setRetryError] = useState<string | null>(null)
-  const pending = data?.pending ?? []
-  const recent = data?.recent ?? []
-
-  const retry = async (r: AccessRequest) => {
-    setRetryError(null)
-    try {
-      const out = await retryAccessRequest(r.id)
-      if (out.status === 'Failed') setRetryError(out.lastError ?? 'The retry failed.')
-      reload()
-    } catch (e) {
-      setRetryError(errorText(e, 'That didn’t work. Try again.'))
-    }
-  }
-
-  return (
-    <section className="flex flex-col gap-3" aria-label="Access requests" data-testid="access-approvals">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold text-foreground">Access requests</h2>
-        <RefreshButton onClick={reload} loading={loading} />
-      </div>
-      <ActionError message={error ?? retryError} />
-      {loading && !data && <LoadingRows rows={2} />}
-      {data && pending.length === 0 && <EmptyNote>No access request is waiting for you.</EmptyNote>}
-      {pending.map((item) => (
-        <AccessApprovalCard key={item.id} item={item} onDone={reload} />
-      ))}
-      {recent.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Request</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="hidden md:table-cell">Requested by</TableHead>
-                <TableHead>When</TableHead>
-                <TableHead className="text-right">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {recent.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    <span className="block max-w-[14rem] truncate font-medium lg:max-w-xs" title={r.siteName}>{r.siteName}</span>
-                    <span className="block max-w-[14rem] truncate text-xs text-muted-foreground lg:max-w-xs" title={(r.grantedOption ?? r.requestedOption).label}>
-                      {(r.grantedOption ?? r.requestedOption).label}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <WithTip tip={r.lastError ?? ''}>
-                      <StatusIndicator tone={accessTone[r.status] ?? 'neutral'}>{r.status}</StatusIndicator>
-                    </WithTip>
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">
-                    <span className="block max-w-[12rem] truncate" title={r.requester}>{shortUpn(r.requester)}</span>
-                  </TableCell>
-                  <TableCell className="tabular-nums">{formatWhen(r.updatedAt)}</TableCell>
-                  <TableCell className="text-right">
-                    {r.canRetry && (
-                      <Button size="sm" variant="outline" onClick={() => retry(r)}>
-                        <RotateCcw className="size-4" /> Retry
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-    </section>
-  )
-}

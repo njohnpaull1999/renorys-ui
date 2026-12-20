@@ -279,6 +279,20 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · My Tasks → Approvals: one pending list with categories; counters count it; completed below
+
+**Why.** In UAT, CloudAventa had two pending approvals: one near the top, one at the bottom, with completed requests between them. Both counters showed 0, because they counted only workspace creation requests. The product owner asked for a UI organisation and counter consistency change only.
+
+- **What (`approvals-page.tsx`):**
+  - Every source is read together (workspace creation, access, enrolment, ownership and guest access changes, guest user requests, guest sponsor changes); one failing source never empties the others.
+  - All pending items are in one list at the top, oldest first. Each is labelled with its category (Workspace Creation, Workspace Access, Workspace Enrolment, Business Owner Change, Workspace Guest Access, Guest User Creation, Guest Sponsor Change) and keeps its own card and actions.
+  - "Awaiting approval" and "You can decide" count that list. "With blocking findings" stays for workspace requests.
+  - Completed decisions (workspace creation, access with Retry, enrolment from the last 30 days) are in one table below.
+  - There is a single "Nothing is waiting for your approval" note instead of one empty section per category. Failed workspace requests still appear only when there are some.
+- The per-category section components that only this page used were removed. `AccessApprovalCard` is now exported; `Figure` takes a test id.
+- No approval rule, permission or API changed.
+- **Rejected:** a new combined API (not needed: the page already reads each source, and the counters are now derived from the same list).
+
 ### 2026-12-20 · Nominee approval: both nominated Business Owners or sponsors approve, the requester included
 
 **Why.** The product owner said the independent-approval implementation did not reflect their requirement. Independent approval means a second, distinct individual: the nominated Secondary (or the other of the two nominees). It does not mean an unrelated Workspace Approver or Workspace Administrator. A requester who is a nominee approves as that nominee. They also asked that a Service Administrator can always approve by override with an audited justification.
@@ -8565,6 +8579,18 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Approvals tab: one pending list, categories, matching counters (UAT only)
+
+**Prompt:** UAT finding. CloudAventa's two pending approvals were split, with completed requests between them, and both counters showed 0. Consolidate pending approvals at the top with categories, keep details and actions, put completed approvals below, correct the counters, and avoid empty sections. UI only; no rule, permission or workflow change.
+
+- **Code:** `approvals-page.tsx` rewritten as described in Decisions. Unused section components removed from `find-access.tsx`, `workspace-changes.tsx`, `guest-request-card.tsx` and `sponsor-change-card.tsx`. `kit-page.tsx` `Figure` gained `testId`.
+- **E2E:**
+  - Selectors moved to `pending-approvals` in guest-lifecycle, my-requests, renspace-refinement and renspace-governed-changes.
+  - renspace-closure's single-owner test rewritten for nominee approval: it had been skipping itself since `cfd0816`.
+  - New approval-rules test: categories, counters equal to the list, completed below pending.
+  - Results: approval-rules, renspace-closure, renspace-governed-changes, guest-lifecycle, my-requests, renspace-refinement and find-access, 48 passed.
+- `tsc` is clean, including unused-locals checks on the touched files.
+
 ### 2026-12-20 · Nominee approval for Business Owners and sponsors; NonRenSpaceTeams request moved onto it (UAT only)
 
 **Prompt:**

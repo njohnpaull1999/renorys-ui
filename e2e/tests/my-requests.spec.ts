@@ -61,7 +61,7 @@ test.describe('my requests and approvals', () => {
     await page.goto('/?view=approvals')
     await expect(page.getByRole('heading', { level: 1, name: 'My Tasks' })).toBeVisible()
     await expect(page.getByRole('tablist', { name: 'My tasks' }).getByRole('tab', { name: /^Approvals/ })).toHaveAttribute('aria-selected', 'true')
-    const card = page.getByTestId('access-approvals').getByTestId('access-approval-card').filter({ hasText: 'Finance Legacy 2015' })
+    const card = page.getByTestId('pending-approvals').getByTestId('access-approval-card').filter({ hasText: 'Finance Legacy 2015' })
     await expect(card.first()).toBeVisible()
     await expect(card).toHaveCount(1)
 
