@@ -1,10 +1,11 @@
 # Customer Branding, Email Templates and Terms of Use: proposed design
 
-Status: **proposed, for product owner review.** Nothing in this document is built yet.
+Status: **UI designs approved (20 Dec 2026); business rules and implementation sequencing not yet
+approved.** Nothing in this document is built yet.
 Raised: 20 Dec 2026 (UAT decisions, section 5). Revised 20 Dec 2026 with the product owner's
 Terms of Use decisions (two templates, HTML formatting, retention to be clarified).
 
-UI designs for review (illustrative, not built): the canvas "RENORYS branding, email templates and
+UI designs, approved by the product owner on 20 Dec 2026 (illustrative, not built): the canvas "RENORYS branding, email templates and
 Terms of Use: UI designs" (see section 10).
 
 ## 1. Goals and boundaries
@@ -197,6 +198,10 @@ Administration → **Terms of Use**:
 
 ### 6.1 Model (record `email-template`, one per notification kind that is overridden)
 
+- **Every applicable template is available by default** (product owner, 20 Dec 2026). Each
+  notification kind in the families below is listed with its RENORYS default, which is used until
+  a Service Administrator selects that template and customises it. Templates are customised one at
+  a time; the others keep their defaults.
 - **Defaults stay in code.** No record means the RENORYS default. "Restore default" deletes the
   override, and the deletion is audited.
 - **Fields.** An override holds the subject and body (formatted text stored as sanitised HTML, with
@@ -279,7 +284,9 @@ Still open:
 
 ## 10. UI designs
 
-Illustrative designs, for review before any build, on the canvas "RENORYS branding, email templates
+**Approved by the product owner on 20 Dec 2026 as the visual designs.** This approves the
+screens only: the business rules in section 9 and the delivery sequence in section 8 are decided
+separately. Illustrative designs on the canvas "RENORYS branding, email templates
 and Terms of Use: UI designs" (a private Claude artifact owned by the product owner's account):
 
 1. Customer Branding configuration (with contrast check and live preview).

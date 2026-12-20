@@ -279,6 +279,12 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · UI designs for branding, email templates and Terms of Use approved (visual designs only)
+
+- **What changed:** the design document records the product owner's approval of the six UI designs. It also records that every applicable email template is available by default, and that Service Administrators select and customise individual templates. The two Terms of Use templates (Workspace, Guest User) are retained. No code changed.
+- **Why:** the product owner reviewed and approved the designs. They approved the visual designs only; the business-rule decisions (design section 9) and the implementation sequence (section 8) stay separate and unapproved.
+- **Follow-ups:** the open business-rule decisions; approval of a delivery phase before any build.
+
 ### 2026-12-20 · Terms of Use simplified to two templates; UI designs for branding, email templates and terms (design only)
 
 - **What changed:** the design document `docs/design/customer-branding-email-templates-terms.md` and the documentation backlog, following the product owner's decisions. No code changed.
@@ -8659,6 +8665,12 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · UI design approval recorded (docs only)
+
+**Prompt:** the product owner approved the six UI designs; all applicable email templates are available by default and customisable one at a time; the two Terms of Use templates are retained; business rules and sequencing stay separate.
+- Updated `docs/design/customer-branding-email-templates-terms.md` (status, section 6.1, section 10) and this log; committed locally.
+- No code, deployment, Azure / Microsoft 365 or production change. The design canvas is unchanged.
+
 ### 2026-12-20 · Terms of Use decisions; UI designs; Policies/Activity/Settings tabs explained (docs only)
 
 **Prompt:** latest UAT decisions: two Terms of Use templates with HTML and hyperlinks; retention to be clarified; explain the greyed-out Policies, Activity and Settings tabs without changing them; provide UI designs for branding, email template editor, branded email preview, terms editor and acceptance screen; update the design document and backlog.
