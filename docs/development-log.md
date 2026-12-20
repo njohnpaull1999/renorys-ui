@@ -8675,6 +8675,11 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - The local `.env` files have none.
   - The only other application in the resource group is the production Function App. Its settings were not read.
 - **Design:** `docs/design/customer-branding-email-templates-terms.md` (proposed). Documentation backlog updated.
+- **Commit and UAT deploy:**
+  - Code committed as `4be1ed9` and deployed with `deploy/uat/deploy-uat-image.sh 4be1ed9`: API `ca-renorys-uat-api--0000047`, web `ca-renorys-uat-web--0000044`, both Healthy at 100%, minReplicas 0.
+  - Smoke: `/health` 200, web 200, the new governance templates route unauthenticated 401.
+  - Read-only: `chg-fde548996cab` is unchanged ("Awaiting Primary Approval", waiting for CloudAventa; John Smith approved).
+  - No governance templates are configured in UAT.
 - **Not done:**
   - Signed-in UAT validation. It needs an interactive MFA sign-in by the product owner; nothing was approved on anyone's behalf.
   - No email, permission, Exchange or production change.
