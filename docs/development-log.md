@@ -8488,6 +8488,12 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - A wider run (7 specs) gave 66 passed and 3 failed: `guest-lifecycle` ×2 and `manage-workspace` counters. All 5 of those tests passed when re-run alone with one worker, so the failures were load-related.
 - Documentation: the decisions are recorded above and in `docs/documentation-backlog.md` (new), under User Guide, Workspace Administrator Guide and Service Administrator Guide.
 - Nothing was changed in Microsoft 365, Graph permissions, consents, policy switches or Production. Automatic disable and delete stay off.
+- Committed `9dc0c65` (files staged explicitly; excluded paths not committed). Deployed with `deploy/uat/deploy-uat-image.sh 9dc0c65`: API `ca-renorys-uat-api--0000040` (Healthy, 100%), web `ca-renorys-uat-web--0000037` (Healthy, 100%).
+- Smoke check:
+  - `/health` 200; web 200;
+  - `/governance/policies`, `/governance/questions` and `/governance/violations` answer 401 without sign-in;
+  - minimum replicas 0 on both apps; `ENVIRONMENT=development` unchanged.
+  - No signed-in UAT check was done (MFA). The product owner validates in UAT.
 
 ### 2026-12-20 · Service and Workspace Administration split; guest inactivity, recovery and deletion (UAT only)
 
