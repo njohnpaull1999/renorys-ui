@@ -8516,6 +8516,9 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - Tests: `test_guest_lifecycle.py`, the invitation test extended (evidence recorded, account enabled, resend sends again, refused once accepted). Full API suite: 1519 passed, 36 skipped. `tsc` clean. E2E guest-users-access and guest-lifecycle: 17 passed.
 - The earlier commit `93767ac` (UAT feedback on 9dc0c65) was deployed with `deploy/uat/deploy-uat-image.sh 93767ac`: API `ca-renorys-uat-api--0000041`, web `ca-renorys-uat-web--0000038`, both Healthy at 100%.
   - Smoke check: `/health` 200; web 200; `/me/requests`, `/workspace-changes/mine` and `/governance/access-reviews/page` answer 401 without sign-in; minimum replicas 0; `ENVIRONMENT=development`.
+- Committed `adaa2d4` (files staged explicitly) and deployed it with `deploy/uat/deploy-uat-image.sh adaa2d4`: API `ca-renorys-uat-api--0000042`, web `ca-renorys-uat-web--0000039`, both Healthy at 100%.
+  - Smoke check: `/health` 200; web 200; `/guests` answers 401 without sign-in; minimum replicas 0; `ENVIRONMENT=development`.
+  - No signed-in UAT check was done (MFA).
 
 ### 2026-12-20 · UAT feedback on 9dc0c65: Access Reviews context, ownership approvers, counters (UAT only)
 
