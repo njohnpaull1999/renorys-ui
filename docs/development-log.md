@@ -8643,6 +8643,11 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
     - renspace-closure: Secondary refused before the Primary approves; stage and per-approver status shown.
     - renspace-governed-changes: the nominee's task opens after the Primary approves.
     - First run over 10 specs: 54 passed, 5 failed (old either-order and outstanding-box expectations). After the fixes, the 3 affected specs passed: 22/22.
+- **Commit and UAT deploy:**
+  - Code committed as `259e7ad` and deployed with `deploy/uat/deploy-uat-image.sh 259e7ad`: API `ca-renorys-uat-api--0000046`, web `ca-renorys-uat-web--0000043`, both Healthy at 100%, minReplicas 0.
+  - Smoke: `/health` 200, web 200, `/api/v1/me/approvals` unauthenticated 401.
+  - Read-only check with the deployed code: `chg-fde548996cab` shows "Awaiting Primary Approval", waiting for CloudAventa. John Smith (Secondary) is Approved, with its time kept.
+  - UAT configuration (names only, no values read): `NOTIFICATION_SENDER` is not set, so email is off; `APP_URL` and `ENVIRONMENT` are set.
 - **Not changed:** email (still no `NOTIFICATION_SENDER` in UAT), production, approval rules other than ordering, roles, permissions, override settings, administrator exceptions.
 
 ### 2026-12-20 · Approvals tab: one pending list, categories, matching counters (UAT only)
