@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator } from '@/components/shared/status'
 import { ActionError, LoadingRows, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
-import { OutstandingApprovals, OverrideApproval, stageDecisionText } from '@/components/shared/approvals/approval-rules'
+import { ApprovalProgressPanel, OutstandingApprovals, OverrideApproval, stageDecisionText } from '@/components/shared/approvals/approval-rules'
 
 const TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
   'Awaiting Approval': 'warning',
@@ -75,6 +75,9 @@ export function SponsorChangeCard({ id, initial, onDone }: { id: string; initial
       <p className="text-xs text-muted-foreground">
         Asked by {shortUpn(change.requester)} on {formatWhen(change.createdAt)}: “{change.reason}”
       </p>
+      {change.approvalProgress ? (
+        <ApprovalProgressPanel progress={change.approvalProgress} />
+      ) : (
       <ol className="flex flex-col gap-0.5 text-[13px]" aria-label="Approval stages">
         {change.stages.map((s, i) => (
           <li key={`${s.key}-${i}`}>
@@ -87,7 +90,8 @@ export function SponsorChangeCard({ id, initial, onDone }: { id: string; initial
           </li>
         ))}
       </ol>
-      <OutstandingApprovals items={change.outstanding} testId="sponsor-change-outstanding" />
+      )}
+      {!change.approvalProgress && <OutstandingApprovals items={change.outstanding} testId="sponsor-change-outstanding" />}
       {waiting && !change.canDecide && change.cannotDecideReason && (
         <p className="text-xs text-muted-foreground">{change.cannotDecideReason}</p>
       )}

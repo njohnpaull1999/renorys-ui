@@ -97,6 +97,26 @@ export interface OutstandingApproval {
   requesterApproved: boolean
 }
 
+/** Where a nominee approval stands, the same in every view: the stage ("Awaiting Primary Approval",
+ *  "Awaiting Secondary Approval", "Approved – Processing", "Completed", "Rejected"), each nominee with
+ *  their own status and time, and who it waits for now. Approvals are sequential: Primary, then Secondary. */
+export interface ApprovalProgress {
+  stage: string
+  waitingFor: string[]
+  approvers: {
+    role: 'Primary' | 'Secondary' | 'Additional' | null
+    label: string
+    name: string | null
+    /** "Approved", "Rejected", "Awaiting approval", "Waiting for an earlier approval", "Not decided"
+     *  ("Approved by Override" only in the Service Administrators' All Requests view). */
+    status: string
+    at: string | null
+    /** Who decided: the nominee; empty where the people involved aren't shown it. */
+    by: string | null
+    current: boolean
+  }[]
+}
+
 /** Fields every request awaiting approval carries for the independent-approval and override rules. */
 export interface ApprovalRules {
   /** The requester, a nominated sponsor or Business Owner, may record their own approval now. */
@@ -105,6 +125,8 @@ export interface ApprovalRules {
   /** A Service Administrator may approve by override now (the setting is on). */
   canOverride?: boolean
   overrideReason?: string | null
+  /** Nominee approvals only: the stage, each nominee's status and who it waits for. */
+  approvalProgress?: ApprovalProgress | null
 }
 
 export interface ApprovalOverrideSetting {

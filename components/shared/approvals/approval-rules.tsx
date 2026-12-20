@@ -3,11 +3,15 @@
 /**
  * The approval rules shared by Guest Creation and Workspace Creation, in one place:
  *
- * - What is still outstanding, and from whom (any one of the nominees other than the requester).
+ * - Nominee approvals are sequential: the Primary approves first, then the Secondary
+ *   (`ApprovalProgressPanel` shows the stage, each nominee's status and time, and who it waits for).
+ * - What is still outstanding, and from whom.
  * - The requester's own approval, recorded when they are a nominated sponsor or Business Owner;
  *   it is shown in the history but never completes the approval.
  * - "Approved by Override": a Service Administrator, where the setting allows it, approves with a
- *   justification. Only the approval is bypassed; every other check still runs.
+ *   justification. Only the approval is bypassed; every other check still runs. The people involved see
+ *   the normal result; who overrode it, when, why and at which stage is in the administrators' audit
+ *   log and the Service Administrators' All Requests view.
  */
 
 import { useState } from 'react'
@@ -23,8 +27,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
-import { ActionError, errorText, shortUpn } from '@/components/shared/governance/kit-page'
-import type { OutstandingApproval } from '@/lib/api/governance'
+import { ActionError, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
+import type { ApprovalProgress, OutstandingApproval } from '@/lib/api/governance'
 
 export const OVERRIDE_LABEL = 'Approved by Override'
 export const MIN_OVERRIDE_JUSTIFICATION = 20
@@ -37,9 +41,68 @@ export function stageDecisionText(s: {
   requesterApproval?: { by: string } | null
 }): string | null {
   if (s.decision === 'approved' && s.override) return `${OVERRIDE_LABEL} (${shortUpn(s.decidedBy)})`
-  if (s.decision) return `${s.decision} by ${shortUpn(s.decidedBy)}`
+  // No name where the people involved aren't shown who recorded it (an override, outside All Requests).
+  if (s.decision) return s.decidedBy ? `${s.decision} by ${shortUpn(s.decidedBy)}` : s.decision
   if (s.requesterApproval) return `approved by the requester (${shortUpn(s.requesterApproval.by)}); another approval needed`
   return null
+}
+
+const STATUS_TONE: Record<string, string> = {
+  Approved: 'text-success',
+  'Approved by Override': 'text-success',
+  Rejected: 'text-destructive',
+  'Awaiting approval': 'text-warning',
+}
+
+/** The approval stage, each nominee (Primary, then Secondary) with their own status and time, and who
+ *  it is waiting for. The same in My Requests, Approvals, All Requests and the request details. */
+export function ApprovalProgressPanel({
+  progress,
+  testId = 'approval-progress',
+  compact = false,
+}: {
+  progress?: ApprovalProgress | null
+  testId?: string
+  /** The stage and who it waits for on one line (lists); otherwise every nominee too. */
+  compact?: boolean
+}) {
+  if (!progress) return null
+  const waiting = progress.waitingFor.length ? progress.waitingFor.map(shortUpn).join(', ') : null
+  const head = (
+    <span className="text-sm">
+      <span className="font-medium text-foreground" data-testid="approval-stage">{progress.stage}</span>
+      {waiting && (
+        <span className="text-muted-foreground" data-testid="approval-waiting-for">
+          {' '}· waiting for {waiting}
+        </span>
+      )}
+    </span>
+  )
+  if (compact) return <div data-testid={testId} data-stage={progress.stage}>{head}</div>
+  return (
+    <div className="rounded-md border border-border px-3 py-2" data-testid={testId} data-stage={progress.stage}>
+      {head}
+      <ol className="mt-1 flex flex-col gap-0.5 text-sm">
+        {progress.approvers.map((a, i) => (
+          <li
+            key={`${a.label}-${i}`}
+            data-testid="approval-approver"
+            data-role={a.role ?? ''}
+            data-status={a.status}
+            className={a.current ? 'font-medium' : undefined}
+          >
+            <span className="text-muted-foreground">{a.role ? `${a.role}` : `Approval ${i + 1}`}: </span>
+            <span className="text-foreground">{shortUpn(a.name)}</span>
+            <span className={STATUS_TONE[a.status] ?? 'text-muted-foreground'}> · {a.status}</span>
+            {a.at && <span className="text-muted-foreground"> · {formatWhen(a.at)}</span>}
+            {a.by && a.name && a.by.toLowerCase() !== a.name.toLowerCase() && (
+              <span className="text-muted-foreground"> · recorded by {shortUpn(a.by)}</span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
 }
 
 /** "Still needed": each outstanding approval and who may give it. Nothing when nothing is outstanding. */
@@ -67,8 +130,8 @@ export function independentApprovalText(nominees: 'sponsors' | 'Business Owners'
   const one = nominees === 'sponsors' ? 'sponsor' : 'Business Owner'
   return (
     `Both nominated ${nominees} (the Primary and the Secondary, two different people) approve their nomination before it takes effect, ` +
-    `in either order. A requester who is a nominated ${one} approves as that ${one}. Nobody else is asked; a Service Administrator ` +
-    'may approve by override with a justification, which is audited.'
+    `in order: the Primary first, then the Secondary, whose approval opens once the Primary has approved. A requester who is a nominated ${one} ` +
+    `approves as that ${one}. Nobody else is asked; a Service Administrator may approve by override with a justification, which is audited.`
   )
 }
 
@@ -114,9 +177,10 @@ export function OverrideApproval({
           <DialogHeader>
             <DialogTitle>Approve {name} by override?</DialogTitle>
             <DialogDescription>
-              For demonstrations and exceptional administrative cases. Every outstanding approval is recorded as “{OVERRIDE_LABEL}”
-              with your name, your justification and the time. Only the approval is bypassed: sponsorship, ownership, policy and
-              provisioning checks still apply.
+              For demonstrations and exceptional administrative cases. Every outstanding approval, from the stage it is waiting at,
+              is recorded as “{OVERRIDE_LABEL}” with your name, your justification and the time in the administrators’ audit log; it is
+              never recorded as the nominee’s own approval. The people involved see the request approved. Only the approval is
+              bypassed: sponsorship, ownership, policy and provisioning checks still apply.
             </DialogDescription>
           </DialogHeader>
           <Textarea

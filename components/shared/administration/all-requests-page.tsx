@@ -29,7 +29,7 @@ import { StatusIndicator, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { Figure, GovernancePage, LoadingRows, RefreshButton, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
 import { selectClass } from '@/components/shared/lifecycle/common'
-import { OVERRIDE_LABEL, OutstandingApprovals, OverrideApproval } from '@/components/shared/approvals/approval-rules'
+import { ApprovalProgressPanel, OVERRIDE_LABEL, OutstandingApprovals, OverrideApproval } from '@/components/shared/approvals/approval-rules'
 import { overrideRequest } from '@/lib/api/client'
 import { overrideGuestRequest, overrideSponsorChange } from '@/lib/api/lifecycle'
 import { overrideAccess } from '@/lib/api/access-requests'
@@ -329,7 +329,19 @@ function RequestDialog({
             {!detail && !error && <LoadingRows rows={3} />}
             {detail && (
               <div className="flex flex-col gap-4">
-                <OutstandingApprovals items={detail.outstanding} testId="request-outstanding" />
+                <ApprovalProgressPanel progress={detail.approvalProgress} testId="request-approval-progress" />
+                {!detail.approvalProgress && <OutstandingApprovals items={detail.outstanding} testId="request-outstanding" />}
+                {detail.override && (
+                  <Alert data-testid="request-override">
+                    <AlertDescription>
+                      {OVERRIDE_LABEL} by {detail.override.by ?? '—'}
+                      {detail.override.at ? ` on ${formatWhen(detail.override.at)}` : ''}
+                      {detail.override.stages.length ? ` · stages: ${detail.override.stages.join(', ')}` : ''}
+                      {detail.override.justification ? ` · justification: “${detail.override.justification}”` : ''}. Shown only to
+                      Service Administrators; the people involved see the request approved.
+                    </AlertDescription>
+                  </Alert>
+                )}
                 {detail.canOverride && OVERRIDE[row.family] && (
                   <div className="flex justify-end">
                     <OverrideApproval

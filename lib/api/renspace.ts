@@ -1,4 +1,5 @@
 import { request, v1 } from '@/lib/api/client'
+import type { ApprovalProgress } from '@/lib/api/governance'
 
 /**
  * The signed-in person's RenSpace (`GET /me/renspace`): what the landing page
@@ -348,10 +349,9 @@ export interface WorkspaceChange {
   /** Who may decide the stage now waiting: named people, groups whose members may, and `none` when
    *  nobody but the people involved could (the request is then refused when asked). */
   waitingOn?: { stage: string; people: string[]; groups: string[]; none: boolean } | null
-  /** A Business Owner addition or replacement: both nominated owners approve it. */
+  /** A Business Owner addition or replacement: both nominated owners approve it, the Primary first. */
   nominated?: boolean
-  /** Set when a Service Administrator approved it by override. */
-  override?: { by: string; at: string; justification: string } | null
+  approvalProgress?: ApprovalProgress | null
 }
 
 const changesUrl = (workspaceId: string) => v1(`/workspaces/${encodeURIComponent(workspaceId)}/changes`)

@@ -32,6 +32,8 @@ import { FailedRequestCard } from '@/components/shared/workspace/failed-requests
 import { RequestHistory, approverText } from '@/components/shared/access/find-access'
 import { GuestRequestCard } from '@/components/shared/lifecycle/guest-request-card'
 import { SponsorChangeCard } from '@/components/shared/lifecycle/sponsor-change-card'
+import { ApprovalProgressPanel } from '@/components/shared/approvals/approval-rules'
+import type { ApprovalProgress } from '@/lib/api/governance'
 
 const wrap = 'break-words [overflow-wrap:anywhere]'
 
@@ -93,14 +95,23 @@ async function load(item: WorkItem, decide: boolean, signal: AbortSignal): Promi
 }
 
 /** A workspace request's approval: who it waits on, each stage, and the steps it has been through. */
-function WorkspaceRequestBody({ record, approval, onDone }: { record: ProvisioningRequest; approval: Approval | null; onDone: () => void }) {
+function WorkspaceRequestBody({ record, approval, progress, onDone }: {
+  record: ProvisioningRequest
+  approval: Approval | null
+  /** From My Requests or Approvals, when the approvals list doesn't carry the request. */
+  progress?: ApprovalProgress | null
+  onDone: () => void
+}) {
   if (record.status === 'Failed') return <FailedRequestCard request={record} onDone={onDone} />
   const stages = approval?.approvalStages ?? []
+  const shown = approval?.approvalProgress ?? progress ?? null
   return (
     <div className="flex flex-col gap-3">
       <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
         <Fact label="Who can decide">
-          {approval?.waitingOn
+          {shown
+            ? shown.waitingFor.length ? shown.waitingFor.map(shortUpn).join(', ') : 'No one: the approvals are complete'
+            : approval?.waitingOn
             ? shortUpn(approval.waitingOn)
             : record.approver
               ? shortUpn(record.approver)
@@ -108,11 +119,13 @@ function WorkspaceRequestBody({ record, approval, onDone }: { record: Provisioni
         </Fact>
         {approval?.cannotDecideReason && <Fact label="Why not you">{approval.cannotDecideReason}</Fact>}
       </dl>
-      {stages.length > 0 && (
+      {shown ? (
+        <ApprovalProgressPanel progress={shown} />
+      ) : stages.length > 0 && (
         <ol className="flex flex-col gap-0.5 text-[13px] text-foreground" aria-label="Approval stages">
           {stages.map((s, i) => (
             <li key={`${s.key}-${i}`} className={wrap}>
-              {s.label}: {s.decision ? `${s.decision} by ${shortUpn(s.decidedBy ?? '')} · ${formatWhen(s.decidedAt)}` : s.current ? `waiting on ${shortUpn(s.approver)}` : 'not reached yet'}
+              {s.label}: {s.decision ? `${s.decision}${s.decidedBy ? ` by ${shortUpn(s.decidedBy)}` : ''} · ${formatWhen(s.decidedAt)}` : s.current ? `waiting on ${shortUpn(s.approver)}` : 'not reached yet'}
             </li>
           ))}
         </ol>
@@ -221,7 +234,7 @@ export function RequestDetails({
             {loaded?.family === 'guest-request' && <GuestRequestCard id={loaded.id} onDone={changed} />}
             {loaded?.family === 'sponsor-change' && <SponsorChangeCard id={loaded.id} onDone={changed} />}
             {loaded?.family === 'workspace' && (
-              <WorkspaceRequestBody record={loaded.record} approval={loaded.approval} onDone={changed} />
+              <WorkspaceRequestBody record={loaded.record} approval={loaded.approval} progress={item?.approvalProgress} onDone={changed} />
             )}
 
             <DialogFooter>

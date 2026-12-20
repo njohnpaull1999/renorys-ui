@@ -78,7 +78,9 @@ for (const theme of ['modern', 'classic'] as const) {
       await expect(card).toHaveAttribute('data-status', 'Awaiting Approval')
       await expect(card).toContainText('Sofia Marchetti becomes a Business Owner')
       await expect(card.getByTestId('change-waiting')).toContainText('Both nominated Business Owners approve')
-      await expect(card.getByTestId('change-waiting')).toContainText('sofia.marchetti')
+      // Sequential: the Primary (Eleanor, the requester) first, then Sofia.
+      await expect(card.getByTestId('change-waiting')).toContainText('Awaiting Primary Approval')
+      await expect(card.getByTestId('change-waiting')).toContainText('eleanor.vance')
       // The requester is the Primary Business Owner, one of the two nominees: they may approve, or cancel.
       await expect(card.getByTestId('approve-change')).toBeVisible()
       await expect(card.getByRole('button', { name: 'Cancel request' })).toBeVisible()
@@ -101,6 +103,18 @@ for (const theme of ['modern', 'classic'] as const) {
         await expect(page.getByTestId('pending-approvals')).toBeVisible()
         await expect(page.getByTestId('pending-approvals').getByTestId('workspace-change-card').filter({ hasText: WORKSPACE })).toHaveCount(0)
       }
+
+      // Sofia's task opens only once the Primary has approved.
+      await as(page, SOFIA)
+      await page.goto('/?view=approvals')
+      await expect(page.getByTestId('pending-approvals')).toBeVisible()
+      await expect(page.getByTestId('pending-approvals').getByTestId('workspace-change-card').filter({ hasText: WORKSPACE })).toHaveCount(0)
+      const raisedList = (await (await request.get(`${API}/api/v1/workspace-changes/mine`, { headers: { 'x-polaris-user': ELEANOR } })).json()) as {
+        items: { id: string; workspaceName: string; status: string }[]
+      }
+      const cid = raisedList.items.find((i) => i.workspaceName === WORKSPACE && i.status === 'Awaiting Approval')!.id
+      const primary = await request.post(`${API}/api/v1/workspace-changes/${cid}/approve`, { headers: { 'x-polaris-user': ELEANOR }, data: {} })
+      expect(primary.status(), await primary.text()).toBe(200)
 
       // The nominee decides their nomination.
       await as(page, SOFIA)

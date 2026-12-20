@@ -103,7 +103,9 @@ test.describe.serial('Independent approval and Override Approval', () => {
       await page.getByLabel('Search requests').fill(rid)
       await page.getByTestId('request-row').filter({ hasText: rid }).getByTestId('request-open').click()
       const detail = page.getByTestId('request-detail')
-      await expect(detail.getByTestId('request-outstanding')).toBeVisible()
+      // The stage and who it waits for, as everywhere else: the Primary first.
+      await expect(detail.getByTestId('request-approval-progress')).toBeVisible()
+      await expect(detail.getByTestId('request-approval-progress').getByTestId('approval-stage')).toHaveText('Awaiting Primary Approval')
       await detail.getByTestId('override-open').click()
       const dialog = page.getByTestId('override-dialog')
       await dialog.getByTestId('override-justification').fill('short')
@@ -112,6 +114,8 @@ test.describe.serial('Independent approval and Override Approval', () => {
       await page.screenshot({ path: `${SHOTS}/${family}-override-dialog.png` })
       await dialog.getByTestId('override-confirm').click()
       await expect(detail.getByTestId('request-decisions')).toContainText('Approved by Override')
+      // Service Administrators see the override for what it was; the people involved see it approved.
+      await expect(detail.getByTestId('request-override')).toContainText(WHY)
       await expect(detail.getByTestId('request-audit')).toContainText('override')
       await page.screenshot({ path: `${SHOTS}/${family}-override-done.png`, fullPage: true })
     })

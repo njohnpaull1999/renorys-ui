@@ -40,6 +40,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator } from '@/components/shared/status'
 import { PrincipalPicker } from '@/components/workspace/principal-picker'
 import { ActionError, formatWhen, shortUpn, useLoad } from '@/components/shared/governance/kit-page'
+import { ApprovalProgressPanel } from '@/components/shared/approvals/approval-rules'
 
 const TONE: Record<WorkspaceChange['status'], 'success' | 'warning' | 'danger' | 'neutral' | 'info'> = {
   'Awaiting Approval': 'warning',
@@ -59,10 +60,11 @@ function waitingText(r: WorkspaceChange): string {
   if (r.status === 'Awaiting Approval') {
     const stage = r.stages.find((s) => !s.decision)
     const w = r.waitingOn
-    if (r.nominated && r.stages.every((s) => s.key === 'nominee')) {
-      // Both Business Owners the change results in approve it, in either order.
-      const left = r.stages.filter((s) => !s.decision).map((s) => shortUpn(s.approver ?? ''))
-      return `Both nominated Business Owners approve before the change is made. Still to approve: ${left.join(' and ')}`
+    if (r.nominated && r.approvalProgress) {
+      // Both Business Owners the change results in approve it, the Primary first.
+      const p = r.approvalProgress
+      return `Both nominated Business Owners approve before the change is made, the Primary first. ${p.stage}${
+        p.waitingFor.length ? `: waiting for ${p.waitingFor.map(shortUpn).join(', ')}` : ''}`
     }
     const head = stage ? `Waiting for: ${stage.label}` : 'Waiting for a decision'
     if (!w) return head
@@ -437,11 +439,13 @@ export function ChangeCard({ item, onDone, compact = false }: { item: WorkspaceC
           {item.expiresAt ? ` · access ends ${item.expiresAt.slice(0, 10)}` : ' · no end date'}
         </p>
       )}
-      {item.stages.length > 0 && (
+      {item.approvalProgress ? (
+        <ApprovalProgressPanel progress={item.approvalProgress} />
+      ) : item.stages.length > 0 && (
         <ol className="flex flex-col gap-0.5 text-xs text-muted-foreground" aria-label="Approval stages">
           {item.stages.map((s, i) => (
             <li key={`${s.key}-${i}`}>
-              {s.label}: {s.decision ? `${s.decision} by ${shortUpn(s.decidedBy ?? '')}` : s.key === 'nominee' && s.approver ? `waiting on ${shortUpn(s.approver)}` : 'waiting'}
+              {s.label}: {s.decision ? (s.decidedBy ? `${s.decision} by ${shortUpn(s.decidedBy)}` : s.decision) : s.key === 'nominee' && s.approver ? `waiting on ${shortUpn(s.approver)}` : 'waiting'}
             </li>
           ))}
         </ol>

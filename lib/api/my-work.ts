@@ -1,4 +1,5 @@
 import { request, v1 } from '@/lib/api/client'
+import type { ApprovalProgress } from '@/lib/api/governance'
 
 /**
  * My Requests and My Approvals across modules (`/me/requests`, `/me/approvals`):
@@ -39,6 +40,10 @@ export interface WorkItem {
   canDecide: boolean
   detail: string | null
   open: boolean
+  /** Nominee approvals: the current stage and who it waits for. */
+  stage?: string
+  waitingFor?: string[]
+  approvalProgress?: ApprovalProgress
 }
 
 export const getMyRequests = (signal?: AbortSignal) =>

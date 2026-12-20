@@ -35,8 +35,9 @@ import {
   OverrideApproval,
   independentApprovalText,
   stageDecisionText,
+  ApprovalProgressPanel,
 } from '@/components/shared/approvals/approval-rules'
-import { getApprovals, type Approval } from '@/lib/api/governance'
+import { getApprovals, type Approval, type ApprovalProgress } from '@/lib/api/governance'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -184,7 +185,9 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
         </div>
       )}
 
-      {item.approvalStages.length > 0 && (
+      {item.approvalProgress ? (
+        <ApprovalProgressPanel progress={item.approvalProgress} />
+      ) : item.approvalStages.length > 0 && (
         <ol className="flex flex-wrap gap-2" aria-label="Required approvals">
           {item.approvalStages.map((s, i) => (
             <li key={`${s.key}-${i}`} title={s.override && s.comment ? `Justification: ${s.comment}` : s.basis ? `Decided as ${s.basis}` : undefined}>
@@ -335,6 +338,8 @@ interface PendingEntry {
   createdAt: string
   canDecide: boolean
   blocking: boolean
+  /** Nominee approvals: the stage and who it is waiting for. */
+  progress?: ApprovalProgress | null
   node: React.ReactNode
 }
 
@@ -379,7 +384,7 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
       if (item.isOwnRequest && !item.canDecide && !item.canSelfApprove) continue
       pending.push({ key: `workspace:${item.id}`, category: CATEGORY.workspace, createdAt: item.createdAt,
         canDecide: item.canDecide || !!item.canSelfApprove, blocking: item.blockingCount > 0,
-        node: <ApprovalCard item={item} onDone={reload} /> })
+        progress: item.approvalProgress, node: <ApprovalCard item={item} onDone={reload} /> })
     }
     for (const item of data.access?.pending ?? []) {
       pending.push({ key: `access:${item.id}`, category: CATEGORY.access, createdAt: item.createdAt,
@@ -398,11 +403,11 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
     }
     for (const item of data.changes ?? []) {
       pending.push({ key: `change:${item.id}`, category: changeCategory(item), createdAt: item.createdAt,
-        canDecide: item.canDecide, blocking: false, node: <ChangeCard item={item} onDone={reload} /> })
+        canDecide: item.canDecide, blocking: false, progress: item.approvalProgress, node: <ChangeCard item={item} onDone={reload} /> })
     }
     for (const item of data.guestRequests ?? []) {
       pending.push({ key: `guest-request:${item.id}`, category: CATEGORY.guestRequest, createdAt: item.createdAt,
-        canDecide: item.canDecide || !!item.canSelfApprove, blocking: false,
+        canDecide: item.canDecide || !!item.canSelfApprove, blocking: false, progress: item.approvalProgress,
         node: (
           <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4" data-testid="guest-request-approval">
             <h3 className="text-sm font-semibold text-foreground">
@@ -414,7 +419,7 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
     }
     for (const item of data.sponsorChanges ?? []) {
       pending.push({ key: `sponsor-change:${item.id}`, category: CATEGORY.sponsor, createdAt: item.createdAt,
-        canDecide: item.canDecide, blocking: false,
+        canDecide: item.canDecide, blocking: false, progress: item.approvalProgress,
         node: (
           <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4" data-testid="sponsor-change-approval">
             <SponsorChangeCard id={item.id} initial={item} onDone={reload} />
@@ -480,6 +485,7 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
             <span className="flex items-center gap-2">
               <span data-testid="approval-category"><ToneBadge tone="info">{entry.category}</ToneBadge></span>
               <span className="text-xs text-muted-foreground">Submitted {formatWhen(entry.createdAt)}</span>
+              <ApprovalProgressPanel progress={entry.progress} compact testId="pending-approval-stage" />
             </span>
             {entry.node}
           </div>

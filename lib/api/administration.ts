@@ -5,7 +5,7 @@
  */
 
 import { ApiError, request, v1 } from '@/lib/api/client'
-import type { OutstandingApproval } from '@/lib/api/governance'
+import type { ApprovalProgress, OutstandingApproval } from '@/lib/api/governance'
 
 export type ServiceId = 'workspace' | 'archive' | 'migration' | 'environments' | 'agents'
 
@@ -311,6 +311,10 @@ export interface AdminRequestDetail {
   }[]
   /** Approvals still needed and who may give them (new workspaces and new guests). */
   outstanding?: OutstandingApproval[]
+  /** Nominee approvals: the stage and each nominee, an override shown for what it was. */
+  approvalProgress?: ApprovalProgress | null
+  /** Set when a Service Administrator approved by override: who, when, why and which stages. */
+  override?: { by: string | null; at: string | null; justification: string | null; stages: string[] } | null
   /** A Service Administrator may approve by override now (the setting is on). */
   canOverride?: boolean
   overrideReason?: string | null

@@ -1,5 +1,5 @@
 import { request, v1 } from '@/lib/api/client'
-import type { ApprovalRules } from '@/lib/api/governance'
+import type { ApprovalProgress, ApprovalRules } from '@/lib/api/governance'
 
 /**
  * Guest User Creation, Management and Renewal, Workspace Renewal, and the
@@ -75,8 +75,6 @@ export interface GuestRequest extends ApprovalRules {
   minExceptionJustification: number
   canCancel: boolean
   open: boolean
-  /** Set when a Service Administrator approved by override. */
-  override?: { by: string; at: string; justification: string } | null
 }
 
 export const checkGuests = (guests: GuestRow[], signal?: AbortSignal) =>
@@ -200,8 +198,8 @@ export interface SponsorChange {
   stages: ApprovalStageView[]
   outstanding: { label: string; who: string[]; requesterApproved: boolean }[]
   waitingOn: string[]
-  events: { at: string; actor: string; action: string; detail?: string }[]
-  override?: { by: string; at: string; justification: string } | null
+  events: { at: string; actor: string | null; action: string; detail?: string }[]
+  approvalProgress?: ApprovalProgress | null
   createdAt: string
   updatedAt: string
   isOwnRequest: boolean

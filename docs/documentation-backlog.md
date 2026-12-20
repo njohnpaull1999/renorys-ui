@@ -9,6 +9,17 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-20 · Sequential nominee approval, approval stage display, override presentation
+
+- **User Guide:**
+  - Business Owner and sponsor nominations are approved in order: the Primary first, then the Secondary. The Secondary is asked, and can act, only once the Primary has approved. Both must approve before the operation takes effect. This applies to workspace creation, Business Owner additions and replacements, guest creation, and sponsor changes. A requester who is a nominee approves in their own turn.
+  - Every request shows the same approval stage (Awaiting Primary Approval, Awaiting Secondary Approval, Approved – Processing, Completed, Rejected), each approver's status with date and time, and who it is waiting for. This is the same in My Requests, Approvals, All Requests and the request details.
+  - A third or later Business Owner is approved by the Primary first, then by the nominee ("Awaiting Additional Business Owner Approval").
+- **Service Administrator Guide:**
+  - Approve by override is available at either stage, with a mandatory justification, where the environment setting allows it. It approves every outstanding stage.
+  - The administrators' audit log records who overrode the request, when, why, the stage it was waiting at, and that the approvals were recorded by override, not by the nominees.
+  - All Requests shows "Approved by Override" to Service Administrators. The people involved see the normal result ("Approved", no decider named) and a neutral notification.
+
 ## 2026-12-20 · My Tasks → Approvals layout
 
 - **User Guide:**

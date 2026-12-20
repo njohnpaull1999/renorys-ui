@@ -279,6 +279,45 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Sequential nominee approval (Primary, then Secondary); one approval-stage display everywhere; override shown neutrally to users
+
+**Why.** The product owner's "Approval Workflow Corrections and UAT Findings":
+- Business Owner and sponsor approvals must be sequential: the Primary first, then the Secondary, never in either order.
+- Every view must show the same stage, each nominee's status and time, and who the request waits for.
+- An override must show users the normal result. It must not claim the nominee personally approved, and it must be recorded, stage included, in the administrators' audit log.
+
+- **Sequential rule (`app/domain/approval.py`):**
+  - `ApprovalState.waiting` returns only the current stage.
+  - A later nominee is refused with "Primary approval comes first (…); yours opens once they have approved." This applies to approving and rejecting, because the Secondary task is not actionable before the Primary approves.
+  - Guest requests order every Primary sponsor before every Secondary sponsor (`guest_lifecycle_service._nominees`).
+  - Notifications go to the current nominee only:
+    - At submission the Primary is asked.
+    - The Secondary is asked once the Primary approves. The sponsor-change path did not do this before; it now calls `_ask_sponsors`.
+    - On workspace creation, a nominated Secondary is told, for information, that their approval opens after the Primary's.
+  - Applies to workspace creation, Business Owner add and replace, guest creation, and sponsor changes.
+- **Stage display:**
+  - `approval.progress()` / `progress_of()` produce `approvalProgress`, which has three parts:
+    - the stage: Awaiting Primary Approval, Awaiting Secondary Approval, Approved – Processing, Completed, Rejected; "Awaiting Additional Business Owner Approval" for a third owner's nominee;
+    - each approver's role, name, status and time;
+    - `waitingFor`.
+  - It is returned by the governance approvals and request views, the guest request and sponsor change views, the nominated workspace changes, My Requests / My Approvals items (`stage`, `waitingFor`) and All Requests (row stage and detail).
+  - Frontend: a shared `ApprovalProgressPanel` (`approval-rules.tsx`) in the Approvals cards and pending-list header, ChangeCard, GuestRequestCard, SponsorChangeCard, request details and All Requests detail. My Requests rows show the stage and "Waiting for …".
+- **Override presentation:**
+  - User-facing views redact override stages (`redact_overrides`) and override history events (`redact_override_events`; access requests likewise). Such a stage shows as "Approved" with its time and no decider. It is never shown as the nominee's approval.
+  - The `override` field was removed from user views. The workspace "approved by override" notification is now the neutral "Workspace request approved".
+  - Service Administrators' All Requests detail shows "Approved by Override" per stage and an override record (who, when, justification, stages).
+  - Every override audit entry now names the stage overridden and that the approvals were recorded by override, not by the nominees (`override_summary`).
+  - The override still approves every outstanding stage, from whichever stage the request is at. The environment enable/disable settings are unchanged.
+- **Preserved:**
+  - Existing decisions and history. NonRenSpaceTeams `chg-fde548996cab` keeps John Smith's earlier Secondary approval and now waits only for the Primary.
+  - Nominee model, requester approval, administrator exceptions for owner remove and transfer: all unchanged.
+  - No unrelated approvers were added.
+- **Rejected:**
+  - Letting the Secondary see a disabled task early. The task appears when it becomes actionable, so nothing is shown that can't be acted on.
+  - Re-ordering or discarding an out-of-order decision already recorded. The history must be kept.
+  - A stage-only override. That is a rule change; it is offered to the product owner as a question.
+- **Follow-ups:** the product owner to decide whether the override should approve only the current stage.
+
 ### 2026-12-20 · My Tasks → Approvals: one pending list with categories; counters count it; completed below
 
 **Why.** In UAT, CloudAventa had two pending approvals: one near the top, one at the bottom, with completed requests between them. Both counters showed 0, because they counted only workspace creation requests. The product owner asked for a UI organisation and counter consistency change only.
@@ -8579,6 +8618,33 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Approval workflow corrections: sequential nominee approval, stage display, neutral override (UAT only)
+
+**Prompt:** "RENORYS – Approval Workflow Corrections and UAT Findings".
+- Make Primary-then-Secondary approval sequential for workspace creation, Business Owner add/replace, guest creation and sponsor add/replace.
+- Show the stage, each approver's status and time, and who the request waits for, consistently in My Requests, Approvals, All Requests and the request details.
+- Show each pending approval's stage and waiting person in My Tasks → Approvals.
+- Overrides are possible at either stage, with a justification and a restricted audit record (who, when, why, stage). Users see the normal result, and the override is never recorded as the nominee's approval.
+- Explain the administrator exceptions, the removed governance stage for sensitive templates, third and subsequent owners, and sole-owner handover, with no change.
+- Confirm the email configuration and do not enable email.
+- Preserve history. UAT only.
+
+- **Earlier in this session:** `98d0c98` was deployed to UAT with `deploy/uat/deploy-uat-image.sh 98d0c98`: API `ca-renorys-uat-api--0000045`, web `ca-renorys-uat-web--0000042`, both Healthy at 100%, minReplicas 0, `/health` 200, web 200.
+- **Read-only UAT check** (script in the UAT API container): `chg-fde548996cab` is Awaiting Approval. Stage 1, Primary, CloudAventa: undecided. Stage 2, Secondary, John Smith: approved, before the sequential rule. One superseded stage set is kept. Nothing was changed.
+- **Code:**
+  - Backend: `approval.py`, `workspace_service.py`, `workspace_change_service.py`, `guest_lifecycle_service.py`, `access_request_service.py`, `governance_service.py`, `all_requests_service.py`, `my_work_service.py`.
+  - Frontend: `approval-rules.tsx` (`ApprovalProgressPanel`), `approvals-page.tsx`, `workspace-changes.tsx`, `guest-request-card.tsx`, `sponsor-change-card.tsx`, `request-details.tsx`, `all-requests-page.tsx`, `my-requests-page.tsx`, `lib/api` types.
+- **Tests:**
+  - Backend tests were updated from either-order to Primary-then-Secondary: test_workspace_approval, test_workspace_changes, test_guest_lifecycle, test_provisioning, test_request_notifications, test_access_requests.
+  - New test: an override at the Secondary stage (truthful record, audit names the stage, user view neutral, no "override" in notifications).
+  - pytest: 1529 passed, 36 skipped. `tsc` clean.
+  - E2E:
+    - approval-rules: the All Requests override shows the stage, and the override record.
+    - renspace-closure: Secondary refused before the Primary approves; stage and per-approver status shown.
+    - renspace-governed-changes: the nominee's task opens after the Primary approves.
+    - First run over 10 specs: 54 passed, 5 failed (old either-order and outstanding-box expectations). After the fixes, the 3 affected specs passed: 22/22.
+- **Not changed:** email (still no `NOTIFICATION_SENDER` in UAT), production, approval rules other than ordering, roles, permissions, override settings, administrator exceptions.
+
 ### 2026-12-20 · Approvals tab: one pending list, categories, matching counters (UAT only)
 
 **Prompt:** UAT finding. CloudAventa's two pending approvals were split, with completed requests between them, and both counters showed 0. Consolidate pending approvals at the top with categories, keep details and actions, put completed approvals below, correct the counters, and avoid empty sections. UI only; no rule, permission or workflow change.

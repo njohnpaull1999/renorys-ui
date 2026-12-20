@@ -24,7 +24,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator } from '@/components/shared/status'
 import { ActionError, LoadingRows, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
-import { OutstandingApprovals, OverrideApproval, stageDecisionText } from '@/components/shared/approvals/approval-rules'
+import { ApprovalProgressPanel, OutstandingApprovals, OverrideApproval, stageDecisionText } from '@/components/shared/approvals/approval-rules'
 
 const RESULT_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
   Invited: 'success',
@@ -107,6 +107,9 @@ export function GuestRequestCard({ id, onDone }: { id: string; onDone: () => voi
           </li>
         ))}
       </ul>
+      {req.approvalProgress ? (
+        <ApprovalProgressPanel progress={req.approvalProgress} />
+      ) : (
       <ol className="flex flex-col gap-0.5 text-[13px]" aria-label="Approval stages">
         {req.stages.map((s, i) => (
           <li key={`${s.key}-${i}`}>
@@ -121,7 +124,8 @@ export function GuestRequestCard({ id, onDone }: { id: string; onDone: () => voi
           </li>
         ))}
       </ol>
-      <OutstandingApprovals items={req.outstanding} />
+      )}
+      {!req.approvalProgress && <OutstandingApprovals items={req.outstanding} />}
       {!req.canDecide && !req.canSelfApprove && req.cannotDecideReason && req.status === 'Awaiting Approval' && (
         <p className="text-xs text-muted-foreground">{req.cannotDecideReason}</p>
       )}

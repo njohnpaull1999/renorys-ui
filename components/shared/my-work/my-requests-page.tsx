@@ -52,9 +52,10 @@ const moduleName: Record<WorkItem['module'], string> = {
 /** What the request is waiting for, in words (never the status colour alone). */
 function pendingAction(i: WorkItem, approvals: boolean): string {
   if (approvals) return i.canDecide ? 'Your decision' : 'Nothing from you'
+  const waiting = i.waitingFor?.length ? `Waiting for ${i.waitingFor.map(shortUpn).join(', ')}` : null
   switch (i.status) {
     case 'Draft': return 'Not submitted yet'
-    case 'Awaiting Approval': return 'Waiting for a decision'
+    case 'Awaiting Approval': return waiting ?? 'Waiting for a decision'
     case 'More Information Requested': return 'Your answer is needed'
     case 'Blocked': return 'Open it to see what is blocking'
     case 'Approved':
@@ -108,6 +109,9 @@ function WorkTable({ items, onOpen, approvals }: { items: WorkItem[]; onOpen: (i
                   </WithTip>
                 ) : (
                   <StatusIndicator tone={tone[i.status] ?? 'neutral'}>{i.status}</StatusIndicator>
+                )}
+                {i.stage && i.stage !== i.status && (
+                  <span className="mt-0.5 block text-xs text-muted-foreground" data-testid="request-stage">{i.stage}</span>
                 )}
               </TableCell>
               <TableCell className="hidden text-[13px] text-muted-foreground lg:table-cell" data-testid="pending-action">

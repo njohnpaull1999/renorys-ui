@@ -61,9 +61,18 @@ for (const theme of ['modern', 'classic'] as const) {
         const refused = await request.post(`${API}/api/v1/workspace-changes/${change.id}/approve`, { headers: who(outsider), data: { comment: 'x'.repeat(40) } })
         expect([403, 404]).toContain(refused.status())
       }
-      // The requester (the sole owner) and the nominee both have it to approve.
+      // Sequential: the requester (the sole owner, Primary) has it to approve first; the nominee's task
+      // opens once the Primary has approved.
       const mine = (await (await request.get(`${API}/api/v1/workspace-changes/approvals`, { headers: who(JAMES) })).json()) as { items: { id: string }[] }
       expect(mine.items.map((i) => i.id)).toContain(change.id)
+      const early = (await (await request.get(`${API}/api/v1/workspace-changes/approvals`, { headers: who(SOFIA) })).json()) as { items: { id: string }[] }
+      expect(early.items.map((i) => i.id)).not.toContain(change.id)
+      const tooSoon = await request.post(`${API}/api/v1/workspace-changes/${change.id}/approve`, { headers: who(SOFIA), data: {} })
+      expect(tooSoon.status()).toBe(403)
+      expect(await tooSoon.text()).toContain('Primary approval comes first')
+      const primary = await request.post(`${API}/api/v1/workspace-changes/${change.id}/approve`, { headers: who(JAMES), data: {} })
+      expect(primary.status(), await primary.text()).toBe(200)
+      expect((await primary.json()).approvalProgress.stage).toBe('Awaiting Secondary Approval')
 
       await openAs(page, SOFIA, theme, 'approvals')
       const entry = page.getByTestId('pending-approvals').getByTestId('pending-approval').filter({ hasText: 'Sofia Marchetti' }).first()
@@ -71,6 +80,10 @@ for (const theme of ['modern', 'classic'] as const) {
       const card = entry.getByTestId('workspace-change-card')
       await expect(card.getByTestId('approve-change')).toHaveText(/^\s*Approve\s*$/)
       await expect(card.getByTestId('change-waiting')).toContainText('Both nominated Business Owners approve')
+      await expect(entry.getByTestId('pending-approval-stage')).toContainText('Awaiting Secondary Approval')
+      const progress = card.getByTestId('approval-progress')
+      await expect(progress.getByTestId('approval-approver').first()).toHaveAttribute('data-status', 'Approved')
+      await expect(progress.getByTestId('approval-approver').nth(1)).toHaveAttribute('data-status', 'Awaiting approval')
       await page.screenshot({ path: `${SHOTS}/${theme}-single-owner-nominee.png` })
       // Left undecided: cancelled after the test, so no owner changes.
     })
