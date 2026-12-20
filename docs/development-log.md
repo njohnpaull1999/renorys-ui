@@ -8364,6 +8364,12 @@ UAT administrator or sponsor; I have no UAT session and must not change the data
 can only be confirmed in the Gmail inbox. No production change; no settings, secrets, enforcement or
 migrations touched.
 
+**Retest result (10:54 UTC):** the guest was invited from Guest Users on the new revision (`--0000037`, fresh
+token): `POST /guests/{id}/invite` 200 in 581 ms, no error logged, but no Entra ID account was created (checked
+read-only at 10:55). The logs show the lifecycle policy was only viewed (GET at 10:52), never saved, so the
+Invitations switch is still off and the invite was recorded as "not sent" again without calling Microsoft 365.
+The guest stays invitable (no duplicate). Next: save the policy with Invitations on, then Invite again.
+
 ### 2026-12-19 · Real guest invitations in UAT: what blocks them and who must act (investigation, no change)
 
 **Prompt:** the guest (a Gmail address) exists only in RENORYS, not in Entra ID. Enable real guest provisioning
