@@ -8605,6 +8605,15 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - Full API suite: 1528 passed, 36 skipped. `tsc` clean.
   - E2E: approval-rules (5, including a new sponsor-change acceptance test), all-requests, renspace-governed-changes, workspace-governance, guest-lifecycle, my-requests, guest-users-access and guest-invitation-link all passed locally.
 - **Email** could not be verified: UAT has no sender configured (by design), so the in-app notifications are the evidence.
+- **Commit and deploy:** committed `cfd0816` (files staged explicitly) and deployed it with `deploy/uat/deploy-uat-image.sh cfd0816`: API `ca-renorys-uat-api--0000044`, web `ca-renorys-uat-web--0000041`, both Healthy at 100%.
+  - Smoke check: `/health` 200; web 200; the new override and sponsor-change routes answer 401 without sign-in; minimum replicas 0; `ENVIRONMENT=development`.
+- **One-off correction in UAT:** a script in the UAT API container called `workspace_change_service.reroute` for `chg-fde548996cab`. Same request id; nothing recreated or approved on anyone's behalf.
+  - Stages before: administrator exception. Stages after: "Primary Business Owner approval" (Cloud Aventa) and "Secondary Business Owner approval (nominated)" (John Smith), both undecided.
+  - The earlier stage is kept in `approval.superseded`. The event "Approval rules updated" was added and the move was audited ("moved a waiting request onto nominee approval").
+  - My Tasks → Approvals now lists it for Cloud Aventa and for John Smith, not for Nithish.
+  - In-app notifications were created for both of them; email status "off", because there is no sender.
+  - When both approve, John Smith becomes the Secondary Business Owner, and the missing-Secondary violation clears at the next policy evaluation.
+- No role assignment, approval-rule setting, enforcement setting or production resource was changed. No signed-in UAT check was done (MFA).
 
 ### 2026-12-20 · Invitation link, never-created guest deletion; NonRenSpaceTeams approver confirmed (UAT only)
 
