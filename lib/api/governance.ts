@@ -144,6 +144,22 @@ export const getApprovalOverride = (signal?: AbortSignal) =>
 export const setApprovalOverride = (enabled: boolean, reason: string) =>
   request<ApprovalOverrideSetting>(v1('/governance/approval-override'), { method: 'PUT', body: { enabled, reason } })
 
+/** Which workspace templates need a governance approval after the Business Owners (none by default). */
+export interface GovernanceApprovalTemplates {
+  templates: { template: string; governanceApproval: boolean }[]
+  canChange: boolean
+  minReason: number
+}
+
+export const getGovernanceApprovalTemplates = (signal?: AbortSignal) =>
+  request<GovernanceApprovalTemplates>(v1('/governance/governance-approval-templates'), { signal })
+
+export const setGovernanceApprovalTemplates = (templates: string[], reason: string) =>
+  request<GovernanceApprovalTemplates>(v1('/governance/governance-approval-templates'), {
+    method: 'PUT',
+    body: { templates, reason },
+  })
+
 export interface Approval extends ApprovalRules {
   id: string
   displayName: string

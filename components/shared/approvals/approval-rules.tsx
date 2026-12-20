@@ -96,7 +96,7 @@ export function ApprovalProgressPanel({
             <span className={STATUS_TONE[a.status] ?? 'text-muted-foreground'}> · {a.status}</span>
             {a.at && <span className="text-muted-foreground"> · {formatWhen(a.at)}</span>}
             {a.by && a.name && a.by.toLowerCase() !== a.name.toLowerCase() && (
-              <span className="text-muted-foreground"> · recorded by {shortUpn(a.by)}</span>
+              <span className="text-muted-foreground"> · by {shortUpn(a.by)}</span>
             )}
           </li>
         ))}

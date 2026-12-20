@@ -113,6 +113,7 @@ export function ChangeRequestDialog({
 }) {
   const [kind, setKind] = useState<WorkspaceChangeKind>(mode === 'guest' ? 'guest-add' : 'owner-add')
   const [person, setPerson] = useState<DirectoryPrincipal | null>(null)
+  const [secondary, setSecondary] = useState<DirectoryPrincipal | null>(null)
   const [existing, setExisting] = useState('')
   const [replaces, setReplaces] = useState('')
   const [why, setWhy] = useState('')
@@ -124,6 +125,7 @@ export function ChangeRequestDialog({
     if (!open) return
     setKind(mode === 'guest' ? 'guest-add' : 'owner-add')
     setPerson(null)
+    setSecondary(null)
     setExisting('')
     setReplaces('')
     setWhy('')
@@ -136,8 +138,12 @@ export function ChangeRequestDialog({
   const transferable = owners.slice(1)
   const subject = picksNewPerson ? (person?.email ?? person?.id ?? '') : existing
   const ownerSet = useMemo(() => new Set(owners), [owners])
+  // Replacing the sole Business Owner: a Secondary is nominated in the same request (two owners after).
+  const soleReplace = kind === 'owner-replace' && owners.length === 1
+  const secondaryId = secondary?.email ?? secondary?.id ?? ''
   const ready =
     subject !== '' && why.trim().length >= 10 && (kind !== 'owner-replace' || replaces !== '') &&
+    (!soleReplace || (secondaryId !== '' && secondaryId.toLowerCase() !== subject.toLowerCase())) &&
     (kind !== 'guest-add' || (Number(days) >= 1 && Number(days) <= 365))
 
   async function submit() {
@@ -149,6 +155,7 @@ export function ChangeRequestDialog({
           kind,
           subject,
           replaces: kind === 'owner-replace' ? replaces : null,
+          secondary: soleReplace ? secondaryId : null,
           justification: why.trim(),
           expiresDays: kind === 'guest-add' ? Number(days) : null,
         }),
@@ -231,6 +238,25 @@ export function ChangeRequestDialog({
             {mode === 'guest' && person && !person.guest && (
               <span className="text-xs text-destructive">{person.displayName} isn’t a guest. Add colleagues from the workspace’s access list.</span>
             )}
+          </div>
+        )}
+
+        {soleReplace && (
+          <div className="flex flex-col gap-1 text-sm" data-testid="sole-owner-secondary">
+            <span className="font-medium text-foreground">Secondary Business Owner</span>
+            <PrincipalPicker
+              value={secondary}
+              onChange={setSecondary}
+              kinds={['user']}
+              existing={ownerSet}
+              existingLabel="Already an owner"
+              label="Secondary Business Owner"
+              placeholder="Search people…"
+            />
+            <span className="text-xs text-muted-foreground">
+              {workspaceName} has one Business Owner. Replacing them needs a Secondary Business Owner in the same request, so
+              the workspace has two afterwards. The new Primary approves first, then the Secondary.
+            </span>
           </div>
         )}
 

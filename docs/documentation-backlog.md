@@ -9,6 +9,18 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-20 · Governance approval by template; sole-owner replacement; branding, email templates, Terms of Use
+
+- **Service Administrator Guide:**
+  - Settings → "Governance approval by workspace template": choose the templates (for example GADD Deal Site) that need a Governance approval after the Primary and Secondary Business Owners. A delegated Workspace Approver decides it; never the requester or a nominee who approved. A reason is required and the change is audited. It applies to new requests only. None are chosen by default.
+- **User Guide:**
+  - Replacing a workspace's only Business Owner needs a Secondary Business Owner nominated in the same request, so the workspace has two afterwards. The new Primary approves first, then the Secondary, and both join together.
+  - A template with governance approval shows "Awaiting Governance Approval" after both owners have approved.
+- **To be written once built (design proposed, `docs/design/customer-branding-email-templates-terms.md`):**
+  - **Service Administrator Guide:** Customer Branding (logo, company name, email header and footer); Email Templates (subjects, bodies, dynamic fields, preview, test send, restore default); Terms of Use (create, edit, preview, publish, version; acceptance records).
+  - **User Guide:** accepting the Terms of Use as part of a Business Owner approval; Guest Sponsor responsibilities later.
+  - The email footer "Sent by Polaris Workspace Governance" is to be replaced with RENORYS branding.
+
 ## 2026-12-20 · Sequential nominee approval, approval stage display, override presentation
 
 - **User Guide:**

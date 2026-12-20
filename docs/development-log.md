@@ -279,6 +279,34 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Governance approval configurable per workspace template; a sole owner's replacement nominates a Secondary
+
+**Why.** Product owner decisions of 20 Dec 2026 ("Consolidated UAT Decisions"):
+- Make the additional governance approval configurable against workspace templates instead of hard-coding it.
+- Replacing a sole Business Owner must nominate a Secondary in the same request, so two valid Business Owners remain afterwards.
+- Override (all outstanding stages), third and subsequent owners (Primary, then the nominee), administrator exceptions, multiple-guest ordering and override visibility stay as they are.
+
+- **Governance approval by template:**
+  - New `governance_approval_service`. The `app-settings` record key `governanceApprovalTemplates` lists the workspace templates (types) that need a "Governance approval" stage after the Primary and Secondary Business Owners.
+  - Only a Service Administrator changes it. A reason of at least 10 characters is required, and each change is audited.
+  - Nothing is stored by default, which keeps today's behaviour.
+  - Applies to new requests. A waiting request keeps its stages.
+  - Decided by a delegated Workspace Approver whose scope reaches the request (as before `cfd0816`). The requester and a nominee who approved are refused (segregation of duties), and an administrator does not decide it as such.
+  - A configured template always waits for approval; the catalog reports `requiresApproval`.
+  - API: `GET/PUT /governance/governance-approval-templates`. Settings gains a "Governance approval by workspace template" row.
+  - `approval.nominee_based` now accepts nominee stages followed by governance stages, so the stage display shows "Awaiting Governance Approval" and waits for the delegated approvers.
+- **Sole owner's replacement:**
+  - `workspace_change_service.submit` takes `secondary`. Replacing a workspace's only Business Owner now requires it, and it is refused otherwise.
+  - The Secondary must be a different person from the new Primary and from the owner being replaced. They must be a member with an enabled account, and not a technical identity.
+  - Stages: the new Primary approves first, then the Secondary.
+  - Applied together: the replacement, then the Secondary's addition, each validated again at apply time.
+  - The request dialog shows a required "Secondary Business Owner" picker in that case.
+  - Record-only replacements (renewal and owner validation) and the Service Administrator remediation path are unchanged.
+- **Rejected:**
+  - Seeding the template list from `GOVERNANCE_APPROVAL_TYPES`. That would have brought the extra stage back for four templates without a decision.
+  - Letting the replaced owner be the Secondary. That is an addition, not a replacement; the user is told to ask for an addition.
+- **Proposed, not built:** Customer Branding, Email Templates and Terms of Use. The design is in `docs/design/customer-branding-email-templates-terms.md`, for review.
+
 ### 2026-12-20 · Sequential nominee approval (Primary, then Secondary); one approval-stage display everywhere; override shown neutrally to users
 
 **Why.** The product owner's "Approval Workflow Corrections and UAT Findings":
@@ -8618,6 +8646,39 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Consolidated UAT decisions: governance approval by template, sole-owner replacement, email investigation, branding/terms design (UAT only)
+
+**Prompt:** "RENORYS – Consolidated UAT Decisions and Additional Requirements".
+- Keep sequential approval.
+- Complete the signed-in UAT validation, including NonRenSpaceTeams.
+- Implement the approved rules:
+  - override all outstanding stages (already so);
+  - governance approval configurable by workspace template;
+  - third owners: Primary, then nominee (already so);
+  - a sole owner's replacement nominates a Secondary;
+  - administrator exceptions unchanged.
+- Leave multiple-guest ordering and override visibility unchanged.
+- Investigate the email configuration (the existing certification emails from the RENORYS notification shared mailbox on 18 Dec) before any change, without granting or changing permissions.
+- Add Customer Branding, Email Templates and Terms of Use to the backlog and propose a design for review before building it. A mock-up of a "Business Owner Responsibilities" acceptance card was supplied, to be reused for Guest Sponsors, configurable, with logo, footer and theme.
+- UAT only.
+
+- **Code:**
+  - Backend: new `governance_approval_service.py`. Changed: `approval.py` (`nominee_based`, governance role and stage text, waiting-for delegated approvers), `workspace_service.py` (governance stage by template), `catalog.py`, `governance.py` routes, `workspace_change_service.py` (sole-owner Secondary), `workspace_changes.py` route.
+  - Frontend: `settings-page.tsx` row, `workspace-changes.tsx` Secondary picker, `lib/api` types.
+- **Tests:**
+  - New backend tests: governance by template; sole-owner replacement. The old sole-owner handover test was replaced.
+  - A first full run had 31 failures: test containers without a records store. Fixed by guarding `templates()`. Then 1530 passed, 36 skipped.
+  - New E2E: the governance templates setting; sole-owner replacement (API and dialog).
+  - E2E run: approval-rules, renspace-closure, renspace-governed-changes, my-requests and guest-lifecycle, 36 passed. `tsc` clean.
+- **Email investigation (read-only; names only, no values read):**
+  - None of the 47 UAT API revisions since 4 Dec has ever had `NOTIFICATION_SENDER`.
+  - The local `.env` files have none.
+  - The only other application in the resource group is the production Function App. Its settings were not read.
+- **Design:** `docs/design/customer-branding-email-templates-terms.md` (proposed). Documentation backlog updated.
+- **Not done:**
+  - Signed-in UAT validation. It needs an interactive MFA sign-in by the product owner; nothing was approved on anyone's behalf.
+  - No email, permission, Exchange or production change.
+
 ### 2026-12-20 · Approval workflow corrections: sequential nominee approval, stage display, neutral override (UAT only)
 
 **Prompt:** "RENORYS – Approval Workflow Corrections and UAT Findings".

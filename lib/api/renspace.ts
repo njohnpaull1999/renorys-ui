@@ -352,6 +352,9 @@ export interface WorkspaceChange {
   /** A Business Owner addition or replacement: both nominated owners approve it, the Primary first. */
   nominated?: boolean
   approvalProgress?: ApprovalProgress | null
+  /** A sole owner's replacement: the Secondary Business Owner nominated with it. */
+  secondary?: string | null
+  secondaryName?: string | null
 }
 
 const changesUrl = (workspaceId: string) => v1(`/workspaces/${encodeURIComponent(workspaceId)}/changes`)
@@ -361,6 +364,8 @@ export interface WorkspaceChangeInput {
   kind: WorkspaceChangeKind
   subject: string
   replaces?: string | null
+  /** Replacing the sole Business Owner: the Secondary Business Owner nominated in the same request. */
+  secondary?: string | null
   justification: string
   expiresDays?: number | null
 }

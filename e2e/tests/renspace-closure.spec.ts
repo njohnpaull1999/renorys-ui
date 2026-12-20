@@ -88,6 +88,41 @@ for (const theme of ['modern', 'classic'] as const) {
       // Left undecided: cancelled after the test, so no owner changes.
     })
 
+    test('replacing the sole Business Owner needs a Secondary nominated in the same request', async ({ page, request }) => {
+      // Decision of 20 Dec 2026: two valid Business Owners when the replacement completes.
+      const raise = (data: Record<string, unknown>) =>
+        request.post(`${API}/api/v1/workspaces/${SINGLE}/changes`, {
+          headers: who(JAMES),
+          data: { kind: 'owner-replace', subject: SOFIA, replaces: JAMES, justification: 'Handing the workspace over to Sofia.', ...data },
+        })
+      const refused = await raise({})
+      expect(refused.status()).toBe(409)
+      expect(await refused.text()).toContain('needs a Secondary Business Owner')
+      expect((await raise({ secondary: SOFIA })).status()).toBe(409) // the same person twice
+      const raised = await raise({ secondary: ELEANOR })
+      expect(raised.status(), await raised.text()).toBe(201)
+      const change = (await raised.json()) as { stages: { approver: string }[]; summary: string; approvalProgress: { stage: string } }
+      expect(change.stages.map((s) => s.approver.toLowerCase())).toEqual([SOFIA, ELEANOR])
+      expect(change.summary).toContain('becomes the Secondary Business Owner')
+      expect(change.approvalProgress.stage).toBe('Awaiting Primary Approval')
+      await cancelOpen(request)
+
+      // In the dialog, the Secondary picker appears for a sole owner's replacement and is required.
+      await openAs(page, JAMES, theme, 'manage-workspace')
+      await page.getByRole('button', { name: /FA-ProjectMeridian/ }).first().click()
+      await page.getByTestId('ownership-summary').getByTestId('request-ownership-change').click()
+      const dialog = page.getByTestId('change-request-dialog')
+      await dialog.getByLabel('Kind of ownership change').selectOption('owner-replace')
+      await dialog.getByLabel('Owner to replace').selectOption({ index: 1 })
+      await expect(dialog.getByTestId('sole-owner-secondary')).toBeVisible()
+      await expect(dialog.getByTestId('sole-owner-secondary')).toContainText('needs a Secondary Business Owner')
+      await dialog.getByLabel('Person to make a Business Owner').fill('Sofia')
+      await page.getByRole('option', { name: /Sofia Marchetti/ }).click()
+      await dialog.getByLabel('Justification').fill('Handing the workspace over to Sofia next quarter.')
+      await expect(dialog.getByTestId('submit-change-request')).toBeDisabled()
+      await page.screenshot({ path: `${SHOTS}/${theme}-sole-owner-replace-secondary.png` })
+    })
+
     test('a standalone site shows its own groups, and the technical identity is checked, not assumed', async ({ page }) => {
       await openAs(page, GOV, theme, 'ownership-reconciliation')
       await expect(page.getByTestId('ownership-config')).toContainText('not restricted')

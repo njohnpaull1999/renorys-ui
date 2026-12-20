@@ -18,6 +18,9 @@ import {
   getGovernanceSettings,
   setApprovalOverride,
   type ApprovalOverrideSetting,
+  getGovernanceApprovalTemplates,
+  setGovernanceApprovalTemplates,
+  type GovernanceApprovalTemplates,
   getTenantSync,
   runTenantSync,
   updateFeatureSettings,
@@ -337,6 +340,7 @@ function WorkspaceRequestSwitches() {
         )}
       </Row>
       <OverrideApprovalRow />
+      <GovernanceTemplatesRow />
       {features?.approvalPolicy && (
         <ApprovalPolicyRows
           policy={features.approvalPolicy}
@@ -451,6 +455,92 @@ function OverrideApprovalRow() {
             </>
           )}
         </>
+      )}
+    </Row>
+  )
+}
+
+/** Governance approval by workspace template: a Service Administrator chooses the templates, with a reason (audited). */
+function GovernanceTemplatesRow() {
+  const [setting, setSetting] = useState<GovernanceApprovalTemplates | null>(null)
+  const [chosen, setChosen] = useState<string[] | null>(null)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isApiConfigured) return
+    const controller = new AbortController()
+    getGovernanceApprovalTemplates(controller.signal)
+      .then(setSetting)
+      .catch((e) => !controller.signal.aborted && setError(errorText(e, "Couldn't load governance approval templates.")))
+    return () => controller.abort()
+  }, [])
+
+  const saved = setting?.templates.filter((t) => t.governanceApproval).map((t) => t.template) ?? []
+  const value = chosen ?? saved
+  const changed = chosen !== null && [...chosen].sort().join('|') !== [...saved].sort().join('|')
+
+  const apply = async () => {
+    if (chosen === null) return
+    setBusy(true)
+    setError(null)
+    try {
+      setSetting(await setGovernanceApprovalTemplates(chosen, reason.trim()))
+      setChosen(null)
+      setReason('')
+    } catch (e) {
+      setError(errorText(e, "Couldn't change governance approval templates."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!setting && !error) return null
+  return (
+    <Row
+      label="Governance approval by workspace template"
+      tip={
+        'Workspace templates chosen here need a Governance approval after the Primary and Secondary Business Owners have approved. ' +
+        'A delegated Workspace Approver for the division or workspace decides it; never the requester or a nominee who approved, ' +
+        'and not an administrator as such. Applies to new requests only. None are chosen by default.'
+      }
+    >
+      {error && <span className="text-xs text-destructive">{error}</span>}
+      {setting && (
+        <div className="flex flex-col items-end gap-2">
+          <ToggleGroup
+            multiple
+            variant="outline"
+            size="sm"
+            value={value}
+            onValueChange={(v: string[]) => setChosen(v)}
+            disabled={busy || !setting.canChange}
+            aria-label="Workspace templates needing governance approval"
+            data-testid="setting-governance-templates"
+            className="flex-wrap justify-end"
+          >
+            {setting.templates.map((t) => (
+              <ToggleGroupItem key={t.template} value={t.template} aria-label={t.template}>
+                {t.template}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          {changed && (
+            <span className="flex items-center gap-2">
+              <input
+                className="h-8 w-56 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder={`Reason (at least ${setting.minReason} characters)`}
+                aria-label="Reason for changing governance approval templates"
+              />
+              <Button size="sm" onClick={apply} disabled={busy || reason.trim().length < setting.minReason}>
+                Save
+              </Button>
+            </span>
+          )}
+        </div>
       )}
     </Row>
   )

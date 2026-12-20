@@ -95,6 +95,26 @@ test.describe.serial('Independent approval and Override Approval', () => {
     expect((await done.json()).status).not.toBe('Awaiting Approval')
   })
 
+  test('governance approval is chosen per workspace template by a Service Administrator (none by default)', async ({ page, request }) => {
+    const url = `${API}/api/v1/governance/governance-approval-templates`
+    const view = (await (await request.get(url, { headers: headers(GOV) })).json()) as {
+      templates: { template: string; governanceApproval: boolean }[]
+      canChange: boolean
+    }
+    expect(view.canChange).toBe(true)
+    expect(view.templates.map((t) => t.template)).toContain('GADD Deal Site')
+    expect(view.templates.filter((t) => t.governanceApproval)).toEqual([])
+    // A non-administrator can't change it; a reason is required.
+    expect((await request.put(url, { headers: headers(ELEANOR), data: { templates: ['GADD Deal Site'], reason: 'Division check for deals.' } })).status()).toBe(403)
+    expect((await request.put(url, { headers: headers(GOV), data: { templates: ['GADD Deal Site'], reason: 'short' } })).status()).toBe(422)
+    await as(page, GOV)
+    await page.goto('/?view=settings')
+    const row = page.getByTestId('setting-governance-templates')
+    await expect(row).toBeVisible()
+    await expect(row.getByRole('button', { name: 'GADD Deal Site' })).toHaveAttribute('aria-pressed', 'false')
+    await page.screenshot({ path: `${SHOTS}/governance-templates-setting.png` })
+  })
+
   for (const family of ['guest', 'workspace'] as const) {
     test(`${family}: a Service Administrator approves by override from All Requests`, async ({ page, request }) => {
       const rid = family === 'guest' ? await guestRequest(request) : await workspaceRequest(request)
