@@ -279,6 +279,46 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Guest and Workspace Creation: independent approval, requester's own approval, Override Approval
+
+**What:** one rule for both request types, in the shared approval engine (`app/domain/approval.py`):
+- The nominated stage lists every nominated Sponsor / Business Owner. Any nominee other than the requester
+  approves, and one such approval is enough (workspaces previously routed to one named owner only).
+- A requester who is a nominee may record their own approval (`endorse`: kept on the stage and in the
+  history, audited); it never completes the stage. A requester who isn't a nominee is still refused, and a
+  requester can't reject (they cancel). Older stored requests load unchanged (new fields default).
+- **Approved by Override** (`approval_override_service.py`, `POST /requests/{id}/override`,
+  `POST /guest-requests/{id}/override`): an authorised Service Administrator (platform administrator or
+  `platform.services.manage`; not a Workspaces Administrator) with a justification of at least 20
+  characters approves every outstanding stage; each is stored with the administrator, justification and
+  time, flagged `override`, shown as "Approved by Override", and audited. Only the approval is bypassed:
+  workspace requests have already passed policy to be waiting and provisioning runs its usual steps; guest
+  invitations still go through every invitation check.
+- **Setting** `approvalOverride` in the `app-settings` record (`GET/PUT /governance/approval-override`,
+  Settings page row, reason required, audited, changeable by a Service Administrator only). With nothing
+  stored it is **on outside production** (UAT runs `ENVIRONMENT=development`) and **off in production** —
+  no deployment setting changes.
+- Views: `outstanding` (stage and who may still approve, and whether the requester's own approval is
+  recorded), `canSelfApprove`, `canOverride` on workspace approvals, guest requests and the All Requests
+  detail; Approvals shows "Record my approval"; the override dialog is on approval cards, the guest request
+  card and All Requests.
+- Defaults: the workspace conversation lists the requester first as the default primary Business Owner
+  (changeable); secondary mandatory and different (existing policy rules POL two-owners / distinct). Guest
+  creation already proposed the requester as Primary sponsor. Explanatory text updated on both.
+
+**Why:** the product owner's approval workflow specification of 2026-12-20. This supersedes Part 6,
+addendum D, R1 ("nobody becomes an owner by default") and reintroduces a governed override in place of the
+retired `APPROVAL_ADMIN_OVERRIDE` (that setting stays retired and unused).
+
+**Rejected:** an environment variable for the override (would need a UAT settings change and is invisible
+to administrators); letting override skip only the owner stage (governance stages would still block
+demonstrations — override approves every outstanding approval stage, nothing else); pre-filling the owner
+answer in the conversation (the chat asks every question explicitly; the requester is listed first and
+marked "you (default)").
+
+**Follow-ups:** decide whether governance approval for sensitive workspace types should be excluded from
+override in production before it is ever switched on there.
+
 ### 2026-12-20 · A later guest invitation is carried back to the request that created the guest
 
 **What:** `retry_invitation` (Guest Users → Invite, `POST /guests/{id}/invite`) now calls a new
@@ -8337,6 +8377,37 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Approval workflow for Guest and Workspace Creation (independent approval, Override Approval)
+
+**Prompt:** default the requester as Primary Sponsor / Business Owner (changeable), Secondary mandatory and
+different; the requester may approve if nominated but never alone, one independent approval is enough;
+retain Override Approval, configurable by the Service Administrator, on in UAT and off by default in
+production, Service Administrators only, justification mandatory, audited, "Approved by Override" in the
+history, bypassing only the approval; clearer explanatory text and outstanding approvals; same for both.
+UAT only.
+
+**Actions**
+- Reviewed the shared approval engine, guest and workspace request services, approval views, routes,
+  operation permissions, create conversation and guest form (no existing override: `APPROVAL_ADMIN_OVERRIDE`
+  retired).
+- Implemented as recorded in Decisions (same date). An interim version let Workspaces module administrators
+  override; tightened before commit to Service Administrators only (platform administrator or
+  `platform.services.manage`), after the RBAC review for the next prompt.
+- Updated 10 API tests that asserted the old "requester can never approve" rule; added guest and workspace
+  tests for own approval, independent approval, override, override off in production, setting permissions.
+- Tests: API 1500 passed, 36 skipped. Browser: new `approval-rules.spec.ts` (4) passed; create-workspace,
+  guest-lifecycle, all-requests and my-requests passed (some needed re-runs: Docker Desktop was not running,
+  so the local API first fell back to memory; I started Docker Desktop and the local `polaris-bench`
+  container; later timeouts were the machine under load and passed on re-run). Type check clean. Ruff: no
+  new findings (48 existing in the touched files, before and after).
+- Fixed during testing: the workspace approvals response schema dropped the new fields; the All Requests
+  dialog header kept the pre-override status.
+- Commit `3e82a4c` (local, not pushed). UAT deploy with `deploy/uat/deploy-uat-image.sh 3e82a4c`: API
+  `--0000038`, web `--0000035`; health 200; new routes 401 without sign-in; web 200; Healthy at 100 %;
+  minimum replicas 0; UAT `ENVIRONMENT=development`, so Override Approval is on by default there.
+
+**Not done:** no signed-in UAT test (no UAT session). Production untouched; no settings changed in UAT.
+
 ### 2026-12-20 · User.Invite.All granted: validation and UAT retest of the existing Gmail guest
 
 **Prompt:** admin consent for Graph User.Invite.All has been granted; validate it, retest the existing Gmail
