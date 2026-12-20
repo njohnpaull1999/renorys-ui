@@ -24,7 +24,7 @@ import { ManageWorkspacePage } from '@/components/workspace/manage-workspace-pag
 import { TemplatesPage } from '@/components/administration/templates-page'
 import { PoliciesPage } from '@/components/administration/policies-page'
 import { CertificationsPage } from '@/components/shared/governance/certifications-page'
-import { OpenWorkspaceProvider, type ManageTarget } from '@/components/shared/workspace-navigation'
+import { OpenWorkspaceProvider, type ManageOptions, type ManageTarget } from '@/components/shared/workspace-navigation'
 
 /**
  * Lets a page open another page of the shell (Home's "View all", a metric
@@ -79,10 +79,10 @@ export function AppShell({
     setActiveItem(id)
   }
 
-  function openWorkspace(workspaceId?: string | null, view?: string | null) {
+  function openWorkspace(workspaceId?: string | null, view?: string | null, options?: ManageOptions) {
     announceNavigation()
     setStartedMigrationId(null)
-    setManageTarget((t) => ({ workspaceId: workspaceId ?? null, view: view ?? null, key: t.key + 1 }))
+    setManageTarget((t) => ({ workspaceId: workspaceId ?? null, view: view ?? null, ...options, key: t.key + 1 }))
     setActiveItem('manage-workspace')
   }
 
@@ -151,6 +151,9 @@ export function AppShell({
         key={`${refreshKey}:${manageTarget.key}`}
         initialWorkspaceId={manageTarget.workspaceId}
         initialView={manageTarget.view}
+        initialTab={manageTarget.tab}
+        initialAction={manageTarget.action}
+        returnTo={manageTarget.returnTo}
       />
     )
   } else if (activeItem === 'templates') {

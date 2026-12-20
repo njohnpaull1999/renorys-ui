@@ -49,7 +49,6 @@ import { LicenceManagementPage } from '@/components/shared/administration/licenc
 import { WorkspaceRegistrationPage } from '@/components/shared/governance/workspace-registration-page'
 import {
   AccessGovernancePage,
-  AccessReviewsPage,
   ApprovalsPage,
   AuditPage,
   PolicyViolationsPage,
@@ -138,14 +137,13 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
     // Governance
     case 'taxonomy':
       return <TaxonomyPage navigate={navigate} />
-    // My Tasks: one page, three tabs. My Requests and Approvals open it on their tab.
+    // My Tasks: one page, three tabs. My Requests, Approvals and Access Reviews open it on their tab
+    // (Access Reviews has no page of its own any more: one interface, in My Tasks).
     case 'my-tasks':
     case 'my-requests':
     case 'approvals':
-      return <MyTasksPage key={id} navigate={navigate} tab={taskTabOf(id)} />
-    // SharePoint & Teams Governance: the Access Reviews page, the same records as My Tasks' tab.
     case 'access-reviews':
-      return <AccessReviewsPage navigate={navigate} />
+      return <MyTasksPage key={id} navigate={navigate} tab={taskTabOf(id)} />
     case 'policy-violations':
       return <PolicyViolationsPage navigate={navigate} />
     case 'find-access':

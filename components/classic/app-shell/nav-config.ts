@@ -72,7 +72,6 @@ export const navGroups: NavGroup[] = [
     id: 'governance',
     label: 'SharePoint & Teams Governance',
     items: [
-      { id: 'access-reviews', label: 'Access Reviews', icon: I.accessReview, metricId: 'm-reviews', capability: 'governanceOverview' },
       { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governanceOverview' },
       {
         id: 'policy-violations',

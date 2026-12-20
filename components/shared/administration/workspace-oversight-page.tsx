@@ -29,6 +29,8 @@ import {
   type OversightView,
 } from '@/lib/api/lifecycle'
 import { cn } from '@/lib/utils'
+import { lifecycleTarget, returnTo, setLifecycleTarget, setReturnTo } from '@/lib/lifecycle-target'
+import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -70,7 +72,15 @@ export function WorkspaceOversightPage() {
   const [data, setData] = useState<Oversight | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [open, setOpen] = useState<string | null>(null)
+  // A corrective action (Policy Violations, a workspace) opens this page on one workspace, and goes back
+  // there once the Business Owner is recorded.
+  const [open, setOpen] = useState<string | null>(() => {
+    const target = lifecycleTarget('workspace-oversight')
+    setLifecycleTarget('workspace-oversight', '')
+    return target || null
+  })
+  const [back] = useState(() => returnTo('workspace-oversight'))
+  const navigate = useShellNavigation()
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -232,14 +242,25 @@ export function WorkspaceOversightPage() {
           </Button>
         </div>
       )}
-      <WorkspaceActions id={open} onClose={() => setOpen(null)} onChanged={reload} />
+      <WorkspaceActions
+        id={open}
+        onClose={() => setOpen(null)}
+        onChanged={reload}
+        onOwnerRecorded={back ? () => { setReturnTo('workspace-oversight', null); navigate(back) } : undefined}
+      />
     </GovernancePage>
   )
 }
 
 type Asking = 'escalate' | 'lock' | 'unlock' | { replaces: string | null } | null
 
-function WorkspaceActions({ id, onClose, onChanged }: { id: string | null; onClose: () => void; onChanged: () => void }) {
+function WorkspaceActions({ id, onClose, onChanged, onOwnerRecorded }: {
+  id: string | null
+  onClose: () => void
+  onChanged: () => void
+  /** A Business Owner was recorded: back to where the corrective action was opened from. */
+  onOwnerRecorded?: () => void
+}) {
   const [row, setRow] = useState<OversightRow | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -261,7 +282,8 @@ function WorkspaceActions({ id, onClose, onChanged }: { id: string | null; onClo
     return () => controller.abort()
   }, [id])
 
-  const act = async (fn: () => Promise<OversightRow>, done: string) => {
+  /** Runs an action; true when it succeeded. */
+  const act = async (fn: () => Promise<OversightRow>, done: string): Promise<boolean> => {
     setBusy(true)
     setError(null)
     try {
@@ -271,8 +293,10 @@ function WorkspaceActions({ id, onClose, onChanged }: { id: string | null; onClo
       setWho('')
       setNotice(done)
       onChanged()
+      return true
     } catch (cause) {
       setError(errorText(cause, "That didn't work."))
+      return false
     } finally {
       setBusy(false)
     }
@@ -369,7 +393,7 @@ function WorkspaceActions({ id, onClose, onChanged }: { id: string | null; onClo
                       if (asking === 'escalate') void act(() => escalateWorkspace(row.id, t), 'Sent to the Business Owners.')
                       else if (asking === 'lock') void act(() => lockWorkspace(row.id, t), 'Locked.')
                       else if (asking === 'unlock') void act(() => unlockWorkspace(row.id, t), 'Unlocked.')
-                      else void act(() => remediateOwner(row.id, who, asking.replaces, t), 'Business Owner recorded.')
+                      else void act(() => remediateOwner(row.id, who, asking.replaces, t), 'Business Owner recorded.').then((ok) => ok && onOwnerRecorded?.())
                     }}
                     data-testid="oversight-submit"
                   >
@@ -399,7 +423,8 @@ function WorkspaceActions({ id, onClose, onChanged }: { id: string | null; onClo
                 Replace {shortUpn(o.upn)}
               </Button>
             ))}
-            {row.ownerState === 'none-valid' && invalid.length === 0 && (
+            {/* Two Business Owners are mandatory (POL-003): add one whenever fewer than two are recorded. */}
+            {invalid.length === 0 && (row.ownerState === 'none-valid' || !row.primaryOwner || !row.secondaryOwner) && (
               <Button variant="outline" size="sm" disabled={busy} onClick={() => setAsking({ replaces: null })} data-testid="oversight-replace">
                 Add a Business Owner
               </Button>

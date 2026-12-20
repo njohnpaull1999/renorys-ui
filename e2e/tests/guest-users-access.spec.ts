@@ -103,10 +103,11 @@ function adminSeesGuestUsersAboveGuestAccess(labels: string[]) {
   const users = labels.indexOf('Guest Users')
   expect(users, labels.join(' | ')).toBeGreaterThan(-1)
   expect(labels[users + 1], labels.join(' | ')).toBe('Guest Access')
-  for (const shown of ['Access Reviews', 'Certifications', 'Policy Violations', 'Workspace Renewal & Ownership', 'Taxonomy']) {
+  // Access Reviews are a tab of My Tasks only (no navigation entry of their own).
+  for (const shown of ['Certifications', 'Policy Violations', 'Workspace Renewal & Ownership', 'Taxonomy']) {
     expect(labels, `${shown}: ${labels.join(' | ')}`).toContain(shown)
   }
-  // Taxonomy is central configuration under Administration → Workspaces, after Templates and Policies.
+  // Taxonomy is central configuration (Service Administration), after Templates and Policies.
   expect(labels.indexOf('Taxonomy'), labels.join(' | ')).toBeGreaterThan(labels.indexOf('Policies'))
 }
 

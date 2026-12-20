@@ -128,7 +128,7 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
           <AlertDescription>The renewal is recorded under your name in the audit log.</AlertDescription>
         </Alert>
         <div className="flex gap-2">
-          <Button onClick={() => navigate('my-tasks')}>Back to My Tasks</Button>
+          <Button onClick={() => navigate('access-reviews')}>Back to My Tasks</Button>
           <Button variant="outline" onClick={() => navigate('guest-users')}>Guest Users</Button>
         </div>
       </GovernancePage>

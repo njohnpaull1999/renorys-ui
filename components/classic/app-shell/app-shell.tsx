@@ -25,7 +25,7 @@ import { ManageWorkspacePage } from '@/components/classic/workspace/manage-works
 import { TemplatesPage } from '@/components/classic/administration/templates-page'
 import { PoliciesPage } from '@/components/classic/administration/policies-page'
 import { CertificationsPage } from '@/components/shared/governance/certifications-page'
-import { OpenWorkspaceProvider, type ManageTarget } from '@/components/shared/workspace-navigation'
+import { OpenWorkspaceProvider, type ManageOptions, type ManageTarget } from '@/components/shared/workspace-navigation'
 import { ShellNavigationProvider } from '@/components/app-shell/app-shell'
 
 function titleFor(id: string) {
@@ -70,10 +70,10 @@ export function AppShell({
     setActiveItem(id)
   }
 
-  function openWorkspace(workspaceId?: string | null, view?: string | null) {
+  function openWorkspace(workspaceId?: string | null, view?: string | null, options?: ManageOptions) {
     announceNavigation()
     setStartedMigrationId(null)
-    setManageTarget((t) => ({ workspaceId: workspaceId ?? null, view: view ?? null, key: t.key + 1 }))
+    setManageTarget((t) => ({ workspaceId: workspaceId ?? null, view: view ?? null, ...options, key: t.key + 1 }))
     setActiveItem('manage-workspace')
   }
 
@@ -136,6 +136,9 @@ export function AppShell({
         key={`${refreshKey}:${manageTarget.key}`}
         initialWorkspaceId={manageTarget.workspaceId}
         initialView={manageTarget.view}
+        initialTab={manageTarget.tab}
+        initialAction={manageTarget.action}
+        returnTo={manageTarget.returnTo}
       />
     )
   } else if (activeItem === 'templates') {

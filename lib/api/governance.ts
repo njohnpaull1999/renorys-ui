@@ -35,7 +35,32 @@ export interface Violation extends WorkspaceRef {
   /** Set for a control gap, which an owner can mark resolved. */
   stepKey: string | null
   canResolve: boolean
+  /** The corrective action this person can open, if any. */
+  action: ViolationAction | null
 }
+
+/**
+ * Where a violation is put right: a Manage Workspace tab (an owner), a page such as Workspace Renewal
+ * (`view`), or Workspace Renewal & Ownership for a Workspaces Administrator (`oversight`).
+ */
+export interface ViolationAction {
+  kind: 'nominate-owner' | 'control-gaps' | 'access' | 'recertify' | 'answer' | 'oversight'
+  label: string
+  tab?: string
+  view?: string
+}
+
+/** An optional governance question still unanswered: shown apart from violations, in neutral styling. */
+export interface GovernanceQuestion {
+  code: string
+  question: string
+  detail: string
+  remedy: string
+  editable: boolean
+}
+
+export const getQuestions = (workspaceId: string, signal?: AbortSignal) =>
+  request<GovernanceQuestion[]>(v1(`/governance/questions?workspaceId=${encodeURIComponent(workspaceId)}`), { signal })
 
 export interface ApprovalFinding {
   ruleId: string
@@ -362,11 +387,29 @@ export const getTenantSync = (signal?: AbortSignal) =>
 /** Sync now: the same pass the schedule runs. Returns when it has finished. */
 export const runTenantSync = () => request<TenantSyncStatus>(v1('/governance/tenant-sync'), { method: 'POST' })
 
-/** Catalogue policies switched off by an administrator (Administration → Policies). */
+/** One policy of the single catalogue both evaluations read (`app.domain.policy.CATALOGUE`). */
+export interface CataloguePolicy {
+  code: string
+  name: string
+  description: string
+  /** High, Medium, Low (live), or Blocking / Info for request-only checks. */
+  severity: string
+  appliesTo: string
+  remediation: string
+  /** At request, on live workspaces, or both. */
+  evaluated: string
+  /** `question`: an optional governance answer, shown apart and never as a violation. */
+  kind: 'violation' | 'question'
+  switchable: boolean
+  enabled: boolean
+}
+
+/** The policy catalogue and its switches (Service Administration → Policies). */
 export interface PolicySwitches {
   disabled: string[]
   switchable: string[]
   canChange: boolean
+  catalogue: CataloguePolicy[]
 }
 
 export const getPolicySwitches = (signal?: AbortSignal) =>

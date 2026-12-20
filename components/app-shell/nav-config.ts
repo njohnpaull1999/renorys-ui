@@ -15,7 +15,6 @@ import {
   Search,
   ShieldAlert,
   ToggleRight,
-  UserCheck,
   UserRoundPlus,
   UserRoundSearch,
   UsersRound,
@@ -109,20 +108,21 @@ export const navGroups: NavGroup[] = [
       { id: 'find-access', label: 'Find & Request Access', icon: Search },
       // My Requests, Approvals and Access Reviews are its three tabs; the first two addresses open it.
       { id: 'my-tasks', label: 'My Tasks', icon: ClipboardList, metricId: 'm-tasks' },
-      // Governance overview pages (Access Reviews, Certifications, Policy Violations): administrators and
-      // reviewers only. Everyone else finds what needs them in My Tasks (recertification, access reviews,
-      // guest renewal, owner replacement). Guest Users for every Workspaces user; Guest Access to
-      // administrators (owners manage guests from the workspace itself). Taxonomy is under Administration.
-      // When the first is hidden, the heading moves to the next one shown (`visibleGroups`).
+      // Governance overview pages (Certifications, Policy Violations): administrators and reviewers
+      // only. Access Reviews are a tab of My Tasks only (the address `access-reviews` opens it there);
+      // Access Governance under Administration is the administrators' overview. Everyone else finds
+      // what needs them in My Tasks (recertification, access reviews, guest renewal, owner
+      // replacement). Guest Users for every Workspaces user; Guest Access to administrators (owners
+      // manage guests from the workspace itself). When the first is hidden, the heading moves to the
+      // next one shown (`visibleGroups`).
       {
-        id: 'access-reviews',
-        label: 'Access Reviews',
-        icon: UserCheck,
+        id: 'certifications',
+        label: 'Certifications',
+        icon: I.certification,
         heading: 'SharePoint & Teams Governance',
-        metricId: 'm-reviews',
+        metricId: 'm-cert',
         capability: 'governanceOverview',
       },
-      { id: 'certifications', label: 'Certifications', icon: I.certification, metricId: 'm-cert', capability: 'governanceOverview' },
       { id: 'policy-violations', label: 'Policy Violations', icon: I.violation, metricId: 'm-violations', risk: true, capability: 'governanceOverview' },
       // Guest Users: every Workspaces user (sponsors see their guests; administrators see all).
       { id: 'guest-users', label: 'Guest Users', icon: UserRoundPlus },

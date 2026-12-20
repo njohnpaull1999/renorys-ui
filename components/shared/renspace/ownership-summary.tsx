@@ -38,6 +38,8 @@ export function OwnershipSummary({
   onChanged,
   canRequest = false,
   workspaceName,
+  askKey = 0,
+  onRequested,
 }: {
   workspaceId: string
   revision?: number
@@ -45,8 +47,15 @@ export function OwnershipSummary({
   /** The viewer is a Business Owner of this workspace: may ask for an ownership change. */
   canRequest?: boolean
   workspaceName?: string
+  /** Changes when a corrective action asks to nominate a Business Owner: opens the ownership change. */
+  askKey?: number
+  /** An ownership change was asked for (e.g. to return to where the action was opened from). */
+  onRequested?: () => void
 }) {
   const [asking, setAsking] = useState(false)
+  useEffect(() => {
+    if (askKey > 0 && canRequest) setAsking(true)
+  }, [askKey, canRequest])
   const [requests, setRequests] = useState(0)
   const [data, setData] = useState<WorkspaceOwnership | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -105,7 +114,11 @@ export function OwnershipSummary({
           <dt className="text-xs font-medium text-muted-foreground">Business Owners</dt>
           {/* Named once, in the list below (UAT, 19 Dec): here only whether any is recorded. */}
           <dd className="text-sm text-foreground">
-            {data.primaryOwner ? 'Primary and Secondary, listed below.' : 'No Business Owner is recorded.'}
+            {data.primaryOwner && data.secondaryOwners.length > 0
+              ? 'Primary and Secondary, listed below.'
+              : data.primaryOwner
+                ? 'Only a Primary Business Owner is recorded: a Secondary Business Owner is required.'
+                : 'No Business Owner is recorded: two are required.'}
           </dd>
           <dd className="text-[13px] text-muted-foreground">
             Accountable for the workspace: who has access, its reviews and its lifecycle, all through Workspaces.
@@ -149,7 +162,10 @@ export function OwnershipSummary({
         owners={[data.primaryOwner, ...data.secondaryOwners].filter((o): o is string => Boolean(o))}
         open={asking}
         onClose={() => setAsking(false)}
-        onDone={() => setRequests((n) => n + 1)}
+        onDone={() => {
+          setRequests((n) => n + 1)
+          onRequested?.()
+        }}
       />
 
       {data.notes.map((note) => (

@@ -279,6 +279,46 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · One policy catalogue; two Business Owners mandatory (High); corrective actions from tasks and violations
+
+**Decided by the product owner** (after the UAT review): proposals 1–6, in UAT only.
+
+**What:**
+- **One authoritative catalogue.**
+  - `app.domain.policy.CATALOGUE` holds every policy: code, name, description, severity, applicability, remediation, the request-time rules and the live rules, whether it is switchable, and its kind (violation or question).
+  - `SWITCHABLE_POLICIES` is derived from it. The live evaluation (`governance_service.violations_for`) now honours the same switches (`live_rules_off`), so the request-time and live rule sets no longer diverge.
+  - `GET /governance/policies` returns the catalogue with its enabled status.
+  - Service Administration → Policies (both themes) shows it through the shared `PolicyCatalogue`, replacing the hardcoded mock list. The misleading "static preview… no effect" footnote is gone.
+- **POL-003, two valid Business Owners, for every classification.**
+  - `minimum_owners` is 2 everywhere.
+  - Missing Primary or Secondary, or an invalid owner (from the owner-validity record), is **High** and sorted first among High violations.
+  - It is not switchable (a stored "POL-003 off" is ignored).
+  - Removing one of two owners is now refused for Internal and External Limited too.
+- **Optional questions apart.** AI-ready and file archiving are catalogue "questions": `GET /governance/questions?workspaceId=` serves them, and the workspace shows them in a neutral panel, never as violations. AI-ready editing is deferred to the AI governance module.
+- **Severity presentation.** The workspace panel is red only when a High violation is open; Medium and Low are amber.
+- **Corrective actions.**
+  - Each violation carries an `action` (`nominate-owner` → Members tab with the ownership change open; `access`; `answer`; `control-gaps`; `recertify` → Workspace Renewal; `oversight` for a Workspaces Administrator who isn't an owner).
+  - Policy Violations and the workspace banner open the action directly.
+  - `openWorkspace` gained `{tab, action, returnTo}`. Manage Workspace (both themes) shows "Back to …" and returns automatically once an ownership change is sent.
+  - Workspace Renewal & Ownership opens on the target workspace, offers "Add a Business Owner" whenever fewer than two are recorded, and returns after a successful remediation.
+  - Access Review rows open the workspace (Access tab) with the way back. Renewal pages return to the My Tasks Access Reviews tab.
+- **Access Reviews duplicate removed.** The separate menu entry is gone (both themes); the `access-reviews` address opens My Tasks on that tab. Everyone the entry was offered to (`governanceOverview`) keeps the tab. Access Governance is unchanged as the administrators' overview.
+- **Workspace Administrators.**
+  - `governance_service.violations` includes the workspaces in their scope (tenant-wide or by division, read by division, not the whole estate), each with the `oversight` action. That path is the existing record-only remediation: no content access, and owners' own ownership changes still go through approval.
+  - They can't change rules (`may_configure`).
+- **Smaller fix.** The ownership summary no longer says "Primary and Secondary" when only one owner is recorded.
+
+**Why:** the product owner's decisions on the UAT review. Remediation reuses the ownership-change dialog, the oversight remediation and the renewal pages; no new engine, page or workflow.
+
+**Alternatives rejected:**
+- A second policy store, or a page per rule.
+- Keeping POL-003 switchable ("mandatory" was decided).
+- Treating Workspaces Administrators as owners. That would grant content access and bypass approvals.
+
+**Follow-ups:**
+- AI-ready editing, with the AI governance module.
+- No live single-owner workspace exists in the local E2E database, so the screen test injects one; the rule itself is unit-tested.
+
 ### 2026-12-20 · Service Administration separated from Workspace Administration; guest inactivity, recovery and deletion
 
 **What (administration):** central configuration is now a Service Administrator's job, enforced in the API and mirrored in the UI.
@@ -8415,6 +8455,40 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · One policy catalogue, two mandatory Business Owners, corrective actions (UAT only)
+
+**Prompt:** proceed with review proposals 1–6 in UAT, subject to the product owner's decisions. The decisions:
+- two valid Business Owners for every classification (High, shown first), with a direct "Nominate Business Owner" action;
+- one authoritative catalogue that live evaluation respects;
+- optional questions shown separately and neutrally;
+- My Tasks and Policy Violations open the specific corrective action and return to where the user started;
+- the duplicate Access Reviews navigation entry removed;
+- Workspace Administrators scoped to their authorised workspaces;
+- no Graph permissions, no automatic disable or delete, and no Production changes.
+
+- Backend:
+  - `domain/policy.py`: the catalogue (`CATALOGUE`, `BY_CODE`, `live_rules_off`, with `SWITCHABLE_POLICIES` derived from it);
+  - `domain/workspace_access.py`: `minimum_owners` is now 2;
+  - `governance_service.py`: POL-003 is High for every classification; switched-off rules are skipped; each violation carries a corrective `action`; there are `questions_for` and `questions()`; Workspace Administrators are scoped by division or tenant through `workspace.inventory.manage`;
+  - `routes/governance.py`: the catalogue is in the policies response, there is a new `GET /governance/questions`, and POL-003 cannot be switched off (409);
+  - `operation_permissions.py`;
+  - `renspace_service.py`: the Access Reviews capability follows the governance overview.
+- Frontend:
+  - `policy-catalogue.tsx` (new) and `use-policy-switches.ts` (`usePolicyCatalogue`); both Policies pages now render the real catalogue;
+  - `workspace-violations.tsx`: the banner is red only for High, it has action buttons, a neutral questions panel and a return link;
+  - `workspace-navigation.tsx` and `lib/lifecycle-target.ts` carry the tab, action and return target;
+  - in both themes: `app-shell.tsx`, `manage-workspace-page.tsx`, `workspace-access-panel.tsx` and `nav-config.ts` (the Access Reviews item was removed);
+  - `ownership-summary.tsx`: the dialog opens on Nominate, and its wording was corrected;
+  - `policy-violations-page.tsx`, `workspace-oversight-page.tsx` (opens a target, "Add a Business Owner", returns on success), `access-reviews-page.tsx`, `views.tsx`, and the two renewal pages (they return to Access Reviews).
+- Tests:
+  - `test_governance.py` has 5 new tests. `test_app_settings.py`, `test_workspace_changes.py` and `test_personal_home.py` were updated for the two-owner minimum and the division scope.
+  - The full API suite passed: 1517 passed, 36 skipped. `tsc` is clean. Ruff is unchanged from the committed baseline, apart from one more B008, which follows the file's convention.
+- E2E:
+  - The new `policy-remediation.spec.ts` gave 6 passed and 1 skipped. The API ownership check skips because no live single-owner workspace exists in the local database.
+  - A wider run (7 specs) gave 66 passed and 3 failed: `guest-lifecycle` ×2 and `manage-workspace` counters. All 5 of those tests passed when re-run alone with one worker, so the failures were load-related.
+- Documentation: the decisions are recorded above and in `docs/documentation-backlog.md` (new), under User Guide, Workspace Administrator Guide and Service Administrator Guide.
+- Nothing was changed in Microsoft 365, Graph permissions, consents, policy switches or Production. Automatic disable and delete stay off.
+
 ### 2026-12-20 · Service and Workspace Administration split; guest inactivity, recovery and deletion (UAT only)
 
 - Backend (uncommitted at the start of this entry):

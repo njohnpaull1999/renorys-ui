@@ -8,7 +8,7 @@
 const KEY = 'renorys.lifecycle-target'
 const targets: Record<string, string> = {}
 
-export type TargetView = 'guest-renewal' | 'workspace-renewal' | 'guest-users'
+export type TargetView = 'guest-renewal' | 'workspace-renewal' | 'guest-users' | 'workspace-oversight'
 
 export function setLifecycleTarget(view: TargetView, id: string) {
   targets[view] = id
@@ -32,4 +32,22 @@ export function lifecycleTarget(view: TargetView): string | null {
 export function openWithTarget(navigate: (id: string) => void, view: TargetView, id: string) {
   setLifecycleTarget(view, id)
   navigate(view)
+}
+
+/** The page (view id) a corrective action returns to once done, kept per target page. */
+export function setReturnTo(view: TargetView, origin: string | null) {
+  try {
+    if (origin) sessionStorage.setItem(`${KEY}.return.${view}`, origin)
+    else sessionStorage.removeItem(`${KEY}.return.${view}`)
+  } catch {
+    // Storage blocked: the page simply offers no way back.
+  }
+}
+
+export function returnTo(view: TargetView): string | null {
+  try {
+    return sessionStorage.getItem(`${KEY}.return.${view}`)
+  } catch {
+    return null
+  }
 }

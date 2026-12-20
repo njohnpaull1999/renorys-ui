@@ -66,10 +66,15 @@ function message(cause: unknown, fallback: string) {
 export function WorkspaceAccessPanel({
   workspaceId,
   onChanged,
+  askOwnership = 0,
+  onOwnershipRequested,
 }: {
   workspaceId: string
   /** Called after a grant or revoke, so the page can refresh owners it shows. */
   onChanged?: () => void
+  /** Bumped by Nominate Business Owner: opens the ownership change. */
+  askOwnership?: number
+  onOwnershipRequested?: () => void
 }) {
   const [access, setAccess] = useState<WorkspaceAccess | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -197,6 +202,8 @@ export function WorkspaceAccessPanel({
           getWorkspaceAccess(workspaceId).then(setAccess).catch(() => undefined)
           onChanged?.()
         }}
+        askKey={askOwnership}
+        onRequested={onOwnershipRequested}
       />
       {/* Guests are managed from the workspace by its owners; administrators also have the Guest Access list. */}
       <WorkspaceGuestAccess workspaceId={workspaceId} canRequest={access.canManage} onChanged={onChanged} />

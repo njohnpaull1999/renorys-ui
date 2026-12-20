@@ -20,7 +20,11 @@ import type { ApiWorkspace, PermissionScanSummary } from '@/lib/api/types'
 import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { SectionHeader } from '@/components/shared/section-header'
-import { WorkspaceViolationsBanner, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
+import { ReturnLink, WorkspaceViolationsBanner, useWorkspaceQuestions, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
+import { RETURN_LABELS } from '@/components/shared/workspace-navigation'
+import { useShellNavigation } from '@/components/app-shell/app-shell'
+import { openWithTarget, setLifecycleTarget } from '@/lib/lifecycle-target'
+import type { Violation } from '@/lib/api/governance'
 import { DataSourceBanner } from '@/components/shared/data-source'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -79,11 +83,19 @@ const identity = <T,>(x: T) => x
 export function ManageWorkspacePage({
   initialWorkspaceId = null,
   initialView = null,
+  initialAction = null,
+  returnTo = null,
 }: {
   /** Open on this workspace (a RENORYS workspace id), or on this site when `initialView` is a view. */
   initialWorkspaceId?: string | null
   /** Open on one of the seven workspace views (a My Workspaces row); otherwise All Workspaces. */
   initialView?: string | null
+  /** Classic has no tabs: every section is on the page. */
+  initialTab?: string | null
+  /** A corrective action to open on the workspace (e.g. Nominate Business Owner). */
+  initialAction?: string | null
+  /** The page (view id) the action was opened from, to return to. */
+  returnTo?: string | null
 } = {}) {
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -219,6 +231,7 @@ export function ManageWorkspacePage({
               onWorkspaceUpdated={(updated) =>
                 setOverrides((prev) => ({ ...prev, [updated.id]: updated }))
               }
+              {...(selected.id === initialWorkspaceId ? { initialAction, returnTo } : {})}
             />
           )}
         </div>
@@ -233,14 +246,35 @@ function WorkspaceDetail({
   scan,
   onScan,
   onWorkspaceUpdated,
+  initialAction = null,
+  returnTo = null,
 }: {
   workspace: ApiWorkspace
   scan?: PermissionScanSummary
   onScan: (summary: PermissionScanSummary) => void
   onWorkspaceUpdated: (updated: ApiWorkspace) => void
+  initialAction?: string | null
+  returnTo?: string | null
 }) {
   const BrokenIcon = ConceptIcon.brokenInheritance
-  const [gapsOpen, setGapsOpen] = useState(false)
+  const navigate = useShellNavigation()
+  const [gapsOpen, setGapsOpen] = useState(
+    initialAction === 'control-gaps' && workspace.status === 'Policy Violation' && workspace.controlGaps.length > 0,
+  )
+  // Nominate Business Owner: bumped to open the ownership change.
+  const [askOwnership, setAskOwnership] = useState(initialAction === 'nominate-owner' ? 1 : 0)
+  const questions = useWorkspaceQuestions(workspace.id)
+  const onAction = (v: Violation) => {
+    const a = v.action
+    if (!a) return
+    if (a.kind === 'nominate-owner') setAskOwnership((n) => n + 1)
+    else if (a.kind === 'control-gaps') setGapsOpen(true)
+    else if (a.kind === 'recertify') openWithTarget(navigate, 'workspace-renewal', workspace.id)
+    else if (a.kind === 'oversight') {
+      setLifecycleTarget('workspace-oversight', workspace.id)
+      navigate('workspace-oversight')
+    } else document.getElementById(`people-${workspace.id}`)?.scrollIntoView({ block: 'start' })
+  }
   const [archiveOpen, setArchiveOpen] = useState(false)
   const archiveConfigured = useArchiveConfigured()
   const archived = isArchived(workspace.archive)
@@ -252,6 +286,7 @@ function WorkspaceDetail({
   }
   return (
     <div className="flex flex-col gap-6">
+      <ReturnLink to={returnTo} label={RETURN_LABELS[returnTo ?? ''] ?? 'where you were'} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-semibold text-foreground">
@@ -279,7 +314,7 @@ function WorkspaceDetail({
         </div>
       </div>
 
-      <WorkspaceViolationsBanner violations={violations} />
+      <WorkspaceViolationsBanner violations={violations} questions={questions} onAction={onAction} />
 
       <PolicyViolationDialog
         workspace={workspace}
@@ -375,7 +410,7 @@ function WorkspaceDetail({
         </section>
       )}
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2" id={`people-${workspace.id}`}>
         <h3 className="text-sm font-medium text-foreground">People and groups</h3>
         <WorkspaceAccessPanel
           // Reload when the archive state changes: archived means read-only.
@@ -384,6 +419,8 @@ function WorkspaceDetail({
           onChanged={() => {
             getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
           }}
+          askOwnership={askOwnership}
+          onOwnershipRequested={returnTo ? () => navigate(returnTo) : undefined}
         />
       </div>
 

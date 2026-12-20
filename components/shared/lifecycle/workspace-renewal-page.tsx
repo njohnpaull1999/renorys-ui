@@ -111,7 +111,7 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
       <GovernancePage title="Workspace renewal" description="Open a workspace renewal from My Tasks." testId="workspace-renewal-page">
         <EmptyNote>
           No workspace is selected.{' '}
-          <button className="text-primary underline" onClick={() => navigate('my-tasks')}>
+          <button className="text-primary underline" onClick={() => navigate('access-reviews')}>
             Open My Tasks
           </button>
         </EmptyNote>
@@ -126,7 +126,7 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
           <AlertDescription>The renewal is the workspace’s access review sign-off, recorded under your name in the audit log.</AlertDescription>
         </Alert>
         <div className="flex gap-2">
-          <Button onClick={() => navigate('my-tasks')}>Back to My Tasks</Button>
+          <Button onClick={() => navigate('access-reviews')}>Back to My Tasks</Button>
         </div>
       </GovernancePage>
     )

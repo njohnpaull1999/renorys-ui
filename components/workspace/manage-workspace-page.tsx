@@ -48,7 +48,10 @@ import type { ApiWorkspace, PermissionScanSummary } from '@/lib/api/types'
 import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { DataSourceBanner } from '@/components/shared/data-source'
-import { WorkspaceViolationsBanner, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
+import { ReturnLink, WorkspaceViolationsBanner, useWorkspaceQuestions, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
+import { RETURN_LABELS } from '@/components/shared/workspace-navigation'
+import { openWithTarget, setLifecycleTarget } from '@/lib/lifecycle-target'
+import type { Violation } from '@/lib/api/governance'
 import { Button } from '@/components/ui/button'
 import { SensitivityBadge, WorkspaceStatusIndicator } from '@/components/shared/status-badge'
 import { WorkspaceTypeChip } from '@/components/shared/product-marks'
@@ -113,11 +116,19 @@ const identity = <T,>(x: T) => x
 export function ManageWorkspacePage({
   initialWorkspaceId = null,
   initialView = null,
+  initialTab = null,
+  initialAction = null,
+  returnTo = null,
 }: {
   /** Open on this workspace (a RENORYS workspace id), or on this site when `initialView` is a view. */
   initialWorkspaceId?: string | null
   /** Open on one of the seven workspace views (a My Workspaces row); otherwise All Workspaces. */
   initialView?: string | null
+  /** A corrective action: the tab to open the workspace on, and the action to open there. */
+  initialTab?: string | null
+  initialAction?: string | null
+  /** The page (view id) the action was opened from, to return to. */
+  returnTo?: string | null
 } = {}) {
   const navigate = useShellNavigation()
   const [query, setQuery] = useState('')
@@ -299,6 +310,7 @@ export function ManageWorkspacePage({
               onWorkspaceUpdated={(updated) =>
                 setOverrides((prev) => ({ ...prev, [updated.id]: updated }))
               }
+              {...(selected.id === initialWorkspaceId ? { initialTab, initialAction, returnTo } : {})}
             />
           ) : selectedSite && !manage.pinnedWorkspaceId ? (
             <InventorySiteDetail
@@ -341,19 +353,43 @@ function WorkspaceDetail({
   scan,
   onScan,
   onWorkspaceUpdated,
+  initialTab = null,
+  initialAction = null,
+  returnTo = null,
 }: {
   workspace: ApiWorkspace
   scan?: PermissionScanSummary
   onScan: (summary: PermissionScanSummary) => void
   onWorkspaceUpdated: (updated: ApiWorkspace) => void
+  initialTab?: string | null
+  initialAction?: string | null
+  returnTo?: string | null
 }) {
   const BrokenIcon = ConceptIcon.brokenInheritance
-  const [gapsOpen, setGapsOpen] = useState(false)
-  const [archiveOpen, setArchiveOpen] = useState(false)
-  const [tab, setTab] = useState<Tab>('overview')
+  const navigate = useShellNavigation()
   const hasGaps = workspace.status === 'Policy Violation' && workspace.controlGaps.length > 0
+  const [gapsOpen, setGapsOpen] = useState(initialAction === 'control-gaps' && hasGaps)
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const [tab, setTab] = useState<Tab>(TABS.some((t) => t.id === initialTab && t.available) ? (initialTab as Tab) : 'overview')
+  // Nominate Business Owner: bumped to open the ownership change on the Members tab.
+  const [askOwnership, setAskOwnership] = useState(initialAction === 'nominate-owner' ? 1 : 0)
   // Other open violations (e.g. guests on a Strictly Confidential site), from the governance service.
   const violations = useWorkspaceViolations(workspace.id)
+  const questions = useWorkspaceQuestions(workspace.id)
+  // A violation's corrective action, here on the workspace.
+  const onAction = (v: Violation) => {
+    const a = v.action
+    if (!a) return
+    if (a.kind === 'nominate-owner') {
+      setTab('members')
+      setAskOwnership((n) => n + 1)
+    } else if (a.kind === 'control-gaps') setGapsOpen(true)
+    else if (a.kind === 'recertify') openWithTarget(navigate, 'workspace-renewal', workspace.id)
+    else if (a.kind === 'oversight') {
+      setLifecycleTarget('workspace-oversight', workspace.id)
+      navigate('workspace-oversight')
+    } else if (a.tab && TABS.some((t) => t.id === a.tab)) setTab(a.tab as Tab)
+  }
   const created = formatDate(workspace.createdAt)
   const archiveConfigured = useArchiveConfigured()
   const archived = isArchived(workspace.archive)
@@ -366,6 +402,7 @@ function WorkspaceDetail({
 
   return (
     <div className="flex flex-col gap-3">
+      <ReturnLink to={returnTo} label={RETURN_LABELS[returnTo ?? ''] ?? 'where you were'} />
       <section className="rounded-xl border border-border/70 bg-card shadow-xs">
         <div className="flex flex-wrap items-center gap-4 px-5 pt-4">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -400,9 +437,9 @@ function WorkspaceDetail({
             )}
           </div>
         </div>
-        {violations.length > 0 && (
+        {(violations.length > 0 || questions.length > 0) && (
           <div className="px-5 pt-3">
-            <WorkspaceViolationsBanner violations={violations} />
+            <WorkspaceViolationsBanner violations={violations} questions={questions} onAction={onAction} />
           </div>
         )}
         <nav aria-label="Workspace sections" className="mt-3 flex gap-1 overflow-x-auto px-3">
@@ -527,6 +564,9 @@ function WorkspaceDetail({
               onChanged={() => {
                 getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
               }}
+              askOwnership={askOwnership}
+              // Once the ownership change is asked for, back to where the action was opened from.
+              onOwnershipRequested={returnTo ? () => navigate(returnTo) : undefined}
             />
           </div>
         )}
