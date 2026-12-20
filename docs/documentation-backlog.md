@@ -127,3 +127,13 @@ Guides:
   - Microsoft sends the invitation email from invites@microsoft.com. RENORYS records what Microsoft 365 answered (the guest's Entra object id and the invitation status), but it cannot see whether the email arrived.
   - While the guest has not accepted, a sponsor can use "Resend invitation".
 - **Service Administrator Guide:** to check an invitation, open the guest in Guest Users and compare the Entra object id and the Microsoft Graph answer with Entra ID's audit log ("Invite external user").
+
+## Invitation link and guest record deletion (UAT, 20 Dec)
+
+- **User Guide (sponsors):**
+  - If the invitation email does not arrive, open the guest and choose "Copy invitation link", then send the link yourself. It works only for the invited address, and each use is recorded.
+  - "Delete record" removes a guest who was never created in Entra ID, for example one entered by mistake. Give a reason. The history is kept in the audit log.
+- **Service Administrator Guide:**
+  - Neither action is available for a guest whose account exists in Entra ID. Such guests are disabled or renewed through the lifecycle instead.
+  - The audit log shows "was given the invitation link of" and "deleted the record of a guest never created in Entra ID".
+- **Workspace Administrator Guide:** an ownership change in a workspace with one Business Owner waits for an administrator exception, decided by a Workspaces Administrator other than the requester or the nominee. It appears under My Tasks → Approvals. Override Approval does not apply to ownership changes.

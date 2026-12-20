@@ -258,6 +258,20 @@ export const snoozeGuestRenewal = (id: string) => request<GuestRenewal>(guestPat
 export const notResponsibleForGuest = (id: string, text: string) =>
   request<unknown>(guestPath(id, '/not-responsible'), { method: 'POST', body: { text } })
 
+/** The invitation link (Microsoft Graph inviteRedeemUrl), asked afresh, never stored; its issue is audited. */
+export const getInvitationLink = (id: string) =>
+  request<{ url: string; email: string; invitationId: string | null }>(
+    v1(`/guests/${encodeURIComponent(id)}/invitation-link`),
+    { method: 'POST' },
+  )
+
+/** Delete the record of a guest never created in Entra ID; refused otherwise. Its history goes to the audit log. */
+export const deleteGuestRecord = (id: string, text: string) =>
+  request<{ deleted: string; email: string }>(v1(`/guests/${encodeURIComponent(id)}/delete-record`), {
+    method: 'POST',
+    body: { text },
+  })
+
 export const disableGuest = (id: string, text: string) =>
   request<GovernedGuest>(v1(`/guests/${encodeURIComponent(id)}/disable`), { method: 'POST', body: { text } })
 

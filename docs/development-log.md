@@ -279,6 +279,34 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Guest invitation link (inviteRedeemUrl) and deleting never-created guest records
+
+**Why.** The UAT resend at 15:30 was accepted, but the email still did not arrive. The product owner asked for an authorised "Copy invitation link", protected and audited, as an alternative to the email. They also asked to confirm and implement manual deletion of unprovisioned guest records, with the audit history kept. The test Gmail guest must not be deleted, because its Entra account exists.
+
+- **Copy invitation link:**
+  - `POST /guests/{id}/invitation-link` asks Microsoft Graph afresh each time. It invites the same address again with `sendInvitationMessage: false`, so no email is sent, and returns `inviteRedeemUrl` once.
+  - The link is never stored in RENORYS. The response is `Cache-Control: no-store`.
+  - Authorisation:
+    - only a sponsor of the guest or a Workspaces administrator;
+    - anyone else gets "not found", and the refusal is audited;
+    - only while the account exists in Entra ID and has not accepted;
+    - only while invitations are on in the guest policy.
+  - Each issue is audited as "was given the invitation link of" with the Entra object id and the invitation id, never the link. It is also added to the guest's history.
+  - The link works only for the invited address: Microsoft requires the guest to sign in as that address to redeem it.
+  - Rejected:
+    - storing the link from the original invitation (it would sit in the records);
+    - showing it on screen by default (it is copied to the clipboard and shown only if copying fails);
+    - a new permission (User.Invite.All is enough).
+- **Delete record (never-created guests only):**
+  - `POST /guests/{id}/delete-record`, available to a sponsor or an administrator, with a reason of at least 10 characters.
+  - It is refused when the record has an Entra object id, when Entra ID holds any account for the address, or when Entra ID cannot be read (fail closed). The test Gmail guest is therefore protected by rule, not only by our care.
+  - Before the record is deleted, its details and its whole history are written to the audit log.
+  - The request that created the guest records "Record deleted (never invited)" and stays; a request whose other guests are done becomes Completed.
+  - Rejected:
+    - deleting guests that exist in Entra ID (deleting accounts is the lifecycle's job, and it is off);
+    - a soft-delete flag (it would leave a ghost row in every list).
+- **Ownership change for NonRenSpaceTeams (questions only; no change):** answered in the report, with the read-only UAT check in the Audit entry. Override Approval was not extended: it covers only new workspace and guest requests, as decided earlier.
+
 ### 2026-12-20 · Guest invitation: record what Microsoft Graph answered, read the account back, allow resend
 
 **Why.** UAT reported "Invitation sent" at 15:00 for the test guest while the Account field said "Not created yet". The tester received no email in any folder. The product owner asked for the actual Graph response, the Entra object id and the delivery status, and said that the RENORYS history alone is not enough.
@@ -8500,6 +8528,29 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Invitation link, never-created guest deletion; NonRenSpaceTeams approver confirmed (UAT only)
+
+**Prompt:**
+1. The resend at 15:30 went through, but no email arrived. Add an authorised, audited "Copy invitation link" (inviteRedeemUrl), and manual deletion of unprovisioned guest records with the audit history kept. Do not delete the Gmail guest.
+2. Confirm who can approve John Smith's nomination for NonRenSpaceTeams, where the requester sees it, and whether Override Approval can be used. No role or rule changes without agreement.
+
+- **Read-only checks in UAT:** a script run in the UAT API container with `az containerapp exec` (revision `--0000042`) used the deployed code. No secrets left the container, nothing was written, and no request was approved or changed. It found:
+  - request `chg-fde548996cab` (owner-add, John Smith; requester Cloud Aventa, the sole Business Owner; division IT) at "Administrator exception (there is no other Business Owner and no delegated Workspace Approver)";
+  - the eligible approver is nithish.rajkrish (Workspaces Administrator, tenant scope, ends 2027-01-04);
+  - Nithish's tenant-wide Workspace Approver assignment grants nothing, because that scope was retired;
+  - the deployment administrator is Cloud Aventa only;
+  - `_authority` confirms that Nithish may decide ("administrator exception: Workspaces administrator for this workspace"), and that Cloud Aventa (the requester) and John Smith (the nominee) may not.
+- **Code:**
+  - `providers/guest_directory.py`: `invite(send_message=…)`; the demo returns a link;
+  - `guest_lifecycle_service.py`: `invitation_link`, `delete_record`, `G_REMOVED`, reconciliation;
+  - `routes/guests.py`: 2 routes; `operation_permissions.py`;
+  - `lib/api/lifecycle.ts`;
+  - `guest-users-page.tsx`: Copy invitation link, Delete record, the reason form.
+- **Tests:**
+  - `test_guest_lifecycle.py`: 3 new tests (link authorised, not stored, not logged, refusal audited, none after acceptance; never-created record deleted with history and the request reconciled; a guest with an Entra account never deleted).
+  - Full API suite: 1522 passed, 36 skipped. `tsc` clean. Ruff: only the routes' existing B008 convention.
+  - E2E: new `guest-invitation-link.spec.ts`, 2 passed. Only the never-created case runs locally, because there is no pending guest in the local database. guest-users-access and guest-lifecycle: 17 passed.
+- No role, rule, approval or guest was changed in UAT. Production was not touched.
 ### 2026-12-20 · Guest invitation not received: Graph evidence, account read-back, resend (UAT only)
 
 **Prompt:** the tester received no invitation email (checked every folder). RENORYS says "Invitation sent" at 15:00 but "Not created yet". Investigate the actual Graph response, the Entra guest object id and the delivery status, without assuming delivery.

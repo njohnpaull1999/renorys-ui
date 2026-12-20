@@ -20,7 +20,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ClipboardPaste, MailPlus, Plus, RefreshCw, Trash2, Upload, UserPlus, Users } from 'lucide-react'
+import { ClipboardPaste, Link2, MailPlus, Plus, RefreshCw, Trash2, Upload, UserPlus, Users } from 'lucide-react'
 
 import {
   changeGuestSponsors,
@@ -31,6 +31,8 @@ import {
   getGuests,
   getMyGuestRequests,
   inviteGuest,
+  getInvitationLink,
+  deleteGuestRecord,
   disableGuest,
   enableGuest,
   submitGuestRequest,
@@ -381,7 +383,8 @@ function GuestDetails({
   disableEnforced: boolean
 }) {
   const [guest, setGuest] = useState<GovernedGuest | null>(null)
-  const [asking, setAsking] = useState<'disable' | 'enable' | null>(null)
+  const [asking, setAsking] = useState<'disable' | 'enable' | 'delete' | null>(null)
+  const [link, setLink] = useState<string | null>(null)
   const [askWhy, setAskWhy] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -397,6 +400,7 @@ function GuestDetails({
     setEditing(false)
     setNotice(null)
     setAsking(null)
+    setLink(null)
     if (!id) return
     const controller = new AbortController()
     getGuest(id, controller.signal)
@@ -533,12 +537,14 @@ function GuestDetails({
           </>
         )}
         {asking && guest && (
-          <section className="flex flex-col gap-2 rounded-md border border-border p-3" aria-label={asking === 'disable' ? 'Disable account' : 'Re-enable account'} data-testid="guest-enable-form">
+          <section className="flex flex-col gap-2 rounded-md border border-border p-3" aria-label={asking === 'delete' ? 'Delete record' : asking === 'disable' ? 'Disable account' : 'Re-enable account'} data-testid="guest-enable-form">
             <p className="text-xs text-muted-foreground">
-              {asking === 'disable'
-                ? 'The account is disabled and can be re-enabled after the guest is renewed. Disabling it yourself starts no recovery period and never leads to deletion.'
-                : 'Re-enabling needs the guest to be renewed first.'}{' '}
-              {disableEnforced ? '' : 'Carrying this out in Entra ID is switched off in the lifecycle policy, so it is recorded only.'}
+              {asking === 'delete'
+                ? 'This guest was never created in Entra ID. Their RENORYS record is deleted; its history is kept in the audit log, and the request that created it records the deletion.'
+                : asking === 'disable'
+                  ? 'The account is disabled and can be re-enabled after the guest is renewed. Disabling it yourself starts no recovery period and never leads to deletion.'
+                  : 'Re-enabling needs the guest to be renewed first.'}{' '}
+              {asking === 'delete' || disableEnforced ? '' : 'Carrying this out in Entra ID is switched off in the lifecycle policy, so it is recorded only.'}
             </p>
             <Textarea value={askWhy} onChange={(e) => setAskWhy(e.target.value)} rows={2} maxLength={1000} aria-label="Reason" placeholder="Why (at least 10 characters)" />
             <div className="flex justify-end gap-2">
@@ -548,6 +554,13 @@ function GuestDetails({
                 disabled={busy || askWhy.trim().length < 10}
                 onClick={() =>
                   act(async () => {
+                    if (asking === 'delete') {
+                      await deleteGuestRecord(guest.id, askWhy.trim())
+                      setAsking(null)
+                      setAskWhy('')
+                      onClose()
+                      return
+                    }
                     const g = asking === 'disable' ? await disableGuest(guest.id, askWhy.trim()) : await enableGuest(guest.id, askWhy.trim())
                     setGuest({ ...guest, ...g })
                     setAsking(null)
@@ -557,10 +570,16 @@ function GuestDetails({
                 }
                 data-testid="guest-enable-submit"
               >
-                {asking === 'disable' ? 'Disable account' : 'Re-enable account'}
+                {asking === 'delete' ? 'Delete record' : asking === 'disable' ? 'Disable account' : 'Re-enable account'}
               </Button>
             </div>
           </section>
+        )}
+        {link && (
+          <div className="flex flex-col gap-1" data-testid="guest-link-fallback">
+            <p className="text-xs text-muted-foreground">Copy the link below and send it to the guest yourself.</p>
+            <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invitation link" className="h-8 rounded-md border border-input bg-muted/40 px-2 font-mono text-xs" />
+          </div>
         )}
         {notice && <p className="text-xs text-success-foreground" role="status">{notice}</p>}
         <ActionError message={error} />
@@ -600,6 +619,33 @@ function GuestDetails({
               data-testid="guest-resend"
             >
               <MailPlus className="size-4" aria-hidden /> Resend invitation
+            </Button>
+          )}
+          {guest?.invitation === 'PendingAcceptance' && guest.userId && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              title="For when the email doesn't arrive: the link works only for the invited address. Its issue is recorded."
+              onClick={() =>
+                act(async () => {
+                  const out = await getInvitationLink(guest.id)
+                  setLink(null)
+                  try {
+                    await navigator.clipboard.writeText(out.url)
+                  } catch {
+                    setLink(out.url)
+                  }
+                  setNotice(`Invitation link copied. It works only for ${out.email}: send it to the guest yourself. Its issue was recorded.`)
+                })
+              }
+              data-testid="guest-copy-link"
+            >
+              <Link2 className="size-4" aria-hidden /> Copy invitation link
+            </Button>
+          )}
+          {guest && !guest.userId && (
+            <Button variant="outline" disabled={busy} onClick={() => setAsking('delete')} data-testid="guest-delete-record">
+              <Trash2 className="size-4" aria-hidden /> Delete record
             </Button>
           )}
           {guest && admin && guest.enabled !== false && !guest.pendingActions.some((p) => p.startsWith('Disable')) && (
