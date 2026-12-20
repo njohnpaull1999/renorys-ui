@@ -1,7 +1,8 @@
 # Customer Branding, Email Templates and Terms of Use: proposed design
 
-Status: **UI designs approved (20 Dec 2026); business rules and implementation sequencing not yet
-approved.** Nothing in this document is built yet.
+Status: **UI designs approved (20 Dec 2026).** Customer Branding and Email Templates (phases 1 and
+2) are built (20 Dec 2026, UAT only). Terms of Use are not built: the remaining business-rule
+decisions (section 9) are resolved with the product owner first.
 Raised: 20 Dec 2026 (UAT decisions, section 5). Revised 20 Dec 2026 with the product owner's
 Terms of Use decisions (two templates, HTML formatting, retention to be clarified).
 
@@ -148,9 +149,13 @@ In those stages:
 - **Rejecting** needs no acceptance.
 - **Requester as nominee.** A requester who is a nominee accepts in their own stage like anyone
   else.
-- **Override.** An override records **no acceptance**: nobody accepted. The administrators' view
-  shows "Terms not accepted: approved by override". Whether to allow this is a decision for you
-  (section 9).
+- **Override (decided 20 Dec 2026).** A Service Administrator's override approval is permitted,
+  including where the nominated individual has not accepted the Terms of Use. The existing override
+  functionality and the normal user-facing approval status are kept. The override is recorded in
+  the **existing administrative audit log**, with the default audit information and the Service
+  Administrator's identity, justification and comments, and, where terms applied, that **the Terms
+  of Use were not accepted by the nominated individual**. No acceptance is ever recorded on their
+  behalf.
 
 **Guest User Terms of Use (proposed, to confirm in section 9):** in the Guest Sponsor's approval
 stage of a guest request and of a sponsor change, with the same rules (applies only once published,
@@ -218,11 +223,16 @@ Administration → **Terms of Use**:
 
 ### 6.2 Dynamic fields
 
-- Each notification kind declares the fields it supports, for example: `{{recipient.name}}`,
-  `{{requester.name}}`, `{{workspace.name}}`, `{{workspace.classification}}`, `{{request.id}}`,
-  `{{stage}}`, `{{waiting_for}}`, `{{due_date}}`, `{{link}}`, `{{company.name}}`.
-- The editor offers only those fields. Saving is refused if a template uses an unknown field or
-  leaves out `{{link}}` where the notification needs one.
+- **As built:** the fields are those every stored notification can fill reliably when it is sent
+  or retried, without a database change: `{{notification.title}}` (the standard subject),
+  `{{notification.message}}` (the standard message, which already names the requester, stage,
+  dates and so on), `{{recipient.email}}`, `{{workspace.name}}`, `{{workspace.classification}}`,
+  `{{company.name}}` and `{{link}}`.
+- Separate fields such as `{{requester.name}}`, `{{stage}}`, `{{waiting_for}}` or `{{due_date}}`
+  would need each notification's details stored with it, which the notifications table does not
+  hold. They are not built; adding them needs your approval.
+- The editor offers only these fields; saving is refused if a template uses an unknown one. Every
+  email ends with an "Open in RENORYS" button, so `{{link}}` is optional in the text.
 - Values are HTML-escaped when rendered. Templates cannot run code: a simple field replacement, no
   template language.
 
@@ -236,14 +246,17 @@ Administration → **Terms of Use**:
 ### 6.4 Rendering
 
 - Every email is built as branding header, then the template body, then the branding footer.
-- Each email has HTML and a plain-text alternative.
+- The logo is sent as an inline attachment, so mail clients show it without loading anything.
+- Microsoft Graph's `sendMail` takes one body, so RENORYS sends the HTML version. Exchange Online
+  makes the plain-text version for recipients that need one. The preview shows RENORYS's own
+  plain-text version.
 - The in-app bell keeps the short title and body. Only email uses the templates.
 
 ## 7. API (all under `/api/v1/administration/`, Service Administrators only)
 
 | Area | Endpoints |
 |---|---|
-| Branding | `GET/PUT branding`; `PUT branding/logo` (upload); `DELETE branding/logo` |
+| Branding | `GET/PUT branding` (the logo travels in the PUT, or `removeLogo`); `DELETE branding` (restore the default) |
 | Email templates | `GET email-templates`; `GET/PUT/DELETE email-templates/{kind}`; `POST email-templates/{kind}/preview`; `POST email-templates/{kind}/test` |
 | Terms | `GET terms` (both templates); `GET/PUT terms/{workspace\|guest}` (draft); `POST terms/{template}/publish`; `POST terms/{template}/retire`; `GET terms/{template}/versions/{n}`; `GET terms-acceptances` (+ CSV) |
 | Approvals | `GET …/terms` on each nominee (and, if approved, sponsor) request, for the applicable terms; approve bodies gain an optional `terms` object, required only when terms apply |
@@ -267,20 +280,19 @@ Decided on 20 Dec 2026: two templates only (Workspace, Guest User), HTML formatt
 no scoping by classification or workspace template, Guest User Terms cover the sponsor's lifecycle
 responsibilities, and acceptance retention to be clarified later.
 
-Still open:
+Decided on 20 Dec 2026 (second set): a Service Administrator's override is permitted where the
+nominee has not accepted the terms, and is recorded as described in section 5.3. The approved
+designs settle the branding scope: logo, one brand colour, header and footer text.
 
-1. **Terms with an override:** may a Service Administrator's override complete a nominee stage
-   whose terms were not accepted (recorded as "not accepted"), or must the override be refused while
-   terms apply?
-2. **Existing owners and sponsors:** when terms are first published, should existing Business
+Still open (to resolve before the Terms of Use are built):
+
+1. **Existing owners and sponsors:** when terms are first published, should existing Business
    Owners or Guest Sponsors be asked to accept? This design says **no**, since no new rule was
    approved.
-3. **Logo and colour only:** are a logo, one brand colour, header text and footer text enough, or is
-   a full colour theme needed?
-4. **Where the Guest Sponsor accepts:** confirm the sponsor's approval stage of a guest request and
+2. **Where the Guest Sponsor accepts:** confirm the sponsor's approval stage of a guest request and
    of a sponsor change (section 5.3). Should the terms also be shown when a sponsor renews a guest?
    That would be a new acceptance rule.
-5. **Retention of acceptance records:** to be clarified later.
+3. **Retention of acceptance records:** to be clarified later.
 
 ## 10. UI designs
 
@@ -298,3 +310,44 @@ and Terms of Use: UI designs" (a private Claude artifact owned by the product ow
 5. Terms of Use acceptance screens: Business Owner, and Guest Sponsor.
 
 Sample company, people and text in the designs are placeholders.
+
+## 11. Email sending: Exchange permission findings and UAT configuration
+
+### 11.1 Findings (read-only, 20 Dec 2026)
+
+- **App:** the API app registration "Polaris Workspace API" (shared by UAT and production) holds the
+  Microsoft Graph **Mail.Send application permission**, granted 12 Oct 2026.
+- **Scoping:** an Exchange Online **application access policy** restricts it:
+  - access right `RestrictAccess`, scope group "RENORYS Mail Senders", description "RENORYS API
+    sends only as renorys-notifications";
+  - the group is a mail-enabled security group whose only member is the shared mailbox
+    `renorys-notifications`;
+  - `Test-ApplicationAccessPolicy`: the notification mailbox is **Granted**, an ordinary user
+    mailbox is **Denied**.
+- No RBAC for Applications role assignment exists for the app. The application access policy is
+  the only scoping, and it is in force.
+- **UAT API settings:**
+  - `NOTIFICATION_SENDER` is not set, so email is off and the notification service holds no
+    mailer;
+  - `APP_URL` is set, so emails carry the link to RENORYS;
+  - `RENORYS_COMMERCIAL_NOTIFICATIONS` is `false`.
+- **Backlog:** 0 notifications are waiting for email in UAT. Notifications created while email was
+  off are stored as "off" and are **not** sent when email is switched on, so no old notifications
+  would go out.
+
+No mailbox, app registration, permission or policy needs to be created or changed.
+
+### 11.2 Steps to turn on email in UAT (needs your approval; not done)
+
+1. Set one setting on the UAT API container app only (production untouched):
+   `NOTIFICATION_SENDER=renorys-notifications@<tenant domain>`. Use
+   `az containerapp update -n ca-renorys-uat-api -g rg-polaris-api --set-env-vars …`, which creates
+   a new revision. minReplicas stays 0.
+2. Check that the new revision is healthy and `/health` returns 200.
+3. As a Service Administrator, open Administration → Email Templates, choose a template and press
+   **Send test email**. The test goes only to your own mailbox.
+4. Confirm it arrives from `renorys-notifications`, with the Customer Branding header and footer.
+5. From then on, every new notification is emailed to its recipients. In UAT those are the
+   test-tenant users and any guests named in requests, including external addresses.
+6. **To turn email off again,** remove the setting the same way. Notifications stay in the
+   in-app bell.

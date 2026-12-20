@@ -18,6 +18,8 @@ import {
   UserRoundPlus,
   UserRoundSearch,
   UsersRound,
+  Mail,
+  Palette,
 } from 'lucide-react'
 
 import type { NavCapability } from '@/hooks/use-renspace'
@@ -211,6 +213,8 @@ export const navGroups: NavGroup[] = [
       { id: 'service-management', label: 'Service Management', icon: ToggleRight },
       { id: 'users-access', label: 'Users & Access', icon: UsersRound },
       { id: 'licence-management', label: 'Licensing', icon: CreditCard },
+      { id: 'customer-branding', label: 'Customer Branding', icon: Palette },
+      { id: 'email-templates', label: 'Email Templates', icon: Mail },
       { id: 'templates', label: 'Templates', icon: I.template },
       { id: 'policies', label: 'Policies', icon: I.policy },
       { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },

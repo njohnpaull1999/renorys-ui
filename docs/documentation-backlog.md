@@ -9,6 +9,14 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-20 · Customer Branding and Email Templates (built); Terms of Use override decision
+
+- **Service Administrator Guide:**
+  - Administration → **Customer Branding**: company name (blank: the deployment's customer name), logo (PNG or JPEG, up to 256 KB and 600 × 200 px; SVG refused), brand colour (must pass WCAG AA contrast with white text, 4.5:1), email header text, footer text (up to 500 characters) and support contact (email or https link). A live preview shows the email header and footer. "Restore RENORYS default" removes it all. Every email ends "Sent by RENORYS on behalf of {company}" (this replaces "Sent by Polaris Workspace Governance"). Every change is in the Administration audit with the previous and new values.
+  - Administration → **Email Templates**: every customer-facing notification email is listed by family with its RENORYS default. Select one to customise its subject and text (formatting, links, fields: `notification.title`, `notification.message`, `recipient.email`, `workspace.name`, `workspace.classification`, `company.name`, `link`). Preview shows the branded email in HTML and plain text with sample values. **Send test email** goes only to your own mailbox, at most 5 an hour, and only when email is on. **Restore default** removes the customisation. RENORYS administration notices (licence, subscription) are not editable.
+  - Turning email on: set `NOTIFICATION_SENDER` to the notification shared mailbox; the app can send only as that mailbox (Exchange application access policy). Notifications created while email was off are not sent later.
+  - Terms of Use (when built): a Service Administrator may approve by override even when the nominee has not accepted the terms. The audit log records the override, the administrator, the justification and comments, and that the terms were not accepted by the nominee; acceptance is never recorded on their behalf.
+
 ## 2026-12-20 · Governance approval by template; sole-owner replacement; branding, email templates, Terms of Use
 
 - **Service Administrator Guide:**
@@ -17,9 +25,8 @@ Guides:
   - Replacing a workspace's only Business Owner needs a Secondary Business Owner nominated in the same request, so the workspace has two afterwards. The new Primary approves first, then the Secondary, and both join together.
   - A template with governance approval shows "Awaiting Governance Approval" after both owners have approved.
 - **To be written once built (design proposed, `docs/design/customer-branding-email-templates-terms.md`):**
-  - **Service Administrator Guide:** Customer Branding (logo, company name, brand colour, email header and footer); Email Templates: every applicable template is available with its default; select one to customise its subject and body (dynamic fields, preview, test send, restore default); Terms of Use: exactly two templates, **Workspace Terms of Use** and **Guest User Terms of Use**, each edited with HTML formatting and hyperlinks (only https and mailto links; other HTML is removed), previewed, published with a reason and versioned. There are no separate terms per classification or workspace template: link to the intranet for classification requirements and company policies. Acceptance records: how long they are kept is still to be decided (revised 20 Dec 2026).
+  - **Service Administrator Guide:** (Customer Branding and Email Templates: now built, see the entry above.) Terms of Use: exactly two templates, **Workspace Terms of Use** and **Guest User Terms of Use**, each edited with HTML formatting and hyperlinks (only https and mailto links; other HTML is removed), previewed, published with a reason and versioned. There are no separate terms per classification or workspace template: link to the intranet for classification requirements and company policies. Acceptance records: how long they are kept is still to be decided (revised 20 Dec 2026).
   - **User Guide:** accepting the Workspace Terms of Use as part of a Business Owner approval; accepting the Guest User Terms of Use as a Guest Sponsor, which cover the sponsor's responsibilities for the whole guest lifecycle, including reviewing the requirements before renewing a guest. Where the sponsor accepts is still to be confirmed.
-  - The email footer "Sent by Polaris Workspace Governance" is to be replaced with RENORYS branding.
 
 ## 2026-12-20 · Sequential nominee approval, approval stage display, override presentation
 

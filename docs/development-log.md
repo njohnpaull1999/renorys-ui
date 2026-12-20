@@ -279,6 +279,48 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Customer Branding and Email Templates built (phases 1–2); override and Terms of Use decided; Exchange Mail.Send scoping confirmed
+
+- **What changed:**
+  - **Customer Branding:**
+    - `app/services/branding_service.py` stores one record (`branding`/`tenant`, records store, no migration) holding the company name, a PNG or JPEG logo (≤256 KB, ≤600×200 px, size read from the file header, SVG refused), a brand colour (WCAG AA ≥4.5:1 against white), header and footer text, and a support contact (email or https).
+    - The record carries the tenant ID; a record from another tenant is ignored.
+    - Only an explicit Service Administrator can change it. Changes and refusals go to the administration audit with previous and new values, never the logo bytes.
+  - **Email Templates:**
+    - `app/services/email_template_service.py` offers every customer-facing `NotificationKind` (all except licence and subscription notices) with a code default (`{{notification.title}}` / `<p>{{notification.message}}</p>`).
+    - A customised template is a record per kind, and "Restore default" deletes it.
+    - Unknown fields are refused. Values are escaped, then the body is cleaned again.
+    - Preview uses sample values. A test email goes to the caller's own mailbox only (5 an hour), only when email is on, and is audited.
+  - **Formatted text:** `app/domain/rich_text.py` is an allow-list HTML cleaner (`p br h2 h3 strong b em i u ul ol li a`; links `https:`, `mailto:` or a `{{field}}` only). The output is rebuilt from parsed tokens, and the module also produces a plain-text version. The Terms of Use will reuse it.
+  - **Branded email:**
+    - `app/domain/email_render.py` builds a table-based HTML email: brand-colour header with the logo (inline `cid:` attachment), the body, an "Open in RENORYS" button, then a footer with the footer text, support contact and "Sent by RENORYS on behalf of {company}".
+    - `notification_service._email` now sends this for every notification, using the template.
+    - `GraphMailer` sends the rendered HTML and the inline attachment, still with `saveToSentItems: false`.
+    - The legacy wrapper footer "Sent by Polaris Workspace Governance." became "Sent by RENORYS." It is used only by commercial notices.
+  - **API:** `GET/PUT/DELETE /administration/branding`; `GET /administration/email-templates`; `GET/PUT/DELETE /administration/email-templates/{kind}`; `POST …/{kind}/preview`; `POST …/{kind}/test`. All are for Service Administrators.
+  - **UI:**
+    - Administration → Customer Branding and Email Templates (both themes; Service Administrators only), built to the approved designs.
+    - A reusable `RichTextEditor` provides text style, bold, italic, underline, lists, insert/remove link with an https/mailto check, and insert field.
+    - The preview is shown in a sandboxed iframe.
+- **Why:** the product owner asked for branding, email templates and email notification to be complete before consolidated UAT.
+- **Alternatives rejected:**
+  - Per-request fields (`requester.name`, `stage`, `waiting_for`, `due_date`): the notifications table has fixed columns, and migrations are not allowed. Storing the context elsewhere would touch every notification producer. These stay for later approval; `{{notification.message}}` already carries those details.
+  - A MIME `sendMail` with a plain-text part: it would save copies to the shared mailbox's Sent Items and change existing behaviour. Exchange produces the text part instead.
+  - A third-party sanitiser: a small allow-list rebuild avoids a new dependency.
+  - Rejecting `{{link}}`-less templates: every email ends with the button, so it isn't needed.
+- **Decisions recorded:**
+  - A Service Administrator's override is permitted where the nominee has not accepted the Terms of Use. It is recorded in the existing administrative audit log with the administrator, justification, comments and "Terms of Use not accepted by the nominated individual"; acceptance is never recorded on their behalf. This is for the Terms build.
+  - Branding scope taken from the approved designs: logo, one colour, header and footer text.
+- **Exchange investigation (read-only):**
+  - Mail.Send (application) is restricted by an application access policy to the group "RENORYS Mail Senders". Its only member is `renorys-notifications`.
+  - `Test-ApplicationAccessPolicy`: the notification mailbox is Granted; an administrator mailbox is Denied.
+  - UAT has no `NOTIFICATION_SENDER` and no pending email backlog.
+  - UAT steps are in section 11 of the design document.
+- **Follow-ups:**
+  - Approval to set `NOTIFICATION_SENDER` in UAT.
+  - The remaining Terms of Use decisions.
+  - Deploying these phases to UAT.
+
 ### 2026-12-20 · UI designs for branding, email templates and Terms of Use approved (visual designs only)
 
 - **What changed:** the design document records the product owner's approval of the six UI designs. It also records that every applicable email template is available by default, and that Service Administrators select and customise individual templates. The two Terms of Use templates (Workspace, Guest User) are retained. No code changed.
@@ -8665,6 +8707,41 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Exchange Mail.Send investigation; Customer Branding and Email Templates built; override decision recorded (UAT only)
+
+**Prompt:** product owner, verbatim excerpts:
+- complete email notification, Customer Branding, Email Templates and Terms of Use before consolidated UAT;
+- do the read-only Exchange mail-sending permission investigation first and provide the UAT email configuration steps;
+- resolve the remaining business rules before implementing Terms of Use;
+- test after each phase;
+- preserve UAT data;
+- production untouched.
+
+Also: Service Administrator override is permitted where the nominee has not accepted the Terms of Use, recorded in the existing audit log; acceptance is never recorded on their behalf.
+
+**Read-only checks (no changes):**
+- Entra: listed the app role assignments of the API service principal by display name.
+- Exchange Online: connected with the existing Azure CLI sign-in (no new consent, no MFA bypass) and ran only read cmdlets:
+  - `Get-ApplicationAccessPolicy`, `Get-ServicePrincipal`, `Get-ManagementRoleAssignment`, `Get-ManagementScope`;
+  - `Get-Mailbox` (shared mailboxes), `Get-DistributionGroup`, `Get-DistributionGroupMember`;
+  - `Test-ApplicationAccessPolicy` (twice).
+- UAT API: listed setting names, and read the values of two non-secret commercial notification settings.
+- UAT API: ran one read-only exec script counting notifications waiting for email (0).
+
+**Code:**
+- Backend: new `rich_text`, `email_render`, `branding_service` and `email_template_service`; administration routes; mailer and notification service changes; new backend tests.
+- Front end: Customer Branding and Email Templates pages, rich-text editor, navigation and gating; new E2E spec `branding-email-templates.spec.ts`.
+- Docs: design document (status, override decision, as-built fields, section 11), documentation backlog, this log.
+
+**Tests:**
+- Backend: full suite 1541 passed, 36 skipped (with the 11 new tests).
+- `tsc`: clean.
+- E2E: new spec 4 passed; regression set results in the report.
+
+**Local only:** restarted the local API; the local E2E database now has Tom Beckett as a Service Administrator, appointed by the spec.
+
+**Not done:** nothing deployed yet, no Azure or Microsoft 365 change, no email enabled, production untouched.
+
 ### 2026-12-20 · UI design approval recorded (docs only)
 
 **Prompt:** the product owner approved the six UI designs; all applicable email templates are available by default and customisable one at a time; the two Terms of Use templates are retained; business rules and sequencing stay separate.
