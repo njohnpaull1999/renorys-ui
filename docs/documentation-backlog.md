@@ -9,6 +9,23 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-20 · Nominee approval (supersedes the "independent approval" items below)
+
+- **User Guide (requesters, Business Owners, sponsors):**
+  - When you ask for a workspace, a guest, a Business Owner addition or replacement, or a change of a guest's sponsors, you are proposed as the Primary Business Owner or Primary sponsor. You may nominate someone else. The Primary and the Secondary must be two different people.
+  - Both nominated people approve their nomination, in either order: you too, if you are one of them. Nothing takes effect until both have approved. Either of them may reject, with a reason.
+  - Each nominee finds the request under My Tasks → Approvals and is notified in RENORYS. Email follows where the organisation has configured a sender.
+  - My Requests shows who is still to approve. The requester can cancel while the request waits.
+  - A change of a guest's sponsors no longer happens at once: it waits for both nominated sponsors, and the guest's page shows the pending change.
+  - For a Business Owner addition, the two who approve are the person nominated and the Primary Business Owner. For a replacement, they are the successor and the remaining owner of the pair; the owner being replaced does not approve.
+- **Workspace Administrator Guide:**
+  - Workspace Approvers and Workspaces Administrators are not asked to approve nominations.
+  - Administrator exceptions remain only for removing a Business Owner, or transferring the Primary role, when no uninvolved owner or delegated approver can decide.
+- **Service Administrator Guide:**
+  - A Service Administrator can approve any waiting request by override from All Requests, with a justification of at least 20 characters, where Override Approval is switched on. This covers workspace creation, guest creation, ownership changes, guest sponsor changes and workspace access requests.
+  - Each override is audited ("approved by override …") and shown as "Approved by Override" in the request's stages.
+  - Requests that were waiting under the earlier rules were moved onto nominee approval with their history kept (event "Approval rules updated"; the earlier stages are kept in the record).
+
 ## 2026-12-20 · Policy governance, remediation and administration (UAT decisions)
 
 ### Service Administrator Guide
@@ -114,9 +131,9 @@ Guides:
 - **User Guide:**
   - Opening a workspace from My Tasks → Access Reviews lists only the workspaces in that review list. "Show all workspaces" returns to the full list.
   - An ownership change request shows who can approve it.
-  - The person nominated never approves their own appointment.
+  - (Superseded 20 Dec: the person nominated approves their own nomination; see "Nominee approval".)
   - The My Requests counter counts every open request on the My Requests page, in all modules.
-- **Workspace Administrator Guide:** in a workspace with one Business Owner, an ownership change goes to a delegated Workspace Approver for the division. When there is none, it goes to a Workspaces administrator as an audited exception, with a business justification.
+- **Workspace Administrator Guide:** (superseded 20 Dec for additions and replacements, which the two nominees approve; see "Nominee approval".) An owner removal or a transfer of the Primary role that no uninvolved owner can decide goes to a delegated Workspace Approver for the division. When there is none, it goes to a Workspaces administrator as an audited exception, with a business justification.
 - **Service Administrator Guide:**
   - A request that no one independent could approve is refused when it is raised, and the requester is told why.
   - To prevent this, assign at least one Workspace Approver for each division (Administration → Users & Access), or a second Workspaces administrator whose scope reaches the division.
@@ -136,4 +153,4 @@ Guides:
 - **Service Administrator Guide:**
   - Neither action is available for a guest whose account exists in Entra ID. Such guests are disabled or renewed through the lifecycle instead.
   - The audit log shows "was given the invitation link of" and "deleted the record of a guest never created in Entra ID".
-- **Workspace Administrator Guide:** an ownership change in a workspace with one Business Owner waits for an administrator exception, decided by a Workspaces Administrator other than the requester or the nominee. It appears under My Tasks → Approvals. Override Approval does not apply to ownership changes.
+- **Workspace Administrator Guide:** (superseded 20 Dec; see "Nominee approval".) A Business Owner addition in a single-owner workspace is approved by the owner and the nominee. Override Approval now applies to ownership changes.

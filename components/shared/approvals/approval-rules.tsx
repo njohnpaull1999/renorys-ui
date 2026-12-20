@@ -51,7 +51,7 @@ export function OutstandingApprovals({ items, testId = 'outstanding-approvals' }
       <ul className="mt-1 flex flex-col gap-0.5">
         {items.map((o, i) => (
           <li key={`${o.label}-${i}`} className="text-foreground">
-            {o.label}: one of {o.who.map((w) => (w.includes('@') ? shortUpn(w) : w)).join(' or ')}
+            {o.label}: {o.who.length > 1 ? 'one of ' : ''}{o.who.map((w) => (w.includes('@') ? shortUpn(w) : w)).join(' or ')}
             {o.requesterApproved && (
               <span className="text-muted-foreground"> · the requester’s own approval is recorded and isn’t enough on its own</span>
             )}
@@ -64,10 +64,11 @@ export function OutstandingApprovals({ items, testId = 'outstanding-approvals' }
 
 /** The rule in one sentence, for explanatory text on both request types. */
 export function independentApprovalText(nominees: 'sponsors' | 'Business Owners'): string {
+  const one = nominees === 'sponsors' ? 'sponsor' : 'Business Owner'
   return (
-    `One of the nominated ${nominees} other than the requester must approve before anything is created; one such approval is enough. ` +
-    `A requester who is a nominated ${nominees === 'sponsors' ? 'sponsor' : 'Business Owner'} may record their own approval, ` +
-    'which is kept in the history but never completes the approval on its own.'
+    `Both nominated ${nominees} (the Primary and the Secondary, two different people) approve their nomination before it takes effect, ` +
+    `in either order. A requester who is a nominated ${one} approves as that ${one}. Nobody else is asked; a Service Administrator ` +
+    'may approve by override with a justification, which is audited.'
   )
 }
 

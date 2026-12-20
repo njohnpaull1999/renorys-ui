@@ -59,8 +59,13 @@ const wrap = 'break-words [overflow-wrap:anywhere]'
 function waitingText(r: WorkspaceChange): string {
   if (r.status === 'Awaiting Approval') {
     const stage = r.stages.find((s) => !s.decision)
-    const head = stage ? `Waiting for: ${stage.label}` : 'Waiting for a decision'
     const w = r.waitingOn
+    if (r.nominated && r.stages.every((s) => s.key === 'nominee')) {
+      // Both Business Owners the change results in approve it, in either order.
+      const left = r.stages.filter((s) => !s.decision).map((s) => shortUpn(s.approver ?? ''))
+      return `Both nominated Business Owners approve before the change is made. Still to approve: ${left.join(' and ')}`
+    }
+    const head = stage ? `Waiting for: ${stage.label}` : 'Waiting for a decision'
     if (!w) return head
     if (w.none) return `${head}. No one who may decide it is assigned: ask a Service Administrator to assign a Workspace Approver.`
     const who = [...w.people.map(shortUpn), ...w.groups.map((g) => `members of ${g}`)]
@@ -437,7 +442,7 @@ export function ChangeCard({ item, onDone, compact = false }: { item: WorkspaceC
         <ol className="flex flex-col gap-0.5 text-xs text-muted-foreground" aria-label="Approval stages">
           {item.stages.map((s, i) => (
             <li key={`${s.key}-${i}`}>
-              {s.label}: {s.decision ? `${s.decision} by ${shortUpn(s.decidedBy ?? '')}` : 'waiting'}
+              {s.label}: {s.decision ? `${s.decision} by ${shortUpn(s.decidedBy ?? '')}` : s.key === 'nominee' && s.approver ? `waiting on ${shortUpn(s.approver)}` : 'waiting'}
             </li>
           ))}
         </ol>

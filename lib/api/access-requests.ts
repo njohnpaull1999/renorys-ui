@@ -155,6 +155,10 @@ export const approveAccess = (id: string, optionId?: string | null, comment?: st
     body: { optionId: optionId ?? null, comment: comment ?? null },
   })
 
+/** Approve by override (a Service Administrator, where the setting allows it); justification required. */
+export const overrideAccess = (id: string, justification: string) =>
+  request<AccessRequest>(`${one(id)}/override`, { method: 'POST', body: { justification } })
+
 export const rejectAccess = (id: string, reason: string) =>
   request<AccessRequest>(`${one(id)}/reject`, { method: 'POST', body: { text: reason } })
 

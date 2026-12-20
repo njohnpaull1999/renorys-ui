@@ -100,6 +100,11 @@ test.describe.serial('All Requests and guest request visibility', () => {
       headers: headers(JAMES), data: { comment: 'Approved for the All Requests end-to-end check.', exclude: [] },
     })
     expect(ok.status(), await ok.text()).toBe(200)
+    expect(((await ok.json()) as { status: string }).status).toBe('Awaiting Approval') // both sponsors approve
+    const second = await request.post(`${API}/api/v1/guest-requests/${rid}/approve`, {
+      headers: headers(PRIYA), data: { comment: 'Second sponsor accepts the sponsorship.', exclude: [] },
+    })
+    expect(second.status(), await second.text()).toBe(200)
     const mine = await request.get(`${API}/api/v1/me/requests`, { headers: headers(ELEANOR) })
     const row = ((await mine.json()) as { items: { id: string; open: boolean; detail: string }[] }).items.find((i) => i.id === rid)
     expect(row?.open).toBe(true)

@@ -31,7 +31,18 @@ import { Figure, GovernancePage, LoadingRows, RefreshButton, errorText, formatWh
 import { selectClass } from '@/components/shared/lifecycle/common'
 import { OVERRIDE_LABEL, OutstandingApprovals, OverrideApproval } from '@/components/shared/approvals/approval-rules'
 import { overrideRequest } from '@/lib/api/client'
-import { overrideGuestRequest } from '@/lib/api/lifecycle'
+import { overrideGuestRequest, overrideSponsorChange } from '@/lib/api/lifecycle'
+import { overrideAccess } from '@/lib/api/access-requests'
+import { overrideWorkspaceChange } from '@/lib/api/renspace'
+
+/** Approve by override, for each kind of request that waits for approval. */
+const OVERRIDE: Record<string, (id: string, justification: string) => Promise<unknown>> = {
+  workspace: overrideRequest,
+  'guest-request': overrideGuestRequest,
+  change: overrideWorkspaceChange,
+  access: overrideAccess,
+  'sponsor-change': overrideSponsorChange,
+}
 
 type State = 'all' | 'open' | 'closed'
 
@@ -319,13 +330,11 @@ function RequestDialog({
             {detail && (
               <div className="flex flex-col gap-4">
                 <OutstandingApprovals items={detail.outstanding} testId="request-outstanding" />
-                {detail.canOverride && (row.family === 'workspace' || row.family === 'guest-request') && (
+                {detail.canOverride && OVERRIDE[row.family] && (
                   <div className="flex justify-end">
                     <OverrideApproval
                       name={row.reference}
-                      onOverride={(text) =>
-                        row.family === 'workspace' ? overrideRequest(row.id, text) : overrideGuestRequest(row.id, text)
-                      }
+                      onOverride={(text) => OVERRIDE[row.family](row.id, text)}
                       onDone={() => {
                         setVersion((v) => v + 1)
                         onChanged?.()

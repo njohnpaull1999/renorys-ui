@@ -279,6 +279,43 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Nominee approval: both nominated Business Owners or sponsors approve, the requester included
+
+**Why.** The product owner said the independent-approval implementation did not reflect their requirement. Independent approval means a second, distinct individual: the nominated Secondary (or the other of the two nominees). It does not mean an unrelated Workspace Approver or Workspace Administrator. A requester who is a nominee approves as that nominee. They also asked that a Service Administrator can always approve by override with an audited justification.
+
+- **The rule (`domain/approval.py`):**
+  - A new `nominee` stage, one per distinct nominee: `build_nominees`.
+  - Nominee stages wait together, decided in either order (`ApprovalState.waiting`, `stage_for`).
+  - The request completes only when every nominee has approved, and either nominee may reject.
+  - The requester is allowed on their own nominee stage, matched by UPN or by the object id from their token.
+  - Nobody else decides a nominee stage: not delegates, not administrators.
+- **Workspace creation (`workspace_service`):** the Primary and Secondary Business Owners named in the request approve. The extra "governance" stage for sensitive templates is gone, because it asked an unrelated approver. A legacy request saved without owners keeps its earlier routing, so it is not left with nobody to approve it.
+- **Guest creation (`guest_lifecycle_service`):** one stage per distinct sponsor of the request's guests. The "record my own approval" path is no longer used for these requests.
+- **Business Owner addition or replacement (`workspace_change_service`):**
+  - The two Business Owners the change results in approve it: the nominee, and the other of the Primary/Secondary pair (for an addition, the Primary). The requester is included when they are one of the two.
+  - The owner being replaced, and other owners, do not decide it.
+  - A sole owner replacing themselves leaves one resulting owner, so only the successor approves.
+- **Guest sponsor change (new):**
+  - The change is a request (`guest-sponsor-change`) instead of an immediate edit. Both nominated sponsors approve it, and the sponsors change only then.
+  - Routes: `/guest-sponsor-changes/…` for approve, reject, override and cancel.
+  - It appears on the guest's page, under My Tasks (Approvals and My Requests) and in All Requests.
+- **Administrator exceptions:** kept only for owner removal and for transfer of the Primary role, when no uninvolved owner or delegated approver can decide. They are never used for additions and replacements.
+- **Service Administrator override:**
+  - Extended from workspace and guest creation to every ownership change, sponsor changes and workspace access requests.
+  - The rules are unchanged: the setting, the Service Administrator role, a justification of at least 20 characters, audited.
+  - The override is offered from All Requests.
+- **Existing requests keep their history:**
+  - A waiting request under the earlier rules is moved onto nominee stages when next read (`renominate`). The earlier stages are kept in `approval.superseded`, and any approval a nominee already gave is carried over.
+  - For ownership changes, `workspace_change_service.reroute` does the same explicitly, records "Approval rules updated" and asks the nominees.
+- **Rejected:**
+  - keeping "one other approval is enough" (not the requirement);
+  - asking an administrator when an owner has no second owner (not genuine exceptional circumstances; the nominee is the second person);
+  - a new role for John Smith (Workspaces User already carries approval);
+  - recreating the NonRenSpaceTeams request (history would be lost).
+- **Follow-ups:**
+  - Email cannot be verified in UAT, because no sender is configured by design. In-app notifications are created.
+  - The owner-removal and transfer exception paths are unchanged.
+
 ### 2026-12-20 · Guest invitation link (inviteRedeemUrl) and deleting never-created guest records
 
 **Why.** The UAT resend at 15:30 was accepted, but the email still did not arrive. The product owner asked for an authorised "Copy invitation link", protected and audited, as an alternative to the email. They also asked to confirm and implement manual deletion of unprovisioned guest records, with the audit history kept. The test Gmail guest must not be deleted, because its Entra account exists.
@@ -8528,6 +8565,47 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Nominee approval for Business Owners and sponsors; NonRenSpaceTeams request moved onto it (UAT only)
+
+**Prompt:**
+- Correct the Business Owner and guest sponsor approval workflow, the same way for workspace creation, Business Owner additions and replacements, guest creation, and guest sponsor additions and replacements:
+  - the requester defaults to Primary and may nominate another person;
+  - the Primary and Secondary are distinct, and both approve;
+  - a requester who is a nominee approves;
+  - the request completes only when both have approved.
+- Remove the requester and nominee exclusions. Do not require an unrelated Workspace Approver or Workspace Administrator, and keep administrator exceptions only for genuine exceptional circumstances.
+- Fix the pending NonRenSpaceTeams request without losing its history: Cloud Aventa approves as Primary, John Smith receives the request and approves, Nithish is not involved.
+- A Service Administrator can approve any request by override, with an audited reason. Keep the UAT Override Approval behaviour.
+- Update the development log, the acceptance tests and the documentation backlog. UAT only; no production change.
+- (A second message restated the same requirement.)
+
+- **Read-only check in UAT** (a script in the UAT API container, revision `--0000043`):
+  - Awaiting approval: one ownership change, `chg-fde548996cab` (owner-add John Smith on NonRenSpaceTeams; requester Cloud Aventa, the sole owner; stage "Administrator exception"). There were no waiting workspace, guest or sponsor-change requests.
+  - John Smith holds Workspaces User (scope: own): the Workspaces module, and approval of ownership requests. No role change is needed.
+  - Nothing was written by this check.
+- **Code:**
+  - `domain/approval.py` (nominee stages, renominate);
+  - `workspace_service.py`;
+  - `workspace_change_service.py` (nominee routing, `override` for every change, `reroute`);
+  - `guest_lifecycle_service.py` (sponsor-change request workflow);
+  - `access_request_service.py` (`override`);
+  - `all_requests_service.py` (sponsor changes, override for every family, nominee stage summary);
+  - `my_work_service.py` (sponsor changes in My Tasks);
+  - routes (`guests.py`, `workspace_changes.py`, `access_requests.py`) and `operation_permissions.py`;
+  - web: new `sponsor-change-card.tsx`; the guest page, Approvals, My Tasks details, All Requests override, ownership waiting text and approval rule texts; `lib/api`.
+- **Tests:**
+  - The tests encoding the old rule were rewritten, and new tests cover:
+    - both nominees in either order;
+    - the requester as nominee;
+    - completion only after both;
+    - outsiders and administrators refused;
+    - an existing request moved with its history;
+    - override with a justification for ownership changes, sponsor changes and access requests;
+    - sponsor-change tasks in My Tasks and All Requests.
+  - Full API suite: 1528 passed, 36 skipped. `tsc` clean.
+  - E2E: approval-rules (5, including a new sponsor-change acceptance test), all-requests, renspace-governed-changes, workspace-governance, guest-lifecycle, my-requests, guest-users-access and guest-invitation-link all passed locally.
+- **Email** could not be verified: UAT has no sender configured (by design), so the in-app notifications are the evidence.
+
 ### 2026-12-20 · Invitation link, never-created guest deletion; NonRenSpaceTeams approver confirmed (UAT only)
 
 **Prompt:**

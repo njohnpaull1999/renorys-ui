@@ -4,9 +4,9 @@
  * A guest creation request, opened from My Tasks (both themes): its guests with their sponsors and
  * outcome, the approval stages, and what this person may do. A sponsor or guest approver approves
  * all of it or leaves some guests out, or rejects it; an administrator exception needs a written
- * justification; the requester can cancel while it waits. A requester who is a nominated sponsor may
- * record their own approval, which never completes it: another nominated sponsor must approve. A
- * Service Administrator may approve by override where the setting allows it (justification required).
+ * justification; the requester can cancel while it waits. Both nominated sponsors approve, the
+ * requester too when they are one of them. A Service Administrator may approve by override where the
+ * setting allows it (justification required).
  */
 
 import { useEffect, useState } from 'react'

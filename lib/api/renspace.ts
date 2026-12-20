@@ -335,7 +335,7 @@ export interface WorkspaceChange {
   /** It was approved as an administrator exception. */
   exception: boolean
   minExceptionJustification: number
-  stages: { key: string; label: string; decision: string | null; decidedBy: string | null; waitingOn?: string | null }[]
+  stages: { key: string; label: string; approver?: string | null; decision: string | null; decidedBy: string | null; waitingOn?: string | null }[]
   events: { at: string; actor: string; action: string; detail: string }[]
   createdAt: string
   updatedAt: string
@@ -348,6 +348,10 @@ export interface WorkspaceChange {
   /** Who may decide the stage now waiting: named people, groups whose members may, and `none` when
    *  nobody but the people involved could (the request is then refused when asked). */
   waitingOn?: { stage: string; people: string[]; groups: string[]; none: boolean } | null
+  /** A Business Owner addition or replacement: both nominated owners approve it. */
+  nominated?: boolean
+  /** Set when a Service Administrator approved it by override. */
+  override?: { by: string; at: string; justification: string } | null
 }
 
 const changesUrl = (workspaceId: string) => v1(`/workspaces/${encodeURIComponent(workspaceId)}/changes`)
@@ -382,6 +386,10 @@ export const approveWorkspaceChange = (id: string, comment?: string) =>
 
 export const rejectWorkspaceChange = (id: string, text: string) =>
   request<WorkspaceChange>(`${changeUrl(id)}/reject`, { method: 'POST', body: { text } })
+
+/** Approve by override (a Service Administrator, where the setting allows it); justification required. */
+export const overrideWorkspaceChange = (id: string, justification: string) =>
+  request<WorkspaceChange>(`${changeUrl(id)}/override`, { method: 'POST', body: { justification } })
 
 export const cancelWorkspaceChange = (id: string) =>
   request<WorkspaceChange>(`${changeUrl(id)}/cancel`, { method: 'POST' })

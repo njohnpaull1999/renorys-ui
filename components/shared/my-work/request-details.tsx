@@ -31,6 +31,7 @@ import { ChangeCard } from '@/components/shared/renspace/workspace-changes'
 import { FailedRequestCard } from '@/components/shared/workspace/failed-requests'
 import { RequestHistory, approverText } from '@/components/shared/access/find-access'
 import { GuestRequestCard } from '@/components/shared/lifecycle/guest-request-card'
+import { SponsorChangeCard } from '@/components/shared/lifecycle/sponsor-change-card'
 
 const wrap = 'break-words [overflow-wrap:anywhere]'
 
@@ -59,6 +60,7 @@ type Loaded =
   | { family: 'access'; record: AccessRequest }
   | { family: 'workspace'; record: ProvisioningRequest; approval: Approval | null }
   | { family: 'guest-request'; id: string }
+  | { family: 'sponsor-change'; id: string }
   | { family: 'none' }
 
 async function load(item: WorkItem, decide: boolean, signal: AbortSignal): Promise<Loaded> {
@@ -78,6 +80,8 @@ async function load(item: WorkItem, decide: boolean, signal: AbortSignal): Promi
     case 'guest-request':
       // The card reads the request itself (it needs the decision state, not only the row).
       return { family: 'guest-request', id: item.id }
+    case 'sponsor-change':
+      return { family: 'sponsor-change', id: item.id }
     case 'workspace': {
       const [record, approvals] = await Promise.all([getRequest(item.id, signal), getApprovals(signal).catch(() => null)])
       const approval = [...(approvals?.pending ?? []), ...(approvals?.recent ?? [])].find((a) => a.id === item.id) ?? null
@@ -197,7 +201,7 @@ export function RequestDetails({
             </DialogHeader>
             <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-3" aria-label="Request summary">
               <Fact label="Request type">{item.type}</Fact>
-              <Fact label={item.family === 'guest-request' ? 'Guests' : 'Workspace'}>{item.title || '—'}</Fact>
+              <Fact label={item.family === 'guest-request' || item.family === 'sponsor-change' ? 'Guest' + (item.family === 'guest-request' ? 's' : '') : 'Workspace'}>{item.title || '—'}</Fact>
               <Fact label="Requester">{shortUpn(item.requester)}</Fact>
               <Fact label="Submitted">{formatWhen(item.createdAt)}</Fact>
               <Fact label="Status">
@@ -215,6 +219,7 @@ export function RequestDetails({
             {loaded?.family === 'change' && <ChangeCard item={loaded.record} onDone={changed} />}
             {loaded?.family === 'access' && <AccessRequestBody record={loaded.record} />}
             {loaded?.family === 'guest-request' && <GuestRequestCard id={loaded.id} onDone={changed} />}
+            {loaded?.family === 'sponsor-change' && <SponsorChangeCard id={loaded.id} onDone={changed} />}
             {loaded?.family === 'workspace' && (
               <WorkspaceRequestBody record={loaded.record} approval={loaded.approval} onDone={changed} />
             )}

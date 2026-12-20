@@ -179,6 +179,38 @@ export interface GovernedGuest {
   isSponsor?: boolean
   workspaces?: GuestWorkspace[]
   pendingActions: string[]
+  /** A change of sponsors waiting for both nominated sponsors (or done by override); only on the guest's own page. */
+  sponsorChange?: SponsorChange | null
+}
+
+/** A change of a guest's sponsors: both nominated sponsors approve it, the requester too when nominated. */
+export interface SponsorChange {
+  id: string
+  type: string
+  family: 'sponsor-change'
+  guestId: string
+  guestEmail: string
+  guestName: string
+  requester: string
+  previous: string[]
+  primary: string
+  secondary: string
+  reason: string
+  status: string
+  stages: ApprovalStageView[]
+  outstanding: { label: string; who: string[]; requesterApproved: boolean }[]
+  waitingOn: string[]
+  events: { at: string; actor: string; action: string; detail?: string }[]
+  override?: { by: string; at: string; justification: string } | null
+  createdAt: string
+  updatedAt: string
+  isOwnRequest: boolean
+  canDecide: boolean
+  cannotDecideReason: string | null
+  canCancel: boolean
+  open: boolean
+  canOverride?: boolean
+  overrideReason?: string | null
 }
 
 export interface GuestInventory {
@@ -213,6 +245,32 @@ export const changeGuestSponsors = (id: string, primary: string, secondary: stri
     method: 'POST',
     body: { primary, secondary: secondary || null, reason },
   })
+
+/** Sponsor changes waiting on this person's own nomination. */
+export const getSponsorChangeApprovals = (signal?: AbortSignal) =>
+  request<{ items: SponsorChange[] }>(v1('/guest-sponsor-changes/approvals'), { signal })
+
+export const getSponsorChange = (id: string, signal?: AbortSignal) =>
+  request<SponsorChange>(v1(`/guest-sponsor-changes/${encodeURIComponent(id)}`), { signal })
+
+export const approveSponsorChange = (id: string, comment?: string) =>
+  request<SponsorChange>(v1(`/guest-sponsor-changes/${encodeURIComponent(id)}/approve`), {
+    method: 'POST',
+    body: { comment: comment || null },
+  })
+
+export const rejectSponsorChange = (id: string, text: string) =>
+  request<SponsorChange>(v1(`/guest-sponsor-changes/${encodeURIComponent(id)}/reject`), { method: 'POST', body: { text } })
+
+/** Approve by override (a Service Administrator, where the setting allows it); justification required. */
+export const overrideSponsorChange = (id: string, justification: string) =>
+  request<SponsorChange>(v1(`/guest-sponsor-changes/${encodeURIComponent(id)}/override`), {
+    method: 'POST',
+    body: { justification },
+  })
+
+export const cancelSponsorChange = (id: string) =>
+  request<SponsorChange>(v1(`/guest-sponsor-changes/${encodeURIComponent(id)}/cancel`), { method: 'POST' })
 
 export const inviteGuest = (id: string) =>
   request<{ status: string; result: string; guest: GovernedGuest }>(v1(`/guests/${encodeURIComponent(id)}/invite`), {

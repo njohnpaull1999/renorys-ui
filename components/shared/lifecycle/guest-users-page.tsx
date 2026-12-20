@@ -9,9 +9,9 @@
  *   sponsors, send the invitation, renew.
  * - Create Guest Users (the request form): one or several guests in one request, on a grid. Shared sponsors fill every row
  *   and a row can name its own. Each row is checked as it is typed (address, domain, duplicates,
- *   existing accounts, sponsors) and the problems are shown on the row. A nominated sponsor other
- *   than the requester approves it (one is enough); a requester who is a sponsor may record their own
- *   approval, which never completes it. A Service Administrator may approve by override where allowed.
+ *   existing accounts, sponsors) and the problems are shown on the row. Both nominated sponsors approve
+ *   it, the requester too when they are one of them. A change of sponsors is a request in the same way.
+ *   A Service Administrator may approve by override where allowed.
  * - Administrators bring existing directory guests under sponsorship.
  *
  * A guest's last sign-in is shown only when it can be read: otherwise it says why.
@@ -42,6 +42,7 @@ import {
   type GuestRequest,
   type GuestRow,
 } from '@/lib/api/lifecycle'
+import { SponsorChangeCard } from '@/components/shared/lifecycle/sponsor-change-card'
 import { lifecycleTarget, openWithTarget, setLifecycleTarget } from '@/lib/lifecycle-target'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -495,6 +496,20 @@ function GuestDetails({
               )}
             </section>
 
+            {guest.sponsorChange && (
+              <section className="flex flex-col gap-1.5 rounded-md border border-warning/40 p-3" aria-label="Sponsor change">
+                <h3 className="text-xs font-medium text-foreground">Sponsor change</h3>
+                <SponsorChangeCard
+                  id={guest.sponsorChange.id}
+                  initial={guest.sponsorChange}
+                  onDone={() => {
+                    onChanged()
+                    getGuest(guest.id).then(setGuest).catch(() => undefined)
+                  }}
+                />
+              </section>
+            )}
+
             {editing && (
               <section className="flex flex-col gap-2 rounded-md border border-border p-3" aria-label="Change sponsors" data-testid="guest-sponsors-form">
                 <SponsorField label="Primary sponsor" value={primary} onChange={setPrimary} />
@@ -511,7 +526,9 @@ function GuestDetails({
                         setGuest({ ...guest, ...g })
                         setEditing(false)
                         setReason('')
-                        setNotice('Sponsors changed. Both sponsors and the previous ones were told.')
+                        setNotice(
+                          'Sponsor change requested. Both nominated sponsors are asked to approve; the sponsors change once both have.',
+                        )
                       })
                     }
                   >
@@ -585,7 +602,7 @@ function GuestDetails({
         <ActionError message={error} />
         <DialogFooter className="flex-wrap">
           {guest && !editing && (
-            <Button variant="outline" onClick={() => setEditing(true)} disabled={busy} data-testid="guest-change-sponsors">
+            <Button variant="outline" onClick={() => setEditing(true)} disabled={busy || !!guest.sponsorChange?.open} data-testid="guest-change-sponsors">
               Change sponsors
             </Button>
           )}

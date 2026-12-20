@@ -15,6 +15,7 @@ const API = process.env.API_URL ?? 'http://localhost:8000'
 const ELEANOR = 'eleanor.vance@cloudaventa.onmicrosoft.com' // primary owner of IT-ServiceOperations-INT
 const TOM = 'tom.beckett@cloudaventa.onmicrosoft.com' // its secondary owner
 const PRIYA = 'priya.nair@cloudaventa.onmicrosoft.com' // no part in it
+const SOFIA = 'sofia.marchetti@cloudaventa.onmicrosoft.com' // the person nominated
 const GOV = 'gov.admin@cloudaventa.onmicrosoft.com' // platform administrator
 const WORKSPACE = 'IT-ServiceOperations-INT'
 const SHOTS = 'test-results/renspace'
@@ -49,7 +50,7 @@ for (const theme of ['modern', 'classic'] as const) {
     test.beforeEach(async ({ request }) => cancelOpen(request))
     test.afterEach(async ({ request }) => cancelOpen(request))
 
-    test('an ownership change is requested, waits for another owner, and is rejected with a reason', async ({ page, request }) => {
+    test('an ownership change is requested, waits for both nominated owners, and is rejected with a reason', async ({ page, request }) => {
       const before = await (await request.get(`${API}/api/v1/workspaces`, { headers: { 'x-polaris-user': ELEANOR } })).json()
       const ownersBefore = (before as { displayName: string; owners?: string[] }[]).find((w) => w.displayName === WORKSPACE)?.owners
 
@@ -76,9 +77,10 @@ for (const theme of ['modern', 'classic'] as const) {
       const card = summary.getByTestId('workspace-change-card').first()
       await expect(card).toHaveAttribute('data-status', 'Awaiting Approval')
       await expect(card).toContainText('Sofia Marchetti becomes a Business Owner')
-      await expect(card.getByTestId('change-waiting')).toContainText('Waiting for: Business Owner approval')
-      // The requester can't approve their own request: no Approve button, only Cancel.
-      await expect(card.getByTestId('approve-change')).toHaveCount(0)
+      await expect(card.getByTestId('change-waiting')).toContainText('Both nominated Business Owners approve')
+      await expect(card.getByTestId('change-waiting')).toContainText('sofia.marchetti')
+      // The requester is the Primary Business Owner, one of the two nominees: they may approve, or cancel.
+      await expect(card.getByTestId('approve-change')).toBeVisible()
       await expect(card.getByRole('button', { name: 'Cancel request' })).toBeVisible()
       await summary.scrollIntoViewIfNeeded()
       await page.screenshot({ path: `${SHOTS}/${theme}-ownership-change-pending.png` })
@@ -92,13 +94,15 @@ for (const theme of ['modern', 'classic'] as const) {
       await expect(page.getByTestId('request-details').getByTestId('workspace-change-card')).toContainText(WORKSPACE)
       await page.keyboard.press('Escape')
 
-      // Someone with no part in it sees nothing to decide.
-      await as(page, PRIYA)
-      await page.goto('/?view=approvals')
-      await expect(page.getByTestId('change-approvals')).toContainText('No ownership or guest request is waiting for you')
+      // Someone with no part in it, and an owner who isn't one of the two nominees, see nothing to decide.
+      for (const outsider of [PRIYA, TOM]) {
+        await as(page, outsider)
+        await page.goto('/?view=approvals')
+        await expect(page.getByTestId('change-approvals')).toContainText('No ownership or guest request is waiting for you')
+      }
 
-      // The other Business Owner decides it.
-      await as(page, TOM)
+      // The nominee decides their nomination.
+      await as(page, SOFIA)
       await page.goto('/?view=approvals')
       const pending = page.getByTestId('change-approvals').getByTestId('workspace-change-card').filter({ hasText: WORKSPACE }).first()
       await expect(pending.getByTestId('approve-change')).toBeVisible()

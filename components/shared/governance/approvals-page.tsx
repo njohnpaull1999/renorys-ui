@@ -14,6 +14,7 @@ import { WorkspaceChangeApprovals } from '@/components/shared/renspace/workspace
 import { useCurrentUser } from '@/hooks/use-current-user'
 import { EnrolmentRequests } from '@/components/shared/renspace/enrolment-requests'
 import { GuestRequestApprovals } from '@/components/shared/lifecycle/guest-request-card'
+import { SponsorChangeApprovals } from '@/components/shared/lifecycle/sponsor-change-card'
 import { useState } from 'react'
 import { Check, ShieldAlert, X } from 'lucide-react'
 
@@ -223,7 +224,7 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
           <TooltipContent>
             {item.canSelfApprove
               ? 'You are a nominated Business Owner: your approval is recorded, and another nominated Business Owner must still approve.'
-              : 'Approve. Once every required approval is in, the workspace is provisioned in Microsoft 365.'}
+              : 'Approve. Once both nominated Business Owners have approved, the workspace is provisioned in Microsoft 365.'}
           </TooltipContent>
         </Tooltip>
       </footer>
@@ -262,8 +263,8 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
 export function ApprovalsPage(_: { navigate: Navigate }) {
   const { data, error, loading, reload } = useLoad(getApprovals)
   // Requests this person raised are on My Requests; here, what others asked for, and their own only
-  // while they, as a nominated Business Owner, can still record their approval.
-  const pending = (data?.pending ?? []).filter((p) => !p.isOwnRequest || p.canSelfApprove)
+  // while they, as a nominated Business Owner, can still approve their nomination.
+  const pending = (data?.pending ?? []).filter((p) => !p.isOwnRequest || p.canDecide || p.canSelfApprove)
   const { user } = useCurrentUser()
   const recent = data?.recent ?? []
   const mine = pending.filter((p) => p.canDecide).length
@@ -304,6 +305,8 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
       <WorkspaceChangeApprovals />
 
       <GuestRequestApprovals onChange={reload} />
+
+      <SponsorChangeApprovals onChange={reload} />
 
       <FailedWorkspaceRequests onChange={reload} exceptBy={user?.upn ?? null} />
 
