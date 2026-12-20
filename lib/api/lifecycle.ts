@@ -155,7 +155,20 @@ export interface GovernedGuest {
   renewalStatus: string
   /** Never a made-up value: null with the reason while sign-in activity can't be read. */
   lastSignIn: string | null
-  lastSignInNote: string
+  /** Why there's no date: sign-in unavailable (never inactivity), or none recorded. */
+  lastSignInNote: string | null
+  /** False: sign-in activity can't be read (permission or licence); never treated as inactivity. */
+  signInAvailable: boolean
+  inactiveDays: number | null
+  /** No sign-in for at least the policy's inactivity threshold. */
+  inactive: boolean
+  inactivityThresholdDays: number
+  /** Set when RENORYS disabled the guest: the sponsors can renew it until `until`. */
+  recovery: { since: string; until: string; reason: string } | null
+  deletedFromEntraAt: string | null
+  /** What the workspace list covers (and doesn't). */
+  workspaceCoverage: string
+  workspaceCount?: number
   renewalOpen: boolean
   snoozedUntil: string | null
   renewals: { at: string; by: string; kept: string[]; removed: string[]; removalAsked: string[]; note: string | null }[]
@@ -221,6 +234,10 @@ export interface GuestRenewal extends GovernedGuest {
   progress: { stage?: string; decisions?: Record<string, 'keep' | 'remove'>; snoozedUntil?: string }
   periodText: string
   nextIfRenewedNow: string
+  recoveryDays: number
+  deadlineAction: 'record' | 'disable'
+  disableEnforced: boolean
+  deleteEnforced: boolean
 }
 
 const guestPath = (id: string, rest = '') => v1(`/guests/${encodeURIComponent(id)}/renewal${rest}`)
@@ -258,6 +275,18 @@ export interface RenewalTask {
   due: string | null
   view: 'workspace-renewal' | 'guest-renewal'
   target: string
+  /** Guest renewals: the facts a sponsor decides on. */
+  lastSignIn?: string | null
+  lastSignInNote?: string | null
+  signInAvailable?: boolean
+  inactiveDays?: number | null
+  inactive?: boolean
+  workspaceCount?: number
+  workspaces?: string[]
+  primarySponsor?: string
+  secondarySponsor?: string
+  invitation?: string | null
+  recoveryUntil?: string | null
 }
 
 export interface OwnerCheck {
@@ -434,10 +463,14 @@ export interface LifecyclePolicy {
     blockedDomains: string[]
     invitations: boolean
     protected: string[]
+    /** Days without a successful sign-in before a guest is disabled (sign-in that can't be read never counts). */
+    inactivityDays: number
+    /** Days a sponsor has to renew a guest RENORYS disabled, before it is deleted. */
+    recoveryDays: number
   }
   guestEscalation: string[]
-  /** Whether locks and disablements are carried out in Microsoft 365 (off: recorded as pending). */
-  enforcement: { workspaceLock: boolean; guestDisable: boolean }
+  /** Whether locks, disablements and deletions are carried out in Microsoft 365 (off: recorded as pending). */
+  enforcement: { workspaceLock: boolean; guestDisable: boolean; guestDelete: boolean }
 }
 
 export interface PolicyHistoryEntry {

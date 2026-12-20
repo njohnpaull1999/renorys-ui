@@ -206,22 +206,23 @@ export const navGroups: NavGroup[] = [
     collapsible: true,
     mark: 'administration',
     items: [
+      // Service administration: central configuration (Service Administrators).
       { id: 'administration', label: 'Overview', icon: LayoutDashboard },
       { id: 'service-management', label: 'Service Management', icon: ToggleRight },
       { id: 'users-access', label: 'Users & Access', icon: UsersRound },
       { id: 'licence-management', label: 'Licensing', icon: CreditCard },
-      { id: 'audit', label: 'Audit', icon: I.audit },
-      // Every request in the services the person administers (read only; decisions stay where they are made).
-      { id: 'all-requests', label: 'All Requests', icon: ListChecks },
-      { id: 'templates', label: 'Templates', icon: I.template, heading: 'Workspaces' },
+      { id: 'templates', label: 'Templates', icon: I.template },
       { id: 'policies', label: 'Policies', icon: I.policy },
-      // Central configuration: Workspaces administrators who manage the taxonomy.
       { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },
+      { id: 'settings', label: 'Settings', icon: I.settings },
+      // Audit: the platform history for Service Administrators, the operational one for Workspaces Administrators.
+      { id: 'audit', label: 'Audit', icon: I.audit },
+      // Workspace administration: operations (Workspaces Administrators).
+      { id: 'all-requests', label: 'All Requests', icon: ListChecks, heading: 'Workspace administration' },
       { id: 'workspace-registration', label: 'Workspace Registration', icon: FolderPlus },
       { id: 'ownership-reconciliation', label: 'Ownership Reconciliation', icon: KeyRound },
       { id: 'workspace-oversight', label: 'Workspace Renewal & Ownership', icon: CalendarClock },
       { id: 'access-governance', label: 'Access Governance', icon: I.accessGovernance },
-      { id: 'settings', label: 'Settings', icon: I.settings },
       { id: 'licensing', label: 'Identity & Roles', icon: KeyRound, heading: 'Advanced' },
       { id: 'ai-platform-admin', label: 'AI & Platform', icon: I.createAgent },
     ],

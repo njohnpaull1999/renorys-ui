@@ -85,7 +85,10 @@ function Picker({
 
 export function AuditPage(_: { navigate: Navigate }) {
   const { data, error, loading, reload } = useLoad((signal) => getAuditLog(1000, signal))
-  const admin = isServiceAdmin(useEntitlements())
+  const entitlements = useEntitlements()
+  const admin = isServiceAdmin(entitlements)
+  // Workspaces Administrators see the operational history only; central configuration stays with Service Administrators.
+  const platform = admin || !!entitlements?.platformAdmin || (entitlements?.permissions ?? []).includes('platform.audit.view')
   const [tab, setTab] = useState('activity')
   const [query, setQuery] = useState('')
   const [actor, setActor] = useState(ANY)
@@ -125,8 +128,12 @@ export function AuditPage(_: { navigate: Navigate }) {
 
   return (
     <GovernancePage
-      title="Audit log"
-      description="Every governed action recorded by RENORYS — who did what, to which workspace, and when. Newest first."
+      title={platform ? 'Audit log' : 'Operational audit log'}
+      description={
+        platform
+          ? 'Every governed action recorded by RENORYS — who did what, to which workspace, and when. Newest first.'
+          : 'Workspace, guest, request and review activity recorded by RENORYS. Central configuration changes (settings, policies, taxonomy, licensing, roles) are shown to Service Administrators only. Newest first.'
+      }
       actions={
         <>
           <RefreshButton onClick={reload} loading={loading} />

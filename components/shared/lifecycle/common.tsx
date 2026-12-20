@@ -189,3 +189,32 @@ export function KeepRemove({
     </div>
   )
 }
+
+/**
+ * Last successful sign-in, days since, and the inactivity highlight. Sign-in that can't be read is
+ * said as such, never shown as inactivity.
+ */
+export function SignInValue({ guest }: {
+  guest: { lastSignIn: string | null; lastSignInNote: string | null; signInAvailable: boolean; inactiveDays: number | null; inactive: boolean; inactivityThresholdDays: number }
+}) {
+  if (!guest.signInAvailable) {
+    return <span className="text-muted-foreground" data-testid="guest-sign-in-unavailable">{guest.lastSignInNote} Not treated as inactivity.</span>
+  }
+  const when = guest.lastSignIn ? day(guest.lastSignIn) : 'No sign-in recorded'
+  const since = guest.inactiveDays === null ? '' : guest.lastSignIn ? ` · ${guest.inactiveDays} days ago` : ` · ${guest.inactiveDays} days since the account was created`
+  return (
+    <span className="flex flex-wrap items-center gap-1.5" data-testid="guest-sign-in">
+      <span>{when}{since}</span>
+      {guest.inactive && (
+        <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive" data-testid="guest-inactive">
+          Inactive: no sign-in in {guest.inactivityThresholdDays} days
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** What a guest's workspace list covers. */
+export function CoverageNote({ text }: { text: string }) {
+  return <p className="text-[11px] text-muted-foreground" data-testid="guest-workspace-coverage">Coverage: {text}</p>
+}

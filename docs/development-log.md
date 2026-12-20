@@ -279,6 +279,44 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Service Administration separated from Workspace Administration; guest inactivity, recovery and deletion
+
+**What (administration):** central configuration is now a Service Administrator's job, enforced in the API and mirrored in the UI.
+- One check, `app_settings_service.may_configure` (platform administrators, or an explicit Service Administrator: `platform.services.manage` through an explicit assignment), now gates Settings, the governance settings read, approval authority, the lifecycle policy (`PUT /lifecycle-policy`), the taxonomy term store, and Override Approval.
+- The module guard (`require_module`) gained a `CENTRAL` marker: central routes check the caller themselves instead of the Workspaces module. `CENTRAL_READS` (policy read and preview, term sets, coverage) are also allowed for Service Administrators.
+- Workspaces Administrators lost Taxonomy, Templates and Policies; they keep registration, ownership reconciliation, renewal and ownership, access governance and All Requests.
+- Audit is split by `admin_scope.audit_scope`: platform administrators, Service Administrators and auditors see everything; Workspaces Administrators see an operational audit with central-configuration events removed (`is_central_event`).
+- Navigation (both themes) groups central configuration first, then a "Workspace administration" heading. `use-entitlements` gates Templates, Policies and Taxonomy as `platform`, and Audit for either audience.
+- A Service Administrator does not inherit Workspaces Administrator access: the two are assigned separately.
+
+**What (guests):**
+- **Sign-in.** It is read on its own (`guest_directory.sign_in`, `$select=signInActivity`). A refusal means "unavailable", which is said in words and never treated as inactivity.
+- **Inactivity.** It counts from the later of the last sign-in and the last renewal, so a sponsor's renewal isn't undone on the next pass.
+- **Policy.** New guest fields `inactivityDays` (120, range 30–730) and `recoveryDays` (30, range 1–180), plus an `enforcement.guestDelete` switch, off by default. The guest deadline action defaults to `disable`; with the switches off this only records "Disable pending".
+- **Tick.**
+  - An inactive or overdue guest is disabled (pending while `guestDisable` is off).
+  - A disablement by RENORYS starts the recovery period and tells the sponsors.
+  - A valid renewal (`_restore`) ends recovery, withdraws pending flags and re-enables the account RENORYS disabled.
+  - When recovery expires, the account is deleted (`guest_directory.delete`: guests only, never protected ones, Entra recycle bin), or the deletion is recorded as pending.
+  - The RENORYS record, sponsors, history and audit are always kept, and a deleted guest can't be renewed.
+- **Notices and tasks.** Renewal notices and guest renewal tasks carry:
+  - last sign-in and days inactive, with an INACTIVE highlight;
+  - the workspace count and list, with an explicit coverage statement (`WORKSPACE_COVERAGE`: registered workspaces through group ownership or membership only, no tenant-wide discovery);
+  - sponsors, invitation status, the deadline and the recovery date.
+- **Scale.** The workspace lookup is now an index built once per pass. The 5,000-guest × 12,000-workspace test hung without it.
+
+**Why:** these are the requested separation of duties and guest lifecycle rules. Destructive steps sit behind the existing pattern: a policy switch (off), then a Graph permission (not granted).
+
+**Alternatives rejected:**
+- A new role or new settings page: the existing Service Administrator and Settings page were reused.
+- Taking sign-in from `$select` on the list call: a 403 there would fail the whole guest read.
+- Treating unknown sign-in as "never signed in".
+- Deleting immediately at the deadline: the 30-day recovery window was required.
+
+**Follow-ups:**
+- Graph permissions needed, not requested: AuditLog.Read.All (plus Entra ID P1/P2) for sign-in, User.EnableDisableAccount.All for disabling, User.ReadWrite.All for deleting.
+- The platform administrator (GOVERNANCE_ADMINS) still holds both roles as the provider's break-glass account.
+
 ### 2026-12-20 · Guest and Workspace Creation: independent approval, requester's own approval, Override Approval
 
 **What:** one rule for both request types, in the shared approval engine (`app/domain/approval.py`):
@@ -8377,6 +8415,23 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-20 · Service and Workspace Administration split; guest inactivity, recovery and deletion (UAT only)
+
+- Backend (uncommitted at the start of this entry):
+  - `app_settings_service.may_configure`, `admin_scope.py` (new), `operation_permissions.py` (`CENTRAL`, `CENTRAL_READS`);
+  - `routes/entitlements.py`, `routes/governance.py` (settings, audit split), `routes/taxonomy.py`;
+  - `lifecycle_policy_service.py` (new fields and switch, guest action default `disable`), `approval_authority.py`, `approval_override_service.py`;
+  - `providers/guest_directory.py` (`sign_in`, `delete`, `DeletePermissionMissing`), `guest_lifecycle_service.py` (sign-in view, coverage, summary, recovery, `_restore`, `_delete`, tick, workspace index, task facts).
+- Frontend:
+  - `hooks/use-entitlements.ts`; both `nav-config.ts` files; `audit-page.tsx` (operational audit wording);
+  - `lifecycle/common.tsx` (`SignInValue`, `CoverageNote`), `guest-renewal-page.tsx` (policy-aware deadline text, recovery), `guest-users-page.tsx`, `renewal-tasks.tsx` (guest facts);
+  - `lifecycle-policy-section.tsx` (inactivity, recovery, delete switch); `lib/api/lifecycle.ts`.
+- Tests:
+  - `test_rbac.py`, `test_taxonomy.py`, `test_governance.py` (settings now patched through `may_configure`);
+  - `test_guest_lifecycle.py`: new `GuestInactivityAndRecoveryTests` (9 tests).
+  - Full API suite: 1513 passed, 36 skipped. `tsc` clean. Ruff: only the existing exception-naming rule.
+- No Graph consent was requested, and no policy switch was changed in UAT. Production was not touched.
+
 ### 2026-12-20 · Approval workflow for Guest and Workspace Creation (independent approval, Override Approval)
 
 **Prompt:** default the requester as Primary Sponsor / Business Owner (changeable), Secondary mandatory and

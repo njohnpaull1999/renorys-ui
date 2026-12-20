@@ -66,7 +66,7 @@ import {
   shortUpn,
   useLoad,
 } from '@/components/shared/governance/kit-page'
-import { SponsorField, day, invitationText, renewalTone, selectClass } from '@/components/shared/lifecycle/common'
+import { CoverageNote, SignInValue, SponsorField, day, invitationText, renewalTone, selectClass } from '@/components/shared/lifecycle/common'
 import { independentApprovalText } from '@/components/shared/approvals/approval-rules'
 
 const STATUSES = ['', 'Renewal Due', 'Renewal Pending', 'Renewal Overdue', 'Active', 'Invitation not sent']
@@ -448,7 +448,7 @@ function GuestDetails({
               <Fact label="Primary sponsor">{guest.primarySponsor}</Fact>
               <Fact label="Secondary sponsor">{guest.secondarySponsor || 'None'}</Fact>
               <Fact label="Account">{guest.enabled === true ? 'Enabled' : guest.enabled === false ? 'Disabled' : 'Not created yet'}</Fact>
-              <Fact label="Last sign-in">{guest.lastSignIn ? formatWhen(guest.lastSignIn) : <span className="text-muted-foreground">{guest.lastSignInNote}</span>}</Fact>
+              <Fact label="Last successful sign-in"><SignInValue guest={guest} /></Fact>
               <Fact label="Renewal">
                 <StatusIndicator tone={renewalTone(guest.renewalStatus)}>{guest.renewalStatus}</StatusIndicator> · due {day(guest.nextRenewalDue)}
               </Fact>
@@ -458,7 +458,8 @@ function GuestDetails({
             </dl>
 
             <section className="flex flex-col gap-1.5" aria-label="Workspaces">
-              <h3 className="text-xs font-medium text-foreground">Workspaces they can reach</h3>
+              <h3 className="text-xs font-medium text-foreground">Workspaces they can reach ({(guest.workspaces ?? []).length})</h3>
+              {guest.workspaceCoverage && <CoverageNote text={guest.workspaceCoverage} />}
               {(guest.workspaces ?? []).length === 0 ? (
                 <p className="text-xs text-muted-foreground">None of the workspaces RENORYS governs has this guest as a member yet.</p>
               ) : (
@@ -517,7 +518,7 @@ function GuestDetails({
           <section className="flex flex-col gap-2 rounded-md border border-border p-3" aria-label={asking === 'disable' ? 'Disable account' : 'Re-enable account'} data-testid="guest-enable-form">
             <p className="text-xs text-muted-foreground">
               {asking === 'disable'
-                ? 'The account is disabled, never deleted, and can be re-enabled after the guest is renewed.'
+                ? 'The account is disabled and can be re-enabled after the guest is renewed. Disabling it yourself starts no recovery period and never leads to deletion.'
                 : 'Re-enabling needs the guest to be renewed first.'}{' '}
               {disableEnforced ? '' : 'Carrying this out in Entra ID is switched off in the lifecycle policy, so it is recorded only.'}
             </p>

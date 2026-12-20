@@ -36,7 +36,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { ActionError, EmptyNote, GovernancePage, LoadingRows, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
-import { KeepRemove, SponsorField, StepList, day, invitationText, renewalTone, type Step } from '@/components/shared/lifecycle/common'
+import { CoverageNote, KeepRemove, SignInValue, SponsorField, StepList, day, invitationText, renewalTone, type Step } from '@/components/shared/lifecycle/common'
 
 const STEPS: Step[] = [
   { key: 'overview', label: 'Overview', hint: 'Who the guest is and what is asked of you.' },
@@ -177,8 +177,9 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
                   <Fact label="Secondary sponsor">{data.secondarySponsor || 'None'}</Fact>
                   <Fact label="Invitation accepted"><StatusIndicator tone={inv.tone}>{inv.text}</StatusIndicator></Fact>
                   <Fact label="Account">{data.enabled === true ? 'Enabled' : data.enabled === false ? 'Disabled' : 'Not created yet'}</Fact>
-                  <Fact label="Last sign-in">{data.lastSignIn ? formatWhen(data.lastSignIn) : <span className="text-muted-foreground">{data.lastSignInNote}</span>}</Fact>
+                  <Fact label="Last successful sign-in"><SignInValue guest={data} /></Fact>
                   <Fact label="Workspaces they can reach">{data.workspaces.length}</Fact>
+                  <Fact label="Renewal deadline">{day(data.nextRenewalDue)}</Fact>
                   <Fact label="Why they have access">{data.justification || '—'}</Fact>
                   <Fact label="Last renewed">{data.lastRenewedAt ? `${formatWhen(data.lastRenewedAt)}` : 'Not yet'}</Fact>
                 </dl>
@@ -186,9 +187,21 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
                   <p className="font-medium">As a sponsor you answer for this guest’s access.</p>
                   <p>
                     Renew if they still need it; it then runs for {data.periodText} (until {day(data.nextIfRenewedNow)}). If it isn’t renewed by{' '}
-                    {day(data.nextRenewalDue)}, it is reported to the administrators as overdue. Their account isn’t disabled automatically.
+                    {day(data.nextRenewalDue)}, it is reported to the administrators as overdue
+                    {data.deadlineAction === 'disable'
+                      ? data.disableEnforced
+                        ? ` and the account is disabled in Entra ID. You then have ${data.recoveryDays} days to renew it, which re-enables it; after that it is ${data.deleteEnforced ? 'deleted from Entra ID' : 'marked for deletion (deletion is switched off in the policy)'}.`
+                        : ' and marked to be disabled (disabling in Entra ID is switched off in the policy, so the account stays enabled).'
+                      : '. The account isn’t disabled automatically.'}
+                    {' '}A guest who hasn’t signed in for {data.inactivityThresholdDays} days is treated the same way, when sign-in activity can be read.
                   </p>
+                  {data.recovery && !data.deletedFromEntraAt && (
+                    <p className="mt-1 font-medium text-destructive" data-testid="guest-recovery">
+                      Recovery period: renew by {day(data.recovery.until)} to restore the account. {data.recovery.reason}
+                    </p>
+                  )}
                 </div>
+                <CoverageNote text={data.workspaceCoverage} />
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
                   <div className="flex flex-wrap gap-2">
                     <Button variant="ghost" size="sm" onClick={() => setAsking('remove')} data-testid="guest-ask-removal">

@@ -89,13 +89,16 @@ export function useEntitlementsState(): { value: MyEntitlements | null; loaded: 
  * platform administrators. Licensing has its own rule.
  */
 const ADMIN_PAGES: Record<string, ModuleId | 'platform'> = {
-  templates: 'workspace',
-  policies: 'workspace',
+  // Central configuration: Service Administrators (and platform administrators), never Workspaces
+  // Administrators as such (the API agrees).
+  templates: 'platform',
+  policies: 'platform',
+  taxonomy: 'platform',
+  // Workspace operations: Workspaces Administrators.
   'workspace-registration': 'workspace',
   'ownership-reconciliation': 'workspace',
   'workspace-oversight': 'workspace',
   'access-governance': 'workspace',
-  taxonomy: 'workspace',
   'ai-platform-admin': 'agents',
   audit: 'platform',
   settings: 'platform',
@@ -109,7 +112,6 @@ const ADMIN_PAGES: Record<string, ModuleId | 'platform'> = {
  * never RBAC.
  */
 const ADMIN_PAGE_PERMISSION: Record<string, string> = {
-  taxonomy: 'workspace.taxonomy.manage',
   workspace: 'workspace.inventory.manage',
 }
 
@@ -163,7 +165,15 @@ export function canSeePage(id: string, e: MyEntitlements | null): boolean {
   // All Requests: Service Administrators (every service) and each service's administrators (theirs).
   if (id === 'all-requests')
     return e.platformAdmin || isServiceAdmin(e) || e.adminModules.length > 0 || (e.permissions ?? []).includes('workspace.inventory.manage')
-  // Tenant-wide pages: the API serves them to administrators only, enforced or not.
+  // Audit: the platform history (Service Administrators, auditors) or the operational one (Workspaces Administrators).
+  if (id === 'audit')
+    return (
+      e.platformAdmin ||
+      isServiceAdmin(e) ||
+      e.adminModules.includes('workspace') ||
+      (e.permissions ?? []).some((p) => p === 'platform.audit.view' || p === 'workspace.inventory.manage')
+    )
+  // Central configuration and tenant-wide pages: the API serves them to Service Administrators only.
   if (ADMIN_PAGES[id] === 'platform') return e.platformAdmin || isServiceAdmin(e)
   if (isTenantWidePage(id)) return e.platformAdmin || e.adminModules.includes('copilot')
   if (PP_GOVERNANCE_PAGES.includes(id)) return e.platformAdmin || e.adminModules.includes('environments')

@@ -8,7 +8,7 @@
  *
  * The workspace periods are the same values as "Certify … workspaces every" above (either place
  * changes both). At the deadline a workspace can be locked (NoAccess or ReadOnly; permissions are
- * kept) and a guest disabled (never deleted). Whether those are carried out in Microsoft 365 is a
+ * kept) and a guest disabled, then deleted if not renewed in the recovery period. Whether those are carried out in Microsoft 365 is a
  * separate switch, off by default: while it is off they are recorded as pending only.
  */
 
@@ -73,7 +73,7 @@ const FIELDS: { key: keyof Schedule; label: string; tip: string }[] = [
 const ACTION_TEXT: Record<string, string> = {
   record: 'Mark overdue and escalate',
   lock: 'Lock the workspace (permissions kept)',
-  disable: 'Disable the guest account (never deleted)',
+  disable: 'Disable the guest account (recovery period, then deletion if switched on)',
 }
 
 function ScheduleRow({
@@ -274,10 +274,28 @@ export function LifecyclePolicySection() {
                 <span className="flex items-center gap-1">
                   Send invitations
                   <InfoTip label="About invitations">
-                    On: an approved guest is invited by Microsoft 365 email. It needs the User.Invite.All permission, which isn’t granted yet; until then approved guests are recorded and shown as not sent.
+                    On: an approved guest is invited by Microsoft 365 email (User.Invite.All permission). Off: approved guests are recorded and shown as not sent, and can be invited later.
                   </InfoTip>
                 </span>
                 <Switch checked={draft.guest.invitations} disabled={!can || busy} onCheckedChange={(v: boolean) => setDraft({ ...draft, guest: { ...draft.guest, invitations: v } })} aria-label="Send invitations" data-testid="policy-invitations" />
+              </label>
+              <label className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1">
+                  Inactivity threshold (days)
+                  <InfoTip label="About inactivity">
+                    A guest with no successful sign-in for this many days (counted from the later of their last sign-in and last renewal) is treated like an overdue one. When sign-in activity can’t be read (it needs AuditLog.Read.All and Entra ID P1/P2) this never applies.
+                  </InfoTip>
+                </span>
+                <Input type="number" min={30} max={730} className="h-8 w-24 text-xs" value={draft.guest.inactivityDays ?? 120} disabled={!can || busy} onChange={(e) => setDraft({ ...draft, guest: { ...draft.guest, inactivityDays: Number(e.target.value) } })} aria-label="Inactivity threshold in days" data-testid="policy-inactivity-days" />
+              </label>
+              <label className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1">
+                  Recovery period (days)
+                  <InfoTip label="About the recovery period">
+                    After RENORYS disables a guest, either sponsor can renew them within this many days, which re-enables the account. If neither does, the account is deleted from Entra ID (when deleting is switched on below). RENORYS keeps the guest’s record and history either way.
+                  </InfoTip>
+                </span>
+                <Input type="number" min={1} max={180} className="h-8 w-24 text-xs" value={draft.guest.recoveryDays ?? 30} disabled={!can || busy} onChange={(e) => setDraft({ ...draft, guest: { ...draft.guest, recoveryDays: Number(e.target.value) } })} aria-label="Recovery period in days" data-testid="policy-recovery-days" />
               </label>
               <label className="flex flex-col gap-1">
                 Allowed domains (empty: any not blocked)
@@ -328,6 +346,21 @@ export function LifecyclePolicySection() {
                   onCheckedChange={(v: boolean) => setDraft({ ...draft, enforcement: { ...draft.enforcement, guestDisable: v } })}
                   aria-label="Disable guest accounts in Entra ID"
                   data-testid="policy-enforce-disable"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1">
+                  Delete guest accounts in Entra ID
+                  <InfoTip label="About deleting guests">
+                    Off: when a disabled guest’s recovery period ends without a renewal, the deletion is recorded and reported (“Deletion pending”). On: the guest account is deleted from Entra ID (kept 30 days in its recycle bin); it needs the User.ReadWrite.All permission, which isn’t granted. Protected guests and members of the organisation are never deleted.
+                  </InfoTip>
+                </span>
+                <Switch
+                  checked={!!draft.enforcement.guestDelete}
+                  disabled={!can || busy}
+                  onCheckedChange={(v: boolean) => setDraft({ ...draft, enforcement: { ...draft.enforcement, guestDelete: v } })}
+                  aria-label="Delete guest accounts in Entra ID"
+                  data-testid="policy-enforce-delete"
                 />
               </label>
             </div>

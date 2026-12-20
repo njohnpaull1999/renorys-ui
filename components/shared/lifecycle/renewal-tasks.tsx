@@ -8,7 +8,7 @@
 
 import { RefreshCcw, UserRound } from 'lucide-react'
 
-import { getRenewalTasks } from '@/lib/api/lifecycle'
+import { getRenewalTasks, type RenewalTask } from '@/lib/api/lifecycle'
 import { openWithTarget } from '@/lib/lifecycle-target'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -56,6 +56,7 @@ export function RenewalTasks({ navigate }: { navigate: Navigate }) {
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{t.title}</span>
                       <span className="block truncate text-xs text-muted-foreground">{t.subtitle}</span>
+                      {t.kind === 'guest' && <GuestTaskFacts t={t} />}
                     </span>
                   </span>
                 </TableCell>
@@ -77,5 +78,26 @@ export function RenewalTasks({ navigate }: { navigate: Navigate }) {
         </Table>
       </div>
     </section>
+  )
+}
+
+/** A guest renewal's facts on the task: sign-in (or why it's unknown), workspaces, sponsors, invitation, deadline. */
+function GuestTaskFacts({ t }: { t: RenewalTask }) {
+  const sign = !t.signInAvailable
+    ? 'Last sign-in unavailable (not treated as inactivity)'
+    : t.lastSignIn
+      ? `Last sign-in ${day(t.lastSignIn)} (${t.inactiveDays} days ago)`
+      : 'No sign-in recorded'
+  return (
+    <span className="block text-[11px] text-muted-foreground" data-testid="guest-task-facts">
+      <span className={t.inactive ? 'font-medium text-destructive' : undefined}>{sign}{t.inactive ? ' · Inactive' : ''}</span>
+      {' · '}
+      {t.workspaceCount ?? 0} workspace{t.workspaceCount === 1 ? '' : 's'}
+      {t.workspaces && t.workspaces.length > 0 ? ` (${t.workspaces.join(', ')})` : ''}
+      {' · '}Sponsors {t.primarySponsor || 'none'} / {t.secondarySponsor || 'none'}
+      {' · '}Invitation {t.invitation || 'unknown'}
+      {t.due ? ` · Deadline ${day(t.due)}` : ''}
+      {t.recoveryUntil ? ` · Recovery until ${day(t.recoveryUntil)}` : ''}
+    </span>
   )
 }
