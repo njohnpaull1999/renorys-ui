@@ -8431,6 +8431,27 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - `test_guest_lifecycle.py`: new `GuestInactivityAndRecoveryTests` (9 tests).
   - Full API suite: 1513 passed, 36 skipped. `tsc` clean. Ruff: only the existing exception-naming rule.
 - No Graph consent was requested, and no policy switch was changed in UAT. Production was not touched.
+- E2E (8 specs, 63 tests): 50 passed and 8 did not run (serial dependants).
+  - Four failures (guest-lifecycle ×3, all-requests ×1) passed when re-run alone: load.
+  - `administration.spec.ts` "not a Service Administrator is refused" fails in its setup. Eleanor has no role assignment in the local database, so appointing a Service Administrator is refused. `rbac_service` and `entitlement_service` are not part of this change; this is local state.
+- Committed `6db329d` (files staged explicitly). Deployed with `deploy/uat/deploy-uat-image.sh 6db329d`: API `ca-renorys-uat-api--0000039` (Healthy, 100%), web `--0000036`.
+- Smoke check:
+  - `/health` 200; web 200;
+  - `/lifecycle-policy`, `/governance/audit`, `/governance/approval-override` answer 401 without sign-in;
+  - minimum replicas 0; `ENVIRONMENT=development` unchanged.
+
+### 2026-12-20 · UAT review: Business Owner violation, policy rules, navigation, My Tasks, Access Reviews (review only)
+
+- Read-only review of the six points raised in UAT. No code or configuration was changed, the workspace concerned was not modified, and Production was not touched.
+- Findings, reported to the product owner:
+  - The two-owner live rule (POL-003) is Confidential and above only, and Medium severity.
+  - The AI-ready and file-archiving violations are hardcoded Low rules in `governance_service.violations_for`, with no remedy text.
+  - The violations banner is red for any severity.
+  - The live violations ignore the Policies switches, and the Policies page footnote contradicts its real switches.
+  - Violations carry no remediation target, which causes the navigation loop.
+  - My Tasks lists only owned or reviewer workspaces with a review reason; Manage Workspaces lists every workspace the person is in.
+  - Access Reviews appears twice using the same component.
+- Proposed changes await the product owner's approval.
 
 ### 2026-12-20 · Approval workflow for Guest and Workspace Creation (independent approval, Override Approval)
 
