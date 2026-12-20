@@ -8550,6 +8550,9 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - `test_guest_lifecycle.py`: 3 new tests (link authorised, not stored, not logged, refusal audited, none after acceptance; never-created record deleted with history and the request reconciled; a guest with an Entra account never deleted).
   - Full API suite: 1522 passed, 36 skipped. `tsc` clean. Ruff: only the routes' existing B008 convention.
   - E2E: new `guest-invitation-link.spec.ts`, 2 passed. Only the never-created case runs locally, because there is no pending guest in the local database. guest-users-access and guest-lifecycle: 17 passed.
+- Committed `0d6863c` (files staged explicitly) and deployed it with `deploy/uat/deploy-uat-image.sh 0d6863c`: API `ca-renorys-uat-api--0000043`, web `ca-renorys-uat-web--0000040`, both Healthy at 100%.
+  - Smoke check: `/health` 200; web 200; `POST /guests/{id}/invitation-link` and `/delete-record` answer 401 without sign-in; minimum replicas 0; `ENVIRONMENT=development`.
+  - No signed-in UAT check was done (MFA).
 - No role, rule, approval or guest was changed in UAT. Production was not touched.
 ### 2026-12-20 · Guest invitation not received: Graph evidence, account read-back, resend (UAT only)
 
