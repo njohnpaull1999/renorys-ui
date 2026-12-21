@@ -8782,7 +8782,20 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - Test faults corrected: the Classic start button had no test marker; `create-workspace` approved as the Secondary before the Primary; `my-workspaces` relied on a SharePoint site needing no approval.
   - `all-requests` failed once because the branding test leaves Tom Beckett as a Service Administrator in the local test database. That local assignment was removed and the file passed.
 
-**Deployment:** recorded after the release commit.
+**Commit and deployment:**
+- Committed `ecfc852` locally (not pushed).
+- Deployed it to UAT with `deploy/uat/deploy-uat-image.sh ecfc852`: API revision `--0000051`, web `--0000047`.
+- Set `TESTING_DEMO_ENVIRONMENT=true` on `ca-renorys-uat-api` only. This created revision `--0000052`: Healthy, 100% traffic.
+- Smoke checks:
+  - Image `ecfc852`; minReplicas 0; `ENVIRONMENT=development`; `NOTIFICATION_SENDER` still set.
+  - `/health` 200; API calls without sign-in 401, the header identity included; web 200.
+- Data, checked read-only with one exec:
+  - 6 workspace requests: the 5 from the previous release, plus `req-4a881089dc92` (IT-MyUATTestDec-CONF), which is still Completed with its 2 audit entries.
+  - 1 guest request.
+  - No automatic approval value stored, so the setting is off.
+- Production was not touched.
+
+**Local only:** the browser tests added test data to the local database. The local API started for them was stopped.
 
 ### 2026-12-21 · Notification review against reference emails (read-only; gaps for product owner review)
 
