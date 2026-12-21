@@ -8954,7 +8954,14 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
   - Browser tests with the local API on this code:
     - 8 files: 52 passed, 1 failed (approval-rules still expected the old early visibility; the test was corrected);
     - then approval-rules, email-template-fields, branding-email-templates, notification-links: 17 passed.
-- **Deployment:** recorded after the commit.
+- **Deployment (UAT only):** commit `04d9295`, local and not pushed.
+  - `deploy/uat/deploy-uat-image.sh 04d9295`: API `ca-renorys-uat-api--0000055`, web `ca-renorys-uat-web--0000050`, both images `:04d9295`, both Healthy, minReplicas 0.
+  - Settings unchanged: `ENVIRONMENT=development`, `TESTING_DEMO_ENVIRONMENT=true`, `NOTIFICATION_SENDER` set (value not recorded). UAT enforcement unchanged; no migrations.
+  - Smoke: `/health` 200; API without sign-in 401; web 200.
+  - Read-only data check: 7 workspace requests, 2 guest requests (1 at the previous release; not raised by this work, whose tests ran locally), `req-4a881089dc92` Completed.
+  - The IT-ApprovalSC-CONF record check failed: the container console returned 404 again (intermittent, Azure side).
+  - Notices already delivered to John Smith stay in his bell. His Approvals list now holds the request only once the Primary has approved.
+  - Production not touched.
 
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 
