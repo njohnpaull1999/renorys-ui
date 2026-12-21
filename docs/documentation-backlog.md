@@ -24,12 +24,15 @@ Guides:
     - The preview can show a recipient without names. A test email uses your own names.
   - Workspace renewal escalation: says the workspace is locked only when locks are carried out.
   - Approval request emails (workspace, Business Owner change, Guest User creation, Guest Sponsor nomination) open "Hello <first name>," by default; a customised template keeps its own wording.
+  - Email Templates: "Insert dynamic field" puts a field where the cursor is, in the subject or the text. Workspace name and classification are filled from the request before the workspace exists, and the workspace address once it is created.
   - Administration → Templates → a template's details → **Allowed classifications**: choose which of Internal, Confidential and Strictly Confidential new workspaces of that type may use (with a reason); Restore default returns to the RENORYS list (Microsoft Teams: Internal and Confidential). External Collaboration is always External Limited. Existing workspaces keep their classification; Strictly Confidential still can't be shared externally.
 - **User Guide:**
   - The people pickers for Business Owners and Guest Sponsors say why someone can't be chosen.
   - Owner fields in enrolment, Create Environment, agents and documents search the whole directory.
   - Approval notices for your own request say "Your request"; others name who asked and the role you're nominated for.
   - The classifications offered when creating a workspace are the ones your Service Administrator allows for that type.
+  - Sequential approvals: a Secondary Business Owner or sponsor is told, and sees the task, only once the Primary has approved.
+  - Email buttons say what they open (Review & Approve, View Request, View Workspace, Review & Renew); approving always happens in RENORYS after sign-in.
 
 ## 2026-12-21 · Testing/Demo automatic approval; approvals for every type; default Primary; editable answers; notification links
 

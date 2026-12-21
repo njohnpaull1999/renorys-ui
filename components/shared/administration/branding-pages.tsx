@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ToneBadge } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { ActionError, GovernancePage, LoadingRows, errorText, formatWhen, useLoad } from '@/components/shared/governance/kit-page'
-import { RichTextEditor } from '@/components/shared/administration/rich-text-editor'
+import { RichTextEditor, type RichTextControls } from '@/components/shared/administration/rich-text-editor'
 import {
   type Branding,
   type BrandingInput,
@@ -241,7 +241,7 @@ function BrandingForm({ initial, onSaved }: { initial: Branding; onSaved: () => 
           <div className="px-4 py-4 text-sm leading-6">
             <div className="mb-1 font-semibold">Your approval is needed</div>
             <div className="text-[#3d4f69]">[Template text]</div>
-            <span className="mt-3 inline-block rounded-md px-4 py-2 text-[13px] font-semibold text-white" style={{ background: colour }}>Open in RENORYS</span>
+            <span className="mt-3 inline-block rounded-md px-4 py-2 text-[13px] font-semibold text-white" style={{ background: colour }}>Review &amp; Approve</span>
           </div>
           <div className="border-t border-[#e6ebf2] bg-[#f6f8fb] px-4 py-3 text-[11.5px] leading-5 whitespace-pre-line text-[#506078]">
             {form.footerText && <>{form.footerText}{'\n'}</>}
@@ -311,6 +311,10 @@ function TemplateEditor({ kind, onSaved }: { kind: string; onSaved: () => void }
   const [nameless, setNameless] = useState(false)
   const shownPreview = preview && (nameless && preview.withoutNames ? preview.withoutNames : preview)
   const subjectRef = useRef<HTMLInputElement>(null)
+  const bodyControls = useRef<RichTextControls | null>(null)
+  // Where "Insert dynamic field" goes: the field that last had the cursor (the subject until the
+  // text is clicked). The chips don't take the focus, so the cursor stays where it was.
+  const target = useRef<'subject' | 'body'>('subject')
 
   useEffect(() => {
     if (data) {
@@ -337,10 +341,21 @@ function TemplateEditor({ kind, onSaved }: { kind: string; onSaved: () => void }
       setBusy(false)
     }
   }
-  const insertSubjectField = (name: string) => {
+  const insertField = (name: string) => {
+    const token = `{{${name}}}`
+    if (target.current === 'body' && bodyControls.current) {
+      bodyControls.current.insertText(token)
+      return
+    }
     const el = subjectRef.current
     const at = el?.selectionStart ?? subject.length
-    setSubject(subject.slice(0, at) + `{{${name}}}` + subject.slice(el?.selectionEnd ?? at))
+    const end = el?.selectionEnd ?? at
+    setSubject(subject.slice(0, at) + token + subject.slice(end))
+    // Keep the cursor in the subject, just after the inserted field.
+    requestAnimationFrame(() => {
+      el?.focus()
+      el?.setSelectionRange(at + token.length, at + token.length)
+    })
   }
 
   return (
@@ -367,23 +382,28 @@ function TemplateEditor({ kind, onSaved }: { kind: string; onSaved: () => void }
       </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor="tpl-subject" className="text-sm font-semibold">Subject</label>
-        <Input id="tpl-subject" ref={subjectRef} value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} data-testid="email-template-subject" />
+        <Input id="tpl-subject" ref={subjectRef} value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)}
+          onFocus={() => { target.current = 'subject' }} data-testid="email-template-subject" />
       </div>
       <div className="flex flex-col gap-1.5">
         <span id="tpl-body-label" className="text-sm font-semibold">Text</span>
-        <RichTextEditor value={body} onChange={setBody} labelId="tpl-body-label" fields={t.fields.map((f) => f.name)} testId="email-template-body" />
+        <RichTextEditor value={body} onChange={setBody} labelId="tpl-body-label" fields={t.fields.map((f) => f.name)} testId="email-template-body"
+          controls={bodyControls} onFocus={() => { target.current = 'body' }} />
       </div>
       <div className="flex flex-col gap-2">
-        <span className="text-sm font-semibold">Insert a field in the subject</span>
-        <div className="flex flex-wrap gap-2">
+        <span className="text-sm font-semibold" id="tpl-fields-label">Insert dynamic field</span>
+        <div className="flex flex-wrap gap-2" role="group" aria-labelledby="tpl-fields-label" data-testid="email-template-fields">
           {t.fields.map((f) => (
-            <button key={f.name} type="button" title={f.description} onClick={() => insertSubjectField(f.name)} className="rounded-md border border-input bg-muted/40 px-2.5 py-1.5 font-mono text-xs hover:bg-muted">
+            <button key={f.name} type="button" title={f.description}
+              // Keep the cursor where it is: the field goes into the subject or the text, whichever had it.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertField(f.name)} className="rounded-md border border-input bg-muted/40 px-2.5 py-1.5 font-mono text-xs hover:bg-muted">
               {f.name}
             </button>
           ))}
         </div>
         <p className="text-xs leading-5 text-muted-foreground">
-          Fields are filled when the email is sent; use the Insert field menu in the toolbar for the text. Only these fields can be used. Values are escaped; templates cannot run code. The email always ends with an “Open in RENORYS” button.
+          Click in the subject or the text, then choose a field: it goes in where the cursor is. The Insert field menu in the toolbar does the same for the text. Fields are filled when the email is sent. Only these fields can be used. Values are escaped; templates cannot run code. The email always ends with a button named for what it opens, such as “Review & Approve”, “View Request” or “View Workspace”; it only opens RENORYS, where the person signs in to act.
         </p>
       </div>
       {!t.emailOn && (

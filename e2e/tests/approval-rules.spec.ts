@@ -182,6 +182,14 @@ test.describe.serial('Independent approval and Override Approval', () => {
   test('Approvals: one pending list with categories, counters that match it, completed below', async ({ page, request }) => {
     const guestId = await guestRequest(request) // James is the Secondary sponsor
     const wsId = await workspaceRequest(request) // James is the Secondary Business Owner
+    // Sequential: neither is James's task until Eleanor, the Primary, has approved.
+    const early = (await (await request.get(`${API}/api/v1/governance/approvals`, { headers: headers(JAMES) })).json()) as { pending: { id: string }[] }
+    expect(early.pending.map((p) => p.id)).not.toContain(wsId)
+    for (const [path, body] of [[`guest-requests/${guestId}`, { comment: 'Primary approval, end-to-end check.' }],
+                                [`requests/${wsId}`, { comment: 'Primary approval, end-to-end check.' }]] as const) {
+      const ok = await request.post(`${API}/api/v1/${path}/approve`, { headers: headers(ELEANOR), data: body })
+      expect(ok.status(), await ok.text()).toBe(200)
+    }
     await as(page, JAMES)
     await page.goto('/?view=approvals')
     const list = page.getByTestId('pending-approvals')

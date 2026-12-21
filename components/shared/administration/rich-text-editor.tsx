@@ -7,7 +7,7 @@
  * convenience, never the safety boundary.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Bold, Italic, Link2, Link2Off, List, ListOrdered, Underline } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,11 @@ function run(command: string, value?: string) {
   document.execCommand(command, false, value)
 }
 
+/** Lets a page put text (a dynamic field) at the editor's caret from outside its toolbar. */
+export interface RichTextControls {
+  insertText: (text: string) => void
+}
+
 export function RichTextEditor({
   value,
   onChange,
@@ -25,6 +30,8 @@ export function RichTextEditor({
   fields = [],
   testId,
   minHeight = 220,
+  controls,
+  onFocus,
 }: {
   value: string
   onChange: (html: string) => void
@@ -32,6 +39,10 @@ export function RichTextEditor({
   fields?: string[]
   testId?: string
   minHeight?: number
+  /** Filled with this editor's controls (inserting at the remembered caret). */
+  controls?: RefObject<RichTextControls | null>
+  /** Called when the text gets the caret, so a page knows where "Insert dynamic field" goes. */
+  onFocus?: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const saved = useRef<Range | null>(null)
@@ -62,7 +73,21 @@ export function RichTextEditor({
     restore()
     run(command, v)
     emit()
+    keep() // the caret now sits after what was inserted, for the next insertion
   }
+  // At the caret where the person left it in the text (the end when they never clicked in it).
+  const insertText = (text: string) => {
+    if (!saved.current && ref.current) {
+      const end = document.createRange()
+      end.selectNodeContents(ref.current)
+      end.collapse(false)
+      saved.current = end
+    }
+    act('insertText', text)
+  }
+  useEffect(() => {
+    if (controls) controls.current = { insertText }
+  })
 
   const openLink = () => {
     keep()
@@ -129,7 +154,7 @@ export function RichTextEditor({
               className="h-8 rounded-md border border-input bg-background px-2 text-sm"
               onMouseDown={keep}
               onChange={(e) => {
-                if (e.target.value) act('insertText', `{{${e.target.value}}}`)
+                if (e.target.value) insertText(`{{${e.target.value}}}`)
                 e.target.value = ''
               }}
               defaultValue=""
@@ -172,6 +197,7 @@ export function RichTextEditor({
         }}
         onKeyUp={keep}
         onMouseUp={keep}
+        onFocus={onFocus}
         className="prose-sm max-w-none px-4 py-3 text-sm leading-6 outline-none [&_a]:text-primary [&_a]:underline [&_h2]:mt-3 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-2 [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-6"
         style={{ minHeight }}
         data-testid={testId ? `${testId}-body` : undefined}

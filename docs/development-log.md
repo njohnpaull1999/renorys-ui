@@ -279,6 +279,42 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-21 · Sequential approval visibility; email buttons by destination; dynamic fields from the record; Insert dynamic field
+
+- **Sequential approval (UAT finding, IT-ApprovalSC-CONF).**
+  - Two causes:
+    1. On submission `workspace_service._tell_owners_pending` told the Secondary Business Owner "A workspace request names you as an owner" (bell and email) before their stage opened.
+    2. `governance_service.approvals` listed every request naming the person, decidable or not. The Approvals page counts ("Awaiting approval", "Pending approvals (n)") counted that list, while the My Tasks badge counted only what they could decide, hence 1 against 0.
+  - Fix:
+    - Under nominee approval the advance notice is not sent; each nominee is notified when their stage opens, as before.
+    - For anyone but an administrator, Approvals' pending list holds only what they can decide now (or self-approve). The counters follow from it.
+    - Administrators keep oversight of all.
+  - Business Owner changes, Guest User creation and Guest Sponsor nominations already listed and notified only the current stage; their tests confirm it.
+  - Approval rules and order are unchanged. Notices already delivered in UAT are left as they are.
+- **Email button.**
+  - The label comes from the page the link opens (`notifications.action_label`): Review & Approve (Approvals), View Request (My Requests, Find & Request Access), View Workspace, Review & Renew (workspace and guest renewal), Review & Certify, View Guest Users, View My Tasks; otherwise "Open in RENORYS".
+  - The link is unchanged: it opens the item in RENORYS behind normal sign-in. Nothing is decided from an email, and Terms of Use, sequence and audit are unchanged.
+  - The approved email to the requester reads View Request and opens it in My Requests.
+- **Dynamic fields, all templates.**
+  - Root cause: the email read workspace fields only from the workspace record a notification points to. A workspace request's emails (awaiting, approved, rejected) are sent before the workspace exists, and some access-request notices have no workspace record, so `workspace.name` and `workspace.classification` came out blank. The template preview used samples and hid it.
+  - Fix: `email_template_service._about` resolves them from the record the notification concerns, when the email is sent (so retries and older notifications too):
+    - the workspace request (governed name and classification);
+    - an access request (its site name and address);
+    - then the workspace once it exists (which also gives `workspace.url`).
+  - Workspace requests also store name and classification with each notification.
+  - Guest name, role and due dates were already stored per notification (gap 6); now proven on real emails.
+  - Customised templates are used unchanged.
+- **Insert dynamic field (template editor, both themes).**
+  - The chips under the editor went to the subject even when the cursor was in the text.
+  - Now they insert where the cursor last was, subject or text, and keep it there (the chips don't take focus).
+  - The toolbar's Insert field menu shares the text's insertion, which now goes to the end when the text was never clicked.
+  - The heading reads "Insert dynamic field".
+- **Rejected:**
+  - hiding the item in the page only (the API would still count it);
+  - a separate "named, not yet your turn" list (not asked for);
+  - per-email fixes for each template (the cause is common).
+- **Follow-up:** none.
+
 ### 2026-12-21 · Allowed classifications configurable per workspace template
 
 - **What:** in Administration → Templates, each template's details now has **Allowed classifications**.
@@ -8896,6 +8932,29 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
   - Smoke: `/health` 200; API without sign-in 401; web 200.
   - Read-only data check (container exec): 7 workspace requests (6 at the previous release; the new one was not raised by this work, whose tests ran against the local API only), 1 guest request, `req-4a881089dc92` Completed, no classification setting stored (Teams on its default list until a Service Administrator changes it).
   - Production not touched.
+
+### 2026-12-21 · Sequential approval visibility, email buttons, dynamic fields, Insert dynamic field (UAT only)
+
+**Prompts:**
+1. UAT finding on IT-ApprovalSC-CONF: John Smith, the Secondary Business Owner, was notified and saw Pending approvals (1) and Awaiting approval (1), while the Approvals tab badge showed 0, before the Primary approved. Make counters, tasks, email and in-app notices follow the sequence in all four workflows.
+2. Email: buttons worded for their destination, opening the task (not acting from email); `workspace.name` and `workspace.classification` blank in the real approval email; validate on real emails.
+3. Same blank fields in the Workspace Request Approved email; fix the cause across all templates. The approved email's button should read View Request and open the request in My Requests.
+4. Template editor: insert dynamic fields at the cursor in subject or text, rename the heading, the toolbar menu to work too, both themes.
+
+- Read-only UAT check of the request was attempted with the container console, but the console returned 404 four times (Azure side). The cause was established from the code and reproduced in tests; no UAT data was changed.
+- Code:
+  - back end: `governance_service.py`, `workspace_service.py`, `domain/notifications.py`, `domain/email_render.py`, `email_template_service.py`;
+  - front end: `components/shared/administration/branding-pages.tsx`, `rich-text-editor.tsx`.
+- Tests:
+  - new `tests/test_sequential_and_email_actions.py` (5) and `tests/test_workflow_emails.py` (2: a workspace request from submission to creation, and a guest request through sponsor nomination and renewal, reading the emails actually sent through one customised template that uses every field);
+  - new `e2e/tests/email-template-fields.spec.ts` (both themes).
+  - Updated to the agreed sequence or wording: `test_request_notifications`, `test_workspace_approval`, `test_notification_gaps` (Gap1, Gap2), `test_approval_wording`, `test_branding_email_templates`; `e2e/tests/approval-rules.spec.ts` (the Primary approves before James is expected to see it), `notification-links.spec.ts`, `branding-email-templates.spec.ts`.
+- Results:
+  - back end 1630 passed, 36 skipped; type check clean.
+  - Browser tests with the local API on this code:
+    - 8 files: 52 passed, 1 failed (approval-rules still expected the old early visibility; the test was corrected);
+    - then approval-rules, email-template-fields, branding-email-templates, notification-links: 17 passed.
+- **Deployment:** recorded after the commit.
 
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 

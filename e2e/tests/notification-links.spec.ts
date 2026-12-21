@@ -96,7 +96,8 @@ test.describe('Notification links', () => {
       const id = await workspaceRequest(request, name)
       await post(request, ELEANOR, `/requests/${id}/approve`)
       const asked = (await notes(request, JAMES)).filter((n) => n.link.endsWith(id))
-      expect(asked.map((n) => n.title).sort()).toEqual(['A workspace request names you as an owner', 'Workspace request awaiting your approval'])
+      // Sequential: nothing reaches the Secondary before the Primary approves; then one request to decide.
+      expect(asked.map((n) => n.title)).toEqual(['Workspace request awaiting your approval'])
 
       await as(page, JAMES, theme)
       await page.goto(asked[0].link)

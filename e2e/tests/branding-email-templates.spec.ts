@@ -108,7 +108,7 @@ test.describe.serial('Customer Branding and Email Templates', () => {
     await expect(frame.getByText('Sent by RENORYS on behalf of Northwind Group')).toBeVisible()
     await page.screenshot({ path: `${SHOTS}/email-template-preview.png`, fullPage: true })
     await page.getByTestId('email-preview-plain').click()
-    await expect(page.getByTestId('email-preview-text')).toContainText('Open in RENORYS:')
+    await expect(page.getByTestId('email-preview-text')).toContainText('View Request:') // the button says what it opens
     page.once('dialog', (d) => d.accept())
     await page.getByTestId('email-template-restore').click()
     await expect(page.getByTestId('email-template-request_approved')).toContainText('Default')
