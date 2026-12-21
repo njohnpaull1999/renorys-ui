@@ -248,6 +248,23 @@ Administration → **Terms of Use**:
 - Values are HTML-escaped when rendered. Templates cannot run code: a simple field replacement, no
   template language.
 
+### 6.2.1 Enhancement backlog (not built)
+
+**Recipient name fields** (product owner, 21 Dec 2026, from UAT). Backlogged with gap 6; not scheduled.
+
+- **Fields:** `{{recipient.first_name}}`, `{{recipient.last_name}}` and `{{recipient.display_name}}`, in the subject and the body of every editable template.
+- **Source:** the recipient's Entra ID directory entry (`givenName`, `surname`, `displayName`), read when the email is rendered for that recipient. Never derived from the email address. `User.Read.All` is already held: no new permission.
+- **Missing values:**
+  - Real accounts in the tenant lack some name attributes (for example, no first name or surname is recorded).
+  - An empty field renders as nothing, and spacing is tidied, so "Dear {{recipient.first_name}}," can't read as "Dear ,".
+  - The editor will show a note suggesting `display_name` as the safest choice, or a greeting that reads well without a name.
+  - An account not found in the directory, or a directory that doesn't answer, gives empty values. Sending is never delayed or stopped for a name.
+- **Preview:** sample names, plus a "missing name" sample to show the fallback.
+- **Send test email:** the sender's own directory names.
+- **Open questions for the build:**
+  - Should a name be read again when a stored notification is retried later? Recommended: yes, read at send time.
+  - Whether bell notices should use the fields too. Recommended: no, email only, as requested.
+
 ### 6.3 Preview and test
 
 - **Preview** renders the branded HTML and the plain-text version with sample values.

@@ -8755,6 +8755,14 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-21 · Email template recipient name fields backlogged (no build)
+
+**Prompt:** product owner, from UAT of Email Templates: add recipient first name, last name and full display name fields to the email template enhancement backlog. They go in the subject and body, come from the directory (not the email address), handle missing names, and appear in preview and test email. Don't interrupt current regression testing or deployment.
+
+**Actions:**
+- Added the backlog item and proposed behaviour to `docs/design/customer-branding-email-templates-terms.md` (section 6.2.1), with gap 6.
+- No code, UAT, production, permission or setting change. The UAT release `ecfc852` and its checks were already complete, so nothing was interrupted.
+
 ### 2026-12-21 · Notification gaps, editable answers, people picker, approvals, Testing/Demo automatic approval (UAT only)
 
 **Prompts (product owner):**
