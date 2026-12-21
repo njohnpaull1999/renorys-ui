@@ -289,7 +289,8 @@ export const enrolGuests = (userIds: string[], primary: string, secondary: strin
 
 export interface GuestRenewal extends GovernedGuest {
   workspaces: GuestWorkspace[]
-  sponsorChecks: { role: string; upn: string; problem: string | null }[]
+  /** `flag`: can't be nominated today (excluded, technical identity); shown for review, doesn't block renewal. */
+  sponsorChecks: { role: string; upn: string; problem: string | null; flag?: string | null }[]
   secondSponsorRequired: boolean
   progress: { stage?: string; decisions?: Record<string, 'keep' | 'remove'>; snoozedUntil?: string }
   periodText: string
@@ -369,6 +370,9 @@ export interface OwnerCheck {
   /** null: the directory couldn't be asked (never guessed invalid). */
   valid: boolean | null
   problem: string | null
+  /** Couldn't be nominated today (external guest, technical identity, excluded). For attention only:
+   *  the owner isn't removed and the workspace's state doesn't change. */
+  flag?: string | null
   replacement?: { id: string; subject: string; status: string } | null
 }
 
@@ -383,6 +387,8 @@ export interface RenewalPerson {
   notRemovable: string | null
   valid: boolean | null
   problem: string | null
+  /** A Business Owner who couldn't be nominated today; flagged for review, never removed for it. */
+  flag?: string | null
 }
 
 export interface WorkspaceRenewal {

@@ -15,6 +15,10 @@ import { API_BASE_URL, getHealth, getMe, isApiConfigured } from '@/lib/api/clien
 import {
   getApprovalOverride,
   getAutoApproval,
+  getNominationExclusions,
+  addNominationExclusion,
+  removeNominationExclusion,
+  type NominationExclusion,
   getFeatureSettings,
   getGovernanceSettings,
   setApprovalOverride,
@@ -40,6 +44,8 @@ import type { Health, Principal } from '@/lib/api/types'
 import { isAuthConfigured } from '@/lib/auth/msal-config'
 import { featureFlags } from '@/lib/config'
 import { Switch } from '@/components/ui/switch'
+import { PrincipalPicker } from '@/components/workspace/principal-picker'
+import type { DirectoryPrincipal } from '@/lib/api/types'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { UI_THEMES, setUiTheme, useUiTheme, type UiTheme } from '@/components/ui-theme'
 import { ToneBadge, type Tone } from '@/components/shared/status'
@@ -344,6 +350,7 @@ function WorkspaceRequestSwitches() {
       </Row>
       <OverrideApprovalRow />
       <AutoApprovalRow />
+      <NominationExclusionsRow />
       <GovernanceTemplatesRow />
       {features?.approvalPolicy && (
         <ApprovalPolicyRows
@@ -461,6 +468,104 @@ function OverrideApprovalRow() {
         </>
       )}
     </Row>
+  )
+}
+
+/** The nomination exclusion list: accounts a Service Administrator says can't be nominated as a
+ *  Business Owner or Guest Sponsor. Shown to Service Administrators only (the service refuses others). */
+function NominationExclusionsRow() {
+  const [items, setItems] = useState<NominationExclusion[] | null>(null)
+  const [person, setPerson] = useState<DirectoryPrincipal | null>(null)
+  const [reason, setReason] = useState('')
+  const [removing, setRemoving] = useState<NominationExclusion | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isApiConfigured) return
+    const controller = new AbortController()
+    getNominationExclusions(controller.signal)
+      .then((r) => setItems(r.items))
+      .catch(() => undefined) // not a Service Administrator
+    return () => controller.abort()
+  }, [])
+
+  const run = async (action: () => Promise<{ items: NominationExclusion[] }>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      setItems((await action()).items)
+      setPerson(null)
+      setRemoving(null)
+      setReason('')
+    } catch (e) {
+      setError(errorText(e, "Couldn't change the exclusion list."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (items === null) return null
+  return (
+    <div className="border-t border-border/70 px-4 py-2.5" data-testid="nomination-exclusions">
+      <span className="flex items-center gap-1.5 text-sm text-foreground">
+        Accounts that can’t be nominated as Business Owner or Guest Sponsor
+        <InfoTip label="About the nomination exclusion list">
+          {'Entra ID can’t tell shared mailboxes, service, automation and generic support accounts from people. Add them here, ' +
+            'with a reason, and they can’t be chosen as a Business Owner or Guest Sponsor. External guests, disabled accounts, ' +
+            'groups and applications are never offered anyway. This only affects nominations: workspace membership and group ' +
+            'access are unchanged, and anyone who is already an owner or sponsor stays one and is flagged for review. Every ' +
+            'change is recorded in the audit log.'}
+        </InfoTip>
+      </span>
+      {items.length === 0 ? (
+        <p className="mt-1 text-xs text-muted-foreground">No account is excluded. Everyone in the organisation can be nominated.</p>
+      ) : (
+        <ul className="mt-1.5 flex flex-col gap-1 text-sm" data-testid="nomination-exclusion-list">
+          {items.map((e) => (
+            <li key={e.objectId} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="font-medium text-foreground">{e.displayName}</span>
+              <span className="text-xs text-muted-foreground">{e.upn} · {e.reason} · added by {e.addedBy}</span>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setRemoving(e); setPerson(null); setReason('') }}
+                aria-label={`Remove ${e.displayName} from the exclusion list`}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {removing ? (
+          <span className="text-xs text-foreground">Allow {removing.displayName} to be nominated again:</span>
+        ) : (
+          <div className="w-64">
+            <PrincipalPicker kinds={['user']} value={person} onChange={setPerson} label="Account to exclude"
+              placeholder="Find the account to exclude…" />
+          </div>
+        )}
+        {(person || removing) && (
+          <>
+            <input
+              className="h-8 w-64 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={removing ? 'Reason (at least 10 characters)' : 'What this account is (at least 10 characters)'}
+              aria-label="Reason for the exclusion change"
+            />
+            <Button size="sm" disabled={busy || reason.trim().length < 10}
+              onClick={() => run(() => (removing
+                ? removeNominationExclusion(removing.objectId, reason.trim())
+                : addNominationExclusion(person!.email ?? person!.id, reason.trim())))}>
+              {removing ? 'Remove' : 'Exclude'}
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setPerson(null); setRemoving(null); setReason('') }}>
+              Cancel
+            </Button>
+          </>
+        )}
+        {error && <span className="text-xs text-destructive">{error}</span>}
+      </div>
+    </div>
   )
 }
 

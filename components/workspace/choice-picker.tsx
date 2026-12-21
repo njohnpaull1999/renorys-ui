@@ -6,6 +6,14 @@ import { ChevronsUpDown, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { valueOf } from '@/lib/create-answers'
 
+/** Someone the picker can't offer, and why: `text` in full, or the name followed by `reason`. */
+export interface Unavailable {
+  label: string
+  hint?: string
+  reason: string
+  text?: string
+}
+
 export interface PickerChoice {
   label: string
   hint?: string
@@ -54,7 +62,8 @@ export function ChoicePicker({
    *  the choices found once they have been added to `choices`. */
   onSearch?: (query: string, signal: AbortSignal) => Promise<string[]>
   /** Someone who can't be chosen here, and why: said when the search matches them. */
-  unavailable?: { label: string; hint?: string; reason: string }
+  /** People who can't be chosen, each shown with why when the search finds them. */
+  unavailable?: Unavailable[]
 }) {
   const id = useId()
   const listId = `${id}-list`
@@ -104,7 +113,7 @@ export function ChoicePicker({
     return choices.filter((c) => matches(c, q) || found.includes(valueOf(c)))
   }, [choices, query, found])
 
-  const excluded = unavailable && query.trim() && matches(unavailable, query.trim().toLowerCase()) ? unavailable : null
+  const excluded = query.trim() ? (unavailable ?? []).filter((u) => matches(u, query.trim().toLowerCase())) : []
 
   // Keep the highlight on a real option as the list narrows.
   useEffect(() => {
@@ -245,12 +254,12 @@ export function ChoicePicker({
                 </span>
               </li>
             ))}
-            {excluded && (
-              <li role="presentation" className="px-3 py-2 text-sm text-muted-foreground" data-testid="picker-unavailable">
-                {excluded.label} {excluded.reason}
+            {excluded.map((u) => (
+              <li key={`${u.label}-${u.hint ?? ''}`} role="presentation" className="px-3 py-2 text-sm text-muted-foreground" data-testid="picker-unavailable">
+                {u.text ?? `${u.label} ${u.reason}`}
               </li>
-            )}
-            {filtered.length === 0 && (searching || searchFailed || !excluded) && (
+            ))}
+            {filtered.length === 0 && (searching || searchFailed || !excluded.length) && (
               <li role="presentation" className="px-3 py-2 text-sm text-muted-foreground">
                 {searching
                   ? 'Searching the directory…'

@@ -253,6 +253,10 @@ export interface Principal {
   jobTitle: string | null
   /** An external (guest) account: never offered as a Business Owner or Guest Sponsor. */
   guest?: boolean
+  /** Entra accountEnabled, when read. */
+  enabled?: boolean | null
+  /** Why this person can't be nominated as a Business Owner or Guest Sponsor; absent when they can. */
+  nominationBlocked?: string | null
 }
 
 export interface AuditEvent {
@@ -550,6 +554,8 @@ export interface DirectoryPrincipal {
   /** Groups: "Security", "Microsoft 365" or "SharePoint". */
   groupType: string | null
   jobTitle: string | null
+  /** Users: why they can't be nominated as a Business Owner or Guest Sponsor; absent when they can. */
+  nominationBlocked?: string | null
 }
 
 export interface AccessEntry {

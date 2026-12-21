@@ -22,7 +22,7 @@ import {
   type ChatLink,
   type ChatMessage,
 } from '@/components/classic/workspace/chat'
-import { ChoicePicker } from '@/components/classic/workspace/choice-picker'
+import { ChoicePicker, type Unavailable } from '@/components/classic/workspace/choice-picker'
 import { LiveSummaryPanel } from '@/components/classic/workspace/live-summary-panel'
 import { usePolling } from '@/hooks/use-api'
 import {
@@ -159,7 +159,7 @@ interface StepDef {
   /** The choices are people: typing searches the whole directory. */
   people?: boolean
   /** Someone this question can't take, and why. */
-  unavailable?: { label: string; hint?: string; reason: string }
+  unavailable?: Unavailable[]
   /** Turns the chosen or typed answer into a patch on the request. */
   apply: (answer: string) => Partial<WorkspaceRequestBody>
   /** What the user's reply reads as in the transcript. */
@@ -359,7 +359,9 @@ function buildSteps(
   // The requester is the primary Business Owner without being asked, and may nominate someone else
   // with Edit (product owner, 21 Dec 2026). It is only a question when they can't be one (a guest,
   // or not in the directory). The secondary Business Owner is mandatory and a different person.
-  const self = people.find((p) => p.upn.toLowerCase() === ACTING_USER.toLowerCase())
+  const eligible = people.filter(nominable)
+  const blocked = people.filter((p) => !nominable(p)).map(blockedItem)
+  const self = eligible.find((p) => p.upn.toLowerCase() === ACTING_USER.toLowerCase())
   steps.push({
     key: 'primaryOwner',
     preset: self?.upn,
@@ -368,8 +370,9 @@ function buildSteps(
       : 'Who should be the primary Business Owner?',
     kind: 'choice',
     placeholder: 'Search people by name or email…',
-    choices: ownerChoices(people),
+    choices: ownerChoices(eligible),
     people: true,
+    unavailable: blocked,
     apply: (answer) => ({ primaryOwner: answer }),
   })
 
@@ -382,15 +385,16 @@ function buildSteps(
         (spec.requiresApproval ? ' Both Business Owners approve the request before anything is created: the primary first, then the secondary.' : ''),
       kind: 'choice',
       placeholder: 'Search people by name or email…',
-      choices: people
+      choices: eligible
         .filter((p) => p.upn.toLowerCase() !== (body.primaryOwner ?? '').toLowerCase())
         .map((p) => ({ label: p.displayName, value: p.upn, hint: p.upn === ACTING_USER ? `${p.upn} · you` : p.upn })),
       people: true,
-      unavailable: primary && {
-        label: primary.displayName,
-        hint: primary.upn,
-        reason: 'is already the primary Business Owner, so can’t be the secondary too.',
-      },
+      unavailable: [
+        ...(primary
+          ? [{ label: primary.displayName, hint: primary.upn, reason: 'is already the primary Business Owner, so can’t be the secondary too.' }]
+          : []),
+        ...blocked,
+      ],
       apply: (answer) => ({ secondaryOwner: answer }),
     })
   }
@@ -408,11 +412,23 @@ function buildSteps(
   return steps
 }
 
-/** `have` with anyone in `found` who isn't there yet; the same list when nobody is new. Guests are
- *  left out: an external account can't be a Business Owner (the service refuses one too). */
+/** Someone who can be nominated as a Business Owner: the service says why anyone else can't be
+ *  (an external guest, a disabled account, a technical identity, or on the exclusion list), and
+ *  refuses them on submission too. */
+const nominable = (p: Principal) => !p.guest && !p.nominationBlocked
+
+const blockedItem = (p: Principal): Unavailable => ({
+  label: p.displayName,
+  hint: p.upn,
+  reason: '',
+  text: p.nominationBlocked ?? `${p.displayName} is an external guest. Only members of the organisation can be nominated.`,
+})
+
+/** `have` with anyone in `found` who isn't there yet; the same list when nobody is new. Everyone is
+ *  kept, so a person who can't be nominated is shown with the reason rather than silently missing. */
 function withPeople(have: Principal[], found: Principal[]): Principal[] {
   const known = new Set(have.map((p) => p.upn.toLowerCase()))
-  const fresh = found.filter((p) => !p.guest && !known.has(p.upn.toLowerCase()) && known.add(p.upn.toLowerCase()))
+  const fresh = found.filter((p) => !known.has(p.upn.toLowerCase()) && known.add(p.upn.toLowerCase()))
   return fresh.length ? [...have, ...fresh] : have
 }
 

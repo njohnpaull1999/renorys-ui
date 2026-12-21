@@ -146,9 +146,10 @@ for (const theme of ['modern', 'classic'] as const) {
       const priya = page.getByRole('option', { name: 'Priya Nair', exact: true })
       await expect(page.getByRole('option').first()).toContainText('you (default)')
       await expect(priya).toHaveCount(0)
-      // A guest is never offered as an owner, however they are looked for.
+      // A guest is never offered as an owner, however they are looked for; the picker says why.
       await box.fill('Lin Guest')
-      await expect(page.getByText('No options match “Lin Guest”.')).toBeVisible()
+      await expect(page.getByTestId('picker-unavailable')).toContainText('Lin Guest is an external guest')
+      await expect(page.getByRole('option')).toHaveCount(0)
       await box.fill('')
       for (const text of ['Priya', 'Nair', 'Priya Nair', PRIYA]) {
         await box.fill(text)

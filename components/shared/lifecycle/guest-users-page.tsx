@@ -733,7 +733,7 @@ function NewGuestRequest({ onDone }: { onDone: () => void }) {
   // The requester is the Primary sponsor without being asked; Edit nominates another person.
   const proposed = useRef(false)
   useEffect(() => {
-    if (me?.upn && !me.guest && !proposed.current) {
+    if (me?.upn && !me.guest && !me.nominationBlocked && !proposed.current) {
       proposed.current = true
       setPrimary((p) => p || me.upn)
     }

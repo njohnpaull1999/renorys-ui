@@ -228,6 +228,10 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
                       <span className="text-sm font-medium">{c.upn ? shortUpn(c.upn) : 'Not named'}</span>
                       {c.problem ? (
                         <StatusIndicator tone="danger">{c.problem}</StatusIndicator>
+                      ) : c.flag ? (
+                        <StatusIndicator tone="warning">
+                          <span data-testid="sponsor-flag">{c.flag} Still a sponsor; consider nominating a replacement.</span>
+                        </StatusIndicator>
                       ) : (
                         <StatusIndicator tone="success">Valid</StatusIndicator>
                       )}

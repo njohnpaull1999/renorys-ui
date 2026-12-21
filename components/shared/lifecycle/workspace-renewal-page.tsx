@@ -437,6 +437,11 @@ function OwnersSection({
                 <span className="text-foreground">{o.upn}</span>
                 <Badge variant="secondary">{o.position}</Badge>
                 {invalid && <Badge variant="destructive">{o.problem}</Badge>}
+                {o.flag && (
+                  <span className="text-xs text-warning" data-testid="owner-flag">
+                    {o.flag} Still a Business Owner; consider nominating a replacement.
+                  </span>
+                )}
                 {o.valid === null && <span className="text-xs text-muted-foreground">Couldn’t be checked just now</span>}
                 {invalid && o.replacement && (
                   <span className="ml-auto text-xs text-muted-foreground" data-testid="owner-replacement-pending">

@@ -308,6 +308,8 @@ function TemplateEditor({ kind, onSaved }: { kind: string; onSaved: () => void }
   const [message, setMessage] = useState<string | null>(null)
   const [preview, setPreview] = useState<EmailPreview | null>(null)
   const [plain, setPlain] = useState(false)
+  const [nameless, setNameless] = useState(false)
+  const shownPreview = preview && (nameless && preview.withoutNames ? preview.withoutNames : preview)
   const subjectRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -407,17 +409,26 @@ function TemplateEditor({ kind, onSaved }: { kind: string; onSaved: () => void }
       {preview && (
         <div className="flex flex-col gap-3 rounded-lg border border-border/70 p-4" data-testid="email-preview">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm"><span className="text-muted-foreground">Subject: </span><strong>{preview.subject}</strong></p>
+            <p className="text-sm"><span className="text-muted-foreground">Subject: </span><strong>{shownPreview!.subject}</strong></p>
+            {preview.withoutNames && (
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <input type="checkbox" checked={nameless} onChange={(e) => setNameless(e.target.checked)} data-testid="email-preview-nameless" />
+                Recipient without a first or last name in the directory
+              </label>
+            )}
             <div role="group" aria-label="Preview format" className="flex gap-1 rounded-md bg-muted p-1">
               <Button type="button" size="sm" variant={plain ? 'ghost' : 'outline'} aria-pressed={!plain} onClick={() => setPlain(false)}>HTML</Button>
               <Button type="button" size="sm" variant={plain ? 'outline' : 'ghost'} aria-pressed={plain} onClick={() => setPlain(true)} data-testid="email-preview-plain">Plain text</Button>
             </div>
           </div>
-          <p className="rounded-md bg-primary/10 px-3 py-2 text-xs">Sample values are shown. The real email uses each notification's own details. Nothing is sent from the preview.</p>
+          <p className="rounded-md bg-primary/10 px-3 py-2 text-xs">
+            Sample values are shown. The real email uses each notification's own details, and the recipient's names as the
+            directory records them: a name that isn't recorded is left out. Nothing is sent from the preview.
+          </p>
           {plain ? (
-            <pre className="max-h-[520px] overflow-auto rounded-md bg-muted/40 p-4 font-mono text-[13px] leading-6 whitespace-pre-wrap" data-testid="email-preview-text">{preview.text}</pre>
+            <pre className="max-h-[520px] overflow-auto rounded-md bg-muted/40 p-4 font-mono text-[13px] leading-6 whitespace-pre-wrap" data-testid="email-preview-text">{shownPreview!.text}</pre>
           ) : (
-            <iframe title="Email preview" sandbox="" srcDoc={preview.html} className="h-[560px] w-full rounded-md border border-border/70 bg-[#eef1f5]" data-testid="email-preview-html" />
+            <iframe title="Email preview" sandbox="" srcDoc={shownPreview!.html} className="h-[560px] w-full rounded-md border border-border/70 bg-[#eef1f5]" data-testid="email-preview-html" />
           )}
         </div>
       )}

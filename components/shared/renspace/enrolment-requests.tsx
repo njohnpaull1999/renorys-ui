@@ -26,6 +26,7 @@ import {
   type EnrolmentItem,
 } from '@/lib/api/my-workspaces'
 import { forgetCounters } from '@/hooks/use-counters'
+import { directorySearchNote, matchesPerson, mergePeople, useDirectorySearch } from '@/hooks/use-directory-search'
 import { forgetRenSpace } from '@/hooks/use-renspace'
 import { Button } from '@/components/ui/button'
 import {
@@ -36,6 +37,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator, type Tone } from '@/components/shared/status'
 import { WorkspaceTypeChip } from '@/components/shared/product-marks'
@@ -97,6 +99,9 @@ function ApproveDialog({
   // requester and not whoever administers the site in Microsoft 365.
   const [primaryOwner, setPrimaryOwner] = useState('')
   const [secondaryOwner, setSecondaryOwner] = useState('')
+  // The owner lists start from the directory's first page; typing searches all of it on the server.
+  const [ownerQuery, setOwnerQuery] = useState('')
+  const ownerSearch = useDirectorySearch(ownerQuery)
   const [division, setDivision] = useState(plan?.divisionCode ?? '')
   const [sensitivity, setSensitivity] = useState(plan?.sensitivity ?? '')
   const [personalData, setPersonalData] = useState(plan?.personalData ?? '')
@@ -118,11 +123,28 @@ function ApproveDialog({
     return () => controller.abort()
   }, [open])
 
+  // Whoever a search finds joins the people loaded, so a chosen owner stays listed and named.
+  const found = ownerSearch.found
+  useEffect(() => {
+    if (found.length) setPeople((have) => mergePeople(have, found))
+  }, [found])
+
   const suggested = plan?.suggestedOwners ?? []
   const sameOwner = Boolean(primaryOwner && secondaryOwner && primaryOwner.toLowerCase() === secondaryOwner.toLowerCase())
   const complete = Boolean(
     division && sensitivity && personalData && externalSharing && primaryOwner && secondaryOwner && !sameOwner,
   )
+  const isChosen = (upn: string) => [primaryOwner, secondaryOwner].some((o) => o && o.toLowerCase() === upn.toLowerCase())
+  const everyone = people
+    .filter((p) => !p.guest && !p.nominationBlocked && !suggested.some((u) => u.toLowerCase() === p.upn.toLowerCase()))
+    .filter(
+      (p) =>
+        !ownerSearch.term ||
+        isChosen(p.upn) ||
+        matchesPerson(p, ownerSearch.term) ||
+        found.some((f) => f.upn.toLowerCase() === p.upn.toLowerCase()),
+    )
+  const searchNote = directorySearchNote(ownerSearch, everyone.filter((p) => !isChosen(p.upn)).length)
   const nameOf = (upn: string) => people.find((p) => p.upn.toLowerCase() === upn.toLowerCase())?.displayName ?? shortUpn(upn)
   const ownerOptions = (
     <>
@@ -136,13 +158,11 @@ function ApproveDialog({
         </optgroup>
       )}
       <optgroup label="Everyone">
-        {people
-          .filter((p) => !p.guest && !suggested.some((u) => u.toLowerCase() === p.upn.toLowerCase()))
-          .map((p) => (
-            <option key={p.upn} value={p.upn}>
-              {p.displayName} ({p.upn})
-            </option>
-          ))}
+        {everyone.map((p) => (
+          <option key={p.upn} value={p.upn}>
+            {p.displayName} ({p.upn})
+          </option>
+        ))}
       </optgroup>
     </>
   )
@@ -188,6 +208,22 @@ function ApproveDialog({
             <Fact label="First certification due">{plan?.certificationDue ?? 'Set by the classification'}</Fact>
           </dl>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="enrolment-owners">
+            <label className="flex flex-col gap-1.5 text-sm font-medium sm:col-span-2">
+              Find a person
+              <Input
+                type="search"
+                value={ownerQuery}
+                onChange={(e) => setOwnerQuery(e.target.value)}
+                placeholder="Search the directory by name or email"
+                className="h-9 font-normal"
+                data-testid="enrolment-owner-search"
+              />
+              {searchNote && (
+                <span className="text-xs font-normal text-muted-foreground" aria-live="polite">
+                  {searchNote}
+                </span>
+              )}
+            </label>
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Primary Business Owner
               <Select value={primaryOwner} onChange={setPrimaryOwner} label="Primary Business Owner" className="h-9 font-normal">

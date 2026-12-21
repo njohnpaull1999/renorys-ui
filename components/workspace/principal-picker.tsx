@@ -130,7 +130,7 @@ export function PrincipalPicker({
                 <Combobox.Item
                   key={p.id}
                   value={p}
-                  disabled={taken(p)}
+                  disabled={taken(p) || (members && !!p.nominationBlocked)}
                   className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                 >
                   <PrincipalIcon kind={p.kind} />
@@ -144,6 +144,11 @@ export function PrincipalPicker({
                   </span>
                   {p.guest && <Badge variant="outline">Guest</Badge>}
                   {taken(p) && <span className="text-xs text-muted-foreground">{existingLabel}</span>}
+                  {members && p.nominationBlocked && !taken(p) && (
+                    <span className="max-w-[14rem] truncate text-xs text-muted-foreground" title={p.nominationBlocked} data-testid="principal-blocked">
+                      {p.nominationBlocked}
+                    </span>
+                  )}
                 </Combobox.Item>
               )}
             </Combobox.List>

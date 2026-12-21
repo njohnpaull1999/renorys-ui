@@ -1,7 +1,6 @@
 # Who can be a Business Owner or Guest Sponsor: findings and recommendation
 
-21 December 2026. For the product owner to decide. The filters recommended in section 5 are **not built**.
-No permission or setting has been added for them.
+21 December 2026. **Approved and built the same day** (steps 1–4 of section 5, and the four other pickers): see `services/nominee_service.py` and the development log. No permission was added.
 
 ## 1. Why John Smith was missing
 

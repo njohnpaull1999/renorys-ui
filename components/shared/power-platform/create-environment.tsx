@@ -13,6 +13,13 @@ import { Textarea } from '@/components/ui/textarea'
 import type { Navigate } from '@/components/shared/views'
 import { cn } from '@/lib/utils'
 import { getMe, getUsers, isApiConfigured } from '@/lib/api/client'
+import type { Principal } from '@/lib/api/types'
+import {
+  directorySearchNote,
+  mergePeople,
+  rememberedPerson,
+  useDirectorySearch,
+} from '@/hooks/use-directory-search'
 import {
   createPpEnvironment,
   listPpDivisions,
@@ -162,7 +169,7 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
   const [step, setStep] = useState<'form' | 'review' | 'done'>('form')
   const [touched, setTouched] = useState(false)
   const [divisions, setDivisions] = useState<{ name: string; code: string }[]>([])
-  const [people, setPeople] = useState<{ upn: string; displayName: string }[]>([])
+  const [people, setPeople] = useState<Principal[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<PpEnvironment | null>(null)
@@ -172,7 +179,7 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
     const ctrl = new AbortController()
     listPpDivisions(ctrl.signal).then(setDivisions).catch(() => undefined)
     getUsers(undefined, ctrl.signal)
-      .then((u) => setPeople(u.map((p) => ({ upn: p.upn, displayName: p.displayName }))))
+      .then(setPeople)
       .catch(() => undefined)
     getMe(ctrl.signal)
       .then((me) =>
@@ -185,6 +192,16 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
       .catch(() => undefined)
     return () => ctrl.abort()
   }, [])
+
+  // `people` is only the directory's first page: what's typed in an owner field searches all of it
+  // on the server, unless it's already someone's sign-in name.
+  const isKnown = (v: string) =>
+    Boolean(rememberedPerson(v.trim())) || people.some((p) => p.upn.toLowerCase() === v.trim().toLowerCase())
+  const poSearch = useDirectorySearch(isKnown(form.primaryOwner) ? '' : form.primaryOwner)
+  const soSearch = useDirectorySearch(isKnown(form.secondaryOwner) ? '' : form.secondaryOwner)
+  const suggestions = mergePeople(mergePeople(people, poSearch.found), soSearch.found)
+  const poNote = directorySearchNote(poSearch, poSearch.found.length)
+  const soNote = directorySearchNote(soSearch, soSearch.found.length)
 
   const problems = useMemo(() => validate(form), [form])
   const valid = Object.keys(problems).length === 0
@@ -333,7 +350,7 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
       <SimulatedNotice compact />
       {!isApiConfigured && <LoadProblem error={null} />}
       <datalist id={`${ids}-people`}>
-        {people.map((p) => (
+        {suggestions.map((p) => (
           <option key={p.upn} value={p.upn}>
             {p.displayName}
           </option>
@@ -400,6 +417,11 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
               value={form.primaryOwner}
               onChange={(e) => set('primaryOwner', e.target.value)}
             />
+            {poNote && (
+              <p className="text-xs text-muted-foreground" aria-live="polite">
+                {poNote}
+              </p>
+            )}
           </Field>
           <Field label="Secondary owner" htmlFor={`${ids}-so`} hint="Covers for the primary owner. Must be a different person." error={show('secondaryOwner')}>
             <Input
@@ -409,6 +431,11 @@ export function CreateEnvironmentPage({ navigate }: { navigate: Navigate }) {
               value={form.secondaryOwner}
               onChange={(e) => set('secondaryOwner', e.target.value)}
             />
+            {soNote && (
+              <p className="text-xs text-muted-foreground" aria-live="polite">
+                {soNote}
+              </p>
+            )}
           </Field>
           <div className="md:col-span-2">
             <Field

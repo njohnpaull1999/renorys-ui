@@ -144,6 +144,29 @@ export const getApprovalOverride = (signal?: AbortSignal) =>
 export const setApprovalOverride = (enabled: boolean, reason: string) =>
   request<ApprovalOverrideSetting>(v1('/governance/approval-override'), { method: 'PUT', body: { enabled, reason } })
 
+/** Accounts that can't be nominated as Business Owner or Guest Sponsor (shared, service, support and
+ *  automation accounts Entra can't tell apart from people). Nominations only, never membership. */
+export interface NominationExclusion {
+  objectId: string
+  upn: string
+  displayName: string
+  reason: string
+  addedBy: string
+  addedAt: string
+}
+
+export const getNominationExclusions = (signal?: AbortSignal) =>
+  request<{ items: NominationExclusion[] }>(v1('/governance/nomination-exclusions'), { signal })
+
+export const addNominationExclusion = (upn: string, reason: string) =>
+  request<{ items: NominationExclusion[] }>(v1('/governance/nomination-exclusions'), { method: 'POST', body: { upn, reason } })
+
+export const removeNominationExclusion = (objectId: string, reason: string) =>
+  request<{ items: NominationExclusion[] }>(
+    v1(`/governance/nomination-exclusions/${encodeURIComponent(objectId)}?reason=${encodeURIComponent(reason)}`),
+    { method: 'DELETE' },
+  )
+
 /** Testing and Demonstration: approve new workspace requests automatically. Only offered in an
  *  environment designated for it, never in production; off until a Service Administrator turns it on. */
 export interface AutoApprovalSetting {

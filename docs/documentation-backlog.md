@@ -9,6 +9,27 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-21 · Nomination eligibility and exclusion list; email template fields (gap 6)
+
+- **Service Administrator Guide:**
+  - Settings → **Accounts that can't be nominated as Business Owner or Guest Sponsor**: find the account, give a reason (at least 10 characters) and choose Exclude; Remove, with a reason, restores it.
+    - Use it for shared mailboxes and for service, automation and generic support accounts, which Entra ID can't tell from people.
+    - It affects nominations only: membership and group access are unchanged. Existing owners and sponsors stay and are flagged for review in Administration and at renewal.
+    - Every change is audited.
+  - Who can never be nominated, without any list: external guests, disabled accounts, accounts not in the directory, technical ownership identities. Nothing is decided by a name.
+  - Email Templates:
+    - Separate templates for Guest User creation, Guest Sponsor nomination and Business Owner changes (each to decide, and its outcome).
+    - New fields: `recipient.first_name`, `recipient.last_name`, `recipient.display_name`, `workspace.url`; and, where they apply, `guest.name`, `due_date` and `role`. Only the fields that apply to a notification are offered.
+    - Names come from the directory; one that isn't recorded is left out.
+    - The preview can show a recipient without names. A test email uses your own names.
+  - Workspace renewal escalation: says the workspace is locked only when locks are carried out.
+  - Approval request emails (workspace, Business Owner change, Guest User creation, Guest Sponsor nomination) open "Hello <first name>," by default; a customised template keeps its own wording.
+  - Workspace classifications per type are fixed in the product (Microsoft Teams: Internal and Confidential); they aren't a setting.
+- **User Guide:**
+  - The people pickers for Business Owners and Guest Sponsors say why someone can't be chosen.
+  - Owner fields in enrolment, Create Environment, agents and documents search the whole directory.
+  - Approval notices for your own request say "Your request"; others name who asked and the role you're nominated for.
+
 ## 2026-12-21 · Testing/Demo automatic approval; approvals for every type; default Primary; editable answers; notification links
 
 - **Service Administrator Guide:**

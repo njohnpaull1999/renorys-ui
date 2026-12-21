@@ -61,6 +61,11 @@ function OwnerCell({ owner }: { owner: OwnerCheck | null }) {
     <span className={cn('flex items-center gap-1', owner.valid === false && 'text-destructive')} title={owner.problem ?? owner.upn}>
       {owner.valid === false && <UserX className="size-3.5 shrink-0" aria-hidden />}
       <span className="truncate">{shortUpn(owner.upn)}</span>
+      {owner.flag && (
+        <span className="shrink-0 text-xs text-warning" title={owner.flag} data-testid="owner-flag">
+          · review
+        </span>
+      )}
     </span>
   )
 }

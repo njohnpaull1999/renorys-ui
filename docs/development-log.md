@@ -279,6 +279,53 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-21 · Approval notifications say "Your request" to the requester; greeting by first name
+
+- **What:** Business Owner and Guest Sponsor approval notices, bell and email, now read per recipient.
+  - Recipient is the requester: "Your request for …", "Your guest request: …", "Your sponsor nomination …", "Your ownership change …"; the requester is never named in the third person.
+  - Someone else: the requester is named as "Display Name (sign-in name)" where the directory records a name (otherwise the sign-in name), plus the recipient's nominated role ("nominated you as its Secondary Business Owner", "as their Primary Guest Sponsor").
+  - Covers: workspace request approval (`workspace_service._ask_for_decision`, and the "names you as an owner" notice), Business Owner changes (`workspace_change_service._notify_approvers`), Guest User creation (`guest_lifecycle_service._notify_approvers`) and Guest Sponsor nomination (`_ask_sponsors`).
+  - The default email for the four approval-request templates now opens "Hello {{recipient.first_name}},", which reads "Hello," when the directory records no first name. Customised templates are used unchanged; they can use the same field.
+- **How:** the notices' `title`/`body` may be functions of the recipient; `notification_service.person` and `same_person` are shared. The role is the same `role_for` value as the `{{role}}` email field.
+- **Unchanged:** approval rules, who is asked, the Primary-then-Secondary order, Testing/Demo automatic approval, Service Administrator Override, other notifications' wording and default templates.
+- **Rejected:** a separate template for "your own request" (more templates for the same decision); naming the requester by address only (less readable where the directory has the name).
+- **Follow-up:** none.
+
+### 2026-12-21 · Nominee eligibility and exclusion list; directory search in four more pickers; renewal lock wording; gap 6 email templates and fields
+
+- **Eligibility, one check everywhere** (`services/nominee_service.py`):
+  - Applies to workspace creation, enrolment, Business Owner add and replace, and Guest Sponsor nomination, creation and replacement. It runs when choosing (the people searches return `nominationBlocked`, with the reason) and again on submission.
+  - Confirmed ineligible: an external guest, a disabled account, not in the directory, a technical ownership identity, or on the exclusion list. Groups and applications are never returned as people.
+  - Nothing is decided from a name, address, job title or licence. An account whose state can't be read stays available.
+  - Creation and enrolment now also refuse disabled and unknown accounts, as owner and sponsor changes already did.
+- **Nomination exclusion list:** record `nomination-exclusions`. Each entry holds the Entra object id, sign-in name, reason, who added it and when.
+  - Service Administrators only, a reason of at least 10 characters, and every change audited. Shown in Administration → Settings.
+  - It affects nominations only, never membership or group access.
+- **Existing owners and sponsors:**
+  - **Business Owners:** owner validity and workspace renewal now mark an excluded, guest or technical-identity owner with `flag`. Nothing is removed, and the validity state (which can lock a workspace) is unchanged by a flag.
+  - **Guest Sponsors:** an existing sponsor keeps the earlier validity rule (a member, enabled, in the directory).
+    - Excluded or technical-identity sponsors are flagged: `flag` in the renewal's sponsor checks, and a `sponsor-review` flag on the guest from the lifecycle pass.
+    - Renewal isn't blocked, nobody is notified to replace them, and nothing is removed.
+    - New nominations use the full check.
+- **Pickers:**
+  - Creation conversation (both themes): ineligible people are shown with the reason instead of being silently missing.
+  - The people and groups picker greys them out with the reason; the enrolment owner list and the default Primary sponsor leave them out.
+  - Search in four more pickers (enrolment owners, Create Environment, agents' person field, DMS people fields) now goes through the directory search, via `hooks/use-directory-search.ts`. Each picker's own eligibility filtering is unchanged.
+- **Renewal escalation wording:** "It is locked under the policy" only when the policy's action is to lock and carrying out locks is on. Otherwise it says the lock is recorded as pending and the workspace stays open.
+- **Gap 6:**
+  - **New notification kinds with their own templates:** `sponsor_nomination_awaiting` and `sponsor_nomination_decided` (previously sharing the guest creation kinds), and `owner_change_awaiting` and `owner_change_decided` (previously sharing the access request kinds). Guest creation keeps `guest_request_*`, relabelled "Guest User creation".
+  - **New fields:** `recipient.first_name`, `recipient.last_name`, `recipient.display_name`, `workspace.url`, plus `guest.name`, `due_date` and `role` where they apply.
+    - The editor offers, and saving accepts, only the fields that apply to that notification.
+    - Recipient names are read from the directory at send time, never from the address. A missing value is left out and the punctuation around it closes up.
+  - **Storage:** per-notification values are kept in the records store (`notification-fields`), so a retried email keeps them. There is no database change.
+  - **Preview and test email:** the preview also shows the email for a recipient without names; a test email uses the sender's own directory names.
+- **Not changed:** approval workflows, Testing/Demo automatic approval, the override.
+- **Alternatives rejected:**
+  - Marking existing owners invalid when excluded: it would trigger locks.
+  - New notification table columns: that needs a migration.
+  - A separate "nomination search" endpoint: the existing searches carry the reason, so each picker decides.
+- **Follow-ups:** none.
+
 ### 2026-12-21 · Testing/Demo automatic approval; both owners approve every type; default Primary; editable answers; directory search; notification gaps 1–5
 
 - **Approval bypass corrected:** SharePoint Site, Microsoft Team and DMS Workspace were defined with `requires_approval=False` in `domain/specs.py`, so they went straight to provisioning. All six types now need the Primary, then the Secondary, then any configured governance approval. The creation interface and the requester being Primary make no difference.
@@ -8755,6 +8802,48 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-21 · Eligibility, exclusion list, four pickers, renewal wording, gap 6 (UAT only)
+
+**Prompt:** product owner approved:
+1. Consistent eligibility checks across Business Owner and Guest Sponsor nominations.
+2. A Service Administrator-managed nomination exclusion list. Nothing is excluded by name; undetermined accounts stay available; existing owners and sponsors are flagged, not removed.
+3. Directory search in the four other pickers, preserving their eligibility rules.
+4. Correct the renewal lock wording.
+5. Gap 6 (separate templates and fields).
+6. Terms retention stays pending.
+
+A follow-up message stressed: genuine users must not be excluded; confirmed ineligible accounts only; the same check at selection and submission; nominations only.
+
+**Actions:**
+- Code and tests as under Decisions. A helper agent changed the four pickers (front end only).
+- An order-dependent test failure (`test_notification_gaps` after `test_workspace_approval`) exists in `ecfc852` too. The test now measures its own change.
+- Docs: design document section 6, the eligibility findings status, documentation backlog, this log.
+
+**Tests:**
+- Back end: 1606 passed, 36 skipped. Type check clean.
+- Browser tests:
+  - First pass (10 files, both themes): 94 passed.
+  - After the existing-sponsor change, with the local API restarted: 8 more files, 44 passed. `renspace-evidence` selects no tests in this project and was not counted.
+  - New: `nomination-exclusions.spec.ts`. `create-edit-answers` updated: the picker now names an external guest instead of saying nothing matches.
+
+**Deployment:** recorded after the release commit.
+
+### 2026-12-21 · Teams classification question (answered, no change); approval wording by recipient (UAT only)
+
+**Prompt 1:** during UAT, Microsoft Teams offers only Internal and Confidential. Is it configurable in Administration → Templates or Policies, can a Service Administrator enable Strictly Confidential for Teams, and can classifications be set per template? Confirm before any change.
+- Read-only investigation, no change:
+  - `services/api/app/domain/specs.py` fixes each workspace type's allowed classifications in code; Microsoft Team is Internal and Confidential.
+  - `domain/policy.py` enforces that list on submission.
+  - The catalogue route only adjusts the deal code and approval requirement; no setting, template or policy changes the list.
+  - Answer: hardcoded; a Service Administrator can't enable Strictly Confidential for Teams; classifications are not configurable per template. A change needs a product decision.
+
+**Prompt 2:** approval notifications to recognise when the recipient is the requester ("Your request"), otherwise name the requester and the recipient's nominated role; Business Owner and Guest Sponsor approvals, email and in-app; first-name greeting in the email; templates and sequential approval kept.
+- Code: `workspace_service.py`, `workspace_change_service.py`, `guest_lifecycle_service.py`, `notification_service.py`, `email_template_service.py`. See the Decisions entry.
+- Tests: new `services/api/tests/test_approval_wording.py` (9). `test_branding_email_templates` now expects the greeting default for an approval template.
+- Back end: 1616 passed, 36 skipped.
+- Browser tests (local API restarted with this code): notification-links, approval-rules, guest-lifecycle, renspace-governed-changes, branding-email-templates, create-workspace: 39 passed.
+- Released together with the eligibility entry above.
+
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 
 **Prompt:** product owner, from UAT of Email Templates: add recipient first name, last name and full display name fields to the email template enhancement backlog. They go in the subject and body, come from the directory (not the email address), handle missing names, and appear in preview and test email. Don't interrupt current regression testing or deployment.

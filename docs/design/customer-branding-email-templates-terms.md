@@ -248,7 +248,11 @@ Administration → **Terms of Use**:
 - Values are HTML-escaped when rendered. Templates cannot run code: a simple field replacement, no
   template language.
 
-### 6.2.1 Enhancement backlog (not built)
+### 6.2.1 Gap 6 and recipient name fields (built 21 Dec 2026)
+
+Built as proposed below, together with separate templates for Guest User creation, Guest Sponsor nomination and Business Owner changes, and the fields `guest.name`, `due_date`, `role` and `workspace.url`. Each template offers only the fields that apply to it. Per-notification values are kept in the records store (`notification-fields`); there is no database change. A name is read again from the directory when an email is retried, and bell notices don't use the fields. The original backlog text follows.
+
+#### Backlog text (21 Dec 2026)
 
 **Recipient name fields** (product owner, 21 Dec 2026, from UAT). Backlogged with gap 6; not scheduled.
 

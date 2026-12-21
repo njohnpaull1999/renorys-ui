@@ -91,6 +91,8 @@ export interface EmailPreview {
   html: string
   text: string
   from: string | null
+  /** The same email for a recipient whose directory entry records no first or last name. */
+  withoutNames?: { subject: string; html: string; text: string }
 }
 
 export const getEmailTemplates = (signal?: AbortSignal) => request<EmailTemplatesOverview>(base('/email-templates'), { signal })
