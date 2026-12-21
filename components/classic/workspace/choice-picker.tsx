@@ -5,10 +5,19 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ChevronsUpDown, Search } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { valueOf } from '@/lib/create-answers'
 
 export interface PickerChoice {
   label: string
   hint?: string
+  /** What choosing it returns, when that isn't the label (two people can share a name). */
+  value?: string
+}
+
+/** Every word typed is somewhere in the label or hint, in any order ("smith john" finds John Smith). */
+function matches(c: { label: string; hint?: string }, q: string) {
+  const text = `${c.label} ${c.hint ?? ''}`.toLowerCase()
+  return q.split(/\s+/).every((word) => text.includes(word))
 }
 
 /**
@@ -31,13 +40,20 @@ export function ChoicePicker({
   placeholder = 'Search or choose an option…',
   autoFocus = true,
   onPopupChange,
+  onSearch,
+  unavailable,
 }: {
   choices: PickerChoice[]
-  onChoose: (label: string) => void
+  onChoose: (value: string) => void
   placeholder?: string
   autoFocus?: boolean
   /** The open list's height in px (0 when closed), so the conversation can make room for it. */
   onPopupChange?: (height: number) => void
+  /** For a list too long to load (the directory): called as the person types, and resolves to
+   *  the choices found once they have been added to `choices`. */
+  onSearch?: (query: string, signal: AbortSignal) => Promise<string[]>
+  /** Someone who can't be chosen here, and why: said when the search matches them. */
+  unavailable?: { label: string; hint?: string; reason: string }
 }) {
   const id = useId()
   const listId = `${id}-list`
@@ -48,13 +64,46 @@ export function ChoicePicker({
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
 
+  // The directory is searched on the server, as in the other people pickers. What it found is kept
+  // by value: it also matches fields not shown here (a mail address that isn't the sign-in name).
+  const [searching, setSearching] = useState(false)
+  const [searchFailed, setSearchFailed] = useState(false)
+  const [found, setFound] = useState<string[]>([])
+  useEffect(() => {
+    const term = query.trim()
+    setSearchFailed(false)
+    setFound([])
+    if (!onSearch || !term) {
+      setSearching(false)
+      return
+    }
+    const controller = new AbortController()
+    setSearching(true)
+    const timer = setTimeout(() => {
+      onSearch(term, controller.signal)
+        .then((values) => {
+          if (!controller.signal.aborted) setFound(values)
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSearchFailed(true)
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setSearching(false)
+        })
+    }, 250)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [query, onSearch])
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return choices
-    return choices.filter(
-      (c) => c.label.toLowerCase().includes(q) || c.hint?.toLowerCase().includes(q),
-    )
-  }, [choices, query])
+    return choices.filter((c) => matches(c, q) || found.includes(valueOf(c)))
+  }, [choices, query, found])
+
+  const excluded = unavailable && query.trim() && matches(unavailable, query.trim().toLowerCase()) ? unavailable : null
 
   // Keep the highlight on a real option as the list narrows.
   useEffect(() => {
@@ -72,7 +121,7 @@ export function ChoicePicker({
     if (!choice) return
     setOpen(false)
     setQuery('')
-    onChoose(choice.label)
+    onChoose(valueOf(choice))
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -153,7 +202,7 @@ export function ChoicePicker({
           >
             {filtered.map((choice, index) => (
               <li
-                key={choice.label}
+                key={valueOf(choice)}
                 id={`${id}-opt-${index}`}
                 data-index={index}
                 role="option"
@@ -188,14 +237,23 @@ export function ChoicePicker({
                 )}
               </li>
             ))}
-            {filtered.length === 0 && (
+            {excluded && (
+              <li role="presentation" className="px-3 py-2 text-sm text-muted-foreground" data-testid="picker-unavailable">
+                {excluded.label} {excluded.reason}
+              </li>
+            )}
+            {filtered.length === 0 && (searching || searchFailed || !excluded) && (
               <li role="presentation" className="px-3 py-2 text-sm text-muted-foreground">
-                No options match “{query.trim()}”.
+                {searching
+                  ? 'Searching the directory…'
+                  : searchFailed
+                    ? 'The directory couldn’t be searched. Try again.'
+                    : `No options match “${query.trim()}”.`}
               </li>
             )}
           </ul>
           <p className="border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
-            {filtered.length} of {choices.length} · ↑↓ to move · Enter to choose
+            {onSearch ? 'Type a name or email to search everyone' : `${filtered.length} of ${choices.length}`} · ↑↓ to move · Enter to choose
           </p>
         </div>
       )}

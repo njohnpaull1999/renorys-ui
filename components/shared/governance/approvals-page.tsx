@@ -14,6 +14,7 @@
 
 import { ChangeCard } from '@/components/shared/renspace/workspace-changes'
 import { useCurrentUser } from '@/hooks/use-current-user'
+import { useShowItem } from '@/hooks/use-show-item'
 import { EnrolmentCard } from '@/components/shared/renspace/enrolment-requests'
 import { GuestRequestCard } from '@/components/shared/lifecycle/guest-request-card'
 import { TermsNotAccepted, useTermsGate } from '@/components/shared/terms/terms-acceptance'
@@ -370,10 +371,20 @@ interface CompletedEntry {
   action?: React.ReactNode
 }
 
+/** The record's own id, from an entry's `<category>:<id>` key. */
+const itemOf = (key: string) => key.slice(key.indexOf(':') + 1)
+
 const ENROLMENT_RECENT_MS = 30 * 86_400_000
 
-export function ApprovalsPage(_: { navigate: Navigate }) {
+export function ApprovalsPage({ item: linked = null, onMissing }: {
+  navigate: Navigate
+  /** Opened from a notification: this request is brought into view. */
+  item?: string | null
+  /** The linked request isn't among those waiting for, or decided by, this person. */
+  onMissing?: () => void
+}) {
   const { data, error, loading, reload } = useLoad(loadApprovals)
+  useShowItem(linked, data !== null, onMissing)
   const { user } = useCurrentUser()
   const [retryError, setRetryError] = useState<string | null>(null)
 
@@ -494,7 +505,7 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
         {loading && !data && <LoadingRows rows={3} />}
         {data && pending.length === 0 && <EmptyNote>Nothing is waiting for your approval.</EmptyNote>}
         {pending.map((entry) => (
-          <div key={entry.key} className="flex flex-col gap-1.5" data-testid="pending-approval" data-category={entry.category}>
+          <div key={entry.key} className="flex flex-col gap-1.5" data-item={itemOf(entry.key)} data-testid="pending-approval" data-category={entry.category}>
             <span className="flex items-center gap-2">
               <span data-testid="approval-category"><ToneBadge tone="info">{entry.category}</ToneBadge></span>
               <span className="text-xs text-muted-foreground">Submitted {formatWhen(entry.createdAt)}</span>
@@ -527,7 +538,7 @@ export function ApprovalsPage(_: { navigate: Navigate }) {
               </TableHeader>
               <TableBody>
                 {completed.map((r) => (
-                  <TableRow key={r.key} data-testid="completed-approval">
+                  <TableRow key={r.key} data-item={itemOf(r.key)} data-testid="completed-approval">
                     <TableCell className="max-w-xs">
                       <span className="block truncate font-medium" title={r.name}>{r.name}</span>
                       {r.detail && <span className="block truncate text-xs text-muted-foreground" title={r.detail}>{r.detail}</span>}

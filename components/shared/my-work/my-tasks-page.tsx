@@ -15,13 +15,16 @@
  * The addresses `my-requests` and `approvals` open this page on their tab, so links,
  * notifications and bookmarks keep working; `access-reviews` opens the Access Reviews page under
  * SharePoint & Teams Governance, which reads the same records as this page's third tab. Only the
- * open tab loads anything.
+ * open tab loads anything. A notification's link also names a request (`&item=`): it is shown on the
+ * tab that has it, and the person is told when neither does.
  * Approvals and Access Reviews are offered to people who hold that
  * responsibility, as their navigation entries were.
  */
 
 import { useState } from 'react'
 
+import { linkedItem } from '@/lib/deep-link'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useMyCounters } from '@/hooks/use-counters'
 import { canSeePage, useEntitlements } from '@/hooks/use-entitlements'
 import { hasCapability, useRenSpace } from '@/hooks/use-renspace'
@@ -47,10 +50,14 @@ export function MyTasksPage({ navigate, tab: asked = 'requests' }: { navigate: N
   const entitlements = useEntitlements()
   const counters = useMyCounters()
 
+  // The request a notification's link names, until the person picks a tab.
+  const [item, setItem] = useState<string | null>(() => linkedItem('approvals', 'my-requests', 'my-tasks'))
+  const [missed, setMissed] = useState<TaskTab[]>([])
+
   // The same rule the navigation used for the Approvals and Access Reviews entries.
   const offers: Record<TaskTab, boolean> = {
     requests: true,
-    approvals: canSeePage('approvals', entitlements) && hasCapability(summary, 'approvals'),
+    approvals: canSeePage('approvals', entitlements) && (hasCapability(summary, 'approvals') || item !== null),
     reviews: canSeePage('access-reviews', entitlements) && hasCapability(summary, 'accessReviews'),
   }
   const [chosen, setChosen] = useState<TaskTab>(asked)
@@ -58,6 +65,15 @@ export function MyTasksPage({ navigate, tab: asked = 'requests' }: { navigate: N
   // refused yet: wait, instead of loading My Requests and then the tab that was asked for.
   const waiting = !loaded && chosen !== 'requests'
   const tab: TaskTab = offers[chosen] ? chosen : 'requests'
+
+  // Not on this tab: it may be on the other one (a request can be both asked for and decided by one person).
+  const notHere = (on: TaskTab) => {
+    const next = [...missed.filter((t) => t !== on), on]
+    setMissed(next)
+    const other: TaskTab = on === 'approvals' ? 'requests' : 'approvals'
+    if (offers[other] && !next.includes(other)) setChosen(other)
+  }
+  const lost = item !== null && missed.length > 0 && (['requests', 'approvals'] as const).every((t) => missed.includes(t) || !offers[t])
 
   const tabs: CountTab<TaskTab>[] = [
     // The person's open requests, from the summary the navigation already loaded.
@@ -79,12 +95,24 @@ export function MyTasksPage({ navigate, tab: asked = 'requests' }: { navigate: N
         </p>
       </div>
       <div className="border-b border-border/70">
-        <CountTabs label="My tasks" value={tab} onChange={setChosen} tabs={tabs} />
+        <CountTabs label="My tasks" value={tab} onChange={(t) => {
+            setItem(null)
+            setChosen(t)
+          }} tabs={tabs} />
       </div>
+      {lost && (
+        <Alert data-testid="linked-item-missing">
+          <AlertTitle>Nothing to do on that request now</AlertTitle>
+          <AlertDescription>
+            The request you opened isn’t waiting for you. It may already have been decided, be waiting for someone else first, or
+            belong to another person.
+          </AlertDescription>
+        </Alert>
+      )}
       <EmbeddedPages>
         {waiting && <LoadingRows rows={3} />}
-        {!waiting && tab === 'requests' && <MyRequestsPage navigate={navigate} />}
-        {tab === 'approvals' && <ApprovalsPage navigate={navigate} />}
+        {!waiting && tab === 'requests' && <MyRequestsPage navigate={navigate} item={item} onMissing={() => notHere('requests')} />}
+        {tab === 'approvals' && <ApprovalsPage navigate={navigate} item={item} onMissing={() => notHere('approvals')} />}
         {tab === 'reviews' && <RenewalTasks navigate={navigate} />}
         {tab === 'reviews' && <AccessReviewsPage navigate={navigate} />}
       </EmbeddedPages>

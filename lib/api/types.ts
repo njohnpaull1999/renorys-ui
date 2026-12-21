@@ -251,6 +251,8 @@ export interface Principal {
   /** Division name, resolved by the service. */
   division: string | null
   jobTitle: string | null
+  /** An external (guest) account: never offered as a Business Owner or Guest Sponsor. */
+  guest?: boolean
 }
 
 export interface AuditEvent {
@@ -896,6 +898,8 @@ export interface AppNotification {
   workspaceId?: string | null
   createdAt: string
   read: boolean
+  /** Where it leads within RENORYS; the email's button opens the same place. */
+  link?: string | null
 }
 
 export interface NotificationList {

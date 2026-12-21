@@ -9,6 +9,22 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-21 · Testing/Demo automatic approval; approvals for every type; default Primary; editable answers; notification links
+
+- **Service Administrator Guide:**
+  - Settings → **Testing and Demonstration: approve new workspaces automatically**. Only in an environment designated for testing or demonstration (`TESTING_DEMO_ENVIRONMENT=true`), never in production. Off by default; changing it needs a reason and is audited.
+    - While on, a new workspace request is approved at once and provisioned. The history and audit log say "Testing/Demo – Auto-approved"; the requester and both owners are told no action is needed; no Terms of Use acceptance is recorded.
+    - Policy, naming and guest checks still apply. Requests already waiting, guest requests, access requests and owner changes are not affected.
+    - It is not Override Approval, which is one administrator's justified decision on one request.
+  - New emails: workspace created (name and address) and workspace creation failed. Both can be customised under Email Templates.
+- **User Guide:**
+  - Every workspace type needs the Primary, then the Secondary Business Owner's approval, also when the requester is the Primary.
+  - You are the Primary Business Owner or Primary Guest Sponsor of what you ask for, unless you choose someone else with **Edit**. You always name a Secondary.
+  - Creating a workspace: **Edit** beside an answer, or in the summary, changes it without starting again, until you submit. Name, address and policy are checked again.
+  - Find people by first name, surname, full name or email. Guests can't be a Business Owner or Guest Sponsor.
+  - Email and bell links open the request, task or workspace they are about, after sign-in.
+  - My Tasks → Approvals appears whenever you have an approval to give, whether or not you own a workspace.
+
 ## 2026-12-21 · Terms of Use (built); email on in UAT; guest CSV template
 
 - **Service Administrator Guide:**

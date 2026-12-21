@@ -58,6 +58,11 @@ test.describe('my workspaces', () => {
       })
       expect(created.status(), await created.text()).toBe(202)
       const { id } = (await created.json()) as { id: string }
+      // Every type waits for both Business Owners, in order.
+      for (const owner of [ELEANOR, AMARA]) {
+        const approved = await page.request.post(`${API_URL}/api/v1/requests/${id}/approve`, { headers: { 'x-polaris-user': owner }, data: {} })
+        expect(approved.ok(), await approved.text()).toBeTruthy()
+      }
       await expect
         .poll(async () => {
           const r = await page.request.get(`${API_URL}/api/v1/requests/${id}`, { headers: { 'x-polaris-user': ELEANOR } })

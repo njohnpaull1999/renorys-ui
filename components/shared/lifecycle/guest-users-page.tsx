@@ -69,7 +69,7 @@ import {
   shortUpn,
   useLoad,
 } from '@/components/shared/governance/kit-page'
-import { CoverageNote, SignInValue, SponsorField, day, invitationText, renewalTone, selectClass } from '@/components/shared/lifecycle/common'
+import { CoverageNote, PrimarySponsorField, SignInValue, SponsorField, day, invitationText, renewalTone, selectClass } from '@/components/shared/lifecycle/common'
 import { independentApprovalText } from '@/components/shared/approvals/approval-rules'
 
 const STATUSES = ['', 'Renewal Due', 'Renewal Pending', 'Renewal Overdue', 'Active', 'Invitation not sent']
@@ -123,7 +123,12 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
     const t = setTimeout(reload, 250)
     return () => clearTimeout(t)
   }, [scope, q, status, reload])
-  const [open, setOpen] = useState<string | null>(null)
+  // Opened on one guest (a notification's link): once; a later visit opens the list.
+  const [open, setOpen] = useState<string | null>(() => {
+    const target = lifecycleTarget('guest-users')
+    return target && target !== 'new' ? target : null
+  })
+  useEffect(() => setLifecycleTarget('guest-users', ''), [])
   const [enrolling, setEnrolling] = useState(false)
   const rows = data?.items ?? []
   const due = rows.filter((g) => g.renewalOpen).length
@@ -725,10 +730,10 @@ function NewGuestRequest({ onDone }: { onDone: () => void }) {
   const { user: me } = useCurrentUser()
   const [rows, setRows] = useState<GuestRow[]>(() => [blankRow()])
   const [primary, setPrimary] = useState('')
-  // The requester is proposed as Primary sponsor; another person can be chosen.
+  // The requester is the Primary sponsor without being asked; Edit nominates another person.
   const proposed = useRef(false)
   useEffect(() => {
-    if (me?.upn && !proposed.current) {
+    if (me?.upn && !me.guest && !proposed.current) {
       proposed.current = true
       setPrimary((p) => p || me.upn)
     }
@@ -820,7 +825,7 @@ function NewGuestRequest({ onDone }: { onDone: () => void }) {
   return (
     <GovernancePage
       title="Create Guest Users"
-      description="Register one guest or many from outside your organisation. Each needs a Primary and a Secondary sponsor, two different people; you are the default Primary sponsor and can choose someone else."
+      description="Register one guest or many from outside your organisation. Each needs a Primary and a Secondary sponsor, two different people; you are the Primary sponsor unless you nominate someone else."
       actions={<Button variant="outline" onClick={onDone}>Cancel</Button>}
       testId="guest-request-page"
     >
@@ -829,12 +834,12 @@ function NewGuestRequest({ onDone }: { onDone: () => void }) {
           <h2 className="text-sm font-semibold text-foreground">Sponsors</h2>
           <p className="text-xs text-muted-foreground">
             Both are required and must be different people. They answer for these guests and confirm their access at each renewal. You
-            are the default Primary sponsor; choose someone else if it should be another person. {independentApprovalText('sponsors')} They
+            are the Primary sponsor unless you nominate someone else with Edit. {independentApprovalText('sponsors')} They
             apply to every guest below unless a guest names their own.
           </p>
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <SponsorField label="Primary sponsor" value={primary} onChange={setPrimary} testId="shared-primary" />
+          <PrimarySponsorField me={me} value={primary} onChange={setPrimary} testId="shared-primary" />
           <SponsorField label="Secondary sponsor" value={secondary} onChange={setSecondary} testId="shared-secondary" />
         </div>
       </section>
@@ -947,7 +952,7 @@ function NewGuestRequest({ onDone }: { onDone: () => void }) {
                 </label>
                 {separate && (
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                    <SponsorField label="Primary sponsor" value={r.primarySponsor} onChange={(v) => update(r.key, { primarySponsor: v })} />
+                    <PrimarySponsorField me={me} value={r.primarySponsor} onChange={(v) => update(r.key, { primarySponsor: v })} />
                     <SponsorField label="Secondary sponsor" value={r.secondarySponsor} onChange={(v) => update(r.key, { secondarySponsor: v })} />
                   </div>
                 )}

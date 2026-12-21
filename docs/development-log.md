@@ -279,6 +279,21 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-21 · Testing/Demo automatic approval; both owners approve every type; default Primary; editable answers; directory search; notification gaps 1–5
+
+- **Approval bypass corrected:** SharePoint Site, Microsoft Team and DMS Workspace were defined with `requires_approval=False` in `domain/specs.py`, so they went straight to provisioning. All six types now need the Primary, then the Secondary, then any configured governance approval. The creation interface and the requester being Primary make no difference.
+- **Testing/Demo automatic approval** (`services/auto_approval_service.py`; Administration → Settings):
+  - Available only with `TESTING_DEMO_ENVIRONMENT=true` and `ENVIRONMENT` not `production`; a stored value is ignored elsewhere. Off by default. Service Administrators only, with a reason, audited.
+  - Reuses the approval stages: each is completed at submission with basis "Testing/Demo – Auto-approved", then provisioning starts as after the last approval. New workspace requests only; policy, naming and guest checks still apply; waiting requests are untouched.
+  - The requester and both owners get a bell and email notice saying it was automatic and no manual action is required. That notice always uses the default email text, so a customised template can't hide it. No Terms of Use acceptance is recorded. Separate from Service Administrator Override.
+  - Rejected: keeping `requires_approval=False` as the switch (code, no history), and reusing the override (one person's justified decision, shown neutrally to users).
+- **Guests are never owners or sponsors:** `services/nominee_service.py` adds the server check to workspace creation and enrolment; pickers leave guests out. Owner change and sponsor nomination already refused them.
+- **Default Primary:** the signed-in requester is the Primary Business Owner or Primary Guest Sponsor, shown by name with Edit. The Secondary is still asked for. Not for a guest requester. The dialog that enrols existing guests is unchanged.
+- **Editable answers:** the request is always replayed from the answers (`lib/create-answers.ts`), so changing one keeps the other valid ones and rechecks name, URL and policy. Edit is beside each answer and in the summary; submission waits for the recheck. Rejected: restarting from the changed question.
+- **People search:** the picker searched only one unordered page of 25 people. It now searches the directory (display name, first name, surname, sign-in name, mail), and the opening list is ordered by name.
+- **Notification gaps 1–5:** Approvals is offered to anyone with an approval to give; the Secondary is asked when the Primary approves (its own event key); guest renewal wording follows the policy's enforcement; creation completed (name and URL) and failed notices; links open the request, task or workspace (`/?view=…&item=…`).
+- **Follow-ups:** eligibility filters await a decision (`docs/design/nominee-eligibility-findings.md`); gap 6 awaits review; four other pickers still list only a first page. Rolling the API back after new-kind notifications are stored could stop it reading them.
+
 ### 2026-12-21 · Terms of Use built (phase 3); email on in UAT; guest CSV template
 
 - **What changed:**
@@ -8740,6 +8755,35 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-21 · Notification gaps, editable answers, people picker, approvals, Testing/Demo automatic approval (UAT only)
+
+**Prompts (product owner):**
+1. Correct notification gaps 1–5; leave gap 6; UAT only.
+2. Edit previous answers in conversational creation.
+3. John Smith is missing from the picker; don't relax eligibility.
+4. Findings on Business Owner and Guest Sponsor eligibility, before any more filters.
+5. External guests must never be a site owner or guest sponsor.
+6. The requester is the Primary by default, with Edit.
+7. People differ between SharePoint and Teams creation; IT-MyUATTestDec-CONF was approved automatically; confirm the cause, correct it, preserve the request.
+8. Keep automatic approval as a Testing and Demonstration setting, off by default, not in production.
+
+**Investigation (UAT, read-only):**
+- Read API logs and ran exec checks. 60 identical directory calls: 42 included John Smith and Cloud Aventa, 18 left out both.
+- Request `req-4a881089dc92` was not changed; the cause is in Decisions.
+- An exec that tried to list requests and audit entries printed nothing, and was not repeated.
+- Read which Graph permissions the app holds. None was requested or changed.
+
+**Code and docs:** as under Decisions; `docs/design/nominee-eligibility-findings.md`; documentation backlog.
+
+**Tests:**
+- Back end: 1591 passed, 36 skipped. Type check clean.
+- Browser tests (local API with `TESTING_DEMO_ENVIRONMENT=true`): every file passed on the final code, some only on a rerun.
+  - The PC went into standby repeatedly on battery during the first runs, and local responses were slow. The regression run gave 49 passed, 10 failed, 9 not run; each file with a failure was rerun.
+  - Test faults corrected: the Classic start button had no test marker; `create-workspace` approved as the Secondary before the Primary; `my-workspaces` relied on a SharePoint site needing no approval.
+  - `all-requests` failed once because the branding test leaves Tom Beckett as a Service Administrator in the local test database. That local assignment was removed and the file passed.
+
+**Deployment:** recorded after the release commit.
+
 ### 2026-12-21 · Notification review against reference emails (read-only; gaps for product owner review)
 
 **Prompt:** product owner: compare RENORYS notification events, tasks, links and the email template editor with five reference screenshots of an existing governance product; identify gaps; no new business rules and no implementation without approval; production untouched.

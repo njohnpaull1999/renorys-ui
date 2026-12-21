@@ -7,10 +7,11 @@
  */
 
 import { useState } from 'react'
-import { Check, Circle } from 'lucide-react'
+import { Check, Circle, Pencil } from 'lucide-react'
 
 import type { DirectoryPrincipal } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import { PrincipalPicker } from '@/components/workspace/principal-picker'
 import type { Tone } from '@/components/shared/status'
 
@@ -84,9 +85,51 @@ export function SponsorField({
           onChange(p?.email ?? '')
         }}
         kinds={['user']}
+        members
         label={label}
         placeholder={value && !shown ? value : 'Search people in your organisation…'}
       />
+    </div>
+  )
+}
+
+/**
+ * The Primary sponsor of a new guest: the requester, filled in and shown by name, with Edit to
+ * nominate someone else (product owner, 21 Dec 2026). A guest can't sponsor, so they are asked.
+ */
+export function PrimarySponsorField({
+  me,
+  value,
+  onChange,
+  testId,
+}: {
+  me: { upn: string; displayName: string } | null | undefined
+  value: string
+  onChange: (upn: string) => void
+  testId?: string
+}) {
+  const [editing, setEditing] = useState(false)
+  if (editing || !me || value.toLowerCase() !== me.upn.toLowerCase()) {
+    return <SponsorField label="Primary sponsor" value={value} onChange={onChange} testId={testId} />
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-testid={testId}>
+      <span className="text-xs font-medium text-foreground">Primary sponsor</span>
+      <div className="flex h-8 items-center gap-2 text-sm">
+        <span className="truncate font-medium text-foreground" title={me.upn}>
+          {me.displayName} <span className="font-normal text-muted-foreground">(you)</span>
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Edit the Primary sponsor"
+          title="Nominate someone else"
+          onClick={() => setEditing(true)}
+        >
+          <Pencil className="size-3.5" aria-hidden />
+        </Button>
+      </div>
     </div>
   )
 }

@@ -224,6 +224,7 @@ export function ChangeRequestDialog({
               value={person}
               onChange={setPerson}
               kinds={['user']}
+              members={mode !== 'guest'}
               existing={mode === 'guest' ? undefined : ownerSet}
               existingLabel="Already an owner"
               label={mode === 'guest' ? 'Guest to give access' : 'Person to make a Business Owner'}
@@ -249,6 +250,7 @@ export function ChangeRequestDialog({
               value={secondary}
               onChange={setSecondary}
               kinds={['user']}
+              members
               existing={ownerSet}
               existingLabel="Already an owner"
               label="Secondary Business Owner"

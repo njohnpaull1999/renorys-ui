@@ -6,7 +6,7 @@
  * request's details, read from its own record; decisions are made through that module's checks.
  */
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 
 import { getMyRequests, type WorkItem, type WorkStatus } from '@/lib/api/my-work'
@@ -137,12 +137,26 @@ function WorkTable({ items, onOpen, approvals }: { items: WorkItem[]; onOpen: (i
  * shows its details (who can decide, the stage, the history) and the actions the person may take:
  * answer, cancel, retry. What waits on their decision is the Approvals tab of My Tasks, not here.
  */
-export function MyRequestsPage({ navigate }: { navigate: Navigate }) {
+export function MyRequestsPage({ navigate, item = null, onMissing }: {
+  navigate: Navigate
+  /** Opened from a notification: this request's details open once the list is read. */
+  item?: string | null
+  /** The linked request isn't one this person raised. */
+  onMissing?: () => void
+}) {
   const requests = useLoad(getMyRequests)
   const [opened, setOpened] = useState<WorkItem | null>(null)
   const mine = requests.data?.items ?? []
   const open = mine.filter((i) => i.open)
   const closed = mine.filter((i) => !i.open)
+  const shown = useRef<string | null>(null)
+  useEffect(() => {
+    if (!item || !requests.data || shown.current === item) return
+    shown.current = item
+    const found = requests.data.items.find((i) => i.id === item)
+    if (found) setOpened(found)
+    else onMissing?.()
+  }, [item, requests.data, onMissing])
   const changed = () => {
     requests.reload()
     forgetCounters()

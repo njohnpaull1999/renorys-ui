@@ -7,7 +7,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  * - A requester asks for two guests on one request, with shared sponsors; each row is checked;
  *   a sponsor approves from My Tasks and the remaining stage is approved; the guests are recorded
  *   (invitations are off, so "not sent") and listed for their sponsors with both sponsors.
- *   The requester is proposed as Primary sponsor and changes it.
+ *   The requester is the Primary sponsor by default, shown by name, and nominates someone else with Edit.
  * - A sponsor renews a guest through the guided steps.
  * - A Business Owner opens a workspace renewal from My Tasks: one page with the Business Owners,
  *   the Members and Visitors and the classification, up to completion, which is left unsent so no
@@ -97,8 +97,10 @@ for (const theme of ['modern', 'classic'] as const) {
       await page.getByTestId('renspace-ask-guest').click()
       const form = page.getByTestId('guest-request-page')
       await expect(form).toBeVisible()
-      // The requester is proposed as Primary sponsor; both sponsors are required.
-      await expect(form.getByTestId('shared-primary').getByLabel('Primary sponsor')).toHaveAttribute('placeholder', ELEANOR)
+      // The requester is filled in as Primary sponsor, not asked for; both sponsors are required.
+      await expect(form.getByTestId('shared-primary')).toContainText('Eleanor Vance (you)')
+      await expect(form.getByTestId('shared-primary').getByRole('combobox')).toHaveCount(0)
+      await form.getByTestId('shared-primary').getByRole('button', { name: 'Edit the Primary sponsor' }).click()
       await form.getByTestId('shared-primary').getByLabel('Primary sponsor').fill('James')
       await page.getByRole('option', { name: /James Whitfield/ }).click()
       await form.getByTestId('shared-secondary').getByLabel('Secondary sponsor').fill('Priya')

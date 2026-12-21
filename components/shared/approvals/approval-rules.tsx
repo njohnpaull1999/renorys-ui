@@ -28,7 +28,7 @@ import {
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { ActionError, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
-import type { ApprovalProgress, OutstandingApproval } from '@/lib/api/governance'
+import { AUTO_APPROVED, type ApprovalProgress, type OutstandingApproval } from '@/lib/api/governance'
 
 export const OVERRIDE_LABEL = 'Approved by Override'
 export const MIN_OVERRIDE_JUSTIFICATION = 20
@@ -40,6 +40,7 @@ export function stageDecisionText(s: {
   override?: boolean
   requesterApproval?: { by: string } | null
 }): string | null {
+  if (s.decision && s.decidedBy === AUTO_APPROVED) return AUTO_APPROVED
   if (s.decision === 'approved' && s.override) return `${OVERRIDE_LABEL} (${shortUpn(s.decidedBy)})`
   // No name where the people involved aren't shown who recorded it (an override, outside All Requests).
   if (s.decision) return s.decidedBy ? `${s.decision} by ${shortUpn(s.decidedBy)}` : s.decision
@@ -50,6 +51,7 @@ export function stageDecisionText(s: {
 const STATUS_TONE: Record<string, string> = {
   Approved: 'text-success',
   'Approved by Override': 'text-success',
+  [AUTO_APPROVED]: 'text-warning',
   Rejected: 'text-destructive',
   'Awaiting approval': 'text-warning',
 }

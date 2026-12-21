@@ -6,6 +6,7 @@ import { Compass } from 'lucide-react'
 
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { announceNavigation } from '@/components/workspace/flow-frame'
+import { linkedItem } from '@/lib/deep-link'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { AppSidebar } from '@/components/classic/app-shell/app-sidebar'
 import { TopBar } from '@/components/classic/app-shell/top-bar'
@@ -61,7 +62,7 @@ export function AppShell({
   const [startedMigrationId, setStartedMigrationId] = useState<string | null>(null)
   // Which workspace Manage Workspace opens on: set by `openWorkspace`, cleared
   // when the page is reached from the sidebar.
-  const [manageTarget, setManageTarget] = useState<ManageTarget>({ workspaceId: null, key: 0 })
+  const [manageTarget, setManageTarget] = useState<ManageTarget>(() => ({ workspaceId: linkedItem('manage-workspace'), key: 0 }))
 
   function navigate(id: string) {
     announceNavigation()

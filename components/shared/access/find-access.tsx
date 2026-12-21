@@ -34,6 +34,8 @@ import {
   type AccessStatus,
   type SiteAccessOptions,
 } from '@/lib/api/access-requests'
+import { linkedItem } from '@/lib/deep-link'
+import { useShowItem } from '@/hooks/use-show-item'
 import { GOVERNANCE_LABELS, type GovernanceStatus } from '@/lib/api/my-workspaces'
 import { Button, buttonVariants } from '@/components/ui/button'
 import {
@@ -612,6 +614,8 @@ function TextDialog({
 
 function MyAccessRequests({ reloadKey }: { reloadKey: number }) {
   const { data, error, loading, reload } = useLoad(listMyAccessRequests)
+  const [linked] = useState(() => linkedItem('find-access'))
+  useShowItem(linked, data !== null)
   const [answering, setAnswering] = useState<AccessRequest | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggle = (id: string) =>
@@ -686,7 +690,7 @@ function MyAccessRequests({ reloadKey }: { reloadKey: number }) {
                 const panel = !!asked || !!rejected || !!failed || open
                 return (
                   <Fragment key={r.id}>
-                    <TableRow className={panel ? 'border-b-0' : undefined} data-testid="access-request-row">
+                    <TableRow className={panel ? 'border-b-0' : undefined} data-item={r.id} data-testid="access-request-row">
                       <TableCell>
                         <span className="block max-w-[14rem] truncate font-medium lg:max-w-xs" title={r.siteName}>{r.siteName}</span>
                       </TableCell>

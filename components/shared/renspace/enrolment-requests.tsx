@@ -137,7 +137,7 @@ function ApproveDialog({
       )}
       <optgroup label="Everyone">
         {people
-          .filter((p) => !suggested.some((u) => u.toLowerCase() === p.upn.toLowerCase()))
+          .filter((p) => !p.guest && !suggested.some((u) => u.toLowerCase() === p.upn.toLowerCase()))
           .map((p) => (
             <option key={p.upn} value={p.upn}>
               {p.displayName} ({p.upn})

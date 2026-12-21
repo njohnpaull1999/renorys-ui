@@ -29,6 +29,7 @@ import { StatusIndicator, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { Figure, GovernancePage, LoadingRows, RefreshButton, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
 import { selectClass } from '@/components/shared/lifecycle/common'
+import { AUTO_APPROVED } from '@/lib/api/governance'
 import { ApprovalProgressPanel, OVERRIDE_LABEL, OutstandingApprovals, OverrideApproval } from '@/components/shared/approvals/approval-rules'
 import { overrideRequest } from '@/lib/api/client'
 import { overrideGuestRequest, overrideSponsorChange } from '@/lib/api/lifecycle'
@@ -362,8 +363,8 @@ function RequestDialog({
                           <span className="font-medium">{d.stage}</span>{' '}
                           {d.decision ? (
                             <span>
-                              : {d.override ? OVERRIDE_LABEL : d.decision} by {d.decidedBy ?? '—'} {d.decidedAt ? `on ${formatWhen(d.decidedAt)}` : ''}
-                              {d.basis && !d.override ? ` (${d.basis})` : ''}
+                              : {d.decidedBy === AUTO_APPROVED ? AUTO_APPROVED : `${d.override ? OVERRIDE_LABEL : d.decision} by ${d.decidedBy ?? '—'}`} {d.decidedAt ? `on ${formatWhen(d.decidedAt)}` : ''}
+                              {d.basis && !d.override && d.basis !== AUTO_APPROVED ? ` (${d.basis})` : ''}
                             </span>
                           ) : (
                             <span className="text-muted-foreground">: {d.current ? 'waiting on' : 'not reached'} {d.approver}</span>

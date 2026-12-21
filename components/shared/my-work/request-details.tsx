@@ -17,7 +17,7 @@ import { ArrowRight } from 'lucide-react'
 import { getRequest } from '@/lib/api/client'
 import type { ProvisioningRequest } from '@/lib/api/types'
 import { getAccessRequest, type AccessRequest } from '@/lib/api/access-requests'
-import { getApprovals, type Approval } from '@/lib/api/governance'
+import { AUTO_APPROVED, getApprovals, type Approval } from '@/lib/api/governance'
 import { listEnrolments, listMyEnrolments, type EnrolmentItem } from '@/lib/api/my-workspaces'
 import { getMyWorkspaceChanges, getWorkspaceChangeApprovals, type WorkspaceChange } from '@/lib/api/renspace'
 import type { WorkItem } from '@/lib/api/my-work'
@@ -125,7 +125,7 @@ function WorkspaceRequestBody({ record, approval, progress, onDone }: {
         <ol className="flex flex-col gap-0.5 text-[13px] text-foreground" aria-label="Approval stages">
           {stages.map((s, i) => (
             <li key={`${s.key}-${i}`} className={wrap}>
-              {s.label}: {s.decision ? `${s.decision}${s.decidedBy ? ` by ${shortUpn(s.decidedBy)}` : ''} · ${formatWhen(s.decidedAt)}` : s.current ? `waiting on ${shortUpn(s.approver)}` : 'not reached yet'}
+              {s.label}: {s.decision ? `${s.decidedBy === AUTO_APPROVED ? AUTO_APPROVED : `${s.decision}${s.decidedBy ? ` by ${shortUpn(s.decidedBy)}` : ''}`} · ${formatWhen(s.decidedAt)}` : s.current ? `waiting on ${shortUpn(s.approver)}` : 'not reached yet'}
             </li>
           ))}
         </ol>

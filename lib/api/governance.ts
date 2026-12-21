@@ -144,6 +144,22 @@ export const getApprovalOverride = (signal?: AbortSignal) =>
 export const setApprovalOverride = (enabled: boolean, reason: string) =>
   request<ApprovalOverrideSetting>(v1('/governance/approval-override'), { method: 'PUT', body: { enabled, reason } })
 
+/** Testing and Demonstration: approve new workspace requests automatically. Only offered in an
+ *  environment designated for it, never in production; off until a Service Administrator turns it on. */
+export interface AutoApprovalSetting {
+  available: boolean
+  enabled: boolean
+  canChange: boolean
+}
+
+export const AUTO_APPROVED = 'Testing/Demo – Auto-approved'
+
+export const getAutoApproval = (signal?: AbortSignal) =>
+  request<AutoApprovalSetting>(v1('/governance/auto-approval'), { signal })
+
+export const setAutoApproval = (enabled: boolean, reason: string) =>
+  request<AutoApprovalSetting>(v1('/governance/auto-approval'), { method: 'PUT', body: { enabled, reason } })
+
 /** Which workspace templates need a governance approval after the Business Owners (none by default). */
 export interface GovernanceApprovalTemplates {
   templates: { template: string; governanceApproval: boolean }[]

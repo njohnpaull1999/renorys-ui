@@ -18,7 +18,8 @@ import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 /**
  * The signed-in user's notifications (docs/specs/m365-site-restore, SR4.2),
  * shared by Polaris Modern and Classic: an unread count on the bell, the list
- * in a menu, Mark all read, and a click opens the workspace's manage page.
+ * in a menu, Mark all read, and a click opens what the notification is about (`link`, worked
+ * out by the API): the request, task or workspace, as the email's button does.
  */
 
 const POLL_MS = 60_000
@@ -60,17 +61,22 @@ export function NotificationBell() {
   }, [load])
 
   async function open(n: AppNotification) {
+    let marked: Promise<unknown> = Promise.resolve()
     if (!n.read) {
       setItems((list) => list.map((i) => (i.id === n.id ? { ...i, read: true } : i)))
       setUnread((u) => Math.max(0, u - 1))
-      markNotificationRead(n.id).then((r) => setUnread(r.unread)).catch(() => undefined)
+      marked = markNotificationRead(n.id).then((r) => setUnread(r.unread)).catch(() => undefined)
     }
-    // Access requests: the approver decides in Approvals; the requester follows it in Find & Request Access.
-    if (n.kind === 'access_awaiting_approval') window.location.assign('/?view=approvals')
-    else if (n.kind.startsWith('access_')) window.location.assign('/?view=find-access')
-    else if (n.workspaceId) openWorkspace(n.workspaceId)
-    // A workspace request has no workspace yet: the approver decides in Approvals.
-    else if (n.kind === 'request_awaiting_approval') window.location.assign('/?view=approvals')
+    // Only an address within RENORYS is followed.
+    const link = n.link?.startsWith('/?') ? new URLSearchParams(n.link.slice(2)) : null
+    if (link && link.get('view') !== 'manage-workspace') {
+      // A page load: let the notification be marked read first, but don't wait long for it.
+      await Promise.race([marked, new Promise((done) => setTimeout(done, 1000))])
+      window.location.assign(n.link!)
+      return
+    }
+    const workspace = link?.get('item') ?? n.workspaceId
+    if (workspace) openWorkspace(workspace)
   }
 
   async function readAll() {

@@ -14,10 +14,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { API_BASE_URL, getHealth, getMe, isApiConfigured } from '@/lib/api/client'
 import {
   getApprovalOverride,
+  getAutoApproval,
   getFeatureSettings,
   getGovernanceSettings,
   setApprovalOverride,
+  setAutoApproval,
   type ApprovalOverrideSetting,
+  type AutoApprovalSetting,
   getGovernanceApprovalTemplates,
   setGovernanceApprovalTemplates,
   type GovernanceApprovalTemplates,
@@ -340,6 +343,7 @@ function WorkspaceRequestSwitches() {
         )}
       </Row>
       <OverrideApprovalRow />
+      <AutoApprovalRow />
       <GovernanceTemplatesRow />
       {features?.approvalPolicy && (
         <ApprovalPolicyRows
@@ -454,6 +458,76 @@ function OverrideApprovalRow() {
               </Button>
             </>
           )}
+        </>
+      )}
+    </Row>
+  )
+}
+
+/** Testing and Demonstration: approve new workspace requests automatically. Shown only to a Service
+ *  Administrator, only where the environment is designated for it (never production). */
+function AutoApprovalRow() {
+  const [setting, setSetting] = useState<AutoApprovalSetting | null>(null)
+  const [pending, setPending] = useState<boolean | null>(null)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isApiConfigured) return
+    const controller = new AbortController()
+    getAutoApproval(controller.signal)
+      .then(setSetting)
+      .catch(() => undefined) // not offered
+    return () => controller.abort()
+  }, [])
+
+  const apply = async () => {
+    if (pending === null) return
+    setBusy(true)
+    setError(null)
+    try {
+      setSetting(await setAutoApproval(pending, reason.trim()))
+      setPending(null)
+      setReason('')
+    } catch (e) {
+      setError(errorText(e, "Couldn't change automatic approval."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!setting?.available || !setting.canChange) return null
+  return (
+    <Row
+      label="Testing and Demonstration: approve new workspaces automatically"
+      tip={
+        'For testing and demonstrations only; not available in production. While on, a new workspace request is approved at once and ' +
+        'provisioned without its Business Owners or a governance approver deciding. It is recorded as "Testing/Demo – Auto-approved" ' +
+        'in the request history and audit log, and everyone involved is told no action is needed. While off, the Primary and then the ' +
+        'Secondary Business Owner approve as usual. Requests already waiting are not affected.'
+      }
+    >
+      {error && <span className="text-xs text-destructive">{error}</span>}
+      <Switch
+        checked={pending ?? setting.enabled}
+        disabled={busy}
+        onCheckedChange={(v) => setPending(v === setting.enabled ? null : v)}
+        aria-label="Testing and Demonstration: approve new workspaces automatically"
+        data-testid="setting-auto-approval"
+      />
+      {pending !== null && (
+        <>
+          <input
+            className="h-8 w-56 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Reason (at least 10 characters)"
+            aria-label="Reason for changing automatic approval"
+          />
+          <Button size="sm" onClick={apply} disabled={busy || reason.trim().length < 10}>
+            Save
+          </Button>
         </>
       )}
     </Row>
