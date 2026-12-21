@@ -8740,6 +8740,24 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-21 · Notification review against reference emails (read-only; gaps for product owner review)
+
+**Prompt:** product owner: compare RENORYS notification events, tasks, links and the email template editor with five reference screenshots of an existing governance product; identify gaps; no new business rules and no implementation without approval; production untouched.
+
+**Actions:**
+- Read the notification, email template, approval, lifecycle and My Tasks code.
+- Ran throwaway probes outside the repository, against in-memory test containers with a mock mailer. No email was sent.
+- Read two non-secret UAT API settings (`APP_URL`, `NOTIFICATION_SENDER`); both are set.
+- No product code, UAT, production, permission or data change. No signed-in UAT testing.
+
+**Gaps confirmed (not fixed; awaiting approval):**
+1. The Secondary Business Owner gets no email or bell notice when their approval opens: the earlier "names you as an owner" notice has the same dedupe key (`workspace_service._tell_owners_pending`, `notifications.for_request`).
+2. The My Tasks Approvals tab is hidden from a nominee who owns no workspace, in two cases: a guest sponsor nomination, and a requester who named themselves Primary Business Owner (`renspace_service.summary`).
+3. No notification when a workspace is created, or when creation fails; the last notice is "approved; provisioning has started".
+4. Email links: only workspace and access approvals open Approvals. Guest approvals, renewals, owner replacement and completed requests open the home page; no link opens a specific item. Several bell notices without a workspace open nothing.
+5. Email templates: no recipient name, guest, due date, role or workspace address field; several events share one template, so role-specific responsibilities can't be targeted.
+6. The guest renewal notice says the account is disabled if not renewed even when the policy's `guestDisable` enforcement switch is off.
+
 ### 2026-12-21 · Email enabled in UAT; Terms of Use built; guest CSV template (UAT only)
 
 **Prompt:** product owner, verbatim excerpts:
