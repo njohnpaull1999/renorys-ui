@@ -1,5 +1,6 @@
 import { request, v1 } from '@/lib/api/client'
 import type { ApprovalProgress } from '@/lib/api/governance'
+import type { TermsAcceptance } from '@/lib/api/terms'
 
 /**
  * The signed-in person's RenSpace (`GET /me/renspace`): what the landing page
@@ -386,8 +387,8 @@ export const getWorkspaceChangeApprovals = (signal?: AbortSignal) =>
 export const getMyWorkspaceChanges = (signal?: AbortSignal) =>
   request<{ items: WorkspaceChange[] }>(v1('/workspace-changes/mine'), { signal })
 
-export const approveWorkspaceChange = (id: string, comment?: string) =>
-  request<WorkspaceChange>(`${changeUrl(id)}/approve`, { method: 'POST', body: { comment: comment || null } })
+export const approveWorkspaceChange = (id: string, comment?: string, terms?: TermsAcceptance) =>
+  request<WorkspaceChange>(`${changeUrl(id)}/approve`, { method: 'POST', body: { comment: comment || null, terms: terms ?? null } })
 
 export const rejectWorkspaceChange = (id: string, text: string) =>
   request<WorkspaceChange>(`${changeUrl(id)}/reject`, { method: 'POST', body: { text } })

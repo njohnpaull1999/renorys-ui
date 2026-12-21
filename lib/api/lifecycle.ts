@@ -1,5 +1,6 @@
 import { request, v1 } from '@/lib/api/client'
 import type { ApprovalProgress, ApprovalRules } from '@/lib/api/governance'
+import type { TermsAcceptance } from '@/lib/api/terms'
 
 /**
  * Guest User Creation, Management and Renewal, Workspace Renewal, and the
@@ -93,10 +94,10 @@ export const getGuestRequestApprovals = (signal?: AbortSignal) =>
 export const getGuestRequest = (id: string, signal?: AbortSignal) =>
   request<GuestRequest>(v1(`/guest-requests/${encodeURIComponent(id)}`), { signal })
 
-export const approveGuestRequest = (id: string, comment: string, exclude: string[]) =>
+export const approveGuestRequest = (id: string, comment: string, exclude: string[], terms?: TermsAcceptance) =>
   request<GuestRequest>(v1(`/guest-requests/${encodeURIComponent(id)}/approve`), {
     method: 'POST',
-    body: { comment: comment || null, exclude },
+    body: { comment: comment || null, exclude, terms: terms ?? null },
   })
 
 export const rejectGuestRequest = (id: string, text: string) =>
@@ -251,10 +252,10 @@ export const getSponsorChangeApprovals = (signal?: AbortSignal) =>
 export const getSponsorChange = (id: string, signal?: AbortSignal) =>
   request<SponsorChange>(v1(`/guest-sponsor-changes/${encodeURIComponent(id)}`), { signal })
 
-export const approveSponsorChange = (id: string, comment?: string) =>
+export const approveSponsorChange = (id: string, comment?: string, terms?: TermsAcceptance) =>
   request<SponsorChange>(v1(`/guest-sponsor-changes/${encodeURIComponent(id)}/approve`), {
     method: 'POST',
-    body: { comment: comment || null },
+    body: { comment: comment || null, terms: terms ?? null },
   })
 
 export const rejectSponsorChange = (id: string, text: string) =>
@@ -306,8 +307,8 @@ export const getGuestRenewal = (id: string, signal?: AbortSignal) => request<Gue
 export const saveGuestRenewal = (id: string, stage: string, decisions: Record<string, string>) =>
   request<GuestRenewal>(guestPath(id), { method: 'POST', body: { stage, decisions } })
 
-export const completeGuestRenewal = (id: string, decisions: Record<string, string>, note: string) =>
-  request<GuestRenewal>(guestPath(id, '/complete'), { method: 'POST', body: { decisions, note: note || null } })
+export const completeGuestRenewal = (id: string, decisions: Record<string, string>, note: string, terms?: TermsAcceptance) =>
+  request<GuestRenewal>(guestPath(id, '/complete'), { method: 'POST', body: { decisions, note: note || null, terms: terms ?? null } })
 
 export const snoozeGuestRenewal = (id: string) => request<GuestRenewal>(guestPath(id, '/snooze'), { method: 'POST' })
 

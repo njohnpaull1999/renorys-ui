@@ -9,6 +9,30 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-21 · Terms of Use (built); email on in UAT; guest CSV template
+
+- **Service Administrator Guide:**
+  - Administration → **Terms of Use** has three tabs: **Workspace**, **Guest User** and **Acceptances**.
+    - Edit the title and the formatted text. Text can include https/mailto links to intranet policies and fields: `workspace.name`, `workspace.classification`, `company.name`, `role`, `guest.name`.
+    - Save a draft, preview the text as the reader sees it, then publish it as a new version with a reason (at least 10 characters). The previous version is retired.
+    - **Retire** withdraws the current version. With no published version, no acceptance is asked.
+    - The version history opens any earlier version read-only.
+  - **Acceptances:** filter by template, person, workspace, guest or request, and version; export to CSV. Each row is kept as recorded. How long rows are kept is still to be decided.
+  - Publishing asks nothing of existing Business Owners or Guest Sponsors: there is no retrospective acceptance.
+  - A Service Administrator may still approve by override. The audit log then records that the nominee did not accept the terms; no acceptance is recorded for them.
+  - Email: on in UAT from the `renorys-notifications` shared mailbox.
+- **User Guide:**
+  - When a published version applies, the following people read and accept it (tick the box, then **Accept & Approve**):
+    - **Business Owners**, when approving their own nomination for a new workspace, or as an added or replacement Business Owner;
+    - **Guest Sponsors**, when approving their nomination on a guest request or a sponsor change.
+  - **Reject** in the card goes to the usual rejection, which asks for a reason; rejecting never needs acceptance.
+  - If the terms changed while the card was open, the new version is shown to read and accept.
+  - **Renewing a guest:** the sponsor acknowledges the Guest User Terms (**Acknowledge & Renew**) before the renewal is saved.
+  - **Asking for guests:** "Download CSV template" next to "From a CSV file" gives a file with the columns `Email, First name, Last name, Organisation`.
+    - Only Email is required.
+    - Columns are read in that order.
+    - The header row is ignored.
+
 ## 2026-12-20 · Customer Branding and Email Templates (built); Terms of Use override decision
 
 - **Service Administrator Guide:**
@@ -26,7 +50,7 @@ Guides:
   - A template with governance approval shows "Awaiting Governance Approval" after both owners have approved.
 - **To be written once built (design proposed, `docs/design/customer-branding-email-templates-terms.md`):**
   - **Service Administrator Guide:** (Customer Branding and Email Templates: now built, see the entry above.) Terms of Use: exactly two templates, **Workspace Terms of Use** and **Guest User Terms of Use**, each edited with HTML formatting and hyperlinks (only https and mailto links; other HTML is removed), previewed, published with a reason and versioned. There are no separate terms per classification or workspace template: link to the intranet for classification requirements and company policies. Acceptance records: how long they are kept is still to be decided (revised 20 Dec 2026).
-  - **User Guide:** accepting the Workspace Terms of Use as part of a Business Owner approval; accepting the Guest User Terms of Use as a Guest Sponsor, which cover the sponsor's responsibilities for the whole guest lifecycle, including reviewing the requirements before renewing a guest. Where the sponsor accepts is still to be confirmed.
+  - **User Guide:** (Terms of Use now built: see the 2026-12-21 entry.)
 
 ## 2026-12-20 · Sequential nominee approval, approval stage display, override presentation
 

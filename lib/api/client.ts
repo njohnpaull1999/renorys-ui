@@ -318,11 +318,10 @@ export const closeRequest = (id: string, reason?: string, signal?: AbortSignal) 
  * the designated approver (or an authorised administrator), 409 when the
  * request was already decided.
  */
-export const approveRequest = (id: string, signal?: AbortSignal) =>
+export const approveRequest = (id: string, terms?: { template: string; version: number; hash: string }) =>
   request<ProvisioningRequest>(v1(`/requests/${id}/approve`), {
     method: 'POST',
-    body: {},
-    signal,
+    body: terms ? { terms } : {},
   })
 
 /** Approve by override (a Service Administrator, where the setting allows it); justification required. */

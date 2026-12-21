@@ -279,6 +279,39 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-21 · Terms of Use built (phase 3); email on in UAT; guest CSV template
+
+- **What changed:**
+  - **Terms service:** `app/services/terms_service.py`, built on the records store with no migration.
+    - **Templates:** two, `workspace` and `guest`, each one record holding a draft and its versions (number, Published/Retired, title, cleaned HTML, SHA-256 of title and text, who, when, reason).
+    - **Administration:** publishing retires the previous version. Draft, publish and retire are for Service Administrators only, and they and any refusal are audited.
+    - **Acceptance records:** each acceptance is an append-only `terms-acceptance` record (person from the signed-in identity, role, template, version, hash, workspace or guest, request, context, time, tenant), and is also written to the audit log.
+  - **Where acceptance is asked:**
+    - **Nominee approvals:** checked only when the decider is the designated nominee of the current stage. This covers workspace creation (`workspace_service._decide`), Business Owner addition and replacement (`workspace_change_service.approve`, nominated kinds only), guest creation (`guest_lifecycle_service.approve`) and sponsor nomination (`decide_sponsor_change`).
+    - **Guest renewal:** `complete_renewal` asks for an acknowledgement of the Guest User Terms before any change.
+    - **Not asked:** with no published version, nothing changes. Rejection needs no acceptance.
+  - **Mismatch:** a missing or outdated `terms` gets a 409 (global handler in `main.py`) carrying the current terms.
+  - **Override:** the existing audit entry gains "Terms of Use not accepted by the nominated individual (…): … no acceptance was recorded on their behalf". No acceptance row is written.
+  - **API:**
+    - Administration: `GET /administration/terms`; `GET/PUT /administration/terms/{template}`; `DELETE …/draft`; `POST …/publish`; `POST …/retire`; `GET …/versions/{n}`; `GET /administration/terms-acceptances` (filters, `format=csv` with formula-safe cells).
+    - Reader: `GET /terms/{template}/current`, for any signed-in person: the terms plus branding for the card.
+    - Approve and renewal bodies take an optional `terms`.
+  - **UI:**
+    - The acceptance card (`components/shared/terms/terms-acceptance.tsx`) is built to the approved design. `useTermsGate` shows it when an approval comes back 409, then resends with the accepted version. Placeholders are filled with escaped values.
+    - It is wired into the workspace request approval card, the Business Owner change card, the guest request card, the sponsor change card and the guest renewal ("Acknowledge & Renew").
+    - Administration → Terms of Use has Workspace, Guest User and Acceptances tabs, with draft, preview as reader, publish or retire with a reason, version history and CSV export. It is in both themes, for Service Administrators only.
+  - **Guest CSV template:** the new guest request page has "Download CSV template" next to "From a CSV file".
+    - The file holds one header row: `Email,First name,Last name,Organisation`.
+    - Parsing is unchanged: columns are read by position, and the header row has no address so it is skipped.
+- **Why:** the product owner's Terms of Use decisions of 21 Dec 2026, and the request for a CSV template, so users know the supported columns.
+- **Alternatives rejected:**
+  - Fetching the terms before every approval to show the card first: one extra call per card, and it would duplicate the server's "is this person the nominee" rule in the browser. The 409-then-card flow keeps the rule on the server.
+  - Header-based CSV parsing: it would change how existing files are read. The template documents the existing positional order instead.
+  - Asking existing owners and sponsors to accept on publish: not approved.
+- **Follow-ups:**
+  - The retention of acceptance records, still to be clarified. Nothing is deleted.
+  - An administrator exception approval of a Business Owner change does not show the card; such an approver is not the nominee.
+
 ### 2026-12-20 · Customer Branding and Email Templates built (phases 1–2); override and Terms of Use decided; Exchange Mail.Send scoping confirmed
 
 - **What changed:**
@@ -8707,6 +8740,42 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-21 · Email enabled in UAT; Terms of Use built; guest CSV template (UAT only)
+
+**Prompt:** product owner, verbatim excerpts:
+- enable email notifications in UAT using the existing `renorys-notifications` shared mailbox; the Exchange application access policy is verified, no permission changes;
+- Terms of Use:
+  - no retrospective acceptance;
+  - Guest Sponsors accept the Guest User Terms during guest creation and sponsor nomination approvals;
+  - acknowledgement on guest renewal;
+  - keep the override and its audit;
+  - retention pending;
+  - keep the two HTML templates;
+- proceed with the approved design; continue automated regression; manual UAT stays pending; production untouched.
+
+Added mid-task: offer a Download CSV Template option next to the upload button.
+
+**UAT configuration:**
+- Set `NOTIFICATION_SENDER` on `ca-renorys-uat-api` only. This created revision `--0000049`: Healthy, 100% traffic, minReplicas 0, `/health` 200.
+- Ran one exec check: the mailer is the Graph mailer and the sender is set.
+- Sent one test email to the tenant administrator's mailbox. Graph accepted it, and it is audited as "sent test email".
+- No permission, mailbox, policy or app registration was changed. Production was not touched.
+
+**Code:** the Terms of Use backend, routes, tests, acceptance card, administration page and guest CSV template described under Decisions.
+**Docs:** design document (status, section 5.3 decisions and as-built behaviour, API, section 9, section 11.2), documentation backlog, this log.
+
+**Tests:**
+- Backend: full suite 1560 passed, 36 skipped, including 19 new tests in `test_terms_of_use.py`.
+- `tsc`: clean.
+- E2E: new `terms-of-use.spec.ts`, 4 passed.
+- E2E regression: administration, approval-rules, all-requests, my-requests, renspace-closure, renspace-governed-changes, guest-lifecycle and branding-email-templates, 51 passed.
+  - In that run, the new spec's publishing test failed: it expected exactly one version row, and the local database held a version from the previous run.
+  - The test now checks the newest version instead, and passed (4/4) on rerun.
+
+**Local only:**
+- Restarted the local API to load the new routes.
+- The local E2E database holds the specs' test guest requests, their acceptances, and retired test versions of the Guest User Terms.
+
 ### 2026-12-20 · Exchange Mail.Send investigation; Customer Branding and Email Templates built; override decision recorded (UAT only)
 
 **Prompt:** product owner, verbatim excerpts:

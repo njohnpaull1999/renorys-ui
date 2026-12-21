@@ -14,6 +14,7 @@ import {
   UserRoundSearch,
   UsersRound,
   Mail,
+  ScrollText,
   Palette,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -141,6 +142,7 @@ export const navGroups: NavGroup[] = [
       { id: 'licence-management', label: 'Licensing', icon: CreditCard },
       { id: 'customer-branding', label: 'Customer Branding', icon: Palette },
       { id: 'email-templates', label: 'Email Templates', icon: Mail },
+      { id: 'terms-of-use', label: 'Terms of Use', icon: ScrollText },
       { id: 'templates', label: 'Templates', icon: I.template },
       { id: 'policies', label: 'Policies', icon: I.policy },
       { id: 'taxonomy', label: 'Taxonomy', icon: I.taxonomy },

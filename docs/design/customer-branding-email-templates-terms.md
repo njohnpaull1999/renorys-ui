@@ -1,8 +1,8 @@
 # Customer Branding, Email Templates and Terms of Use: proposed design
 
 Status: **UI designs approved (20 Dec 2026).** Customer Branding and Email Templates (phases 1 and
-2) are built (20 Dec 2026, UAT only). Terms of Use are not built: the remaining business-rule
-decisions (section 9) are resolved with the product owner first.
+2) are built (20 Dec 2026, UAT only). Terms of Use (phase 3) are built (21 Dec 2026, UAT only) to
+the decisions in section 9. Email is on in UAT (section 11). Manual end-to-end UAT is still to come.
 Raised: 20 Dec 2026 (UAT decisions, section 5). Revised 20 Dec 2026 with the product owner's
 Terms of Use decisions (two templates, HTML formatting, retention to be clarified).
 
@@ -157,10 +157,22 @@ In those stages:
   of Use were not accepted by the nominated individual**. No acceptance is ever recorded on their
   behalf.
 
-**Guest User Terms of Use (proposed, to confirm in section 9):** in the Guest Sponsor's approval
-stage of a guest request and of a sponsor change, with the same rules (applies only once published,
-rejecting needs no acceptance, the server checks the version). Showing the terms again when a
-sponsor renews a guest would be a new rule, so it is **not** included unless you approve it.
+**Guest User Terms of Use (decided 21 Dec 2026):**
+- **Accepted** by the nominated Guest Sponsor in their own approval stage of a guest request (guest
+  creation) and of a sponsor change (sponsor nomination), with the same rules as above (applies only
+  once published, rejecting needs no acceptance, the server checks the version, override as above).
+- **Acknowledged** by the sponsor who completes a guest renewal, before anything is changed. It is
+  recorded the same way, with the context "guest renewal" and the audit action "acknowledged Terms
+  of Use".
+
+**No retrospective acceptance (decided 21 Dec 2026).** Publishing terms asks nothing of existing
+Business Owners or Guest Sponsors. Acceptance is asked only at the decision points above.
+
+**As built.** An approval or renewal sent without the current terms is refused with HTTP 409:
+`{"detail": {"message", "termsRequired": true, "terms": {…}}}`. The page then shows the acceptance
+card and sends the same decision again with `terms: {template, version, hash}`. A version that
+changed while the card was open is refused again with the new version, which must be read and ticked
+again. The card's "Reject" opens the page's own rejection, which asks for a reason.
 
 ### 5.4 Acceptance record (record `terms-acceptance`, append-only)
 
@@ -259,7 +271,7 @@ Administration → **Terms of Use**:
 | Branding | `GET/PUT branding` (the logo travels in the PUT, or `removeLogo`); `DELETE branding` (restore the default) |
 | Email templates | `GET email-templates`; `GET/PUT/DELETE email-templates/{kind}`; `POST email-templates/{kind}/preview`; `POST email-templates/{kind}/test` |
 | Terms | `GET terms` (both templates); `GET/PUT terms/{workspace\|guest}` (draft); `POST terms/{template}/publish`; `POST terms/{template}/retire`; `GET terms/{template}/versions/{n}`; `GET terms-acceptances` (+ CSV) |
-| Approvals | `GET …/terms` on each nominee (and, if approved, sponsor) request, for the applicable terms; approve bodies gain an optional `terms` object, required only when terms apply |
+| Approvals (as built) | Approve bodies (`/requests/{id}/approve`, `/workspace-changes/{id}/approve`, `/guest-requests/{id}/approve`, `/guest-sponsor-changes/{id}/approve`) and `/guests/{id}/renewal/complete` take an optional `terms` object, required only when terms apply; 409 with the terms otherwise. `GET /api/v1/terms/{template}/current` (any signed-in person) returns the current terms and the branding for the card |
 
 ## 8. Delivery plan (UAT first, each phase separately approved)
 
@@ -284,15 +296,15 @@ Decided on 20 Dec 2026 (second set): a Service Administrator's override is permi
 nominee has not accepted the terms, and is recorded as described in section 5.3. The approved
 designs settle the branding scope: logo, one brand colour, header and footer text.
 
-Still open (to resolve before the Terms of Use are built):
+Decided on 21 Dec 2026:
+1. **Existing owners and sponsors** are not asked for retrospective acceptance.
+2. **Guest Sponsors accept** the Guest User Terms in their approval stage of guest creation and of a
+   sponsor nomination, and **acknowledge** them on guest renewal (section 5.3).
+3. The Service Administrator override and its audit are kept as decided on 20 Dec 2026.
+4. The two HTML templates (Workspace, Guest User) are kept.
 
-1. **Existing owners and sponsors:** when terms are first published, should existing Business
-   Owners or Guest Sponsors be asked to accept? This design says **no**, since no new rule was
-   approved.
-2. **Where the Guest Sponsor accepts:** confirm the sponsor's approval stage of a guest request and
-   of a sponsor change (section 5.3). Should the terms also be shown when a sponsor renews a guest?
-   That would be a new acceptance rule.
-3. **Retention of acceptance records:** to be clarified later.
+Still open:
+1. **Retention of acceptance records:** to be clarified. Nothing is deleted until then.
 
 ## 10. UI designs
 
@@ -337,7 +349,14 @@ Sample company, people and text in the designs are placeholders.
 
 No mailbox, app registration, permission or policy needs to be created or changed.
 
-### 11.2 Steps to turn on email in UAT (needs your approval; not done)
+### 11.2 Steps to turn on email in UAT (done 21 Dec 2026, as approved)
+
+Done on 21 Dec 2026. `NOTIFICATION_SENDER` was set on the UAT API only, which created revision
+`ca-renorys-uat-api--0000049` (Healthy, minReplicas 0, `/health` 200). One test email was sent to
+the tenant administrator's mailbox: Graph accepted it, and the send is in the audit log. The UAT
+image deploy script changes only the image, so the setting is kept across deployments. Production
+was not touched.
+The steps, for reference:
 
 1. Set one setting on the UAT API container app only (production untouched):
    `NOTIFICATION_SENDER=renorys-notifications@<tenant domain>`. Use

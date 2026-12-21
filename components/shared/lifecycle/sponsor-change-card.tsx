@@ -8,7 +8,7 @@
  * it (justification required, audited). Nobody else is asked.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   approveSponsorChange,
@@ -23,6 +23,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator } from '@/components/shared/status'
 import { ActionError, LoadingRows, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
 import { ApprovalProgressPanel, OutstandingApprovals, OverrideApproval, stageDecisionText } from '@/components/shared/approvals/approval-rules'
+import { useTermsGate } from '@/components/shared/terms/terms-acceptance'
 
 const TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
   'Awaiting Approval': 'warning',
@@ -47,6 +48,8 @@ export function SponsorChangeCard({ id, initial, onDone }: { id: string; initial
     return () => controller.abort()
   }, [id, version])
 
+  const { withTerms, termsDialog } = useTermsGate()
+  const commentBox = useRef<HTMLTextAreaElement>(null)
   const act = async (fn: () => Promise<SponsorChange>) => {
     setBusy(true)
     setError(null)
@@ -65,6 +68,7 @@ export function SponsorChangeCard({ id, initial, onDone }: { id: string; initial
   const waiting = change.status === 'Awaiting Approval'
   return (
     <div className="flex flex-col gap-3" data-testid="sponsor-change">
+      {termsDialog}
       <div className="flex flex-wrap items-baseline gap-2 text-sm">
         <StatusIndicator tone={TONE[change.status] ?? 'neutral'}>{change.status}</StatusIndicator>
         <span className="text-foreground">
@@ -102,6 +106,7 @@ export function SponsorChangeCard({ id, initial, onDone }: { id: string; initial
             nominated sponsors have approved.
           </p>
           <Textarea
+            ref={commentBox}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             rows={2}
@@ -118,7 +123,18 @@ export function SponsorChangeCard({ id, initial, onDone }: { id: string; initial
             >
               Reject
             </Button>
-            <Button disabled={busy} onClick={() => act(() => approveSponsorChange(change.id, comment.trim()))} data-testid="sponsor-change-approve">
+            <Button disabled={busy} onClick={() =>
+              act(() =>
+                withTerms((terms) => approveSponsorChange(change.id, comment.trim(), terms), {
+                  context: {
+                    guestName: change.guestName || change.guestEmail,
+                    role: 'Guest Sponsor',
+                    meta: `Guest: ${change.guestName || change.guestEmail}`,
+                  },
+                  onReject: () => commentBox.current?.focus(),
+                }),
+              )
+            } data-testid="sponsor-change-approve">
               Approve my nomination
             </Button>
           </div>

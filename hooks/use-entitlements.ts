@@ -116,7 +116,7 @@ const ADMIN_PAGE_PERMISSION: Record<string, string> = {
 }
 
 /** RENORYS Administration: the customer's Service Administrators (the API checks each request). */
-const SERVICE_ADMIN_PAGES = ['administration', 'service-management', 'users-access', 'licence-management', 'customer-branding', 'email-templates']
+const SERVICE_ADMIN_PAGES = ['administration', 'service-management', 'users-access', 'licence-management', 'customer-branding', 'email-templates', 'terms-of-use']
 
 /** A RENORYS Service Administrator: an explicit assignment only. Deployment administrators
  *  (GOVERNANCE_ADMINS, provider level) are not Service Administrators by being listed (the API agrees). */

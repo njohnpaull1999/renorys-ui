@@ -9,7 +9,7 @@
  * setting allows it (justification required).
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   approveGuestRequest,
@@ -25,6 +25,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator } from '@/components/shared/status'
 import { ActionError, LoadingRows, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
 import { ApprovalProgressPanel, OutstandingApprovals, OverrideApproval, stageDecisionText } from '@/components/shared/approvals/approval-rules'
+import { useTermsGate, type TermsGateOptions } from '@/components/shared/terms/terms-acceptance'
 
 const RESULT_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
   Invited: 'success',
@@ -51,6 +52,16 @@ export function GuestRequestCard({ id, onDone }: { id: string; onDone: () => voi
     return () => controller.abort()
   }, [id, version])
 
+  const { withTerms, termsDialog } = useTermsGate()
+  const commentBox = useRef<HTMLTextAreaElement>(null)
+  const termsFor = (r: GuestRequest): TermsGateOptions => {
+    const names = r.guests.filter((g) => !left.has(g.key)).map((g) => [g.firstName, g.lastName].filter(Boolean).join(' ') || g.email)
+    const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')
+    return {
+      context: { guestName: shown, role: 'Guest Sponsor', meta: `Guest${names.length === 1 ? '' : 's'}: ${shown}` },
+      onReject: () => commentBox.current?.focus(),
+    }
+  }
   const act = async (fn: () => Promise<GuestRequest>) => {
     setBusy(true)
     setError(null)
@@ -71,6 +82,7 @@ export function GuestRequestCard({ id, onDone }: { id: string; onDone: () => voi
   const needs = req.exceptionPending ? req.minExceptionJustification : 0
   return (
     <div className="flex flex-col gap-3" data-testid="guest-request-card">
+      {termsDialog}
       <p className="text-[13px] text-foreground">
         <span className="text-muted-foreground">Why:</span> {req.justification}
       </p>
@@ -132,6 +144,7 @@ export function GuestRequestCard({ id, onDone }: { id: string; onDone: () => voi
       {deciding && (
         <>
           <Textarea
+            ref={commentBox}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             rows={2}
@@ -150,7 +163,7 @@ export function GuestRequestCard({ id, onDone }: { id: string; onDone: () => voi
             </Button>
             <Button
               disabled={busy || comment.trim().length < needs || left.size === req.guests.length}
-              onClick={() => act(() => approveGuestRequest(req.id, comment.trim(), [...left]))}
+              onClick={() => act(() => withTerms((terms) => approveGuestRequest(req.id, comment.trim(), [...left], terms), termsFor(req)))}
               data-testid="guest-request-approve"
             >
               {left.size > 0 ? `Approve ${req.guests.length - left.size} of ${req.guests.length}` : 'Approve'}
@@ -163,7 +176,7 @@ export function GuestRequestCard({ id, onDone }: { id: string; onDone: () => voi
           <span className="mr-auto text-xs text-muted-foreground">
             You are a nominated sponsor: your approval is recorded, and another nominated sponsor must still approve.
           </span>
-          <Button disabled={busy} onClick={() => act(() => approveGuestRequest(req.id, '', []))} data-testid="guest-request-self-approve">
+          <Button disabled={busy} onClick={() => act(() => withTerms((terms) => approveGuestRequest(req.id, '', [], terms), termsFor(req)))} data-testid="guest-request-self-approve">
             Record my approval
           </Button>
         </div>

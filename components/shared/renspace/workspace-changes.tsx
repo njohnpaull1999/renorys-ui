@@ -41,6 +41,7 @@ import { StatusIndicator } from '@/components/shared/status'
 import { PrincipalPicker } from '@/components/workspace/principal-picker'
 import { ActionError, formatWhen, shortUpn, useLoad } from '@/components/shared/governance/kit-page'
 import { ApprovalProgressPanel } from '@/components/shared/approvals/approval-rules'
+import { TermsNotAccepted, useTermsGate } from '@/components/shared/terms/terms-acceptance'
 
 const TONE: Record<WorkspaceChange['status'], 'success' | 'warning' | 'danger' | 'neutral' | 'info'> = {
   'Awaiting Approval': 'warning',
@@ -422,6 +423,7 @@ export function ChangeCard({ item, onDone, compact = false }: { item: WorkspaceC
   const [error, setError] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState(false)
   const [excepting, setExcepting] = useState(false)
+  const { withTerms, termsDialog } = useTermsGate()
 
   async function act(call: () => Promise<WorkspaceChange>, fallback: string) {
     setBusy(true)
@@ -431,6 +433,7 @@ export function ChangeCard({ item, onDone, compact = false }: { item: WorkspaceC
       if (out.status === 'Failed') setError(out.error ?? fallback)
       onDone()
     } catch (cause) {
+      if (cause instanceof TermsNotAccepted) return
       setError(message(cause, fallback))
     } finally {
       setBusy(false)
@@ -444,6 +447,7 @@ export function ChangeCard({ item, onDone, compact = false }: { item: WorkspaceC
       data-status={item.status}
       data-kind={item.kind}
     >
+      {termsDialog}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className={`text-sm font-semibold text-foreground ${wrap}`}>
@@ -490,7 +494,18 @@ export function ChangeCard({ item, onDone, compact = false }: { item: WorkspaceC
                 onClick={() =>
                   item.exceptionPending
                     ? setExcepting(true)
-                    : act(() => approveWorkspaceChange(item.id), 'The request could not be approved.')
+                    : act(
+                        () =>
+                          withTerms((terms) => approveWorkspaceChange(item.id, undefined, terms), {
+                            context: {
+                              workspaceName: item.workspaceName,
+                              role: item.stages.find((s) => s.key === 'nominee' && !s.decision)?.label || 'Business Owner',
+                              meta: `${item.type} · Workspace: ${item.workspaceName}`,
+                            },
+                            onReject: () => setRejecting(true),
+                          }),
+                        'The request could not be approved.',
+                      )
                 }
                 data-testid="approve-change"
               >

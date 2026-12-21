@@ -36,6 +36,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { ActionError, EmptyNote, GovernancePage, LoadingRows, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
+import { TermsNotAccepted, useTermsGate } from '@/components/shared/terms/terms-acceptance'
 import { CoverageNote, KeepRemove, SignInValue, SponsorField, StepList, day, invitationText, renewalTone, type Step } from '@/components/shared/lifecycle/common'
 
 const STEPS: Step[] = [
@@ -95,12 +96,14 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
     return s
   }, [data, step, sponsorProblems.length, undecided.length])
 
+  const { withTerms, termsDialog } = useTermsGate()
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
     setError(null)
     try {
       await fn()
     } catch (cause) {
+      if (cause instanceof TermsNotAccepted) return // closed the terms: nothing was renewed
       setError(errorText(cause, "That didn't work."))
     } finally {
       setBusy(false)
@@ -309,7 +312,10 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
                     disabled={busy || undecided.length > 0 || sponsorProblems.length > 0}
                     onClick={() =>
                       run(async () => {
-                        const r = await completeGuestRenewal(data.id, decisions, note.trim())
+                        const r = await withTerms((terms) => completeGuestRenewal(data.id, decisions, note.trim(), terms), {
+                          acceptLabel: 'Acknowledge & Renew',
+                          context: { guestName: data.displayName, role: 'Guest Sponsor', meta: `Renewal of ${data.displayName}` },
+                        })
                         setFinished(`${data.displayName} is renewed until ${day(r.nextRenewalDue)}.`)
                       })
                     }
@@ -325,6 +331,7 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
         </div>
       )}
 
+      {termsDialog}
       <ReasonDialog
         kind={asking}
         onClose={() => setAsking(null)}

@@ -16,6 +16,7 @@ import { ChangeCard } from '@/components/shared/renspace/workspace-changes'
 import { useCurrentUser } from '@/hooks/use-current-user'
 import { EnrolmentCard } from '@/components/shared/renspace/enrolment-requests'
 import { GuestRequestCard } from '@/components/shared/lifecycle/guest-request-card'
+import { TermsNotAccepted, useTermsGate } from '@/components/shared/terms/terms-acceptance'
 import { SponsorChangeCard } from '@/components/shared/lifecycle/sponsor-change-card'
 import { useState } from 'react'
 import { Check, RotateCcw, ShieldAlert, X } from 'lucide-react'
@@ -99,14 +100,25 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
   const [error, setError] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
+  const { withTerms, termsDialog } = useTermsGate()
 
   const approve = async () => {
     setBusy('approve')
     setError(null)
+    const stage = item.approvalStages.find((s) => s.current && !s.decision)
     try {
-      await approveRequest(item.id)
+      await withTerms((terms) => approveRequest(item.id, terms), {
+        context: {
+          workspaceName: item.workspaceName || item.displayName,
+          classification: item.sensitivity,
+          role: stage?.label || 'Business Owner',
+          meta: `Workspace: ${item.workspaceName || item.displayName}`,
+        },
+        onReject: () => setRejecting(true),
+      })
       onDone()
     } catch (cause) {
+      if (cause instanceof TermsNotAccepted) return
       setError(errorText(cause, "Couldn't approve the request."))
     } finally {
       setBusy(null)
@@ -134,6 +146,7 @@ function ApprovalCard({ item, onDone }: { item: Approval; onDone: () => void }) 
 
   return (
     <article className="flex flex-col gap-3 rounded-lg border border-border/70 bg-card p-4 shadow-xs" data-testid="approval-card">
+      {termsDialog}
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h2 className="truncate text-base font-semibold text-foreground">{item.workspaceName || item.displayName}</h2>

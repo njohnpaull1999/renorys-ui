@@ -20,7 +20,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ClipboardPaste, Link2, MailPlus, Plus, RefreshCw, Trash2, Upload, UserPlus, Users } from 'lucide-react'
+import { ClipboardPaste, Download, Link2, MailPlus, Plus, RefreshCw, Trash2, Upload, UserPlus, Users } from 'lucide-react'
 
 import {
   changeGuestSponsors,
@@ -705,6 +705,22 @@ function parseRows(text: string): GuestRow[] {
   return out
 }
 
+/** The columns a guest CSV file holds, in the order they are read. The header row itself is skipped (it has no address). */
+export const GUEST_CSV_HEADER = 'Email,First name,Last name,Organisation'
+
+/** A blank CSV file with the supported column names, to fill in and upload. */
+function downloadGuestCsvTemplate() {
+  const blob = new Blob([`${GUEST_CSV_HEADER}\r\n`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'guest-upload-template.csv'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
 function NewGuestRequest({ onDone }: { onDone: () => void }) {
   const { user: me } = useCurrentUser()
   const [rows, setRows] = useState<GuestRow[]>(() => [blankRow()])
@@ -837,6 +853,15 @@ function NewGuestRequest({ onDone }: { onDone: () => void }) {
             </Button>
             <Button size="sm" variant="outline" onClick={() => file.current?.click()}>
               <Upload className="size-4" aria-hidden /> From a CSV file
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={downloadGuestCsvTemplate}
+              title={`A CSV file with the columns ${GUEST_CSV_HEADER.split(',').join(', ')}. Only Email is required.`}
+              data-testid="guest-csv-template"
+            >
+              <Download className="size-4" aria-hidden /> Download CSV template
             </Button>
             <input
               ref={file}
