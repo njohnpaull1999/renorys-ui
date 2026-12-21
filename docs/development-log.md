@@ -279,6 +279,25 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-21 · Allowed classifications configurable per workspace template
+
+- **What:** in Administration → Templates, each template's details now has **Allowed classifications**.
+  - A Service Administrator ticks Internal, Confidential and/or Strictly Confidential for that workspace type, gives a reason (at least 10 characters) and saves. "Restore default" brings back the built-in list.
+  - Others see the list read-only.
+  - Every change is audited ("changed workspace template classifications", previous and new lists, reason).
+- **Defaults:** the built-in lists in `app/domain/specs.py` are unchanged and stay the default. Only a changed type is stored (`workspace-type-classifications` / `list` in the records store; no migration).
+- **One configuration for both checks:** `classification_service.effective_spec` gives the type's spec with the chosen list.
+  - `/catalog/workspace-types` serves it, so the creation conversation (Modern and Classic) offers exactly those.
+  - The policy check (`/workspaces/policy-check`) and submission (`workspace_service.submit` → `plan_request` → `policy.evaluate`) validate against it.
+  - The type's fallback label moves to the first chosen one if its default was removed.
+- **Unchanged:**
+  - The guest label (External Limited) follows the guest-access answer as before.
+  - External Collaboration's label is automatic, so it isn't configurable.
+  - Sensitivity label mapping, the Strictly Confidential internal-only sharing rule, guest and governance blocks: all key on the classification, not the type, so they apply to a Strictly Confidential Team as to any other.
+  - Approval rules, existing workspaces' classifications and other governance rules are not touched.
+- **Rejected:** editing `specs.py` per customer (needs a release for each change); putting the setting in Policies (it belongs to the template); letting the guest label be chosen (it is tied to guest access by rule).
+- **Follow-up:** none.
+
 ### 2026-12-21 · Approval notifications say "Your request" to the requester; greeting by first name
 
 - **What:** Business Owner and Guest Sponsor approval notices, bell and email, now read per recipient.
@@ -8848,6 +8867,30 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
 - Back end: 1616 passed, 36 skipped.
 - Browser tests (local API restarted with this code): notification-links, approval-rules, guest-lifecycle, renspace-governed-changes, branding-email-templates, create-workspace: 39 passed.
 - Released together with the eligibility entry above.
+
+### 2026-12-21 · Allowed classifications per workspace template (UAT only)
+
+**Prompt:** make allowed sensitivity classifications configurable per workspace template under Administration → Templates, including Strictly Confidential for Microsoft Teams. Keep the existing lists as the default. Apply the configuration in both creation interfaces and on the server. Existing label, sharing and security controls stay; existing workspace classifications and unrelated rules unchanged; UAT only.
+
+- Code (back end):
+  - new `services/api/app/services/classification_service.py`;
+  - `domain/policy.py` and `domain/provisioning.py` accept an effective spec;
+  - `services/workspace_service.py` (submit);
+  - `api/routes/catalog.py`, `api/routes/workspaces.py` (policy check);
+  - `api/routes/governance.py`: GET `/governance/template-classifications`, PUT `/governance/template-classifications/{type}`.
+- Code (front end):
+  - new `components/shared/administration/template-classifications.tsx`, used in both themes' Templates page details;
+  - `lib/api/governance.ts`.
+- Tests:
+  - new `services/api/tests/test_template_classifications.py` (7);
+  - new `e2e/tests/template-classifications.spec.ts` (3: Service Administrator only; both themes add Strictly Confidential to Teams, see it offered in the conversation and accepted by the service, then restore the default).
+- Results:
+  - back end 1623 passed, 36 skipped;
+  - type check clean;
+  - browser tests with the local API on this code: template-classifications 3, plus create-workspace, create-edit-answers, administration, approval-rules and guest-users-access 29; all passed.
+  - The first browser run failed on a test step (a Team isn't asked about guests); the test was corrected, not the product.
+- The UAT check leaves Teams on its default list: the browser test restores it, and nothing was changed in UAT.
+- **Deployment:** recorded after the commit.
 
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 

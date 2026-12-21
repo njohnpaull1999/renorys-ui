@@ -167,6 +167,36 @@ export const removeNominationExclusion = (objectId: string, reason: string) =>
     { method: 'DELETE' },
   )
 
+/** The classifications a workspace template offers (Administration → Templates). The defaults are
+ *  RENORYS's built-in lists; a Service Administrator may change them, with a reason. */
+export interface TemplateClassification {
+  workspaceType: string
+  /** False where the label is set automatically (External Collaboration). */
+  configurable: boolean
+  allowed: string[]
+  default: string[]
+  customised: boolean
+  options: string[]
+  guestSensitivity: string
+  updatedBy: string | null
+  updatedAt: string | null
+}
+
+export interface TemplateClassifications {
+  items: TemplateClassification[]
+  canChange: boolean
+}
+
+export const getTemplateClassifications = (signal?: AbortSignal) =>
+  request<TemplateClassifications>(v1('/governance/template-classifications'), { signal })
+
+/** ``allowed`` null restores the RENORYS default. */
+export const setTemplateClassifications = (workspaceType: string, allowed: string[] | null, reason: string) =>
+  request<TemplateClassifications>(v1(`/governance/template-classifications/${encodeURIComponent(workspaceType)}`), {
+    method: 'PUT',
+    body: { allowed, reason },
+  })
+
 /** Testing and Demonstration: approve new workspace requests automatically. Only offered in an
  *  environment designated for it, never in production; off until a Service Administrator turns it on. */
 export interface AutoApprovalSetting {
