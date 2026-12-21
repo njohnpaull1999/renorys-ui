@@ -8736,11 +8736,24 @@ Also: Service Administrator override is permitted where the nominee has not acce
 **Tests:**
 - Backend: full suite 1541 passed, 36 skipped (with the 11 new tests).
 - `tsc`: clean.
-- E2E: new spec 4 passed; regression set results in the report.
+- E2E: new spec 4 passed.
+- E2E regression, all passing: administration and approval-rules (12), all-requests, my-requests, renspace-closure, renspace-governed-changes, guest-lifecycle.
+  - One ownership-change test and one guest-lifecycle (classic) test failed once and passed on rerun. The failure screenshot showed the page still loading while the dev server compiled.
+  - A first local run failed in setup because the local API had been restarted without `RENORYS_LICENSING_ADMINS`. The restart was corrected; this was not a code fault.
+  - Two runs stalled while the machine slept; the stuck local Playwright processes were stopped.
 
 **Local only:** restarted the local API; the local E2E database now has Tom Beckett as a Service Administrator, appointed by the spec.
 
-**Not done:** nothing deployed yet, no Azure or Microsoft 365 change, no email enabled, production untouched.
+**Deployed to UAT:**
+- `deploy/uat/deploy-uat-image.sh 2635357` gave API `ca-renorys-uat-api--0000048` and web `ca-renorys-uat-web--0000045`.
+- Smoke checks:
+  - both Healthy at 100%, minReplicas 0;
+  - `/health` 200, web 200;
+  - the new branding and email-template routes return 401 unauthenticated;
+  - `NOTIFICATION_SENDER` still absent, so email is still off.
+- Read-only exec: the earlier "Awaiting Primary Approval" UAT request is unchanged, including the Secondary's earlier approval.
+
+**Not done:** no Azure or Microsoft 365 configuration change, no email enabled, production untouched.
 
 ### 2026-12-20 · UI design approval recorded (docs only)
 
