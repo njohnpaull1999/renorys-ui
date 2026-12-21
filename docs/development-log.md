@@ -8826,7 +8826,12 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
   - After the existing-sponsor change, with the local API restarted: 8 more files, 44 passed. `renspace-evidence` selects no tests in this project and was not counted.
   - New: `nomination-exclusions.spec.ts`. `create-edit-answers` updated: the picker now names an external guest instead of saying nothing matches.
 
-**Deployment:** recorded after the release commit.
+**Deployment (UAT only):** commit `5039ebd` (with the approval wording entry below), local and not pushed.
+- `deploy/uat/deploy-uat-image.sh 5039ebd`: API `ca-renorys-uat-api--0000053`, web `ca-renorys-uat-web--0000048`, both images `:5039ebd`, both Healthy, minReplicas 0.
+- Settings unchanged: `ENVIRONMENT=development`, `TESTING_DEMO_ENVIRONMENT=true`, `NOTIFICATION_SENDER` set (value not recorded). UAT enforcement unchanged; no migrations.
+- Smoke: `/health` 200; API without sign-in 401; web 200.
+- Read-only data check (container exec): 6 workspace requests, 1 guest request, `req-4a881089dc92` Completed.
+- Production not touched. Authenticated UAT testing by the product owner is still to do.
 
 ### 2026-12-21 · Teams classification question (answered, no change); approval wording by recipient (UAT only)
 
