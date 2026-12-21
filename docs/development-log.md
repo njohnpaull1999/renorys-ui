@@ -8890,7 +8890,12 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
   - browser tests with the local API on this code: template-classifications 3, plus create-workspace, create-edit-answers, administration, approval-rules and guest-users-access 29; all passed.
   - The first browser run failed on a test step (a Team isn't asked about guests); the test was corrected, not the product.
 - The UAT check leaves Teams on its default list: the browser test restores it, and nothing was changed in UAT.
-- **Deployment:** recorded after the commit.
+- **Deployment (UAT only):** commit `4b82377`, local and not pushed.
+  - `deploy/uat/deploy-uat-image.sh 4b82377`: API `ca-renorys-uat-api--0000054`, web `ca-renorys-uat-web--0000049`, both images `:4b82377`, both Healthy, minReplicas 0.
+  - Settings unchanged: `ENVIRONMENT=development`, `TESTING_DEMO_ENVIRONMENT=true`, `NOTIFICATION_SENDER` set (value not recorded). UAT enforcement unchanged; no migrations.
+  - Smoke: `/health` 200; API without sign-in 401; web 200.
+  - Read-only data check (container exec): 7 workspace requests (6 at the previous release; the new one was not raised by this work, whose tests ran against the local API only), 1 guest request, `req-4a881089dc92` Completed, no classification setting stored (Teams on its default list until a Service Administrator changes it).
+  - Production not touched.
 
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 
