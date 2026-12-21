@@ -8776,6 +8776,20 @@ Added mid-task: offer a Download CSV Template option next to the upload button.
 - Restarted the local API to load the new routes.
 - The local E2E database holds the specs' test guest requests, their acceptances, and retired test versions of the Guest User Terms.
 
+**Commit and deploy:**
+- Committed `e9f3ea1` locally (not pushed).
+- Deployed to UAT with `deploy/uat/deploy-uat-image.sh e9f3ea1` (ACR runs succeeded).
+  - API revision `--0000050` and web revision `--0000046`, both Healthy at 100%, minReplicas 0.
+  - `NOTIFICATION_SENDER` was kept.
+- Smoke checks:
+  - `/health` 200 and web 200.
+  - The new Terms routes return 401 when not signed in.
+- Read-only UAT data check (one exec script):
+  - `chg-fde548996cab` is still Awaiting Approval, with the Secondary's approval kept.
+  - 5 workspace requests, all Completed, and 1 guest request: unchanged.
+  - No terms are published and there are no acceptances, so UAT approvals behave as before until a Service Administrator publishes terms.
+- Production was not touched.
+
 ### 2026-12-20 · Exchange Mail.Send investigation; Customer Branding and Email Templates built; override decision recorded (UAT only)
 
 **Prompt:** product owner, verbatim excerpts:
