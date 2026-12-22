@@ -9113,6 +9113,40 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
   3. what Live Mode in Settings may do.
 - No code, setting or UAT change.
 
+### 2026-12-22 · Archive & Restore, Migration and Blob Archive: history investigation (no change)
+
+**Prompt:** these were previously working or available for demonstration. Establish:
+- how they worked;
+- whether demonstrations were real, simulated or sample data;
+- what changed (code, configuration, licensing, permissions, module availability);
+- whether demo functionality was removed or hidden;
+- whether existing configuration alone can restore it;
+- what works now in Development and UAT.
+
+Give evidence and recommendations. No code, chargeable service, permission or deployment change.
+
+**Actions (all read-only):**
+- Two helper agents reviewed git history and this log.
+- I verified the key commits, `deploy/uat/deploy-uat.sh` and `deploy/uat/README.md`, and the code.
+- Read UAT API setting names and values, with secrets left unread: `M365_ARCHIVE_ENABLED=false`; no `BLOB_ARCHIVE_ACCOUNTS`; no migration engine settings; `GRAPH_ENABLED=true`; licence all modules, archive=25 and migration=25 seats.
+- Listed Azure resource names (not settings): the migration engine (`func-polmig-…`, request and status Event Grid topics, status queues) exists in `rg-polaris-migration`.
+- Read role assignments: the UAT app registration (shared with production, per the README) holds Storage Blob Data Contributor on `polmigdstqhcnxibi` only.
+- The UAT container console (`az containerapp exec`) returned 404 twice, also after waking the app (`/health` 200), so the UAT database check (active modules, job and record counts) was not done.
+- Production settings not read.
+
+**Findings:**
+- None of the three was removed from the code or navigation.
+- UAT was created on 2026-12-04 (`7218d3f`) deliberately without:
+  - Microsoft 365 Archive (charges);
+  - the migration engine (production's status queue must keep one reader);
+  - live file-share migration.
+- Blob Archive has refused every account since `e9c0b62` (2026-12-04) unless `BLOB_ARCHIVE_ACCOUNTS` is set. The `config.py` comment still says an empty list allows any account; it is out of date.
+- Earlier demonstrations:
+  - Archive: a real tenant run through scripts with in-memory records (`3c8a5bd`, 2026-10-03).
+  - Migration: real production jobs (2026-09-27) and, locally, 9 seeded sample jobs.
+  - Blob Archive: in-memory simulated mode locally only. No live run is recorded.
+- The only in-built simulated modes are local, with no Graph credentials: `MockSiteArchive` and `MockFileArchive` (only with `M365_ARCHIVE_ENABLED=true`), and the Blob Archive in-memory mode. There is no mock migration engine.
+
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 
 **Prompt:** product owner, from UAT of Email Templates: add recipient first name, last name and full display name fields to the email template enhancement backlog. They go in the subject and body, come from the directory (not the email address), handle missing names, and appear in preview and test email. Don't interrupt current regression testing or deployment.
