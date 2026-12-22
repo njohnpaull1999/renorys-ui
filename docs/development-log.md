@@ -9104,6 +9104,15 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
 
 **Outcome:** design proposal and decisions put to the product owner before building; see the report of this date.
 
+### 2026-12-22 · Archive Demonstration Mode: decisions restated (no change)
+
+**Prompt:** restate the three outstanding decisions with recommendations. Keep the agreed requirements; add no functionality and change no existing archive capability unnecessarily; don't implement until confirmed.
+- **Actions:** restated the decisions in the reply:
+  1. whether a simulated archive affects the real workspace;
+  2. storage statistics;
+  3. what Live Mode in Settings may do.
+- No code, setting or UAT change.
+
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 
 **Prompt:** product owner, from UAT of Email Templates: add recipient first name, last name and full display name fields to the email template enhancement backlog. They go in the subject and body, come from the directory (not the email address), handle missing names, and appear in preview and test email. Don't interrupt current regression testing or deployment.
