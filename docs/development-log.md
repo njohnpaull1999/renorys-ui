@@ -279,6 +279,31 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-22 · Approval badges read with the list; Outlook-safe email buttons
+
+- **Approval counters (UAT, LenovoProject: Approvals list 1, Approvals tab 0, My Tasks 4).** Release-blocking.
+  - **Established on UAT (read-only):**
+    - Replaying the request's pending state in the UAT container through the real code gives Approvals 1, My Tasks 5 for the Primary Business Owner, directly, inside a request scope and through `page_cache`. Both casings of the sign-in name agree. The counting rule (`my_work_service.open_decisions`) is correct and shared.
+    - The UAT request log shows the list and the badges being read at different times. Opening Approvals (14:41:23) and pressing its Refresh (14:43:49) read the list only; no `/me/counters` read followed.
+    - The badges are read once per page and then only on a change signal. The bell's change-stamp baseline was kept per bell instance, so a bell mounted again started a fresh baseline and could miss a change made meanwhile, while the badges stayed as they were.
+    - So a session whose badges were loaded before the request arrived (another browser, window or tab, or a missed signal) showed the fresh list beside old badges: 0 and 4 are the figures from before submission.
+  - **Change:**
+    - Opening Approvals, and its Refresh, now also re-read the badges (`forgetCounters`).
+    - The Access Reviews Refresh does the same.
+    - The bell's baseline is kept for the whole page (module level), so a remount never loses a change.
+    - No new timer, no new counting logic, no Microsoft Graph call.
+  - **Not the cause:** the sequential approval workflow, the counting rule and the server cache (all unchanged).
+  - **Alternatives rejected:**
+    - Polling the badges: no polling was a requirement.
+    - Counting on the page from the list: that would be a second rule.
+    - Shortening the cache: the server answer was already right.
+  - **Also seen:** a tab left open across a deployment keeps running the earlier web code until it is reloaded.
+- **Email action buttons (UAT: the delivered approval email showed a small highlighted, underlined link).**
+  - The button was a link styled `display:inline-block` with padding. Browsers, Gmail and the RENORYS preview show that as a button. Outlook for Windows (Word's engine) ignores padding on a link, which gives the small highlighted link seen.
+  - `email_render.button_html` now puts the colour and padding on a table cell (`bgcolor`, `mso-padding-alt`), with the link filling it: the usual email-client-safe button. It is used for every action label (Review & Approve, View Request, View Workspace, Review & Renew, Review & Certify, View Guest Users, View My Tasks, Open in RENORYS).
+  - The customer's brand colour is used. Saved colours are already checked for contrast with white, and an unexpected value falls back to the default.
+  - Deep links, template bodies, Terms of Use, the plain-text version and approval logic are unchanged.
+
 ### 2026-12-22 · Microsoft 365 Archive & Restore Demonstration Mode (1A, 2A, 3A)
 
 - **What.** A Service Administrator setting, Microsoft 365 Archive mode: Disabled, Demonstration Mode or Live Mode (`archive_mode_service`, stored in the app-settings record as `m365ArchiveMode`, reason of 10+ characters, audited).
@@ -9176,6 +9201,37 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-22 · Recurring approval counter defect; email action buttons (UAT only)
+
+**Prompts:**
+1. A release-blocking recurring defect: LenovoProject was awaiting CloudAventa's Primary approval; the list read 1 but the Approvals tab read 0 and My Tasks 4. Establish the root cause on UAT, use one calculation, make Refresh update the badges, verify the scenarios in both themes and with multiple sessions, add regression tests, and keep local and UAT validation distinct.
+2. The delivered approval email shows a small underlined link instead of a button. Make the button email-client-safe in all templates, in the brand colour; verify in delivered Outlook and Gmail; preserve deep links, custom content and Terms of Use.
+
+**Actions:**
+- UAT deployment of `7945dc6` (Archive Demonstration Mode) completed: API `--0000057`, web `--0000052`.
+  - Smoke checks: images `7945dc6`, minReplicas 0, maxReplicas 1; `M365_ARCHIVE_ENABLED=false` and `TESTING_DEMO_ENVIRONMENT=true` unchanged; `/health` 200 with `m365ArchiveMode: disabled`; API 401 unauthenticated; web 200.
+  - The mode was not changed in UAT.
+- **Counter investigation:**
+  - Read UAT API console logs and Log Analytics (UAT container app only; request route, timing and status, no user names).
+  - Ran read-only diagnostics in the UAT API container (`az containerapp exec`), copied in pieces to `/tmp`. Nothing was saved.
+  - Audit trail: submitted 14:41:05; Primary approved 14:51:13; Secondary approved 14:51:23; provisioned 14:52.
+  - In-memory replay of the pending state: badge 1, My Tasks 5, list 1. Findings are in Decisions.
+- **Code:**
+  - `approvals-page.tsx`: badges re-read on open and on Refresh.
+  - `access-reviews-page.tsx`: Refresh re-reads the badges.
+  - `notification-bell.tsx`: baseline at module level.
+  - `email_render.py`: table-cell button; colour fallback.
+- **Tests:**
+  - New `test_email_button.py` (4).
+  - `test_refresh_and_counts.py`: rejection, override, and another person as Primary (7 in all).
+  - Three email tests updated to the new button markup.
+  - Full API suite: 1653 passed, 36 skipped.
+  - `tsc` clean.
+  - New E2E `approval-counters-sync.spec.ts`, both themes: another person's request then Refresh; the same person in another session then switching tabs; rejection then Refresh. With the fix set aside it fails exactly as on UAT (list 1, tab 0); with the fix it passes.
+  - With `approval-rules`, `renspace` and `notification-links`: 29 passed.
+  - All local (header sign-in, local API). **No signed-in UAT validation was done by me.**
+- **Not done:** rendering in delivered Outlook and Gmail emails was not verified by me (no mailbox access); steps are in the report.
 
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 

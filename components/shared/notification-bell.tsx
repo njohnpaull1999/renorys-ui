@@ -25,6 +25,12 @@ import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 
 const POLL_MS = 60_000
 
+/** What the last poll saw: the server's change stamp and the newest notification. Kept for the whole
+ *  page, not per bell: a bell mounted again (another view, the other theme) used to start a fresh
+ *  baseline and so missed a change made meanwhile, while the badges it should have refreshed stayed
+ *  as they were (UAT, 22 Dec 2026). */
+let seen: { stamp: string | null; newest: string | null } | null = null
+
 function ago(iso: string) {
   const then = new Date(iso).getTime()
   if (Number.isNaN(then)) return ''
@@ -40,8 +46,6 @@ export function NotificationBell() {
   const openWorkspace = useOpenWorkspace()
   const [items, setItems] = useState<AppNotification[]>([])
   const [unread, setUnread] = useState(0)
-  // What the last poll saw: the server's change stamp and the newest notification.
-  const seen = useRef<{ stamp: string | null; newest: string | null } | null>(null)
   const busy = useRef(false)
   const lastRead = useRef(0)
 
@@ -56,8 +60,8 @@ export function NotificationBell() {
         setItems(list.items)
         setUnread(list.unread)
         const now = { stamp: list.stamp ?? null, newest: list.items[0]?.id ?? null }
-        const before = seen.current
-        seen.current = now
+        const before = seen
+        seen = now
         // Something changed elsewhere (another approver decided, a request arrived): the badges and open
         // task lists read themselves again. This poll is the only timer; nothing else polls.
         if (!quiet && before && (before.stamp !== now.stamp || before.newest !== now.newest)) workChanged()

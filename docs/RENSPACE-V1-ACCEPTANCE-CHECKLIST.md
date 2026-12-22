@@ -443,6 +443,17 @@ Blob Archive and Migration are unchanged (row 24.28 still applies to them).
 | 25.12 | Any | Repeat 25.4–25.8 in Classic | The same |
 | 25.13 | Service Administrator | Choose Disabled again | Archive & Restore is as in 24.28 |
 
+## 26. Approval counters across sessions; email buttons (22 December)
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 26.1 | Approver signed in in two browsers (A and B) | In A, submit a request naming yourself Primary; in B, open My Tasks → Approvals (no reload) | The list, "You can decide", the Approvals tab and My Tasks agree in B |
+| 26.2 | Approver | Another person submits a request naming you Primary while you have Approvals open; press Refresh | The list and every badge (Approvals tab, My Tasks, sidebar) go up together |
+| 26.3 | Approver | Approve as Primary; then the Secondary approves in their own session; then repeat with a rejection and with a Service Administrator override | After each step, Refresh (or opening Approvals) shows the list and every badge in agreement; a decided request leaves all of them |
+| 26.4 | Any | Repeat 26.1 and 26.2 in Classic | The same |
+| 26.5 | Approver | Open the approval email in Outlook for Windows, Outlook on the web and Gmail | "Review & Approve" is a solid button in the brand colour with white text and padding, not an underlined link; it opens the request in RENORYS |
+| 26.6 | Any | Emails for View Request, View Workspace, Review & Renew and Review & Certify | The same button; custom template text unchanged |
+
 ## What this acceptance does not cover
 
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated

@@ -9,6 +9,11 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-22 · Approval badges and email buttons
+
+- **UG: My Tasks badges.** Opening Approvals or pressing Refresh brings the list and every badge (Approvals tab, My Tasks, sidebar) up to date together. Changes made elsewhere also show at the next notification check (about a minute) or when you come back to the tab. A tab left open across an update should be reloaded once.
+- **SAG: email buttons.** Every notification email's action (Review & Approve, View Request, View Workspace, Review & Renew, Review & Certify) is a solid button in the brand colour that Outlook for Windows, Outlook on the web and Gmail show as a button. The preview shows the same email. Custom template text is unchanged.
+
 ## 2026-12-22 · Microsoft 365 Archive & Restore Demonstration Mode
 
 - **SAG: Settings → Microsoft 365 Archive mode.**

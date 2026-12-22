@@ -19,10 +19,11 @@ import { EnrolmentCard } from '@/components/shared/renspace/enrolment-requests'
 import { GuestRequestCard } from '@/components/shared/lifecycle/guest-request-card'
 import { TermsNotAccepted, useTermsGate } from '@/components/shared/terms/terms-acceptance'
 import { SponsorChangeCard } from '@/components/shared/lifecycle/sponsor-change-card'
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Check, RotateCcw, ShieldAlert, X } from 'lucide-react'
 
 import { useWorkChanged } from '@/lib/work-changed'
+import { forgetCounters } from '@/hooks/use-counters'
 import { listAccessApprovals, retryAccessRequest, type AccessRequest } from '@/lib/api/access-requests'
 import { listEnrolments, type EnrolmentItem } from '@/lib/api/my-workspaces'
 import { getWorkspaceChangeApprovals, type WorkspaceChange } from '@/lib/api/renspace'
@@ -389,6 +390,15 @@ export function ApprovalsPage({ item: linked = null, onMissing }: {
   // Another approver decided, or a request arrived (the bell's poll): the list reads itself again, so a
   // decided item leaves it without a manual refresh. Cards still open keep what was typed in them.
   useWorkChanged(reload)
+  // The badges (Approvals tab, My Tasks, sidebar) are read with the list whenever the list is read on
+  // request: opening Approvals and its Refresh button. They used to be read once per page load and on a
+  // change signal only, so a list read fresh could sit beside badges from before a request arrived
+  // (UAT, 22 Dec 2026: Approvals list 1, Approvals tab 0, My Tasks 4). Same rule, one request, no timer.
+  useEffect(() => forgetCounters(), [])
+  const refresh = useCallback(() => {
+    reload()
+    forgetCounters()
+  }, [reload])
   useShowItem(linked, data !== null, onMissing)
   const { user } = useCurrentUser()
   const [retryError, setRetryError] = useState<string | null>(null)
@@ -480,7 +490,7 @@ export function ApprovalsPage({ item: linked = null, onMissing }: {
     <GovernancePage
       title="Approvals"
       description="Everything waiting for your decision, in one list: workspace creation, access, enrolment, Business Owner changes, guest users and guest sponsors. Rejecting needs a reason."
-      actions={<RefreshButton onClick={reload} loading={loading} />}
+      actions={<RefreshButton onClick={refresh} loading={loading} />}
       error={error}
       testId="approvals-page"
     >

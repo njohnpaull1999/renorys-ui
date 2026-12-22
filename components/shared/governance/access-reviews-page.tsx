@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { ClipboardCheck, ExternalLink, ScanSearch } from 'lucide-react'
+import { forgetCounters } from '@/hooks/use-counters'
 
 import { useWorkChanged } from '@/lib/work-changed'
 
@@ -456,7 +457,13 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
               Read every workspace's unique permissions and guests from SharePoint (read-only). Results feed this list.
             </TooltipContent>
           </Tooltip>
-          <RefreshButton onClick={reload} loading={reviews.loading} />
+          <RefreshButton
+            onClick={() => {
+              reload()
+              forgetCounters() // the Access Reviews and My Tasks badges follow the list (UAT, 22 Dec 2026)
+            }}
+            loading={reviews.loading}
+          />
           <Button
             variant="outline"
             className="h-9 bg-card shadow-xs"
