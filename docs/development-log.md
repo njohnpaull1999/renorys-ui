@@ -8963,6 +8963,22 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
   - Notices already delivered to John Smith stay in his bell. His Approvals list now holds the request only once the Primary has approved.
   - Production not touched.
 
+### 2026-12-22 · Approval task delay and the AI-ready field: investigation (no change)
+
+**Prompt:** (1) the approval task for IT-TalentRecognition-CONF took time to appear in My Tasks → Approvals; investigate, it should update promptly without a manual refresh. (2) Explain "AI-ready: No" in the approval details: what it represents, where it comes from, whether anything enforces it. Report before changing anything.
+- Read-only code review; no code, configuration or UAT data changed. The UAT request's own timings were not read: the container console had been failing intermittently, and the cause is in the code.
+- **(1) Causes found:**
+  - **Browser:** the sidebar badges and My Tasks tab counts (`hooks/use-counters.ts`) are read once per page load. They are read again only after a change made in the same browser, never for another person's change. Unlike the notification bell (every 60 s), there is no timer and no re-read when the tab regains focus.
+  - **Server:** `services/api/app/services/page_cache.py` keeps a person's figures 30 s. After any change, figures that took 1.5 s or more to work out are shown once more while new ones are worked out in the background; quick ones are dropped.
+  - **UAT start-up:** UAT scales to zero, so the first request after idle waits for the API to start.
+  - Not causes: the request and its approval notice are recorded at submission, and the Approvals list itself is read when the page opens.
+- **(2) AI-ready:**
+  - A recorded attribute only. The creation question is hidden (`NEXT_PUBLIC_AI_READY_QUESTION_ENABLED`, default off, not set in UAT), so every request records "No".
+  - The policy rule "ai-ready-declared" only requires an answer.
+  - A "Yes" would record "ROT cleanup: Monthly" and a first assessment date, but no job carries out an assessment.
+  - Nothing restricts or enables Copilot, agents, labels or Microsoft 365 settings from it.
+  - Left for the Govern AI module, as agreed.
+
 ### 2026-12-22 · Teams classifications: existing configuration confirmed, Teams limitations (no change)
 
 **Prompt:** Microsoft Teams creation still offers only Internal and Confidential. Make classifications configurable per workspace type in Administration → Templates; confirm the proposed implementation and any Microsoft Teams technical limitations before making changes.
