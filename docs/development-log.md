@@ -279,6 +279,52 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-22 · Entra group refresh; counts that follow decisions everywhere; RENORYS email footer
+
+- **Entra group details: Refresh.**
+  - A small icon-only Refresh button now sits beside the Owners and Members tabs. A SharePoint group has no tabs, so there it sits in the line above the members. It shows in every group dialog, not only with the enhanced group view.
+  - It calls the existing per-group read (`GET /workspaces/{id}/groups/{ref}?refresh=true`; the agent dialog uses its own `GroupApi`), so no workspace or directory scan.
+  - The icon spins (`aria-busy`). A second press, or a press while a change is being saved, does nothing. No polling.
+  - After add or remove: Microsoft Graph can list members a moment late. `group_service.with_added` and `without` (also used by `agent_registry_service`) make the answer show the change, list and counts. They drop the lagging read from the display cache (`access.forget`), so the next read asks Microsoft 365 again.
+  - Permissions, audit and the change itself are unchanged.
+- **Counts (UAT finding: Approvals 1 and My Tasks 5 after TalentRecognition completed, with nothing pending and 4 reviews).**
+  - Investigated both the cache and the counting.
+  - **Cache, the cause of the finding:**
+    - `page_cache` kept a person's badge figures. When working them out had taken 1.5 s or more (always on UAT: Microsoft 365 reads and a cold start), `invalidate()` after a change only marked them out of date, and the next read was served the old figures once more.
+    - The browser re-reads its counts once after its own change. It got that old "1", and nothing read them again until the page was reloaded.
+    - My Tasks (5) is approvals plus reviews, so it carried the same stale 1.
+  - **Counting:**
+    - The rule was written out three times: `home_service.counters` (badges, tab, sidebar), `renspace_service.summary` (summary counters and task list) and `my_work_service.my_approvals` (Home list).
+    - The Home list left out a nominee's own request they may approve; the other two counted it.
+    - All three now use `my_work_service.open_decisions`: only requests still awaiting a decision, and only while it is this person's turn. It covers all workflows: workspace creation, access, enrolment, Business Owner and guest-access changes, guest creation, sponsor changes.
+    - The Home KPI uses it too. Its own-open-requests part is now `home_service._own_open`.
+  - **Fix, server:**
+    - `invalidate()` drops every kept figure, so after any change the next read is worked out afresh. Showing old figures while a fresh set is worked out now applies only when they have aged past the TTL with no change known.
+    - A background refresh that spans a change is no longer kept.
+    - `page_cache.stamp()` (process start plus change counter) is returned on `GET /notifications`.
+  - **Fix, browser (approved proposal; reuses the bell's existing 60 s poll, no new timer):**
+    - When the stamp or the newest notification changes, `lib/work-changed.ts` signals.
+    - On that signal, the counters (`use-counters`), the RenSpace summary (`use-renspace`), Approvals, Access Reviews, guest renewals and My Requests read themselves again.
+    - Returning to the tab polls at once (at most every 15 s). A hidden tab defers to its return.
+    - Signals within 2 s are coalesced, and a re-read in flight is not repeated; a change during it is read once more.
+    - The browser's own changes still re-read through `onApiChanged`, and the bell takes the new stamp quietly, so the next poll doesn't repeat it.
+  - Neither the poll nor the stamp makes a Microsoft Graph call.
+  - Approval rules, sequence, access checks, scale-to-zero and AI governance (AI-ready included) are unchanged.
+- **Email footer.**
+  - Every email ends with a centred RENORYS footer, "Create. Govern. Protect." over "Sent by RENORYS | Powered by REN-IT" (`email_render.TAGLINE`, `SENT_BY`).
+  - It replaces "Sent by RENORYS on behalf of <company>".
+  - It applies to notifications, template previews and test emails, which all render through `email_render.render`. The plain fallback wrapper (`providers/mail.render_html`) and the Branding page preview match it.
+  - The customer's header, footer text and support contact are kept, above it.
+- **Alternatives rejected:**
+  - A separate counter poll: duplicate requests.
+  - Polling every list on a timer: unnecessary reads.
+  - Keeping stale-after-change for administrators only: the finding was exactly that path.
+  - A per-person change marker: finer, but needs stored state; the per-instance stamp costs at most one extra read.
+- **Follow-ups:**
+  - The stamp is per API instance; with several instances a poll may re-read once without need.
+  - Background jobs that change state without an API call show within the 30 s TTL and the next poll.
+  - Production unchanged until approved.
+
 ### 2026-12-21 · Sequential approval visibility; email buttons by destination; dynamic fields from the record; Insert dynamic field
 
 - **Sequential approval (UAT finding, IT-ApprovalSC-CONF).**
@@ -8990,6 +9036,34 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
   - the Purview label must be published with Groups & sites scope and mapped in RENORYS;
   - container labels don't encrypt Teams chats or meetings;
   - the label's own privacy and guest settings apply.
+
+### 2026-12-22 · Group refresh; My Tasks, approval and counter refresh; approval count finding; email footer (UAT only)
+
+**Prompts:**
+1. Add a small Refresh icon next to the Owners and Members tabs in every Entra group details window. Refresh automatically after add and remove. Read only that group. Show a loading indicator with no duplicate requests and no polling. Keep permissions and audit. UAT only.
+2. Approved: implement the proposed refresh for My Tasks, approval lists and counters, reusing the notification polling, without duplicate requests or extra Graph calls. Keep UAT scale-to-zero. Leave AI-ready and AI governance unchanged. Test both themes, update the log and backlog, UAT only.
+3. UAT finding: after the TalentRecognition request completed, Approvals showed 1 and My Tasks 5, with nothing pending and 4 access reviews. Investigate caching and counting; fix across all approval workflows and both themes; UAT only.
+4. Add the RENORYS tagline to the standard email footer, centred and consistent across templates, previews and test emails, keeping the customer's header branding.
+
+**Actions:**
+- Code and tests as under Decisions.
+- New `tests/test_refresh_and_counts.py`. Updated `test_page_cache.py` and `test_branding_email_templates.py`.
+- End-to-end:
+  - new group-refresh check in `manage-workspace.spec.ts` (both themes);
+  - new "decision made elsewhere" test in `approval-rules.spec.ts` (both themes);
+  - tagline checks in `branding-email-templates.spec.ts`.
+- Read-only UAT check for the finding: `az containerapp exec` returned a 404 handshake twice, also after waking the app with `/health` (200). No UAT data was read; the cause was found in the code, as above. Nothing in UAT was changed by the check.
+
+**Tests:**
+- Back end: 1638 passed, 36 skipped. Type check clean.
+- Browser tests (local API and web), first pass:
+  - The web server wasn't running, so it was started and the API restarted.
+  - The second pass showed two real issues, both fixed:
+    - the bell's busy guard skipped its baseline read after React's development double mount, so the "decision made elsewhere" test failed in Modern;
+    - the group-refresh test also counted a late directory-search request.
+  - Two knock-on failures followed from those.
+  - Re-run on a fresh API: `manage-workspace` and `approval-rules`, 19 passed (both themes). `branding-email-templates` and `notification-links` passed in the second pass.
+  - `my-requests.spec.ts` fails, also alone on a fresh API: Find & Request Access returns nothing for "fin", because the demo site Finance Legacy 2015 isn't in the local search results. The search code is untouched by this change; not re-run on the previous commit.
 
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 

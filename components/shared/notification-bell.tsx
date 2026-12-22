@@ -1,10 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bell, CheckCheck } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { getNotifications, isApiConfigured, markAllNotificationsRead, markNotificationRead } from '@/lib/api/client'
+import { getNotifications, isApiConfigured, markAllNotificationsRead, markNotificationRead, onApiChanged } from '@/lib/api/client'
+import { workChanged } from '@/lib/work-changed'
 import type { AppNotification } from '@/lib/api/types'
 import { Button } from '@/components/ui/button'
 import {
@@ -39,24 +40,52 @@ export function NotificationBell() {
   const openWorkspace = useOpenWorkspace()
   const [items, setItems] = useState<AppNotification[]>([])
   const [unread, setUnread] = useState(0)
+  // What the last poll saw: the server's change stamp and the newest notification.
+  const seen = useRef<{ stamp: string | null; newest: string | null } | null>(null)
+  const busy = useRef(false)
+  const lastRead = useRef(0)
 
-  const load = useCallback((signal?: AbortSignal) => {
-    if (!isApiConfigured) return
+  // `quiet`: after this browser's own change (already re-read through `onApiChanged`), only take the
+  // new stamp, so the next poll doesn't read the same counts a second time.
+  const load = useCallback((signal?: AbortSignal, quiet = false) => {
+    if (!isApiConfigured || busy.current) return
+    busy.current = true
+    lastRead.current = Date.now()
     getNotifications(signal)
       .then((list) => {
         setItems(list.items)
         setUnread(list.unread)
+        const now = { stamp: list.stamp ?? null, newest: list.items[0]?.id ?? null }
+        const before = seen.current
+        seen.current = now
+        // Something changed elsewhere (another approver decided, a request arrived): the badges and open
+        // task lists read themselves again. This poll is the only timer; nothing else polls.
+        if (!quiet && before && (before.stamp !== now.stamp || before.newest !== now.newest)) workChanged()
       })
       .catch(() => undefined) // the bell stays as it was; nothing to tell the user here
+      .finally(() => {
+        busy.current = false
+      })
   }, [])
 
   useEffect(() => {
     const controller = new AbortController()
     load(controller.signal)
     const timer = setInterval(() => load(), POLL_MS)
+    // Back to RENORYS (another tab, another window): ask now rather than at the next poll, at most every 15 s.
+    const back = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastRead.current > 15_000) load()
+    }
+    document.addEventListener('visibilitychange', back)
+    window.addEventListener('focus', back)
+    const unsubscribe = onApiChanged(() => load(undefined, true))
     return () => {
       controller.abort()
+      busy.current = false // the aborted read must not stop the next mount's first read (its baseline)
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', back)
+      window.removeEventListener('focus', back)
+      unsubscribe()
     }
   }, [load])
 

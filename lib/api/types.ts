@@ -911,6 +911,8 @@ export interface AppNotification {
 export interface NotificationList {
   items: AppNotification[]
   unread: number
+  /** Moves whenever anything changes through the API: the bell then has the counts and task lists read again. */
+  stamp?: string | null
 }
 
 // --- DMS workspaces (services/api/app/api/routes/dms.py) -----------------------

@@ -21,6 +21,8 @@ import { TermsNotAccepted, useTermsGate } from '@/components/shared/terms/terms-
 import { SponsorChangeCard } from '@/components/shared/lifecycle/sponsor-change-card'
 import { useState } from 'react'
 import { Check, RotateCcw, ShieldAlert, X } from 'lucide-react'
+
+import { useWorkChanged } from '@/lib/work-changed'
 import { listAccessApprovals, retryAccessRequest, type AccessRequest } from '@/lib/api/access-requests'
 import { listEnrolments, type EnrolmentItem } from '@/lib/api/my-workspaces'
 import { getWorkspaceChangeApprovals, type WorkspaceChange } from '@/lib/api/renspace'
@@ -384,6 +386,9 @@ export function ApprovalsPage({ item: linked = null, onMissing }: {
   onMissing?: () => void
 }) {
   const { data, error, loading, reload } = useLoad(loadApprovals)
+  // Another approver decided, or a request arrived (the bell's poll): the list reads itself again, so a
+  // decided item leaves it without a manual refresh. Cards still open keep what was typed in them.
+  useWorkChanged(reload)
   useShowItem(linked, data !== null, onMissing)
   const { user } = useCurrentUser()
   const [retryError, setRetryError] = useState<string | null>(null)

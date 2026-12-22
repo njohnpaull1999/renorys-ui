@@ -8,6 +8,8 @@
 
 import { RefreshCcw, UserRound } from 'lucide-react'
 
+import { useWorkChanged } from '@/lib/work-changed'
+
 import { getRenewalTasks, type RenewalTask } from '@/lib/api/lifecycle'
 import { openWithTarget } from '@/lib/lifecycle-target'
 import { Button } from '@/components/ui/button'
@@ -18,7 +20,8 @@ import { ActionError, LoadingRows, useLoad } from '@/components/shared/governanc
 import { day, renewalTone } from '@/components/shared/lifecycle/common'
 
 export function RenewalTasks({ navigate }: { navigate: Navigate }) {
-  const { data, error, loading } = useLoad((signal) => getRenewalTasks(signal))
+  const { data, error, loading, reload } = useLoad((signal) => getRenewalTasks(signal))
+  useWorkChanged(reload)
   if (loading && !data) return <LoadingRows rows={2} />
   if (error) return <ActionError message={error} />
   const items = data?.items ?? []

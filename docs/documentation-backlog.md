@@ -9,6 +9,26 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-22 · Group details refresh; counts that follow decisions; email footer tagline
+
+- **UG and WAG: Entra group details.**
+  - A small Refresh icon sits beside the Owners and Members tabs (for a SharePoint group, beside the member list).
+  - It reads that one group's owners and members from Microsoft 365 now: no workspace or directory scan.
+  - It spins while reading and can't be pressed twice; nothing refreshes on a timer.
+  - After adding or removing someone, the list and the counts show the change at once.
+  - Same in the workspace and AI agent group dialogs, both themes.
+  - Where it lives: `components/workspace/group-members-dialog.tsx` (Classic copy too); `group_service.with_added` and `without`.
+- **UG: My Tasks counts and lists.**
+  - The Approvals badge, the My Tasks tab and sidebar counts, the Home and RenSpace figures and the Approvals list all count the same items: what is waiting on your decision now.
+  - A request still waiting on someone else first isn't counted, and a decided one leaves every count at once.
+  - A decision made elsewhere (another approver, another window) shows within about a minute without refreshing the page, and straight away when you come back to the RENORYS tab.
+  - Where it lives: `my_work_service.open_decisions`, `page_cache`, `lib/work-changed.ts` (raised by the notification bell's existing poll).
+- **SAG: email footer.**
+  - Every email (notifications, template previews, test emails) ends with a centred RENORYS footer: "Create. Govern. Protect." over "Sent by RENORYS | Powered by REN-IT".
+  - It replaces "Sent by RENORYS on behalf of <company>".
+  - The customer's header (logo, company name, header text), footer text and support contact are unchanged and sit above it.
+  - Where it lives: `email_render.TAGLINE`, `SENT_BY`; the Branding page preview.
+
 ## 2026-12-21 · Nomination eligibility and exclusion list; email template fields (gap 6)
 
 - **Service Administrator Guide:**

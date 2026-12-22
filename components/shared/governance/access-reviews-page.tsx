@@ -11,6 +11,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ClipboardCheck, ExternalLink, ScanSearch } from 'lucide-react'
 
+import { useWorkChanged } from '@/lib/work-changed'
+
 import { scanAllPermissions } from '@/lib/api/client'
 import {
   completeAccessReview,
@@ -425,6 +427,8 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
     reviews.reload()
     history.reload()
   }
+  // A review signed off elsewhere, or newly due (the bell's poll): read the list again.
+  useWorkChanged(reload)
 
   const scanAll = async () => {
     setScanError(null)

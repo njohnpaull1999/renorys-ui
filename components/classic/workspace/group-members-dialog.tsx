@@ -193,7 +193,8 @@ export function GroupMembersDialog({
 
   /** Read Microsoft 365 now (owners and members), bypassing this session's and the API's caches. */
   const refresh = async () => {
-    if (!level || !key) return
+    // One read at a time; never while a change is being made (its own answer is the fresh group).
+    if (!level || !key || refreshing || busy !== null) return
     setRefreshing(true)
     setRefreshError(null)
     try {
@@ -206,6 +207,22 @@ export function GroupMembersDialog({
       setRefreshing(false)
     }
   }
+
+  /** This group only (owners and members), read from Microsoft 365 now: no workspace or directory scan. */
+  const refreshButton = group ? (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      onClick={refresh}
+      disabled={refreshing || busy !== null}
+      aria-busy={refreshing}
+      aria-label={`Refresh ${group.displayName} owners and members`}
+      title="Refresh owners and members from Microsoft 365"
+      data-testid="group-refresh"
+    >
+      <RefreshCw className={refreshing ? 'animate-spin' : undefined} aria-hidden />
+    </Button>
+  ) : null
 
   // Each level keeps its scroll position, so going back lands where you were.
   const listRef = useRef<HTMLDivElement>(null)
@@ -606,27 +623,16 @@ export function GroupMembersDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {enhanced && group && (
+        {group && (enhanced || refreshing || !hasOwners(group)) && (
           <div
             className="-mt-2 flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted-foreground"
             data-testid="group-freshness"
           >
             <span aria-live="polite">
-              {refreshing ? 'Reading Microsoft 365…' : retrieved && `Retrieved from Microsoft 365 at ${retrieved}`}
+              {refreshing ? 'Reading Microsoft 365…' : enhanced && retrieved ? `Retrieved from Microsoft 365 at ${retrieved}` : ''}
             </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="-mr-2"
-              onClick={refresh}
-              disabled={refreshing || busy !== null}
-              aria-label={`Refresh ${group.displayName} from Microsoft 365`}
-              title="Read owners and members from Microsoft 365 now"
-              data-testid="group-refresh"
-            >
-              <RefreshCw className={refreshing ? 'animate-spin' : undefined} aria-hidden />
-              Refresh
-            </Button>
+            {/* Without the Owners and Members tabs (a SharePoint group), the refresh sits here. */}
+            {!hasOwners(group) && refreshButton}
           </div>
         )}
 
@@ -662,6 +668,7 @@ export function GroupMembersDialog({
 
         {group && hasOwners(group) ? (
           <Tabs value={tab} onValueChange={(v) => setTab(v as 'owners' | 'members')} className="min-h-0 gap-3">
+            <div className="flex items-center justify-between gap-2">
             <TabsList aria-label="Group details">
               <TabsTrigger value="owners" data-testid="group-tab-owners">
                 Owners
@@ -672,6 +679,8 @@ export function GroupMembersDialog({
                 <span className="text-xs text-muted-foreground tabular-nums">{group.members.length}</span>
               </TabsTrigger>
             </TabsList>
+            {refreshButton}
+            </div>
             <TabsContent value="owners">
               <GroupOwners group={group} />
             </TabsContent>

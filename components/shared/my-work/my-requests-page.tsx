@@ -9,6 +9,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 
+import { useWorkChanged } from '@/lib/work-changed'
+
 import { getMyRequests, type WorkItem, type WorkStatus } from '@/lib/api/my-work'
 import { forgetCounters } from '@/hooks/use-counters'
 import { Button } from '@/components/ui/button'
@@ -145,6 +147,8 @@ export function MyRequestsPage({ navigate, item = null, onMissing }: {
   onMissing?: () => void
 }) {
   const requests = useLoad(getMyRequests)
+  // An approver decided one of them (the bell's poll): its status changes without a manual refresh.
+  useWorkChanged(requests.reload)
   const [opened, setOpened] = useState<WorkItem | null>(null)
   const mine = requests.data?.items ?? []
   const open = mine.filter((i) => i.open)

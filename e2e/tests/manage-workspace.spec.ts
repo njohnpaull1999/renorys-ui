@@ -278,6 +278,25 @@ for (const theme of ['modern', 'classic']) {
     await expect(dialog).toContainText('Amara Okafor')
     await dialog.getByTestId('group-tab-members').click()
 
+    // UAT, 22 Dec: a small refresh icon beside the tabs reads this group only from Microsoft 365, nothing wider.
+    const refresh = dialog.getByTestId('group-refresh')
+    await expect(refresh).toBeVisible()
+    await expect(refresh).toHaveAccessibleName(`Refresh ${GROUP} owners and members`)
+    const reads: string[] = []
+    const watch = (r: import('@playwright/test').Request) => {
+      if (r.method() !== 'GET' || !r.url().includes('/api/v1/')) return
+      const u = new URL(r.url())
+      // The bell's poll and a late answer to the picker's earlier search aren't the refresh's doing.
+      if (!u.pathname.endsWith('/notifications') && !u.pathname.endsWith('/directory/principals')) reads.push(u.pathname + u.search)
+    }
+    page.on('request', watch)
+    await refresh.click()
+    await expect(refresh).toBeEnabled()
+    await expect(dialog.getByTestId('group-tab-owners')).toBeVisible()
+    page.off('request', watch)
+    expect(reads).toHaveLength(1)
+    expect(reads[0]).toMatch(/\/groups\/[^/?]+\?.*refresh=true/)
+
     // The nested group opens with the same two tabs, read-only for someone who doesn't own it in Entra.
     await dialog.getByRole('button', { name: 'Open IT-FranceUsers', exact: true }).click()
     await expect(dialog.getByTestId('group-tab-owners')).toBeVisible()

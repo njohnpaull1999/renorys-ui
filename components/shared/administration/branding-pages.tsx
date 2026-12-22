@@ -243,10 +243,13 @@ function BrandingForm({ initial, onSaved }: { initial: Branding; onSaved: () => 
             <div className="text-[#3d4f69]">[Template text]</div>
             <span className="mt-3 inline-block rounded-md px-4 py-2 text-[13px] font-semibold text-white" style={{ background: colour }}>Review &amp; Approve</span>
           </div>
-          <div className="border-t border-[#e6ebf2] bg-[#f6f8fb] px-4 py-3 text-[11.5px] leading-5 whitespace-pre-line text-[#506078]">
+          <div className="border-t border-[#e6ebf2] bg-[#f6f8fb] px-4 py-3 text-center text-[11.5px] leading-5 whitespace-pre-line text-[#506078]" data-testid="brand-email-footer">
             {form.footerText && <>{form.footerText}{'\n'}</>}
             {form.supportContact && <>Support: {form.supportContact.replace(/^https:\/\//, '')}{'\n'}</>}
-            Sent by RENORYS on behalf of {company}
+            <div className={`text-[12.5px] font-semibold text-[#12233d] ${form.footerText || form.supportContact ? 'mt-2' : ''}`}>
+              Create. Govern. Protect.
+            </div>
+            <div className="text-[#6a7a90]">Sent by RENORYS | Powered by REN-IT</div>
           </div>
         </div>
       </aside>

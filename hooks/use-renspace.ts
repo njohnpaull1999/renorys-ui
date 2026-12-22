@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { isApiConfigured, onApiChanged } from '@/lib/api/client'
+import { onWorkChanged } from '@/lib/work-changed'
 import { getRenSpace, type RenSpaceCapabilities, type RenSpaceSummary } from '@/lib/api/renspace'
 
 /**
@@ -12,6 +13,8 @@ import { getRenSpace, type RenSpaceCapabilities, type RenSpaceSummary } from '@/
  */
 let shared: Promise<RenSpaceSummary | null> | null = null
 const listeners = new Set<(s: RenSpaceSummary | null) => void>()
+let rereading = false
+let again = false
 
 function load(): Promise<RenSpaceSummary | null> {
   if (!isApiConfigured) return Promise.resolve(null)
@@ -21,14 +24,31 @@ function load(): Promise<RenSpaceSummary | null> {
 
 /** Read it again (the landing page on opening; after a decision or a review). */
 export function forgetRenSpace() {
+  if (rereading) {
+    again = true // a change during the re-read: read once more when it ends, never lose it
+    return
+  }
   shared = null
   if (listeners.size === 0) return
-  void load().then((s) => listeners.forEach((fn) => fn(s)))
+  rereading = true
+  void load()
+    .then((s) => listeners.forEach((fn) => fn(s)))
+    .finally(() => {
+      rereading = false
+      if (again) {
+        again = false
+        forgetRenSpace()
+      }
+    })
 }
 
 // After any change through the API (a request made, a review signed off), the summary behind My Tasks'
 // "My Requests" count and Home's figures is read again (UAT, 19 Dec).
-if (typeof window !== 'undefined') onApiChanged(forgetRenSpace)
+// A change elsewhere, reported by the notification bell's poll, does the same (UAT, 22 Dec 2026).
+if (typeof window !== 'undefined') {
+  onApiChanged(forgetRenSpace)
+  onWorkChanged(forgetRenSpace)
+}
 
 export function useRenSpace(): { summary: RenSpaceSummary | null; loaded: boolean } {
   const [state, setState] = useState<{ summary: RenSpaceSummary | null; loaded: boolean }>({

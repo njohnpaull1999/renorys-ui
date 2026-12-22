@@ -215,4 +215,32 @@ test.describe.serial('Independent approval and Override Approval', () => {
       await request.post(`${API}/api/v1/${path}/${id}/reject`, { headers: headers(JAMES), data: path === 'requests' ? { comment: 'End-to-end check.' } : { text: 'End-to-end check.' } })
     }
   })
+
+  // UAT, 22 Dec: a decision made elsewhere (another session, another approver) leaves the open list and
+  // the Approvals count without a manual refresh: the notification bell's poll reports the change.
+  for (const theme of ['modern', 'classic']) {
+    test(`a decision made elsewhere leaves the list and the counts without a refresh (${theme})`, async ({ page, request }) => {
+      test.setTimeout(180_000)
+      await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
+      const wsId = await workspaceRequest(request)
+      const ok = await request.post(`${API}/api/v1/requests/${wsId}/approve`, { headers: headers(ELEANOR), data: { comment: 'Primary approval, end-to-end check.' } })
+      expect(ok.status(), await ok.text()).toBe(200)
+      await as(page, JAMES)
+      await page.goto('/?view=approvals')
+      const mine = page.getByTestId('pending-approvals').getByTestId('pending-approval').filter({ hasText: lastWorkspace })
+      await expect(mine).toHaveCount(1)
+      const tab = page.getByRole('tab', { name: /^Approvals/ })
+      const count = async () => Number((await tab.innerText()).replace(/\D+/g, '') || '0')
+      await expect.poll(count).toBeGreaterThan(0)
+      const before = await count()
+
+      // Decided outside this browser.
+      const done = await request.post(`${API}/api/v1/requests/${wsId}/reject`, { headers: headers(JAMES), data: { comment: 'End-to-end check.' } })
+      expect(done.status(), await done.text()).toBe(200)
+
+      // No reload, no click: within the bell's next poll (60 s) the item and its count are gone.
+      await expect(mine).toHaveCount(0, { timeout: 90_000 })
+      await expect.poll(count, { timeout: 15_000 }).toBe(before - 1)
+    })
+  }
 })
