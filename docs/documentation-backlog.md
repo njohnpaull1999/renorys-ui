@@ -9,6 +9,10 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-22 · Email button refinement
+
+- **SAG: Customer Branding.** Email buttons take the brand colour automatically (RENORYS navy when none is set): compact, rounded, white text, not underlined. They are the same in previews, test emails and notifications, and in Outlook for Windows, new Outlook and Gmail. There is no separate button colour setting.
+
 ## 2026-12-22 · Approval badges and email buttons
 
 - **UG: My Tasks badges.** Opening Approvals or pressing Refresh brings the list and every badge (Approvals tab, My Tasks, sidebar) up to date together. Changes made elsewhere also show at the next notification check (about a minute) or when you come back to the tab. A tab left open across an update should be reloaded once.

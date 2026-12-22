@@ -454,6 +454,14 @@ Blob Archive and Migration are unchanged (row 24.28 still applies to them).
 | 26.5 | Approver | Open the approval email in Outlook for Windows, Outlook on the web and Gmail | "Review & Approve" is a solid button in the brand colour with white text and padding, not an underlined link; it opens the request in RENORYS |
 | 26.6 | Any | Emails for View Request, View Workspace, Review & Renew and Review & Certify | The same button; custom template text unchanged |
 
+## 27. Email button refinement (22 December)
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 27.1 | Service Administrator | Administration → Customer Branding → email template preview; then Send test email to an Outlook for Windows mailbox, a new Outlook or Outlook on the web mailbox, and a Gmail address | The same compact button in each: about 42 px high, rounded corners, brand colour, white text, not underlined, no oversized block |
+| 27.2 | Service Administrator | Change the brand colour and preview again | The button follows the new colour |
+| 27.3 | Approver | A real approval email | The button opens the request in RENORYS; the email text is unchanged |
+
 ## What this acceptance does not cover
 
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated

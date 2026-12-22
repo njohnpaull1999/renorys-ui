@@ -279,6 +279,20 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-22 · Email action button refined: compact 42 px, rounded, in every client
+
+- **Finding (UAT screenshot):** after `fbae769`, Outlook for Windows drew the button as an oversized square block. The padded table cell gained Word's own line spacing, and Word ignores `border-radius`.
+- **Change (`email_render.button_html`):** one button, two renderings.
+  - **Outlook for Windows (`<!--[if mso]>`):** a VML rounded rectangle, 42 px high, filled with the brand colour, label centred. Word draws it exactly. Its width follows the label.
+  - **New Outlook, Outlook on the web, Gmail, Apple Mail and the RENORYS preview:** a link 42 px high (`line-height`), with 24 px side padding, 6 px corners and no underline. Outlook for Windows hides it (`mso-hide:all`).
+  - Both open the same deep link. The page declares the VML namespace.
+- **Colour:** the Customer Branding colour, or RENORYS navy `#12233D` when none is set. White text where the contrast is at least 4.5:1 (WCAG AA); otherwise navy text, which covers a legacy colour saved before the contrast check. The contrast check now lives in `email_render` and is reused by `branding_service`, so it is one rule. There is no new setting.
+- **Unchanged:** the same renderer serves previews, test emails and notifications. Email content, deep links, the plain-text version and approval logic are unchanged.
+- **Alternatives rejected:**
+  - a separate button colour setting (not needed);
+  - an image button (blocked images, accessibility);
+  - keeping the table cell with a fixed `height` (Word still adds spacing, and the corners stay square).
+
 ### 2026-12-22 · Approval badges read with the list; Outlook-safe email buttons
 
 - **Approval counters (UAT, LenovoProject: Approvals list 1, Approvals tab 0, My Tasks 4).** Release-blocking.
@@ -9201,6 +9215,26 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-22 · Email action button refinement (UAT only)
+
+**Prompt:** refine the notification email buttons:
+- compact (about 40–44 px), rounded and not underlined;
+- in the Customer Branding colour with sufficient contrast, RENORYS default otherwise;
+- the same in previews, test emails and notifications;
+- working in Outlook for Windows, new Outlook and Gmail, across all templates;
+- no new setting; content, deep links and approvals preserved;
+- UAT only.
+
+**Actions:**
+- `email_render.button_html` rewritten: VML for Outlook for Windows, fixed-height rounded link elsewhere. Contrast check moved into `email_render` and reused by `branding_service`.
+- Tests:
+  - `test_email_button.py` rewritten (6): both renderings for every action label, 42 px, brand colour, RENORYS default, navy text on a light colour, colour fallback, deep links in both, body and text unchanged.
+  - Three email tests back to `>Label</a>`.
+  - Full API suite: 1655 passed, 36 skipped.
+- Browser rendering of a sample email: the button measures 42 px high and about 173 px wide for "Review & Approve".
+- Outlook for Windows rendering not seen by me (no Outlook); it uses the VML rendering.
+- Restarted my own local API to load the change; `branding-email-templates.spec.ts` 4 passed.
 
 ### 2026-12-22 · Recurring approval counter defect; email action buttons (UAT only)
 
