@@ -207,6 +207,27 @@ export interface AutoApprovalSetting {
 
 export const AUTO_APPROVED = 'Testing/Demo – Auto-approved'
 
+/** Microsoft 365 Archive: Disabled, Demonstration Mode or Live Mode (Service Administrators change it). */
+export type ArchiveMode = 'disabled' | 'demo' | 'live'
+export interface ArchiveModeSetting {
+  mode: ArchiveMode
+  available: ArchiveMode[]
+  liveAllowed: boolean
+  demoAllowed: boolean
+  canChange: boolean
+}
+
+export const getArchiveMode = (signal?: AbortSignal) =>
+  request<ArchiveModeSetting>(v1('/governance/m365-archive-mode'), { signal })
+
+export const setArchiveMode = (mode: ArchiveMode, reason: string) =>
+  request<ArchiveModeSetting>(v1('/governance/m365-archive-mode'), { method: 'PUT', body: { mode, reason } })
+
+export const resetArchiveDemonstration = (reason: string) =>
+  request<{ removed: Record<string, number> }>(v1('/governance/m365-archive-mode/reset-demonstration'), {
+    method: 'POST', body: { reason },
+  })
+
 export const getAutoApproval = (signal?: AbortSignal) =>
   request<AutoApprovalSetting>(v1('/governance/auto-approval'), { signal })
 

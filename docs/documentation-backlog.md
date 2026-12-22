@@ -9,6 +9,22 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-22 · Microsoft 365 Archive & Restore Demonstration Mode
+
+- **SAG: Settings → Microsoft 365 Archive mode.**
+  - Disabled, Demonstration Mode or Live Mode. A Service Administrator changes it, with a reason of at least 10 characters; every change is audited.
+  - Live Mode is offered only where the deployment already allows live archiving (`M365_ARCHIVE_ENABLED`). The setting never switches live archiving or its charges on.
+  - Demonstration Mode is offered only in a designated testing or demonstration environment, never production.
+  - With nothing chosen, the deployment behaves as before: Live where archiving is enabled, otherwise Disabled.
+  - **Reset the archive demonstration** removes every simulated record; nothing else changes. Audited.
+  - Where it lives: `archive_mode_service`, `archive_demo`; `GET`/`PUT /governance/m365-archive-mode`, `POST …/reset-demonstration`.
+- **UG: Archive & Restore in Demonstration Mode.**
+  - A banner says archive and restore are simulated: nothing is archived in Microsoft 365, no charges, no emails. It gives the accelerated timings and the simulated storage total.
+  - Archive a site or files exactly as in Live Mode. Stages: Archiving → Recently archived → Archived; Reactivating → Active. Restore jobs and file job history are kept.
+  - Simulated items are labelled "Simulated" with a simulated size. The real workspace stays Active and usable everywhere else.
+  - Where it lives: `components/shared/archive-demonstration.tsx`; both Archive & Restore pages.
+- **SAG: limitations to state.** Timings are accelerated. A file job interrupted by a service restart is not resumed. Site facts and sizes, and library contents, are read from Microsoft 365 (reads only) where the deployment has Graph credentials. Blob Archive and Migration have no demonstration mode.
+
 ## 2026-12-22 · Group details refresh; counts that follow decisions; email footer tagline
 
 - **UG and WAG: Entra group details.**

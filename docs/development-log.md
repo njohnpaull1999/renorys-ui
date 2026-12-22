@@ -279,6 +279,22 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-22 · Microsoft 365 Archive & Restore Demonstration Mode (1A, 2A, 3A)
+
+- **What.** A Service Administrator setting, Microsoft 365 Archive mode: Disabled, Demonstration Mode or Live Mode (`archive_mode_service`, stored in the app-settings record as `m365ArchiveMode`, reason of 10+ characters, audited).
+  - **3A:** Live Mode is offered only where the deployment already has an archive provider, which `deps.build_archive` builds only with `M365_ARCHIVE_ENABLED`. The setting cannot switch live archiving on. With nothing stored the mode is the deployment's previous behaviour (Live where enabled, else Disabled), so production is unchanged.
+  - Demonstration Mode is offered only where Testing/Demo automatic approval is (`TESTING_DEMO_ENVIRONMENT=true` and not `ENVIRONMENT=production`); a stored Demonstration Mode is ignored anywhere else.
+- **How (reuse).** The archive routes (site archive, eligibility, reactivation, file archive, restores) take a scoped container (`get_archive_container`):
+  - Live: the real container, unchanged.
+  - Disabled: archive and file archive absent, so every route answers "not enabled", as before.
+  - Demonstration Mode: `archive_demo.Simulation`, a proxy that runs the **existing** `archive_service`, `restore_service` and `file_archive_service` code against simulated providers (`DemoSiteArchive`, `DemoFileArchive`), separate repositories (`OverlayWorkspaces`, `DemoRestores`, `DemoFileJobs`, all in `records` kinds `m365-archive-demo-*`) and an audit wrapper that prefixes "simulated: ". State transitions use the existing `next_state`, advanced at most every 3 s on request (the live reconciler's job).
+- **1A.** The real workspace's archive state is never read or written by the simulation; the real inventory is not updated (`archive_service._apply` returns early); restores notify no one (`restore_service._notify` returns early). Manage Workspace and the workspace lists keep `m365ArchiveConfigured` (false in Demonstration Mode), so only Archive & Restore shows simulated state, labelled "Simulated". Reset removes only the simulation records.
+- **2A.** Simulated site sizes (the site's real `Usage.Storage` where it can be read, else none) and file sizes, with the total archived, on Archive & Restore only: the banner total and a "Size (simulated)" column. `GET /archive-demonstration/inventory` (permission `archive.view`).
+- **UI.** `components/shared/archive-demonstration.tsx` (hook, banner, badge), used by both themes' Archive & Restore pages; Settings rows for the mode and the reset; the archive dialog says "Simulated" when the service does (`eligibility.simulated`). Archive & Restore polls the inventory every 4 s only while a site is mid-stage.
+- **Alternatives rejected.** Writing simulated state onto the real workspace (rejected by 1A: it would lock a real workspace in RENORYS); enabling `M365_ARCHIVE_ENABLED` with the mock provider in UAT (the mock is replaced by the Graph provider when credentials exist, and it would mark real workspaces); a separate storage panel (rejected by 2A).
+- **Limitations.** Accelerated timings (20 s, 3 min, 60 s; 1 s a file). A file job interrupted by a restart isn't resumed. Site facts, sizes and library contents are real Graph **reads** where credentials exist; no write reaches Microsoft 365. The Archive & Restore "Settings" tab placeholder is unchanged. Blob Archive and Migration unchanged.
+- **Follow-ups.** None required; a product owner may choose Demonstration Mode in UAT Settings.
+
 ### 2026-12-22 · Entra group refresh; counts that follow decisions everywhere; RENORYS email footer
 
 - **Entra group details: Refresh.**
@@ -9146,6 +9162,20 @@ Give evidence and recommendations. No code, chargeable service, permission or de
   - Migration: real production jobs (2026-09-27) and, locally, 9 seeded sample jobs.
   - Blob Archive: in-memory simulated mode locally only. No live run is recorded.
 - The only in-built simulated modes are local, with no Graph credentials: `MockSiteArchive` and `MockFileArchive` (only with `M365_ARCHIVE_ENABLED=true`), and the Blob Archive in-memory mode. There is no mock migration engine.
+
+### 2026-12-22 · Microsoft 365 Archive & Restore Demonstration Mode built (UAT only)
+
+**Prompt:** findings accepted; build the agreed Demonstration Mode with 1A, 2A and 3A, reusing the local simulation; site and file archive and restore with stages, completion and history; Blob Archive and Migration unchanged; test and deploy to UAT only; production untouched.
+
+**Actions:**
+- Back end: new `archive_mode_service.py`, `archive_demo.py`; scoped container on the archive, file archive and restore routes; mode and reset routes in `governance.py`; `/health` reports `m365ArchiveMode`; `ArchiveEligibilityOut.simulated`; guards in `archive_service._apply` and `restore_service._notify`; `archive.view` permission for the inventory route.
+- "Live allowed" is the existing provider test (an archive provider exists only with `M365_ARCHIVE_ENABLED`), so existing archive tests keep their behaviour.
+- Front end: shared Demonstration Mode hook, banner and badge; both Archive & Restore pages; archived sites list size column; archive dialog label; Settings mode and reset rows.
+- Tests: `test_archive_demonstration.py` (9); full API suite 1647 passed, 36 skipped (one failure on the first run: the new route missing from the permission map; fixed). `tsc` clean; design check reports nothing in the changed files.
+- E2E (local API with `TESTING_DEMO_ENVIRONMENT=true`): new `archive-demonstration.spec.ts`, 4 passed (both themes: Settings → Demonstration Mode, archive a site, stages, Simulated label and size, reactivate, restore job, reset; file job by rule with sizes, history and total; non-administrator refused). With `auto-approval.spec.ts` and `administration.spec.ts`: 12 passed.
+- Restarted my own local API (started earlier by my scratchpad script) to load the new code.
+- Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
+- No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 

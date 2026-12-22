@@ -418,6 +418,31 @@ except where this section replaces it (23.3, 23.4, 23.8 progress, 23.10 and 23.1
 | 24.32 | Service Administrator | All Requests → Open a request | Approval stages and decisions, execution (e.g. each guest's result), history and audit trail; read only, with "Open where it is handled" |
 | 24.33 | Workspaces user who isn't an administrator | The sidebar; open `?view=all-requests` | No All Requests entry; the page reads "For administrators only" and the API refuses (403) |
 
+## 25. Microsoft 365 Archive & Restore Demonstration Mode (22 December)
+
+Demonstration Mode simulates Microsoft 365 Archive. Nothing is archived in Microsoft 365, no archive charge
+applies and no one is emailed. The simulated archive state is kept apart from the workspace's real state
+(decision 1A): it shows only on Archive & Restore, labelled "Simulated", and the workspace stays fully usable.
+Stages run in accelerated time: Archiving about 20 seconds, Recently archived 3 minutes, Reactivating about
+60 seconds. UAT's default stays **Disabled** until a Service Administrator chooses Demonstration Mode.
+Blob Archive and Migration are unchanged (row 24.28 still applies to them).
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 25.1 | Service Administrator | Settings → Microsoft 365 → **Microsoft 365 Archive mode** | Reads Disabled. Offers Disabled and Demonstration Mode only: Live Mode is not offered because live archiving isn't enabled for UAT (decision 3A) |
+| 25.2 | Service Administrator | Choose Demonstration Mode, give a reason (10 characters or more), Save | Saved; the audit log records "changed setting" for "Microsoft 365 Archive mode" with old and new mode and the reason |
+| 25.3 | Anyone who isn't a Service Administrator | Settings | The mode is shown, not changeable; no reset. The API refuses a change or a reset (403) |
+| 25.4 | Workspace owner | Archive & Restore | A Demonstration Mode banner with the accelerated timings and the simulated storage total; Microsoft 365 Archive's buttons read "Open"; Archived items and Restore jobs are enabled |
+| 25.5 | Workspace owner | Microsoft 365 Archive → Archive site → choose a workspace → Archive site… | The dialog shows "Simulated: Demonstration Mode…" above the usual consequences and checks; Archive workspace starts it |
+| 25.6 | Workspace owner | Archived items | The workspace is listed with "Simulated" and a simulated size; its state moves from Archiving to Recently archived and then Archived without reloading; the banner total includes it |
+| 25.7 | Workspace owner | My Workspaces and Manage Workspace for the same workspace | Unchanged: Active and usable, no archive banner (decision 1A) |
+| 25.8 | Workspace owner | Archived items → Reactivate → Reactivate | Reactivating, then Active; Restore jobs lists the restore with its stages. No email or notification is sent |
+| 25.9 | Workspace owner | Microsoft 365 Archive → Archive files → a library → files not modified for N days, or a selection → Archive | A job with progress; the files show as archived in the browser and under Archived items → Files with their sizes; the job is in the workspace's file archive history; Reactivate brings a file back |
+| 25.10 | Service Administrator | Audit log | Each simulated action reads "simulated: …" with "[Demonstration Mode: simulated; nothing changed in Microsoft 365.]" |
+| 25.11 | Service Administrator | Settings → **Reset the archive demonstration** → reason → Remove simulated records | "Demonstration reset: N simulated records removed"; Archived items, Restore jobs and the totals are empty again; workspaces, the audit log and Microsoft 365 unchanged; the reset is audited |
+| 25.12 | Any | Repeat 25.4–25.8 in Classic | The same |
+| 25.13 | Service Administrator | Choose Disabled again | Archive & Restore is as in 24.28 |
+
 ## What this acceptance does not cover
 
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated

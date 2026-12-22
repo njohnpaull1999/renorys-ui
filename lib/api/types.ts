@@ -203,6 +203,8 @@ export interface ArchiveEligibility {
   /** How long reactivation takes from the current state. */
   reactivation: string | null
   archive: ArchiveInfo
+  /** Demonstration Mode: simulated; nothing was archived in Microsoft 365. */
+  simulated?: boolean
 }
 
 /** Drives the conversation's options: which sensitivities a type permits, what
@@ -301,8 +303,10 @@ export interface Health {
    *  armed. Absent on deployments older than this field. */
   graphCredentialsPresent?: boolean
   version: string
-  /** True when archiving to Microsoft 365 Archive is switched on. */
+  /** True when archiving to Microsoft 365 Archive is live (Live Mode). */
   m365ArchiveConfigured?: boolean
+  /** The Microsoft 365 Archive mode in effect. Demonstration Mode: Archive & Restore runs on a simulation. */
+  m365ArchiveMode?: 'disabled' | 'demo' | 'live'
   /** True when notifications are also emailed. */
   emailConfigured?: boolean
 }

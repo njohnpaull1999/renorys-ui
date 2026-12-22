@@ -14,6 +14,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { API_BASE_URL, getHealth, getMe, isApiConfigured } from '@/lib/api/client'
 import {
   getApprovalOverride,
+  getArchiveMode,
+  setArchiveMode,
+  resetArchiveDemonstration,
+  type ArchiveMode,
+  type ArchiveModeSetting,
   getAutoApproval,
   getNominationExclusions,
   addNominationExclusion,
@@ -191,6 +196,7 @@ export function SettingsPage(_: { navigate: Navigate }) {
             <Flag on={s?.m365ArchiveEnabled} />
             {s?.m365ArchiveEnabled && s.archiveSuggestAfterDays != null && <span className="text-xs">suggest after {s.archiveSuggestAfterDays} days idle</span>}
           </Row>
+          <ArchiveModeRows />
           <Row label="Email notifications" tip="NOTIFICATION_SENDER. Off: notifications appear in the app only.">
             <Flag on={s?.notificationSenderSet} onText="On" offText="In app only" />
           </Row>
@@ -566,6 +572,165 @@ function NominationExclusionsRow() {
         {error && <span className="text-xs text-destructive">{error}</span>}
       </div>
     </div>
+  )
+}
+
+const ARCHIVE_MODE_LABEL: Record<ArchiveMode, string> = {
+  disabled: 'Disabled',
+  demo: 'Demonstration Mode',
+  live: 'Live Mode',
+}
+
+/** Microsoft 365 Archive mode: Disabled, Demonstration Mode or Live Mode. A Service Administrator chooses
+ *  among the modes this deployment allows, with a reason (audited). Live Mode is offered only where the
+ *  service already allows live archiving (M365_ARCHIVE_ENABLED); this setting can never switch it on.
+ *  Demonstration Mode is offered only in testing and demonstration environments, never production. */
+function ArchiveModeRows() {
+  const [setting, setSetting] = useState<ArchiveModeSetting | null>(null)
+  const [pending, setPending] = useState<ArchiveMode | null>(null)
+  const [reason, setReason] = useState('')
+  const [resetting, setResetting] = useState(false)
+  const [resetReason, setResetReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isApiConfigured) return
+    const controller = new AbortController()
+    getArchiveMode(controller.signal)
+      .then(setSetting)
+      .catch(() => undefined) // an older service doesn't offer it
+    return () => controller.abort()
+  }, [])
+
+  const apply = async () => {
+    if (pending === null) return
+    setBusy(true)
+    setError(null)
+    setDone(null)
+    try {
+      setSetting(await setArchiveMode(pending, reason.trim()))
+      setPending(null)
+      setReason('')
+      setDone('Saved. Archive & Restore uses the new mode the next time it is opened.')
+    } catch (e) {
+      setError(errorText(e, "Couldn't change the Microsoft 365 Archive mode."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const reset = async () => {
+    setBusy(true)
+    setError(null)
+    setDone(null)
+    try {
+      const { removed } = await resetArchiveDemonstration(resetReason.trim())
+      const total = Object.values(removed).reduce((a, b) => a + b, 0)
+      setDone(`Demonstration reset: ${total} simulated ${total === 1 ? 'record' : 'records'} removed. Nothing else changed.`)
+      setResetting(false)
+      setResetReason('')
+    } catch (e) {
+      setError(errorText(e, "Couldn't reset the archive demonstration."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!setting) return null
+  const current = pending ?? setting.mode
+  return (
+    <>
+      <Row
+        label="Microsoft 365 Archive mode"
+        tip={
+          'Disabled: archive and restore are off. Demonstration Mode: archive and restore of sites and files are simulated on ' +
+          'Archive & Restore, labelled "Simulated", using your registered workspaces; nothing is archived in Microsoft 365, no ' +
+          'archive charges apply and no one is emailed. Only for testing and demonstration environments. Live Mode: real ' +
+          'Microsoft 365 Archive, offered only where the service already allows it (M365_ARCHIVE_ENABLED). Service ' +
+          'Administrators change it, with a reason; every change is audited.'
+        }
+      >
+        {error && <span className="text-xs text-destructive">{error}</span>}
+        {done && <span className="text-xs text-success" role="status">{done}</span>}
+        {setting.canChange && setting.available.length > 1 ? (
+          <select
+            data-testid="setting-archive-mode"
+            aria-label="Microsoft 365 Archive mode"
+            value={current}
+            disabled={busy}
+            onChange={(e) => {
+              const v = e.target.value as ArchiveMode
+              setPending(v === setting.mode ? null : v)
+              setDone(null)
+            }}
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+          >
+            {setting.available.map((m) => (
+              <option key={m} value={m}>
+                {ARCHIVE_MODE_LABEL[m]}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <ToneBadge tone={setting.mode === 'live' ? 'success' : setting.mode === 'demo' ? 'warning' : 'neutral'}>
+            {ARCHIVE_MODE_LABEL[setting.mode]}
+          </ToneBadge>
+        )}
+        {pending !== null && (
+          <>
+            <input
+              className="h-8 w-56 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Reason (at least 10 characters)"
+              aria-label="Reason for changing the Microsoft 365 Archive mode"
+            />
+            <Button size="sm" onClick={apply} disabled={busy || reason.trim().length < 10} data-testid="setting-archive-mode-save">
+              Save
+            </Button>
+          </>
+        )}
+      </Row>
+      {setting.canChange && setting.demoAllowed && (
+        <Row
+          label="Reset the archive demonstration"
+          tip={
+            'Removes every simulated archive, restore and file record, so the demonstration starts again. Real workspaces, ' +
+            'the audit log and Microsoft 365 are not changed. Service Administrators only, with a reason; audited.'
+          }
+        >
+          {!resetting ? (
+            <Button size="sm" variant="outline" onClick={() => { setResetting(true); setDone(null) }} data-testid="archive-demo-reset">
+              Reset…
+            </Button>
+          ) : (
+            <>
+              <input
+                className="h-8 w-56 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                value={resetReason}
+                onChange={(e) => setResetReason(e.target.value)}
+                placeholder="Reason (at least 10 characters)"
+                aria-label="Reason for resetting the archive demonstration"
+              />
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={reset}
+                disabled={busy || resetReason.trim().length < 10}
+                data-testid="archive-demo-reset-confirm"
+              >
+                Remove simulated records
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setResetting(false)} disabled={busy}>
+                Cancel
+              </Button>
+            </>
+          )}
+        </Row>
+      )}
+    </>
   )
 }
 

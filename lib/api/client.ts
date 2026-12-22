@@ -22,6 +22,7 @@ import type {
   AccessRole,
   ApiWorkspace,
   ArchiveEligibility,
+  ArchiveInfo,
   ArchivedFile,
   FileArchiveJob,
   FileArchivePreview,
@@ -423,6 +424,19 @@ export const archiveWorkspace = (workspaceId: string, reason?: string, signal?: 
 /** Bring an archived workspace back (owners). */
 export const reactivateWorkspace = (workspaceId: string, signal?: AbortSignal) =>
   request<ArchiveEligibility>(v1(`/workspaces/${workspaceId}/reactivate`), { method: 'POST', signal })
+
+/** Demonstration Mode: the simulated archived sites and files you can see, with sizes and the total. */
+export interface ArchiveDemonstrationInventory {
+  simulated: true
+  sites: { workspaceId: string; workspaceName: string; state: ArchiveInfo['state']; archivedAt: string | null
+    archivedBy: string | null; reason: string | null; sizeBytes: number | null }[]
+  files: { count: number; bytes: number }
+  totalBytes: number
+  timings: { archivingSeconds: number; recentlyArchivedSeconds: number; reactivatingSeconds: number }
+}
+
+export const getArchiveDemonstrationInventory = (signal?: AbortSignal) =>
+  request<ArchiveDemonstrationInventory>(v1('/archive-demonstration/inventory'), { signal })
 
 /** "Keep active": stop suggesting this workspace for archiving for a while. */
 export const snoozeArchiveSuggestion = (workspaceId: string, signal?: AbortSignal) =>

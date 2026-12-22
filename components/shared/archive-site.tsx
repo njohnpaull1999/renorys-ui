@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { WorkspaceArchiveDialog, isArchived } from '@/components/shared/workspace-archive'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
+import { SimulatedBadge, formatBytes } from '@/components/shared/archive-demonstration'
 
 /**
  * Archive & Restore's Microsoft 365 *site* pieces, shared by both themes
@@ -115,10 +116,13 @@ export function ArchivedWorkspacesList({
   workspaces,
   loading,
   onChanged,
+  simulatedSizes,
 }: {
   workspaces: ApiWorkspace[]
   loading: boolean
   onChanged: () => void
+  /** Demonstration Mode: simulated site sizes by workspace id; each row is labelled "Simulated". */
+  simulatedSizes?: Record<string, number | null>
 }) {
   const openWorkspace = useOpenWorkspace()
   const archived = workspaces.filter((w) => isArchived(w.archive))
@@ -143,6 +147,7 @@ export function ArchivedWorkspacesList({
             <th className="px-3 py-2 font-medium">Archived</th>
             <th className="hidden px-3 py-2 font-medium lg:table-cell">By</th>
             <th className="hidden px-3 py-2 font-medium xl:table-cell">Reason</th>
+            {simulatedSizes && <th className="px-3 py-2 font-medium">Size (simulated)</th>}
             <th className="px-4 py-2" />
           </tr>
         </thead>
@@ -157,11 +162,15 @@ export function ArchivedWorkspacesList({
                 >
                   {w.displayName}
                 </button>
+                {simulatedSizes && <SimulatedBadge />}
               </td>
               <td className="px-3 py-2.5">{w.archive?.state}</td>
               <td className="px-3 py-2.5 tabular-nums">{formatDate(w.archive?.archivedAt)}</td>
               <td className="hidden px-3 py-2.5 lg:table-cell">{w.archive?.archivedBy ?? 'SharePoint admin center'}</td>
               <td className="hidden max-w-xs truncate px-3 py-2.5 xl:table-cell">{w.archive?.reason ?? '—'}</td>
+              {simulatedSizes && (
+                <td className="px-3 py-2.5 tabular-nums">{formatBytes(simulatedSizes[w.id])}</td>
+              )}
               <td className="px-4 py-2.5 text-right">
                 {ownedBy(w) && (w.archive?.state === 'Recently archived' || w.archive?.state === 'Archived') && (
                   <Button size="sm" variant="outline" onClick={() => setTarget(w)}>

@@ -8,7 +8,7 @@ import { ConceptIcon as I } from '@/lib/icons'
 import { useSectionData } from '@/hooks/use-section-data'
 import { isApiConfigured, listDeletedWorkspaces, listWorkspaces } from '@/lib/api/client'
 import type { ApiWorkspace, MigrationJob } from '@/lib/api/types'
-import { useArchiveConfigured } from '@/components/shared/workspace-archive'
+import { ArchiveDemonstrationBanner, useArchiveDemonstration } from '@/components/shared/archive-demonstration'
 import { BlobArchiveForm, BlobArchivedFilesList } from '@/components/shared/blob-archive'
 import { ArchivedWorkspacesList, SiteArchivePicker } from '@/components/shared/archive-site'
 import { DELETED_EXPLAINER, DeletedWorkspacesList } from '@/components/shared/deleted-workspaces'
@@ -60,12 +60,18 @@ const blobArchiveAvailable = true
 export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJob) => void }) {
   const [view, setView] = useState<View>('overview')
   const [banner, setBanner] = useState<string | null>(null)
-  const archiveOn = useArchiveConfigured()
   const {
-    items: workspaces,
+    items: realWorkspaces,
     loading: workspacesLoading,
-    refresh: refreshWorkspaces,
+    refresh: refreshRealWorkspaces,
   } = useSectionData(listWorkspaces, identity, undefined)
+  // Live or Demonstration Mode; in Demonstration Mode the Microsoft 365 parts see simulated archive state.
+  const demonstration = useArchiveDemonstration(realWorkspaces)
+  const { archiveOn, workspaces } = demonstration
+  const refreshWorkspaces = () => {
+    refreshRealWorkspaces()
+    demonstration.refresh()
+  }
   // Deleted workspaces aren't in `listWorkspaces`; the Deleted view asks for them.
   const { items: deletedWorkspaces, loading: deletedLoading } = useSectionData(
     listDeletedWorkspaces,
@@ -91,6 +97,10 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
           <TriangleAlert aria-hidden />
           <AlertDescription>No API is configured, so restores can&apos;t be started here.</AlertDescription>
         </Alert>
+      )}
+
+      {demonstration.demo && view !== 'deleted' && view !== 'restore' && !view.startsWith('blob') && (
+        <ArchiveDemonstrationBanner inventory={demonstration.inventory} />
       )}
 
       {banner && (
@@ -120,7 +130,12 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
           <p className="text-sm text-muted-foreground">
             Workspaces whose sites are in Microsoft 365 Archive. Owners can reactivate them here.
           </p>
-          <ArchivedWorkspacesList workspaces={workspaces} loading={workspacesLoading} onChanged={refreshWorkspaces} />
+          <ArchivedWorkspacesList
+            workspaces={workspaces}
+            loading={workspacesLoading}
+            onChanged={refreshWorkspaces}
+            simulatedSizes={demonstration.sizes}
+          />
           <h2 className="mt-4 text-base font-semibold text-foreground">Files</h2>
           <p className="text-sm text-muted-foreground">
             Files archived in a workspace, by RENORYS or in SharePoint. Owners and members can reactivate them.
@@ -164,7 +179,7 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
           backLabel="Archive & Restore"
           submitLabel="Start restore"
           sourceKindLabel="Azure file share"
-          workspaces={workspaces}
+          workspaces={realWorkspaces}
           workspacesLoading={workspacesLoading}
           onBack={back}
           onCreated={onStarted}
