@@ -8963,6 +8963,18 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
   - Notices already delivered to John Smith stay in his bell. His Approvals list now holds the request only once the Primary has approved.
   - Production not touched.
 
+### 2026-12-22 · Teams classifications: existing configuration confirmed, Teams limitations (no change)
+
+**Prompt:** Microsoft Teams creation still offers only Internal and Confidential. Make classifications configurable per workspace type in Administration → Templates; confirm the proposed implementation and any Microsoft Teams technical limitations before making changes.
+- No code or UAT change.
+- Confirmed: this is already built and deployed to UAT: commit `4b82377` (Administration → Templates → template details → Allowed classifications), live since API revision `--0000054`, now `--0000055`.
+- Teams still shows Internal and Confidential because the default is kept until a Service Administrator changes it. The read-only data check after the last deployment found no classification setting stored.
+- Read the labelling path for Teams: the label goes on the Microsoft 365 group, through the site or through Exchange Online. It is the same path the group-backed SharePoint Site and deal-site types already use for Strictly Confidential; nothing is type-specific.
+- Recorded Microsoft-side limitations for the reply:
+  - the Purview label must be published with Groups & sites scope and mapped in RENORYS;
+  - container labels don't encrypt Teams chats or meetings;
+  - the label's own privacy and guest settings apply.
+
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 
 **Prompt:** product owner, from UAT of Email Templates: add recipient first name, last name and full display name fields to the email template enhancement backlog. They go in the subject and body, come from the directory (not the email address), handle missing names, and appear in preview and test email. Don't interrupt current regression testing or deployment.
