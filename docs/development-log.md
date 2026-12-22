@@ -9075,6 +9075,35 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
   - Nothing written.
 - Production not touched. Authenticated UAT testing by the product owner is still to do.
 
+### 2026-12-22 · Microsoft 365 Archive Demonstration Mode: review before build (no code change)
+
+**Prompt:** implement a configurable Microsoft 365 Archive Demonstration Mode.
+- A Service Administrator setting: Disabled, Demonstration Mode or Live Mode.
+- Demonstration Mode only in Development, UAT or authorised demonstration environments, never live operations or charges.
+- Use the registered SharePoint workspaces.
+- Demonstrate submission, stages, completion, inventory, restoration and storage statistics.
+- Separate simulation records, with an administrator-only reset; audited.
+- No change to approval rules, eligibility, licensing or production; keep live Archive and Blob Archive.
+- Review site-level and file-level support first.
+- Report limitations and decisions rather than assume.
+
+**Actions:** read-only review of the code (a helper agent mapped the user interface). No code, setting or UAT change.
+
+**Findings:**
+- **Site-level archive** (`archive_service`, `providers/archive.GraphSiteArchive`) is built on Microsoft Graph beta (`/sites/{id}/archive`, `/unarchive`) and is supported.
+- **File-level archive** (`file_archive_service`, `GraphFileArchive`) is built on Graph beta (`/drives/{d}/items/{id}/archive`), file by file; folders aren't archived as a whole.
+- **RENORYS Blob Archive** is separate and already has its own simulated mode when there are no credentials.
+- **Switch:** both Microsoft 365 levels are switched only by `M365_ARCHIVE_ENABLED` (off in UAT). UAT has Graph credentials, so turning that on would archive real sites and incur charges. There is no Settings option today; the page's Settings tab is a disabled placeholder.
+- **Coupling:** the live workflow writes archive state onto the real workspace record (`workspaces.set_archive`, which also changes the workspace status). That state:
+  - is read in 17 places in other services: it blocks membership, group and other changes while archived;
+  - drives the inventory and My Workspaces;
+  - sends restore notifications and emails.
+  - A simulated provider plugged into the live workflow would therefore make real UAT workspaces appear archived and block changes to them.
+- **Storage statistics** don't exist in RENORYS, live or otherwise. `components/dashboard/storage-overview.tsx` is an unused placeholder ("Not reported yet"), and the Overview says reporting will come once Archive is enabled.
+- **Licensing:** archive features are gated by the "archive" module entitlement (`require_module("archive")`, `canSeePage`).
+
+**Outcome:** design proposal and decisions put to the product owner before building; see the report of this date.
+
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 
 **Prompt:** product owner, from UAT of Email Templates: add recipient first name, last name and full display name fields to the email template enhancement backlog. They go in the subject and body, come from the directory (not the email address), handle missing names, and appear in preview and test email. Don't interrupt current regression testing or deployment.
