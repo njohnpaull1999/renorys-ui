@@ -9216,6 +9216,20 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-22 · Question: the MCPP product is a licence in the Microsoft 365 tenant (no change)
+
+**Actions (read-only, Microsoft Graph with the signed-in admin's CLI token):** read `subscribedSkus`, `directory/subscriptions` and users' assigned licences (SKU ids only).
+
+**Tenant licences found:**
+- Enabled: SPB (Microsoft 365 Business Premium, 1 seat, paid, lifecycle date 2027-01-15); MICROSOFT_365_COPILOT_FOR_BUSINESS (trial, 25 seats, 2 assigned, 2026-12-23); AGENT_365 (trial, 25, none assigned, 2026-12-25); POWERAPPS_PER_USER (1, 2026-12-25); Teams Exploratory (trial, 1); POWER_BI_STANDARD, FLOW_FREE and RIGHTSMANAGEMENT_ADHOC (free).
+- Suspended: Business Standard (no Teams), SharePoint Standard and Business Essentials.
+
+**Observations:**
+- Graph doesn't give the commercial product name, so which SKU is the "MCPP Subscription (Frontier Accelerate for Marketplace)" can't be told from here.
+- SPB is the only active suite giving the tenant SharePoint Online and Exchange Online. RENORYS UAT needs both (workspace sites; email from the notification mailbox, which holds no licence of its own).
+- RENORYS signs in to Microsoft 365 as an application and doesn't need a user licence itself.
+- No change made.
+
 ### 2026-12-22 · Question: is the "MCPP Subscription (Frontier Accelerate for Marketplace)" needed? (no change)
 
 **Actions (read-only):** listed the Azure subscriptions visible to this sign-in (`az account list --all`): "Subscription Polaris" (enabled, pay-as-you-go, holds every RENORYS resource group: `rg-polaris-api`, `rg-polaris-migration`, `rg-polaris-governance` and others) and "Subscription 1" (disabled). No MCPP subscription is visible to this sign-in, and no RENORYS resource depends on one. Nothing was changed.
