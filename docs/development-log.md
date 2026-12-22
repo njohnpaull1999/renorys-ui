@@ -9065,6 +9065,16 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
   - Re-run on a fresh API: `manage-workspace` and `approval-rules`, 19 passed (both themes). `branding-email-templates` and `notification-links` passed in the second pass.
   - `my-requests.spec.ts` fails, also alone on a fresh API: Find & Request Access returns nothing for "fin", because the demo site Finance Legacy 2015 isn't in the local search results. The search code is untouched by this change; not re-run on the previous commit.
 
+**Deployment (UAT only):** commit `6e3bbd7`, local and not pushed.
+- `deploy/uat/deploy-uat-image.sh 6e3bbd7`: API `ca-renorys-uat-api--0000056`, web `ca-renorys-uat-web--0000051`, both images `:6e3bbd7`, minReplicas 0, maxReplicas 1.
+- Settings unchanged: `ENVIRONMENT=development`, `TESTING_DEMO_ENVIRONMENT=true`, `NOTIFICATION_SENDER` set (value not recorded). UAT enforcement unchanged; no migrations.
+- Smoke: `/health` 200; API without sign-in 401; web 200.
+- Read-only data check (container exec, now working):
+  - 11 workspace requests, 2 guest requests, 1 classification setting stored; `req-4a881089dc92` Completed.
+  - The TalentRecognition request (`req-1e377a42dc5f`) is Completed. On the deployed code, `open_decisions` finds nothing open for its requester or either administrator, in any workflow, so their Approvals count is 0.
+  - Nothing written.
+- Production not touched. Authenticated UAT testing by the product owner is still to do.
+
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 
 **Prompt:** product owner, from UAT of Email Templates: add recipient first name, last name and full display name fields to the email template enhancement backlog. They go in the subject and body, come from the directory (not the email address), handle missing names, and appear in preview and test email. Don't interrupt current regression testing or deployment.
