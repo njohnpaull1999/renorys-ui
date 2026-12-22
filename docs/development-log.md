@@ -9235,6 +9235,7 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Browser rendering of a sample email: the button measures 42 px high and about 173 px wide for "Review & Approve".
 - Outlook for Windows rendering not seen by me (no Outlook); it uses the VML rendering.
 - Restarted my own local API to load the change; `branding-email-templates.spec.ts` 4 passed.
+- Committed `dd28c41` (local, not pushed); deployed to UAT only: API `--0000059`, web `--0000054`, images `dd28c41`, minReplicas 0, maxReplicas 1, settings unchanged, `/health` 200, API 401 unauthenticated, web 200. Production untouched.
 
 ### 2026-12-22 · Recurring approval counter defect; email action buttons (UAT only)
 
