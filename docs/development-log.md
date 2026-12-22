@@ -9216,6 +9216,36 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-22 · Azure cost and utilisation review (read-only)
+
+Prompt: about £120 was paid last month for Azure. Run a read-only investigation (costs by resource, service and meter; storage accounts, tiers, capacity; file shares; snapshots, versioning, soft delete, backup; migration infrastructure and idle cost; private endpoints and logging; background transactions; shared Dev/UAT/Production dependencies). Recommend the lowest-cost configuration that keeps every capability. No deletion, tier, data, permission or functionality change without approval; production untouched.
+
+- **Azure, reads only** (subscription "Subscription Polaris"):
+  - Cost Management query API: November by resource and meter, and Sep–Dec monthly. The first call returned 429; the retry worked.
+  - Resource list; VM power state; disks; NICs; public IPs; Container Apps scale and size (metadata only); `func-polmig` Flex scale settings; `func-polapi` scale metadata only (no app settings).
+  - Storage via Azure Resource Manager only, with no keys: blob, file, queue and table service properties, containers, shares (including deleted), lifecycle policies; Azure Monitor capacity and transaction metrics for 30 days.
+  - Budgets list (none); Log Analytics workspace SKU, retention and cap.
+- **Failed, with no effect:**
+  - Python calls to `az rest` lost query strings at `&` (Windows batch quoting); replaced with direct REST calls using a short-lived CLI token held in memory, never printed or saved.
+  - `az monitor log-analytics` hit the known local extension permission error; read through the REST API instead.
+- **Changed:** nothing in Azure, Microsoft 365, permissions or production.
+- **Findings** (full detail in `docs/reports/azure-cost-optimisation-2026-12.md`):
+  - November £116.37.
+  - SPMT proof of concept £41.29. It is obsolete since 22 Sep; one disk and one IP are orphaned.
+  - Migration engine always-ready £19.60, plus ≈ £5 of queue polling.
+  - Production API £45.52.
+  - Stored data about 190 MB in total, ≈ £0.
+  - No budgets.
+  - Production shares the Container Apps environment, the registry, the app registration and the migration engine with UAT/test.
+- **Recommended** (all awaiting approval):
+  - R1: remove `polaris-spmt-poc`.
+  - R2: always-ready 0 on `func-polmig` (a production dependency).
+  - R3: budgets and alerts.
+  - R4: log caps on non-production workspaces.
+  - P1, production right-size: information only.
+  - Estimated ≈ £140 → ≈ £75 a month (≈ £785 a year).
+- **Documented:** the new report and this entry. Local commit only.
+
 ### 2026-12-22 · Question: in what order is the Manage workspace list shown? (no change)
 
 Prompt: the Manage workspace list (screenshot) — what order are newly created workspaces listed in, and can newest be shown first or another order chosen?
