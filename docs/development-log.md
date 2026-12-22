@@ -9216,6 +9216,14 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-22 · Question: in what order is the Manage workspace list shown? (no change)
+
+Prompt: the Manage workspace list (screenshot) — what order are newly created workspaces listed in, and can newest be shown first or another order chosen?
+
+- Read code only. The list (`InventoryRows` on the Manage workspace page, both themes) shows rows in the order the API returns: alphabetical by display name, case-insensitive, then site id (`services/api/app/store/inventory.py`, `order by lower(s.display_name), s.site_id`; the in-memory store does the same). It is loaded in pages, so any other order has to be done by the API, not by re-sorting the loaded page.
+- Dates available for a "newest first" order: `discovered_at` (when RENORYS first saw the site) on every inventory site, and the workspace request/creation date for workspaces created through RENORYS. The site's own Microsoft 365 creation date is not stored.
+- No code, settings, Azure or Microsoft 365 change. Options offered to the product owner; awaiting a choice.
+
 ### 2026-12-22 · Question: is Power Apps Premium needed for RENORYS? (no change)
 
 **Actions (read-only):**
