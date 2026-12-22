@@ -9216,6 +9216,18 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-22 · Question: is Power Apps Premium needed for RENORYS? (no change)
+
+**Actions (read-only):**
+- Read the code: `providers/power_platform_admin.py`, `providers/agent_sources.py`, `services/power_platform_service.py`.
+- Read the UAT API setting names and non-secret values: `COPILOT_STUDIO_ENVIRONMENTS` set to one environment; `POWER_PLATFORM_MACRO_REGION=europe-uk`.
+
+**Findings:**
+- RENORYS calls Power Platform only as its app registration: BAP admin API as a registered management app (create environments, DLP), and Dataverse for Copilot Studio agents. An application identity doesn't consume a Power Apps licence, so no RENORYS code path needs Power Apps Premium.
+- The tenant's one Power Apps Premium licence (POWERAPPS_PER_USER, lifecycle date 2026-12-25) is assigned to the CloudAventa admin account.
+- It may matter outside RENORYS: for a person building premium apps or agents in Power Platform, and for the tenant's Dataverse capacity, which new environments need. Neither was checked; the capacity page in the Power Platform admin centre shows it.
+- No change made.
+
 ### 2026-12-22 · Question: the MCPP product is a licence in the Microsoft 365 tenant (no change)
 
 **Actions (read-only, Microsoft Graph with the signed-in admin's CLI token):** read `subscribedSkus`, `directory/subscriptions` and users' assigned licences (SKU ids only).
