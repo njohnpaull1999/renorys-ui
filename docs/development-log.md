@@ -9232,6 +9232,8 @@ Give evidence and recommendations. No code, chargeable service, permission or de
   - With `approval-rules`, `renspace` and `notification-links`: 29 passed.
   - All local (header sign-in, local API). **No signed-in UAT validation was done by me.**
 - **Not done:** rendering in delivered Outlook and Gmail emails was not verified by me (no mailbox access); steps are in the report.
+- Committed `fbae769` (local, not pushed) and deployed to UAT only: API `--0000058`, web `--0000053`, images `fbae769`, minReplicas 0, maxReplicas 1, settings unchanged, `/health` 200, API 401 unauthenticated, web 200. Production untouched.
+- Diagnostic scripts left in the UAT API container's `/tmp` were removed by the new revision.
 
 ### 2026-12-21 · Email template recipient name fields backlogged (no build)
 
