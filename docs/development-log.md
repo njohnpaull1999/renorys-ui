@@ -9216,6 +9216,10 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-22 · Question: is the "MCPP Subscription (Frontier Accelerate for Marketplace)" needed? (no change)
+
+**Actions (read-only):** listed the Azure subscriptions visible to this sign-in (`az account list --all`): "Subscription Polaris" (enabled, pay-as-you-go, holds every RENORYS resource group: `rg-polaris-api`, `rg-polaris-migration`, `rg-polaris-governance` and others) and "Subscription 1" (disabled). No MCPP subscription is visible to this sign-in, and no RENORYS resource depends on one. Nothing was changed.
+
 ### 2026-12-22 · Email action button refinement (UAT only)
 
 **Prompt:** refine the notification email buttons:
