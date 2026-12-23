@@ -279,6 +279,20 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-23 · Nominated-owner approval wording: who requested, who holds which role, what comes next
+
+**What:** `workspace_service._ask_for_decision` now has a clearer bell and email body under nominee approval, when the recipient holds a Primary or Secondary role.
+- **The requester nominated themselves:** "You requested X (type) and nominated yourself as its Primary Business Owner, with \<Secondary\> as its Secondary Business Owner. Please approve to confirm you accept the responsibility of Primary Business Owner. \<Secondary\> will then be asked to approve as Secondary Business Owner. The request moves forward once both Business Owners have approved."
+- **Someone else nominated you:** "\<Requester\> requested X and nominated you as its …". The Secondary is also told that the Primary has already approved.
+- **Requester's title:** "Your workspace request is awaiting your approval as Primary Business Owner".
+- **Unchanged:** the email greeting ("Hello \<first name\>,"), the button, the approval rules and order, and the wording for non-nominee stages.
+
+**Why:** the product owner found "Your request for … names you as its Primary Business Owner. Approve to accept the responsibility (both nominated owners approve…)" unclear. It didn't say that the reader made the request, nominated themselves, or who the other owner is.
+
+**Rejected:** changing the title to "Please approve …". Other wording and tests rely on "awaiting your approval", so the role was added to the existing title instead.
+
+**Follow-up:** the workspace *change* approval wording (`workspace_change_service`) was not changed; it was not reported. An email template customised in Customer Branding still controls the email layout; the message text is this wording.
+
 ### 2026-12-23 · Production deployments keep hand-set app settings
 
 **What.**
@@ -9304,6 +9318,20 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-23 · Approval message unclear when the requester nominated themselves (UAT)
+
+**Prompt** (screenshot of the bell notification): CloudAventa requested GA-ProjectHorizon-CONF, named themselves Primary and Jon Smith Secondary. The message should say plainly that "you requested this and nominated yourself as Primary …".
+
+**Actions:**
+- **Code:** wording change as under Decisions (`715edfe`).
+- **Tests:**
+  - updated the expectations in `test_approval_wording.py`;
+  - `test_workflow_emails.py` now picks the "approved" email without matching the new "once both Business Owners have approved" sentence;
+  - full API suite: 1681 passed, 37 skipped.
+- **Deployed to UAT** with `deploy/uat/deploy-uat-image.sh` (image only; no setting or secret changed). API is at `ca-renorys-uat-api--0000063` (`/health` 200), web at `--0000058`.
+- **Not changed:** production, settings, permissions, approval rules, Microsoft 365. No migration was run.
+- **Not yet done:** signed-in UAT check by the product owner. Notifications already sent keep their old wording; only new requests use the new text.
 
 ### 2026-12-23 · UAT "the whole UI refreshes" when going back to the window (question, investigation)
 
