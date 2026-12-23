@@ -61,7 +61,9 @@ test.describe.serial('Microsoft 365 Archive Demonstration Mode', () => {
       const owner = await ctx.newPage()
       await as(owner, ELEANOR, theme)
       await owner.goto('/?view=archive-restore')
-      await expect(owner.getByTestId('archive-demonstration-banner')).toBeVisible({ timeout: 60_000 })
+      await expect(owner.getByTestId('m365-archive-site')).toBeVisible({ timeout: 60_000 })
+      // No page banner in Demonstration Mode (product owner, 23 Dec); items and dialogs say "Simulated".
+      await expect(owner.getByTestId('archive-demonstration-banner')).toHaveCount(0)
       await owner.getByTestId('m365-archive-site').getByRole('button').click()
       const picker = owner.getByTestId('site-archive-picker')
       await expect(picker).toBeVisible({ timeout: 30_000 })
@@ -81,7 +83,7 @@ test.describe.serial('Microsoft 365 Archive Demonstration Mode', () => {
 
       // Archived items: Simulated, with a size column, moving from Archiving to Recently archived.
       await owner.goto('/?view=archive-restore')
-      await expect(owner.getByTestId('archive-demonstration-banner')).toBeVisible({ timeout: 60_000 })
+      await expect(owner.getByTestId('m365-archive-site')).toBeVisible({ timeout: 60_000 })
       if (theme === 'modern') await owner.getByRole('button', { name: 'Archived items' }).first().click()
       else await owner.getByTestId('m365-archived-items').getByRole('button').click()
       const list = owner.getByTestId('archived-items')
@@ -89,7 +91,6 @@ test.describe.serial('Microsoft 365 Archive Demonstration Mode', () => {
       await expect(row).toContainText('Simulated', { timeout: 30_000 })
       await expect(list).toContainText('Size (simulated)')
       await expect(row).toContainText('Recently archived', { timeout: 90_000 })
-      await expect(owner.getByTestId('archive-demonstration-totals')).toContainText('1 site')
 
       // Reactivate: Reactivating, and a restore job appears.
       await row.getByRole('button', { name: 'Reactivate' }).click()

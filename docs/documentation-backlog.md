@@ -9,6 +9,13 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-23 · Blob Archive Demonstration Mode; demonstration checklist
+
+- **SAG: Settings → Blob Archive mode.** Disabled, Demonstration Mode or Live Mode, changed by a Service Administrator with a reason (audited). Demonstration Mode only in testing and demonstration environments. **Reset the Blob Archive demonstration** removes the simulated jobs and files only.
+- **UG/WAG: Blob Archive in Demonstration Mode.** The form says "Simulated: Demonstration Mode". The site's files are listed from SharePoint, but nothing is written to or removed from SharePoint and nothing is stored in Azure. Jobs, archived files and the rehydrate page say "Simulated". The storage is the demonstration account `renorysdemoarchive` / `renorys-demo-archive`. The permissions hold applies as live.
+- **SAG: Microsoft 365 Archive Demonstration Mode** no longer shows a page banner or storage total; simulated items and dialogs still say "Simulated".
+- **Demonstration guide:** `docs/DEMONSTRATION-ACCEPTANCE-CHECKLIST.md` (warm-up, modes, resets, limits, dataset).
+
 ## 2026-12-23 · Migration Demonstration Mode
 
 - **SAG: Settings → Migration mode.** Disabled, Demonstration Mode or Live Mode, changed by a Service Administrator with a reason (audited). Demonstration Mode is offered only in testing and demonstration environments, never production; Live Mode only where the migration engine is connected. **Reset the migration demonstration** removes the simulated migrations only.

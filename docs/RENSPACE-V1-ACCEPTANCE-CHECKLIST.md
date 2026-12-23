@@ -432,9 +432,9 @@ Blob Archive and Migration are unchanged (row 24.28 still applies to them).
 | 25.1 | Service Administrator | Settings → Microsoft 365 → **Microsoft 365 Archive mode** | Reads Disabled. Offers Disabled and Demonstration Mode only: Live Mode is not offered because live archiving isn't enabled for UAT (decision 3A) |
 | 25.2 | Service Administrator | Choose Demonstration Mode, give a reason (10 characters or more), Save | Saved; the audit log records "changed setting" for "Microsoft 365 Archive mode" with old and new mode and the reason |
 | 25.3 | Anyone who isn't a Service Administrator | Settings | The mode is shown, not changeable; no reset. The API refuses a change or a reset (403) |
-| 25.4 | Workspace owner | Archive & Restore | A Demonstration Mode banner with the accelerated timings and the simulated storage total; Microsoft 365 Archive's buttons read "Open"; Archived items and Restore jobs are enabled |
+| 25.4 | Workspace owner | Archive & Restore | No page banner (removed 23 December at your request); Microsoft 365 Archive's buttons read "Open"; Archived items and Restore jobs are enabled. Simulated items and dialogs still say "Simulated" |
 | 25.5 | Workspace owner | Microsoft 365 Archive → Archive site → choose a workspace → Archive site… | The dialog shows "Simulated: Demonstration Mode…" above the usual consequences and checks; Archive workspace starts it |
-| 25.6 | Workspace owner | Archived items | The workspace is listed with "Simulated" and a simulated size; its state moves from Archiving to Recently archived and then Archived without reloading; the banner total includes it |
+| 25.6 | Workspace owner | Archived items | The workspace is listed with "Simulated" and a simulated size; its state moves from Archiving to Recently archived and then Archived without reloading |
 | 25.7 | Workspace owner | My Workspaces and Manage Workspace for the same workspace | Unchanged: Active and usable, no archive banner (decision 1A) |
 | 25.8 | Workspace owner | Archived items → Reactivate → Reactivate | Reactivating, then Active; Restore jobs lists the restore with its stages. No email or notification is sent |
 | 25.9 | Workspace owner | Microsoft 365 Archive → Archive files → a library → files not modified for N days, or a selection → Archive | A job with progress; the files show as archived in the browser and under Archived items → Files with their sizes; the job is in the workspace's file archive history; Reactivate brings a file back |
@@ -484,6 +484,38 @@ Administrator chooses Demonstration Mode.
 | 28.10 | Service Administrator | Settings → **Reset the migration demonstration** → reason → Remove simulated records | "Demonstration reset: N simulated records removed"; Migration History is empty of simulated jobs; nothing else changes; the reset is audited |
 | 28.11 | Any | Repeat 28.4–28.8 in Classic | The same |
 | 28.12 | Service Administrator | Choose Disabled again | Migrations can't be started, as before |
+
+## 29. Blob Archive & Restore Demonstration Mode (23 December)
+
+Demonstration Mode runs the real Blob Archive form, permission checks, progress, archived files, rehydrate
+and permissions hold on simulated storage. The site's files are **read** from SharePoint to list them, but
+nothing is written to or removed from SharePoint and nothing is stored in Azure: no stub is created and the
+originals stay. Jobs and files are labelled "Simulated" and kept apart from real Blob Archive history. The
+only storage offered is the demonstration account `renorysdemoarchive` / `renorys-demo-archive`; no real
+storage account is named. Each file takes about 1.5 seconds. There is no page banner (as for Microsoft 365
+Archive). UAT's mode stays as it is today until a Service Administrator chooses Demonstration Mode.
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 29.1 | Service Administrator | Settings → Microsoft 365 → **Blob Archive mode** | Shows the current mode; offers Disabled, Demonstration Mode and (where Blob Archive exists) Live Mode |
+| 29.2 | Service Administrator | Choose Demonstration Mode, give a reason, Save | Saved; audited with old and new mode and the reason |
+| 29.3 | Anyone who isn't a Service Administrator | Settings | Shown, not changeable; no reset; the API refuses a change (403) |
+| 29.4 | Workspace owner or Service Administrator | Archive & Restore → Blob Archive → Archive files | "Simulated: Demonstration Mode…" note above the form; Connect lists the site's real libraries; the path picker shows the real folders and files |
+| 29.5 | Same | Choose a governed workspace's site, a library and a folder (for example a small folder of 2–10 files), Archive | The job shows "Simulated" and counts up ("Archiving n of N…") to "N of N file(s) archived"; the destination reads the demonstration account |
+| 29.6 | Same | See archived files | Each file: "Simulated", "Archived (simulated)", size, who and when |
+| 29.7 | Same | Archive the same folder again | Refused: everything there is already archived |
+| 29.8 | Workspace member | Rehydrate a file | "Rehydrated" with the time. A file on a site RENORYS doesn't govern, or with its own permissions, is held for an Archive & Restore administrator, as live |
+| 29.9 | Workspace owner | Open the site in SharePoint | Unchanged: no `.url` stubs, the originals are there |
+| 29.10 | Service Administrator | Audit log | Each step reads "simulated: …" |
+| 29.11 | Service Administrator | Settings → **Reset the Blob Archive demonstration** → reason | "Demonstration reset: N simulated records removed"; the archived files list is empty; nothing else changes |
+| 29.12 | Any | Repeat 29.4–29.8 in Classic | The same |
+| 29.13 | Service Administrator | Choose the previous mode again | Blob Archive is as before |
+
+## 30. Live Microsoft 365 Archive & Restore: product owner validation (23 December)
+
+| # | Who | Where | Result |
+|---|---|---|---|
+| 30.1 | Product owner, signed in | `renorys.renit.co.uk` (the existing live service) | **Passed, 23 December 2026, as reported by the product owner:** the existing live Microsoft 365 Archive & Restore was tested successfully. To be kept, unchanged, for the customer demonstrations: no change to the live implementation, the Syntex billing link or its supporting infrastructure |
 
 ## What this acceptance does not cover
 

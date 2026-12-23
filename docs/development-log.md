@@ -279,6 +279,28 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-23 · Blob Archive Demonstration Mode; Microsoft 365 Archive banner removed
+
+**What.**
+- New Service Administrator setting **Blob Archive mode** (Disabled, Demonstration Mode, Live Mode), `GET/PUT /governance/blob-archive-mode` and `POST …/reset-demonstration`, with the same rules as the other two modes (`blob_archive_mode_service`). Live Mode is Blob Archive as it is, with every control, including `BLOB_ARCHIVE_ACCOUNTS` failing closed. With nothing stored, the mode is Live where Blob Archive exists and Disabled where it doesn't, so **no deployment changes until someone chooses**. Health reports `blobArchiveMode`.
+- Every Blob Archive route takes its container from the mode (`blob_container`).
+- `blob_demo.Simulation` keeps `blob_archive_service` unchanged and swaps four parts:
+  - `blob_archive`: `DemoFiles` lists files with the existing read-only SharePoint browse, and never writes or removes anything; `DemoStore` stands in for Azure Blob storage and stores nothing (about 1.5 s per file, so progress can be followed). A file archived with "replace" counts as moved: it is left out of later archives and comes back on rehydrate, while SharePoint stays untouched.
+  - `records`: jobs and files in their own kinds (`blob-demo-job`, `blob-demo-file`), marked `simulated`.
+  - `settings`: the demonstration account and container (`renorysdemoarchive` / `renorys-demo-archive`) are the only ones allowed, so the approved-account control still applies and no real account is named.
+  - `audit`: entries prefixed `simulated: `.
+- Demonstration jobs that a restart stopped carry on (UAT scales to zero).
+- In Disabled, Blob Archive says it is turned off in Settings.
+- Front end (both themes): the Settings row and reset (`ModeRows`); a "Simulated: Demonstration Mode" note on the Blob Archive form; "Simulated" on the job, each archived file and the rehydrate page.
+- **Microsoft 365 Archive Demonstration Mode banner removed** from Archive & Restore in both themes, with its storage total, at the product owner's request. Simulated items and dialogs still say "Simulated".
+
+**Why.** The product owner asked for Blob Archive & Restore to be demonstrable through the existing interfaces, controlled in Service Administration settings, with simulated work clearly marked, live functionality unchanged and nothing written to real storage. They then asked for the archive page banner to be hidden.
+
+**Rejected.**
+- Real archiving to `polmigdstqhcnxibi` for demonstrations: the isolation steps are not approved, and it would write to SharePoint.
+- Creating real stubs or removing originals in Demonstration Mode: that would change customers' SharePoint content.
+- Hiding the "Simulated" labels too: simulated work has to stay distinguishable from real work.
+
 ### 2026-12-23 · Migration Demonstration Mode: the real workflow on a simulated engine
 
 **What.**
@@ -9266,6 +9288,32 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-23 · Demonstration readiness and stabilisation: Blob Archive Demonstration Mode, consolidated checklist
+
+Prompt: complete Blob Archive & Restore Demonstration Mode and keep the Microsoft 365 Archive and Migration Demonstration Modes. No infrastructure optimisation, suspension, architectural changes or unrelated features before the demonstrations. Keep the API and migration engine available. Prepare a consolidated end-to-end demonstration checklist; identify cold starts, intermittent failures, unfinished functionality and dependencies; set up a stable release with a rollback point and a demonstration dataset once UAT is accepted. Readiness only on signed-in UAT validation. Production untouched.
+Two further messages during the work:
+- Hide the Microsoft 365 Archive Demonstration Mode banner and its storage total.
+- The product owner successfully tested the live Microsoft 365 Archive & Restore on `renorys.renit.co.uk`. Keep it, the Syntex billing link and the supporting infrastructure unchanged, defer suspension and cost optimisation, and record the validation.
+
+- **Code** as under Decisions.
+  - Back end: new `app/services/blob_archive_mode_service.py`, `app/services/blob_demo.py`; `app/services/blob_archive_service.py` (Disabled message; `simulated` and `disabled` in config); `app/api/routes/blob_archive.py`, `governance.py`, `health.py`; `app/api/schemas.py`.
+  - Front end: `lib/api/blob-archive.ts`, `lib/api/governance.ts`, `lib/api/types.ts`; `components/shared/blob-archive.tsx`; `components/shared/governance/settings-page.tsx`; both themes' `archive-restore-page.tsx` (banner removed).
+- **Tests:**
+  - New `tests/test_blob_demonstration.py`: 4 passed. Full backend suite: 1,681 passed, 37 skipped. `tsc` clean.
+  - New `e2e/tests/blob-demonstration.spec.ts` (local API with `TESTING_DEMO_ENVIRONMENT=true`): 2 passed (both themes: Settings → Demonstration Mode; archive a folder through the form, Simulated job and files, rehydrate with the permissions hold, no real history, reset).
+  - `archive-demonstration.spec.ts` updated: no banner is expected and the totals check is removed. Re-run with `migration-demonstration.spec.ts`: 4 passed (archive and reactivate, both themes; migration, both themes). The file-archive job test failed again on the same local data (file archiving off for the local test workspace; code not changed here); the last test did not run after it.
+  - Restarted my own local API on the new code.
+- **UAT read-only timing (no sign-in):** web cold start 21.2 s, then 0.1 s; API 0.4–0.6 s (already awake).
+- **Docs:**
+  - New `docs/DEMONSTRATION-ACCEPTANCE-CHECKLIST.md`: every capability, local evidence apart from a signed-in UAT column; warm-up; cold starts, intermittent failures, unavailable functions, dependencies; freeze and rollback; dataset.
+  - Acceptance checklist: §25 updated for the banner; new §29 Blob Archive Demonstration Mode; new §30 records the product owner's live Microsoft 365 Archive & Restore validation.
+  - Feature register row 45; documentation backlog.
+- **Not changed:**
+  - The live Microsoft 365 Archive & Restore implementation, the Syntex billing link and `polaris-spmt-poc` (SPMT clean-up deferred until after the demonstrations).
+  - The API and migration engine (always-ready kept); environment suspension deferred.
+  - Production, permissions, storage, `BLOB_ARCHIVE_ACCOUNTS`, `M365_ARCHIVE_ENABLED`; no database migration.
+- **Not done yet:** the stable release tag and the demonstration dataset wait for UAT acceptance. Nothing in this entry was validated signed in on UAT.
 
 ### 2026-12-23 · Migration Demonstration Mode (UAT only); budgets; SPMT and Blob checks; Start/Suspend investigation
 

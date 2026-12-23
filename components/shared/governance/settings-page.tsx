@@ -16,10 +16,13 @@ import {
   getApprovalOverride,
   getArchiveMode,
   getMigrationMode,
+  getBlobArchiveMode,
   setArchiveMode,
   setMigrationMode,
+  setBlobArchiveMode,
   resetArchiveDemonstration,
   resetMigrationDemonstration,
+  resetBlobArchiveDemonstration,
   type ArchiveMode,
   type ArchiveModeSetting,
   getAutoApproval,
@@ -200,6 +203,7 @@ export function SettingsPage(_: { navigate: Navigate }) {
             {s?.m365ArchiveEnabled && s.archiveSuggestAfterDays != null && <span className="text-xs">suggest after {s.archiveSuggestAfterDays} days idle</span>}
           </Row>
           <ArchiveModeRows />
+          <BlobArchiveModeRows />
           <Row label="Email notifications" tip="NOTIFICATION_SENDER. Off: notifications appear in the app only.">
             <Flag on={s?.notificationSenderSet} onText="On" offText="In app only" />
           </Row>
@@ -638,6 +642,30 @@ const MIGRATION_MODE_ROWS: ModeRowsConfig = {
   get: getMigrationMode,
   set: setMigrationMode,
   reset: resetMigrationDemonstration,
+}
+
+const BLOB_ARCHIVE_MODE_ROWS: ModeRowsConfig = {
+  id: 'blob-archive',
+  rowLabel: 'Blob Archive mode',
+  label: 'Blob Archive mode',
+  demoName: 'Blob Archive demonstration',
+  tip:
+    'Disabled: Blob Archive can\'t be used. Demonstration Mode: archiving SharePoint files to Azure Blob storage and ' +
+    'bringing them back are simulated on Archive & Restore, labelled "Simulated": the site\'s files are listed from ' +
+    'SharePoint, but nothing is written to or removed from SharePoint and nothing is stored in Azure. Only for testing ' +
+    'and demonstration environments. Live Mode: Blob Archive as it is, with the approved storage accounts. Service ' +
+    'Administrators change it, with a reason; every change is audited.',
+  resetTip:
+    'Removes every simulated Blob Archive job and archived file, so the demonstration starts again. Real Blob Archive ' +
+    'history, SharePoint, Azure storage and the audit log are not changed. Service Administrators only, with a reason; audited.',
+  saved: 'Saved. Blob Archive uses the new mode the next time Archive & Restore is opened.',
+  get: getBlobArchiveMode,
+  set: setBlobArchiveMode,
+  reset: resetBlobArchiveDemonstration,
+}
+
+function BlobArchiveModeRows() {
+  return <ModeRows c={BLOB_ARCHIVE_MODE_ROWS} />
 }
 
 function ArchiveModeRows() {

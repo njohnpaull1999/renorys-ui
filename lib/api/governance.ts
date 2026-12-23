@@ -240,6 +240,17 @@ export const resetMigrationDemonstration = (reason: string) =>
     method: 'POST', body: { reason },
   })
 
+export const getBlobArchiveMode = (signal?: AbortSignal) =>
+  request<ArchiveModeSetting>(v1('/governance/blob-archive-mode'), { signal })
+
+export const setBlobArchiveMode = (mode: ArchiveMode, reason: string) =>
+  request<ArchiveModeSetting>(v1('/governance/blob-archive-mode'), { method: 'PUT', body: { mode, reason } })
+
+export const resetBlobArchiveDemonstration = (reason: string) =>
+  request<{ removed: Record<string, number> }>(v1('/governance/blob-archive-mode/reset-demonstration'), {
+    method: 'POST', body: { reason },
+  })
+
 export const getAutoApproval = (signal?: AbortSignal) =>
   request<AutoApprovalSetting>(v1('/governance/auto-approval'), { signal })
 

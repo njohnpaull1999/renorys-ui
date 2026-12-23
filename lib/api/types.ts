@@ -309,6 +309,8 @@ export interface Health {
   m365ArchiveMode?: 'disabled' | 'demo' | 'live'
   /** The Migration mode in effect. Demonstration Mode: migrations run on a simulated engine. */
   migrationMode?: 'disabled' | 'demo' | 'live'
+  /** The Blob Archive mode in effect. Demonstration Mode: storage is simulated, SharePoint only read. */
+  blobArchiveMode?: 'disabled' | 'demo' | 'live'
   /** True when notifications are also emailed. */
   emailConfigured?: boolean
 }

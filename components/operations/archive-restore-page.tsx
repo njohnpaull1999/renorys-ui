@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
 import { isApiConfigured, listDeletedWorkspaces, listWorkspaces } from '@/lib/api/client'
 import type { ApiWorkspace, MigrationJob } from '@/lib/api/types'
-import { ArchiveDemonstrationBanner, useArchiveDemonstration } from '@/components/shared/archive-demonstration'
+import { useArchiveDemonstration } from '@/components/shared/archive-demonstration'
 import { BlobArchiveForm, BlobArchivedFilesList } from '@/components/shared/blob-archive'
 import { ArchivedWorkspacesList, SiteArchivePicker } from '@/components/shared/archive-site'
 import { DELETED_EXPLAINER, DeletedWorkspacesList } from '@/components/shared/deleted-workspaces'
@@ -228,9 +228,6 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
           </Alert>
         )}
 
-        {demonstration.demo && view !== 'deleted' && view !== 'restore' && !view.startsWith('blob') && (
-          <ArchiveDemonstrationBanner inventory={demonstration.inventory} />
-        )}
 
         {banner && (
           <Alert variant="destructive" role="alert">
