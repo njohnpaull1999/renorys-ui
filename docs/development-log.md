@@ -9305,6 +9305,17 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-23 · Configuring the "site reactivated" email (question, read-only)
+
+Prompt: Production's restore email ("<workspace> is back") is plain. Can it be configured like UAT's branded "Workspace created" email?
+
+- **Read:**
+  - `app/domain/notifications.py` (`_words`: the restore wording);
+  - `app/services/restore_service.py` (`_notify` → `notification_service.notify`, which renders through `email_template_service.for_notification`);
+  - `email_template_service.CATALOGUE`, where the "Archive" family is editable: Archived site restored, Site restore taking longer than expected, Site restore failed.
+- **Answer:** in the UAT build, these emails take the brand header, colour and button and can be edited in Customer Branding → email templates. Production runs an older build without the template system, so its restore email can't be configured until a production release. Simulated restores in Demonstration Mode send no email.
+- **Not changed:** code, settings, production.
+
 ### 2026-12-23 · If the UAT code went to Production: archive and migrations (question, read-only)
 
 Prompt: would archive and migrations still work if everything in UAT were deployed to Production?
