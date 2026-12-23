@@ -26,7 +26,17 @@ Guides:
   - The last successful sign-in comes from Microsoft Entra: it needs `AuditLog.Read.All` and Entra ID P1/P2, and may lag up to 24 hours.
   - The inactivity threshold is configurable (120 days by default).
   - *No sign-in data* is never counted as inactive.
-- **Where:** specification Part 7; `docs/reports/governance-reports-proposal.md`.
+- **SAG: Refresh schedule and limits.**
+  - The time is set per tenant (02:00 by default).
+  - Only one refresh runs at a time.
+  - Manual refresh is limited per tenant, shared by all administrators.
+  - Locked workspaces show their last successful refresh.
+- **SAG: Exports.** Filtered results or the complete report, in CSV or Excel. The Excel export of the complete report includes summary and 12-month trend sheets.
+- **SAG: Without sign-in data.**
+  - If `AuditLog.Read.All` isn't granted or there's no Entra ID P1/P2 licence, sign-in figures show as *not available*.
+  - Nothing is counted as inactive.
+  - The rest of the guest report works.
+- **Where:** specification Part 7 and addendum A; `docs/reports/governance-reports-proposal.md`.
 
 ## 2026-12-23 · Nominated-owner approval message
 

@@ -279,6 +279,27 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-23 · Governance Reports: refresh design settled by validation; mock-ups refined
+
+**What:**
+- Specification Part 7, addendum A: the nine refinements, the sign-in validation results and the refresh design that follows from them.
+- Mock-ups updated with:
+  - the schedule setting;
+  - one refresh at a time, with a per-tenant manual limit;
+  - the last successful refresh time for locked workspaces;
+  - filtered or complete export, in CSV or Excel;
+  - compliance-percentage trends;
+  - the guest report without sign-in data.
+
+**Why:** `signInActivity` can't be used with `/users/delta`, which was verified. Filtering on `lastSuccessfulSignInDateTime` alone works. So sign-ins are read once a night as "signed in since the last run", and identity changes come from the delta query.
+
+**Rejected:**
+- A full nightly pass over every user's sign-in: unnecessary Graph load.
+- Combining the guest and sign-in filters: Graph rejects it.
+- Counting missing data as inactive: forbidden.
+
+**Follow-up:** in UAT, confirm an exact timestamp against a fresh guest sign-in before release.
+
 ### 2026-12-23 · Governance Reports: requirements consolidated, clickable mock-ups (no implementation)
 
 **What:**
@@ -9365,6 +9386,32 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-23 · Governance Reports: refinements, sign-in validation, mock-ups updated
+
+**Prompt:**
+- configurable schedule (02:00 default);
+- no concurrent refreshes; per-tenant manual limit;
+- last successful refresh shown for locked workspaces;
+- Entra-only guests for reporting only;
+- export of filtered and complete results;
+- 12 months of counts and compliance percentages;
+- database-only reporting;
+- the guest report works without `AuditLog.Read.All` or the licence;
+- validate sign-in accuracy, timestamps and delta support.
+
+No new permissions and no implementation before the mock-ups are approved. CloudAventa UAT only; no production changes.
+
+**Actions:**
+- **Read-only Graph checks** in the CloudAventa tenant with the operator's delegated Azure CLI access. No application permission granted or changed; output kept to counts, no guest names:
+  - guests with `signInActivity`;
+  - the sign-in logs for the two guests with data;
+  - `/users/delta` with and without `signInActivity`, in v1.0 and beta;
+  - filtering on `lastSuccessfulSignInDateTime`.
+  - Results are in specification Part 7, addendum A.
+- **Mock-ups:** updated both artboards of the Design canvas `UxoatJMHgYzwXBoSEyPJDL` (private to the owner); boards resized to 2400 px tall.
+- **Docs:** specification Part 7 addendum A, proposal §10, documentation backlog, this log.
+- **Not changed:** code, settings, permissions, database, UAT deployment, production.
 
 ### 2026-12-23 · Governance Reports: design decisions, Microsoft requirements, clickable mock-ups
 

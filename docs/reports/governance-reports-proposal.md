@@ -275,3 +275,22 @@ The product owner answered §7. The consolidated requirements are now Part 7 of
 9. **Mock-ups:** https://claude.ai/artifact/UxoatJMHgYzwXBoSEyPJDL (illustrative data). Awaiting approval before Phase 1.
 
 Still needing separate approval: the database migration (Phase 1), the `AuditLog.Read.All` consent (Phase 4) and any production change.
+
+## 10. Refinements and validation (23 December 2026)
+
+See specification Part 7, addendum A, for the full text and the validation table. In summary:
+
+**Mock-ups updated** (same link). They now show:
+- the refresh schedule setting (02:00 default);
+- one refresh at a time, with a per-tenant manual limit;
+- the last successful refresh time for locked workspaces;
+- an Export menu for filtered results or the complete report, in CSV or Excel;
+- compliance-percentage trend charts;
+- the guest report's *sign-in data not available* state, through the "Preview sign-in data" switch;
+- Entra-only guests stated as reporting only.
+
+**Validation:**
+- `signInActivity` can't be used with `/users/delta`.
+- Filtering on `lastSuccessfulSignInDateTime` alone works, so the nightly sign-in read can be incremental.
+- Missing sign-in data comes back as an absent value.
+- An exact timestamp check against a fresh guest sign-in is still to be done in UAT.

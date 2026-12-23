@@ -4125,3 +4125,53 @@ Update the development log, feature register, delivery report and UAT acceptance
 - **Guest sign-ins:** whether a guest's sign-ins to this tenant populate the property must be
   verified in the tenant before release.
 - **Mock-ups:** `https://claude.ai/artifact/UxoatJMHgYzwXBoSEyPJDL` (illustrative data).
+
+#### Part 7 addendum A — Refinements and sign-in validation (received 23 December 2026)
+
+**Requirements added:**
+
+1. **Schedule.** The overnight refresh time is configurable per tenant, with 02:00 UK as the default.
+2. **One refresh at a time.** Refresh jobs never run concurrently: a scheduled or manual refresh does
+   not start while another is running for the tenant. The manual refresh limit applies **per tenant**,
+   shared by all administrators.
+3. **Locked workspaces** display the date and time of their **last successful refresh**.
+4. **Entra-only guests** are strictly for reporting: no renewals, reminders, tasks, escalations or
+   actions.
+5. **Export** supports both the **filtered results** and the **complete report**, in CSV and Excel.
+6. **History.** 12 months of aggregated historical statistics are kept, including **counts and
+   compliance percentages**.
+7. **Data source.** All reporting uses information held in the RENORYS database, never live Microsoft
+   Graph queries. Graph is read only by the refresh job.
+8. **Without sign-in data.** The Guest User Governance Report remains functional if the customer
+   doesn't grant `AuditLog.Read.All` or has no Entra ID P1/P2 licence:
+   - sign-in figures are shown as *not available*;
+   - nothing is counted as inactive;
+   - everything else works.
+9. **Validate before finalising.** Guest sign-in data accuracy, successful sign-in timestamps and
+   delta query support are checked before the refresh architecture is finalised.
+10. **No additional permissions and no implementation** until the final mock-ups are approved. All
+    development and testing is restricted to CloudAventa UAT. No production changes.
+
+**Validation (23 December 2026, CloudAventa tenant, read-only, the operator's delegated Graph
+access; no application permission added or changed):**
+
+| Check | Result |
+|---|---|
+| `GET /v1.0/users?$filter=userType eq 'Guest'&$select=…,signInActivity` | Works. 4 guests:<br>– 2 accepted, with `lastSuccessfulSignInDateTime`;<br>– 2 pending acceptance, with no `signInActivity` at all.<br>So *no data* is returned as an absent value and must be shown as *No sign-in data*. |
+| Successful versus attempted sign-ins | `lastSuccessfulSignInDateTime` matches or is later than the interactive time. In one case it equals the non-interactive time, 6 s after the interactive one, so it covers non-interactive sign-ins too. |
+| Accuracy against the sign-in logs | Both guests last signed in more than 30 days ago, beyond the logs' retention. No successful sign-in newer than the property exists in the logs, so the property isn't stale. **An exact timestamp match needs a fresh guest sign-in, to be repeated in UAT before release.** |
+| `signInActivity` on `/users/delta` (v1.0 and beta) | **Not supported.** HTTP 400: "$select is not supported for … signInActivity". |
+| `/users/delta` without `signInActivity` | Works, including the guest fields `externalUserState`, `accountEnabled` and `createdDateTime`. |
+| `$filter=signInActivity/lastSuccessfulSignInDateTime ge <time>` | **Works on its own**, returning only users who signed in since that time. Combined with `userType eq 'Guest'`: "Filter not supported". |
+
+**Refresh architecture that follows (proposed):**
+
+- **Identity changes:** `/users/delta` (`User.Read.All`, already held), storing the delta link.
+- **Sign-ins:** one call a night, `GET /users?$filter=signInActivity/lastSuccessfulSignInDateTime ge
+  <last successful run − 24 h>&$select=id,userType,signInActivity`, at most 500 per page. It returns
+  only people who signed in since the last run; guests are matched against the database. A full
+  sign-in pass runs only on the first run, or after the permission is first granted.
+- **Without `AuditLog.Read.All` or the licence:** the sign-in step is skipped and recorded as *not
+  available*, and the rest of the refresh runs.
+- **Workspaces:** RENORYS records, plus the daily usage report. Sites locked to *NoAccess* are not
+  read, and their last successful refresh time is kept.
