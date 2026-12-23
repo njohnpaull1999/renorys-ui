@@ -9289,6 +9289,10 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-23 · What the BLOB_ARCHIVE_ACCOUNTS setting does (question)
+
+Prompt: the product owner asked what setting `BLOB_ARCHIVE_ACCOUNTS=polmigdstqhcnxibi` on the live API would do. Explained from `blob_archive_service.start` and `config`. **Not approved, not applied**; nothing changed.
+
 ### 2026-12-23 · Live Blob Archive refuses: no approved storage account (question, read-only)
 
 Prompt: on the live service, archiving to blob answered "No archive storage accounts are approved (BLOB_ARCHIVE_ACCOUNTS)".
