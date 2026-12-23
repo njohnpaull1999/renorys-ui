@@ -9327,6 +9327,28 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-23 · Workspace and Guest User Governance Reports: findings and proposed design (review only)
+
+**Prompt:** review the previously agreed Workspace Governance Report and Guest User Governance Report requirements, covering:
+- existing reporting: dashboards, records, background refresh and exports;
+- non-RENORYS Entra guests, for reporting only;
+- the agreed performance requirements to keep;
+- reusable parts, gaps, permissions and phases;
+- a proposed UI design for review before any implementation.
+
+The demonstration release must not be destabilised.
+
+**Actions:**
+- **Searched:**
+  - this log, the documentation backlog, the specification and earlier requirement messages. No requirement exists under these two names.
+  - The nearest agreed requirements: spec §13–14, the 19 Dec §21 and corrections §4, and the 22 Nov Phase 11 performance rules.
+- **Code read:**
+  - workspace oversight, owner validity, locks, lifecycle pass, page cache, group snapshots, guest lifecycle, directory sync, guest directory provider;
+  - exports (`administration.py`, `office_export.py`), RBAC report permissions, migrations 0001–0027, `function_app.py` timers.
+- **Read-only Graph check:** the RENORYS app registration's granted Microsoft Graph application permissions. `AuditLog.Read.All` (guest last sign-in) is not held; everything else the proposal needs is.
+- **Written:** `docs/reports/governance-reports-proposal.md` (findings, gaps, permissions, data and refresh design, wireframes, phases, seven decisions for the product owner).
+- **Not changed:** code, settings, permissions, database, UAT, production.
+
 ### 2026-12-23 · Display names in the nominee approval message (UAT)
 
 **Prompt:** screenshot of the new approval email. "Can we have this as display name than with email ids."

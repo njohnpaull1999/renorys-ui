@@ -9,6 +9,14 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-23 · Nominated-owner approval message
+
+- **UG: Approval message for nominated Business Owners.**
+  - The message says who requested the workspace, who is Primary and who is Secondary, by display name.
+  - It asks the reader to approve to accept their responsibility, and says what happens next: the Secondary is asked after the Primary; the request moves on once both have approved.
+  - A requester who nominated themselves reads "You requested … and nominated yourself as …".
+  - Where: `workspace_service._ask_for_decision`.
+
 ## 2026-12-23 · Guest invitation emails; demonstration days
 
 - **UG/SAG: Guest invitation email (known issue).** Microsoft's invitation email may not arrive; this also happens when inviting from Microsoft's admin centre, and is with Microsoft. The guest's account is still created. Use **Copy invitation link** (sponsor or administrator; audited) and send the link, or **Resend invitation**. Nothing else changes.
