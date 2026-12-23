@@ -9289,6 +9289,13 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-23 · Blob Archive form: choosing the path (question, read-only)
+
+Prompt: on the live service, the product owner couldn't start "Archive to blob". Their screenshot showed the path picker open on Documents > Confidential Documents.
+
+- Read `components/shared/blob-archive.tsx`. "Archive to blob" is enabled only once a library and a path are chosen (`ready`). The "Finance/2023" in the path field is the grey example text (placeholder), not a value. A path is set by clicking "Use this folder" in the picker, clicking a file, or typing the path.
+- Answered with the steps. No code, setting, deployment or production change; production settings not read.
+
 ### 2026-12-23 · Final demonstration preparation (documentation and read-only checks)
 
 Prompt:
