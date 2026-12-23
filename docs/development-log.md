@@ -279,6 +279,14 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-23 · Nominee approval message: display names, not addresses
+
+**What:** `notification_service.person` has a new `name_only` option, which returns "Aisha Rahman" rather than "Aisha Rahman (aisha.rahman@…)". The nominee approval message in `workspace_service._ask_for_decision` uses it for the requester and both owners. The address is still used when the directory records no name.
+
+**Why:** the product owner asked for display names, not email addresses, in this message.
+
+**Rejected:** changing `person` for every notification. Other notices keep "Name (address)", which was decided on 21 Dec and is not part of this request.
+
 ### 2026-12-23 · Nominated-owner approval wording: who requested, who holds which role, what comes next
 
 **What:** `workspace_service._ask_for_decision` now has a clearer bell and email body under nominee approval, when the recipient holds a Primary or Secondary role.
@@ -9318,6 +9326,16 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-23 · Display names in the nominee approval message (UAT)
+
+**Prompt:** screenshot of the new approval email. "Can we have this as display name than with email ids."
+
+**Actions:**
+- **Code:** `27c8184`, as under Decisions.
+- **Tests:** `test_approval_wording.py` updated (no "@" in the message); full API suite 1681 passed, 37 skipped.
+- **Deployed to UAT** with `deploy-uat-image.sh`: API `--0000064` (`/health` 200), web `--0000059`.
+- **Not changed:** production, settings, approval rules.
 
 ### 2026-12-23 · Where UAT-created sites live, and whether Production shows them (question, read-only)
 
