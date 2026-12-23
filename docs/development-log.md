@@ -9289,6 +9289,21 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-23 · PRODUCTION: BLOB_ARCHIVE_ACCOUNTS set on the live API (approved)
+
+Prompt: "approved". The product owner approved setting `BLOB_ARCHIVE_ACCOUNTS=polmigdstqhcnxibi` on the live production API (`func-polapi-perrm346wmhua`), with no other production change.
+
+- **Read first (no settings read):** the resource type (`Microsoft.Web/sites`, Functions on Container Apps), its host and state (Running); health 200 before the change.
+- **Changed:** `az functionapp config appsettings set … --settings BLOB_ARCHIVE_ACCOUNTS=polmigdstqhcnxibi -o none`, so no setting values were printed. This is the only production change.
+- **Checked after the restart:**
+  - Health 200 with `databaseReady`, `graphConfigured`, `migrationEngineConfigured` and `m365ArchiveConfigured` all true, as before. The live Microsoft 365 Archive and the migration engine are unaffected.
+  - Only that one setting was read back: `BLOB_ARCHIVE_ACCOUNTS=polmigdstqhcnxibi`.
+  - `/api/v1/blob-archive/config` answers 401 without sign-in, as expected.
+- **Effect:** Blob Archive on the live service may archive only to `polmigdstqhcnxibi`, in the default container `sharepoint-archive`. No permission, code, Azure resource or other setting changed.
+- **Undo:** remove the setting; Blob Archive then refuses again, and archived files stay in storage.
+- **Not verified by me:** an archive signed in on the live service (the product owner is testing it).
+- **Open caveat (unchanged):** an Archive & Restore administrator can still name another container in that account; the code checks the account, not the container.
+
 ### 2026-12-23 · What the BLOB_ARCHIVE_ACCOUNTS setting does (question)
 
 Prompt: the product owner asked what setting `BLOB_ARCHIVE_ACCOUNTS=polmigdstqhcnxibi` on the live API would do. Explained from `blob_archive_service.start` and `config`. **Not approved, not applied**; nothing changed.
