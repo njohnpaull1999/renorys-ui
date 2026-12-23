@@ -9319,6 +9319,21 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-23 · Where UAT-created sites live, and whether Production shows them (question, read-only)
+
+**Read:**
+- `deploy/uat/deploy-uat.sh`: UAT uses the separate `renorys_uat` database on the same Neon server, production's tenant id and Graph credentials, and `GRAPH_ENABLED=true`.
+- `inventory_service` docstring: the scope is registered workspaces only, and RENORYS never lists the tenant's sites.
+- `tenant_sync` docstring: it checks only the workspaces that RENORYS itself lists.
+
+**Answer:**
+- UAT creates real SharePoint sites, Teams and Microsoft 365 groups in the same CloudAventa tenant.
+- UAT's records of them are only in the UAT database.
+- Production RENORYS doesn't list them unless an administrator registers one there.
+- Members still see them in Teams and SharePoint.
+
+**Not changed:** code, settings, production.
+
 ### 2026-12-23 · Approval message unclear when the requester nominated themselves (UAT)
 
 **Prompt** (screenshot of the bell notification): CloudAventa requested GA-ProjectHorizon-CONF, named themselves Primary and Jon Smith Secondary. The message should say plainly that "you requested this and nominated yourself as Primary …".
