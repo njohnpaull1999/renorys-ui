@@ -57,6 +57,7 @@ import {
   ManageViewPicker,
   WorkspacesRefresh,
   useManageInventory,
+  WorkspaceSortMenu,
   useOnWorkspacesRefreshed,
 } from '@/components/shared/my-workspaces/inventory'
 
@@ -201,10 +202,13 @@ export function ManageWorkspacePage({
                     ? `Last permission scan ${formatScanTime(lastScanned)}`
                     : 'Permissions not scanned yet'}
               </span>
-              <Button size="sm" variant="ghost" onClick={scanAll} disabled={scanningAll || running > 0 || !isApiConfigured}>
-                {scanningAll || running > 0 ? <Loader2 className="animate-spin" aria-hidden /> : <ConceptIcon.scan aria-hidden />}
-                Scan all
-              </Button>
+              <div className="flex items-center gap-1">
+                <WorkspaceSortMenu value={manage.sort} onChange={manage.setSort} />
+                <Button size="sm" variant="ghost" onClick={scanAll} disabled={scanningAll || running > 0 || !isApiConfigured}>
+                  {scanningAll || running > 0 ? <Loader2 className="animate-spin" aria-hidden /> : <ConceptIcon.scan aria-hidden />}
+                  Scan all
+                </Button>
+              </div>
             </div>
           </div>
           {scanError && <p className="px-1 text-xs text-destructive">{scanError}</p>}

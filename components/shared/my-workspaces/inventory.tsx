@@ -1,16 +1,18 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronRight, ExternalLink, Loader2, RefreshCw, Star } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowUpDown, Check, ChevronDown, ChevronRight, ExternalLink, Loader2, RefreshCw, Star } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import {
   ApiError,
 } from '@/lib/api/client'
 import {
+  DEFAULT_WORKSPACE_SORT,
   GOVERNANCE_HINTS,
   GOVERNANCE_LABELS,
   INVENTORY_VIEWS,
+  WORKSPACE_SORTS,
   WORKSPACES_REFRESHED,
   getMyInventoryCounts,
   getMySite,
@@ -29,6 +31,7 @@ import {
   type InventoryTimes,
   type InventoryView,
   type PermissionStatus,
+  type WorkspaceSort,
 } from '@/lib/api/my-workspaces'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -125,6 +128,86 @@ export function useInventoryCounts() {
   }, [tick])
   const refresh = useCallback(() => setTick((t) => t + 1), [])
   return { counts, discoveredAt, times, refresh }
+}
+
+const SORT_KEY = 'renorys-workspace-sort'
+const SORT_CHANGED = 'renorys-workspace-sort-changed'
+
+function readSort(): WorkspaceSort {
+  try {
+    const v = window.localStorage.getItem(SORT_KEY)
+    return WORKSPACE_SORTS.some((s) => s.id === v) ? (v as WorkspaceSort) : DEFAULT_WORKSPACE_SORT
+  } catch {
+    return DEFAULT_WORKSPACE_SORT // storage blocked: the default, every visit
+  }
+}
+
+function subscribeSort(onChange: () => void) {
+  window.addEventListener(SORT_CHANGED, onChange)
+  window.addEventListener('storage', onChange) // another tab changed it
+  return () => {
+    window.removeEventListener(SORT_CHANGED, onChange)
+    window.removeEventListener('storage', onChange)
+  }
+}
+
+/**
+ * The person's workspace sort order, shared by My Workspaces and Manage Workspaces in both themes
+ * and remembered in this browser between visits (a preference, not a setting). Newest first until
+ * they pick another.
+ */
+export function useWorkspaceSort(): [WorkspaceSort, (sort: WorkspaceSort) => void] {
+  const sort = useSyncExternalStore(subscribeSort, readSort, () => DEFAULT_WORKSPACE_SORT)
+  const set = useCallback((next: WorkspaceSort) => {
+    try {
+      window.localStorage.setItem(SORT_KEY, next)
+    } catch {
+      // Not remembered; the order still changes for this visit.
+    }
+    window.dispatchEvent(new Event(SORT_CHANGED))
+  }, [])
+  return [sort, set]
+}
+
+/** The compact Sort menu above a workspace list. */
+export function WorkspaceSortMenu({
+  value,
+  onChange,
+  className,
+}: {
+  value: WorkspaceSort
+  onChange: (sort: WorkspaceSort) => void
+  className?: string
+}) {
+  const current = WORKSPACE_SORTS.find((s) => s.id === value) ?? WORKSPACE_SORTS[0]
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn('h-8 gap-1.5 bg-card px-2.5 text-xs shadow-xs', className)}
+            aria-label={`Sort: ${current.label}`}
+            title={current.hint}
+            data-testid="workspace-sort"
+          />
+        }
+      >
+        <ArrowUpDown className="size-3.5 text-primary" aria-hidden />
+        <span className="truncate">{current.label}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as WorkspaceSort)}>
+          {WORKSPACE_SORTS.map((s) => (
+            <DropdownMenuRadioItem key={s.id} value={s.id} title={s.hint} closeOnClick data-testid={`workspace-sort-${s.id}`}>
+              {s.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }
 
 /** Rows loaded at once: the whole authorised set, so the table holds what its counter says. */
@@ -256,7 +339,8 @@ export function useManageInventory({
   const [selectedSiteId, setSelectedSiteId] = useState<string | null>(opensOnSite ? initialWorkspaceId : null)
   const [pinnedWorkspaceId, setPinnedWorkspaceId] = useState<string | null>(opensOnSite ? null : initialWorkspaceId)
   const { counts, discoveredAt, times } = useInventoryCounts()
-  const inventory = useInventoryList(view, { ...opening, q, unique, notScanned })
+  const [sort, setSort] = useWorkspaceSort()
+  const inventory = useInventoryList(view, { ...opening, q, unique, notScanned, sort })
   const requestedSite = useRequestedSite(selectedSiteId, inventory.items)
   const pinnedRow = pinnedWorkspaceId ? inventory.items.find((i) => i.workspaceId === pinnedWorkspaceId) : undefined
   const selectedSite =
@@ -272,6 +356,8 @@ export function useManageInventory({
     inventory,
     selectedSite,
     pinnedWorkspaceId,
+    sort,
+    setSort,
     changeView: (next: InventoryView) => {
       setView(next)
       setOpening({})
@@ -484,7 +570,10 @@ export function InventoryRows({
             >
               {isSelected && <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden />}
               <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className={cn('truncate text-sm font-semibold', isSelected ? 'text-primary' : 'text-foreground')}>
+                <span
+                  className={cn('truncate text-sm font-semibold', isSelected ? 'text-primary' : 'text-foreground')}
+                  data-testid="inventory-row-name"
+                >
                   {item.isFavourite && <Star className="mr-1 inline size-3.5 fill-current text-warning" aria-label="Favourite" />}
                   {item.name}
                 </span>

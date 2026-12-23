@@ -9,6 +9,17 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-23 · Workspace Sort menu
+
+- **UG: My Workspaces and Manage Workspaces → Sort.**
+  - The options are Newest first (the default), Oldest first, Name (A–Z), Name (Z–A) and Recently active.
+  - Newest and oldest go by when the workspace came into RENORYS: the workspace request or enrolment for a RENORYS workspace, the administrator registration for an existing site, or failing both, when RENORYS first recorded it.
+  - Recently active uses the last SharePoint activity RENORYS already reads in the background, which exists for RENORYS workspaces only. Others come last, newest first.
+  - The order holds across Load more, search and filters, and the CSV export follows it.
+  - One choice applies to both lists, in both themes, and this browser remembers it. A column-header sort on the My Workspaces table applies until the Sort menu is changed.
+  - Opening a workspace from Access Reviews still shows the review list.
+  - Where: `components/shared/my-workspaces/inventory.tsx` (`useWorkspaceSort`, `WorkspaceSortMenu`); the `sort` parameter of `GET /me/workspaces`.
+
 ## 2026-12-22 · Email button refinement
 
 - **SAG: Customer Branding.** Email buttons take the brand colour automatically (RENORYS navy when none is set): compact, rounded, white text, not underlined. They are the same in previews, test emails and notifications, and in Outlook for Windows, new Outlook and Gmail. There is no separate button colour setting.

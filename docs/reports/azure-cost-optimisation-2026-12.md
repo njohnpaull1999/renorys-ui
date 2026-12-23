@@ -8,6 +8,12 @@ Sources: Cost Management actual cost (Sep–Dec 2026, by resource and billing me
 metadata, Azure Monitor metrics (30 days to 22 Dec), storage service properties via Azure Resource
 Manager, and the development log for each resource's history.
 
+> **Correction, 23 Dec 2026: R2 is withdrawn for production.** The migration engine's always-ready
+> instance was added deliberately: with scale-to-zero, migrations that were running were stopped
+> (`migration-manager/infra/main.bicep`). Keep it for production. The recommended saving is
+> therefore R1 only, **about £41 a month (about £495 a year)**, and the estimated cost is about £99 a
+> month. See `docs/reports/demonstration-readiness-2026-12.md`.
+
 ## 1. Summary
 
 - **November 2026 actual cost: £116.37.** October £117.11, December to 22 Dec £95.06 (≈ £134 for the

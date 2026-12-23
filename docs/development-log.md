@@ -279,6 +279,32 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-23 · Workspace Sort menu: served in order, remembered per browser
+
+**What.**
+- `GET /me/workspaces` takes `sort`: `newest` (the default), `oldest`, `name`, `name-desc` or `active`.
+- Both inventory stores serve that order and page it with a keyset cursor that carries the sort, so Load more, search and every filter keep it.
+  - In Postgres, `inventory_sites` is left-joined to `workspaces` by primary key, for the RENORYS workspace's created date and its `last_activity_at`.
+  - The in-memory store reads the same through `workspace_dates`.
+- The registration date (`registered_on`) is the earlier of the administrator registration and the RENORYS workspace record, falling back to when RENORYS first recorded the site.
+- Recently active uses the existing background last-activity reading, with no new Microsoft Graph or SharePoint call. Sites without a reading come last.
+- `name` keeps the existing query and cursor.
+- A cursor made for another sort restarts from the top; it never skips rows.
+- Front end: `useWorkspaceSort` stores the choice in localStorage (`renorys-workspace-sort`) and keeps every list in step across tabs. `WorkspaceSortMenu` is a compact menu in My Workspaces (both themes; next to search) and in the list header of Manage Workspaces (both themes).
+- The My Workspaces table resets any column-header sort when the menu changes.
+- The CSV export uses the chosen order.
+
+**Why.** The product owner asked for newest first by default, oldest first, both name orders and recently active, on both lists and in both themes. It has to work with pagination, search and filters, be remembered between visits, and add no Graph calls.
+
+**Rejected.**
+- Sorting only the loaded rows in the browser: wrong beyond the first page.
+- Microsoft 365's own site creation date: it would need Graph reads.
+- A server-side per-user preference: a new setting and store for a convenience. The browser keeps it, as it does the theme.
+
+**Notes.**
+- Name order follows the database collation, as it always has. Postgres ignores the hyphen at the first comparison level, so "X-CONF" sorts among "Xc…".
+- Recently active covers RENORYS workspaces only, because registered existing sites have no activity reading.
+
 ### 2026-12-22 · Email action button refined: compact 42 px, rounded, in every client
 
 - **Finding (UAT screenshot):** after `fbae769`, Outlook for Windows drew the button as an oversized square block. The padded table cell gained Word's own line spacing, and Word ignores `border-radius`.
@@ -9215,6 +9241,38 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-23 · Archive, Restore and Migration demonstration readiness (read-only)
+
+Prompt: recommend, for each capability (Microsoft 365 site and file Archive & Restore, Blob Archive & Restore, Azure File Share migration and restore, SharePoint migration), the most reliable and cost-effective way to demonstrate it: status, approach, development, activation and deactivation, idle and usage cost, effort. No production change and no new recurring cost without approval.
+
+- **Read only:** code survey (a read-only helper agent, with its key claims checked directly: `build_blob_archive`, the migration status consumer start-up in `main.py`, and the 27 Sep root cause of the status queue's second reader).
+- **Written:** `docs/reports/demonstration-readiness-2026-12.md`.
+- **Correction to the cost review:** R2 (migration engine always-ready set to 0) is withdrawn for production. The always-ready instance was added because scale-to-zero stopped migrations that were running. A note is added at the top of `docs/reports/azure-cost-optimisation-2026-12.md`; the saving is now ≈ £41 a month (R1 only).
+- **Not changed:** code, settings, Azure, Microsoft 365, permissions, production.
+
+### 2026-12-23 · Workspace Sort menu (UAT only)
+
+Prompt: build the agreed Sort menu with these options: newest first (the default), oldest first, Name A–Z and Z–A, and recently active if reliable. It uses the RENORYS registration date, adds no Graph calls, applies to My Workspaces and Manage Workspaces in both themes, and works server-side with paging, search and filters. Access Review navigation must be kept, and the choice remembered. Test and deploy to UAT only.
+
+- **Code** as under Decisions.
+  - Back end: `app/domain/inventory.py`, `app/store/inventory.py`, `app/services/inventory_service.py`, `app/api/routes/my_workspaces.py`, `app/api/deps.py`.
+  - Front end: `lib/api/my-workspaces.ts`, `components/shared/my-workspaces/inventory.tsx`, `my-workspaces-panel.tsx`, both `manage-workspace-page.tsx`.
+- **Tests:**
+  - New `tests/test_inventory_sort.py`: every sort at page sizes 1–100, search and filters, foreign cursors, totals, the route, and Postgres against memory parity.
+  - New `e2e/tests/workspace-sort.spec.ts`: the service order, both themes, default, persistence, and My/Manage shared.
+- **Local environment:**
+  - Started Docker Desktop and the existing `polaris-bench` container.
+  - Migrated the local `polaris` and `renorys_e2e` databases (local only) to head (0027).
+  - Restarted my local API on the new code.
+- **Results:**
+  - Sort tests 9/9, including Postgres parity.
+  - Full backend suite 1,662 passed, 37 skipped.
+  - `tsc` clean.
+  - Sort e2e 3/3.
+- **First failures, then fixed** (all test-side):
+  - Test setup: `replace_grants` needs `status`; a division row was needed for the foreign key; `asyncio.run` was called inside a loop; a hand-worked expectation was wrong.
+  - The e2e expected JavaScript's name collation (Postgres ignores the hyphen) and paged three rows at a time over 196 local rows (it timed out).
 
 ### 2026-12-22 · Azure cost and utilisation review (read-only)
 

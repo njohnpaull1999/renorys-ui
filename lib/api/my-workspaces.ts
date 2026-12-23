@@ -223,8 +223,31 @@ export interface InventoryPage {
   total?: number
 }
 
+/**
+ * The order the service lists workspaces in (it pages in that order, so Load more, search and the
+ * filters keep it). Newest and oldest go by when the workspace came into RENORYS; Recently active
+ * by the last activity RENORYS already holds for its own workspaces.
+ */
+export type WorkspaceSort = 'newest' | 'oldest' | 'name' | 'name-desc' | 'active'
+
+export const WORKSPACE_SORTS: { id: WorkspaceSort; label: string; hint: string }[] = [
+  { id: 'newest', label: 'Newest first', hint: 'Most recently registered in RENORYS first' },
+  { id: 'oldest', label: 'Oldest first', hint: 'Earliest registered in RENORYS first' },
+  { id: 'name', label: 'Name (A–Z)', hint: 'Alphabetical' },
+  { id: 'name-desc', label: 'Name (Z–A)', hint: 'Reverse alphabetical' },
+  {
+    id: 'active',
+    label: 'Recently active',
+    hint: 'Latest SharePoint activity first; sites without an activity reading come last',
+  },
+]
+
+export const DEFAULT_WORKSPACE_SORT: WorkspaceSort = 'newest'
+
 export interface InventoryFilters {
   q?: string
+  /** The list's order; the service's default (newest first) when absent. */
+  sort?: WorkspaceSort
   product?: 'sharepoint' | 'teams'
   unique?: boolean
   notScanned?: boolean
@@ -254,6 +277,7 @@ export function listMyInventory(
   if (filters.governance) params.set('governance', filters.governance)
   if (filters.role) params.set('role', filters.role)
   if (filters.attention) params.set('attention', 'true')
+  if (filters.sort) params.set('sort', filters.sort)
   if (cursor) params.set('cursor', cursor)
   return request<InventoryPage>(v1(`/me/workspaces?${params}`), { signal })
 }

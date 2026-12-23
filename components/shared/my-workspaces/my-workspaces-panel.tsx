@@ -46,6 +46,8 @@ import {
   governanceOf,
   useInventoryCounts,
   useInventoryList,
+  useWorkspaceSort,
+  WorkspaceSortMenu,
 } from './inventory'
 
 /**
@@ -93,7 +95,8 @@ export function MyWorkspacesPanel() {
   const [exporting, setExporting] = useState(false)
   const [divisions, setDivisions] = useState<Division[]>([])
   const { counts, discoveredAt, times } = useInventoryCounts()
-  const list = useInventoryList(view, { ...filters, q: query })
+  const [sort, setSort] = useWorkspaceSort()
+  const list = useInventoryList(view, { ...filters, q: query, sort })
   const openWorkspace = useOpenWorkspace()
 
   useEffect(() => {
@@ -121,7 +124,7 @@ export function MyWorkspacesPanel() {
       let cursor: string | null = null
       // Every row of the tab with its filters, not just the pages on screen.
       for (let n = 0; n < 100; n++) {
-        const page = await listMyInventory(view, { ...filters, q: query }, cursor, undefined, 100)
+        const page = await listMyInventory(view, { ...filters, q: query, sort }, cursor, undefined, 100)
         rows.push(...page.items)
         cursor = page.nextCursor
         if (!cursor) break
@@ -317,6 +320,7 @@ export function MyWorkspacesPanel() {
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <ListSearch value={query} onChange={setQuery} label="Search my workspaces" placeholder="Search workspaces…" />
+            <WorkspaceSortMenu value={sort} onChange={setSort} className="h-9 text-sm" />
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -441,6 +445,8 @@ export function MyWorkspacesPanel() {
         </div>
         {list.error && <p className="px-4 py-2 text-sm text-destructive">{list.error}</p>}
         <DataTable
+          // A new order from the Sort menu clears any column-header sort, so the menu is what shows.
+          key={sort}
           ariaLabel="My workspaces"
           columns={columns}
           rows={list.items}
