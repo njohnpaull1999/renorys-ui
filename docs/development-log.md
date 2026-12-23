@@ -279,6 +279,22 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-23 · Production deployments keep hand-set app settings
+
+**What.**
+- `services/api/infra/main.bicep` takes `extraAppSettings` (secure object, name → value), added to the app's settings after the template's own.
+- `services/api/infra/deploy.sh` reads the live app's settings before deploying. The new `services/api/infra/keep_settings.py` passes every setting the template doesn't define into the parameters file (600-mode, deleted on exit), printing names only.
+- With no existing app, nothing is carried over.
+
+**Why.** The product owner does not want to lose the live Blob Archive or Microsoft 365 Archive & Restore through later work. The template's `appSettings` replace the app's whole list, so the next production deployment with `deploy.sh` would have removed `BLOB_ARCHIVE_ACCOUNTS` (set by hand today, approved) and `M365_ARCHIVE_ENABLED` (not in the template either), silently switching both features off.
+
+**Rejected.**
+- Adding each setting to the template by hand: the next hand-set setting would be lost the same way.
+- Refusing to deploy when a setting would be dropped: safe, but it leaves the deployer to restore values by hand.
+- Re-applying settings after the deployment: the app would restart without them in between.
+
+**Follow-ups.** None. Production was not deployed or changed by this.
+
 ### 2026-12-23 · Blob Archive Demonstration Mode; Microsoft 365 Archive banner removed
 
 **What.**
@@ -9288,6 +9304,19 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-23 · Keep the live Blob Archive and Archive & Restore whatever UAT work follows
+
+Prompt: "whatever we do in the UAT development I do not want to lose this feature in the Prod that I currently have."
+
+- **Checked:**
+  - `deploy/uat/deploy-uat-image.sh` updates only the UAT apps' images.
+  - `services/api/infra/deploy.sh` (the production deployment) deploys `main.bicep`, whose `appSettings` list replaces all the app's settings. Neither `BLOB_ARCHIVE_ACCOUNTS` nor `M365_ARCHIVE_ENABLED` is in it, so the next production deployment would have removed both.
+  - The mode defaults keep live behaviour (tests `test_blob_demonstration.py`, the archive and migration demonstration tests).
+- **Code** as under Decisions: `main.bicep`, `deploy.sh`, new `keep_settings.py`.
+- **Tests:** `az bicep build` succeeds. `keep_settings.py` was run against made-up settings: it kept `BLOB_ARCHIVE_ACCOUNTS` and `M365_ARCHIVE_ENABLED` and recognised the template's 22 settings.
+- **Docs:** "Protecting the live features" in `docs/DEMONSTRATION-ACCEPTANCE-CHECKLIST.md`.
+- **Not changed:** Production (no deployment, no setting), UAT.
 
 ### 2026-12-23 · PRODUCTION: BLOB_ARCHIVE_ACCOUNTS set on the live API (approved)
 

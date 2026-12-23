@@ -116,6 +116,19 @@ Test accounts and the one-off set-up are in the main checklist under "Test roles
 - For live Microsoft 365 Archive: the Syntex billing link in `polaris-spmt-poc`. **Do not delete that
   resource group.** The SPMT clean-up is deferred until after the demonstrations.
 
+## Protecting the live features (Production)
+
+The live Microsoft 365 Archive & Restore (validated 23 December) and the live Blob Archive (enabled 23
+December with `BLOB_ARCHIVE_ACCOUNTS=polmigdstqhcnxibi`, approved) must not be lost through UAT work:
+
+| Risk | Protection |
+|---|---|
+| UAT deployments | `deploy/uat/deploy-uat-image.sh` changes only the two UAT apps' images. It never touches the live API |
+| A later production deployment removing hand-set settings (the template's settings list replaces the app's whole list) | **Fixed 23 December:** `services/api/infra/deploy.sh` now reads the live app's settings and carries every one the template doesn't define (`BLOB_ARCHIVE_ACCOUNTS`, `M365_ARCHIVE_ENABLED` and any other) into the deployment, printing names only |
+| The new Demonstration Mode code reaching Production later | The three mode settings default to the live behaviour wherever the feature is set up (tested), and Demonstration Mode is refused in Production. Only a Service Administrator can switch a feature off in Settings, with a reason, and it is audited and reversible |
+| Removing the Syntex billing link or `polaris-spmt-poc` | Deferred; nothing is deleted without your confirmation |
+| Any production deployment | Only with your explicit approval, and after a health and feature check |
+
 ## Stable demonstration release (after UAT acceptance)
 
 Once every row above passes signed in on UAT:
