@@ -9305,6 +9305,28 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-23 · UAT "the whole UI refreshes" when going back to the window (question, investigation)
+
+Prompt: while demonstrating on UAT, clicking back into the window sometimes refreshes the whole UI.
+
+- **Code read:**
+  - the return-to-window re-read (`useOnWorkspacesRefreshed`, `REVISIT_RELOAD_MS` 30 s) and the notification bell's focus re-read;
+  - `auth-provider.tsx`: `acquireTokenRedirect` when Microsoft refuses a silent renewal; `redirectUri` is the site root;
+  - `notification-bell.tsx`: a notification that opens a page other than a workspace loads that page in full;
+  - in-app navigation: no URL change and no web-server request.
+- **Local test** (temporary Playwright spec against the local API and Next dev, deleted afterwards): after 31 s away, a focus and visibility event led to:
+  - 0 page loads;
+  - the page structure kept (8 of 8 nodes);
+  - no loading skeletons;
+  - five background reads (notifications, workspace counts and lists).
+  - So the return-to-window re-read is not the cause.
+- **Entra sign-in logs** (read-only Graph `auditLogs/signIns`, for the app registration the UAT front end uses), last 3 days:
+  - 21 interactive sign-ins to "Polaris Workspace API", some in bursts (four within 14 s at 15:57 today);
+  - 138 silent renewals: 137 succeeded, 1 failed with 70008 (refresh token expired after inactivity).
+  - An interactive sign-in to the API is either a hidden background renewal or the full-page sign-in redirect; the log does not say which.
+- **Answer given:** the likely cause is the Microsoft sign-in redirect, or a notification click; the window re-read is not it. Possible fix proposed for approval: a "Continue" prompt in place of the automatic redirect, and returning to the same page afterwards. Demo-day work-around: sign out and back in shortly before a demo; don't open notifications mid-demo.
+- **Not changed:** code, Azure, Microsoft 365, settings, production.
+
 ### 2026-12-23 · Configuring the "site reactivated" email (question, read-only)
 
 Prompt: Production's restore email ("<workspace> is back") is plain. Can it be configured like UAT's branded "Workspace created" email?
