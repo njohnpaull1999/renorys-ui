@@ -9289,6 +9289,14 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-23 · Live Blob Archive refuses: no approved storage account (question, read-only)
+
+Prompt: on the live service, archiving to blob answered "No archive storage accounts are approved (BLOB_ARCHIVE_ACCOUNTS)".
+
+- Cause, from the code and earlier entries: `e9c0b62` (4 Dec, security fix B5) made Blob Archive fail closed when `BLOB_ARCHIVE_ACCOUNTS` is empty. Before it, an empty list allowed any account, which is why it worked earlier. The live API has no `BLOB_ARCHIVE_ACCOUNTS` (checked by setting name only on 4 and 23 Dec; not read again now).
+- Fix proposed, **not applied** (a production setting change needs explicit approval): set `BLOB_ARCHIVE_ACCOUNTS=polmigdstqhcnxibi` on the live API, keeping the default container `sharepoint-archive`. Alternative for demonstrations: Blob Archive Demonstration Mode on UAT.
+- No code, setting, deployment or production change.
+
 ### 2026-12-23 · Blob Archive form: choosing the path (question, read-only)
 
 Prompt: on the live service, the product owner couldn't start "Archive to blob". Their screenshot showed the path picker open on Documents > Confidential Documents.
