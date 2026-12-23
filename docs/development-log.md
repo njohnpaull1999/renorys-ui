@@ -9305,6 +9305,19 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-23 · If the UAT code went to Production: archive and migrations (question, read-only)
+
+Prompt: would archive and migrations still work if everything in UAT were deployed to Production?
+
+- **Read:**
+  - the mode defaults (`archive_mode_service`, `migration_mode_service`, `blob_archive_mode_service`: Live wherever the feature is set up; Demonstration Mode only with `TESTING_DEMO_ENVIRONMENT=true`);
+  - the earlier log entries: Production's database at `0025`, the same level UAT runs this code on (UAT has neither `0026` nor `0027`);
+  - the branch distance from `master`: 182 commits;
+  - the `RENORYS_LICENCE_MODE` default (development).
+- **Answered** with the conditions: deploy with `infra/deploy.sh` (it now keeps the hand-set settings); Migration and Archive entitlements for the people who use them; no Service Administrator switching a mode to Disabled; a post-deploy check.
+- **Advised** against a full production release before the demonstrations.
+- **Not changed:** code, settings, production.
+
 ### 2026-12-23 · Keep the live Blob Archive and Archive & Restore whatever UAT work follows
 
 Prompt: "whatever we do in the UAT development I do not want to lose this feature in the Prod that I currently have."
