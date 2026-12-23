@@ -9,6 +9,11 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-23 · Guest invitation emails; demonstration days
+
+- **UG/SAG: Guest invitation email (known issue).** Microsoft's invitation email may not arrive; this also happens when inviting from Microsoft's admin centre, and is with Microsoft. The guest's account is still created. Use **Copy invitation link** (sponsor or administrator; audited) and send the link, or **Resend invitation**. Nothing else changes.
+- **Demonstration guide additions:** keeping UAT responsive on demonstration days (one replica per app, set and put back by an administrator); the demonstration dataset (existing UAT workspaces, guests and documents) and what to make live on the day. Where: `docs/DEMONSTRATION-ACCEPTANCE-CHECKLIST.md`.
+
 ## 2026-12-23 · Blob Archive Demonstration Mode; demonstration checklist
 
 - **SAG: Settings → Blob Archive mode.** Disabled, Demonstration Mode or Live Mode, changed by a Service Administrator with a reason (audited). Demonstration Mode only in testing and demonstration environments. **Reset the Blob Archive demonstration** removes the simulated jobs and files only.

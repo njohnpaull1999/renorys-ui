@@ -519,6 +519,12 @@ Archive). UAT's mode stays as it is today until a Service Administrator chooses 
 
 ## What this acceptance does not cover
 
+- **Guest invitation email delivery (external dependency, 23 December).** RENORYS invites the guest and
+  Microsoft Graph creates the Entra account, but Microsoft's invitation email does not arrive. This also
+  fails when inviting directly from Microsoft's admin centre, so it is a suspected Microsoft issue pending a
+  support case. Sponsor approvals, notifications, Resend invitation and Copy invitation link are kept and
+  are tested as usual; the email arriving is not a pass condition until Microsoft resolves it.
+
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated
   separately, with the identity and test workspaces you approve: the plan is in
   [design/renspace-ownership.md](design/renspace-ownership.md).

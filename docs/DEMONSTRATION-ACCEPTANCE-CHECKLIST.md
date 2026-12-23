@@ -47,7 +47,7 @@ Test accounts and the one-off set-up are in the main checklist under "Test roles
 | D1 | **Both themes** | Repeat each step below in Modern and in Classic (user menu → theme) | Each section's "Classic" row | Theme variants in each spec | | |
 | D2 | Navigation and service activation | Sidebar by entitlement; RenSpace on; unentitled user refused and recorded | §2, §3, §15 | `administration.spec.ts`, `renspace.spec.ts` | | |
 | D3 | **Workspace creation** | Request a workspace (template, classification, Business Owners), approval, provisioning to a SharePoint site or Team | §4 | `create-workspace.spec.ts`, `template-classifications.spec.ts` | | |
-| D4 | **Guest User creation** | Request guests with Primary and Secondary sponsors; sponsor approval. Invitations are **not sent** (see limits) | §23, §24 | `guest-lifecycle.spec.ts` | | |
+| D4 | **Guest User creation** | Request guests with Primary and Secondary sponsors; sponsor approval; the guest is invited and the Entra account created; Resend invitation and Copy invitation link. The invitation **email** may not arrive (external dependency below): use Copy invitation link | §23, §24 | `guest-lifecycle.spec.ts` | | |
 | D5 | **Sequential approvals** | Primary, then Secondary Business Owner; rejection; Service Administrator override | §8, §26.3 | `approval-rules.spec.ts`, `all-requests.spec.ts` | | |
 | D6 | **Counters** | Approvals tab, My Tasks, sidebar and list agree after Refresh or a decision, in two browsers | §26.1–26.4 | `approval-counters-sync.spec.ts` | | |
 | D7 | **Notifications** | Bell within about a minute; email with the brand-colour button in Outlook and Gmail | §26.5, §27 | `test_email_button.py`, `notification-links.spec.ts` | | |
@@ -71,7 +71,7 @@ Test accounts and the one-off set-up are in the main checklist under "Test roles
 
 | Where | Delay | Mitigation |
 |---|---|---|
-| UAT web and API (scale to zero) | About 20–25 s on the first request after idle (web 21 s measured on 23 December). A request that arrives during scale-up can fail once | Warm up 2 minutes before (above). Keeping one replica running (N6) removes it but has a running cost; deferred, as you asked |
+| UAT web and API (scale to zero) | About 20–25 s on the first request after idle (web 21 s measured on 23 December). A request that arrives during scale-up can fail once | Warm up 2 minutes before (above), or keep UAT warm on demonstration days (recommendation below) |
 | UAT background work (renewal and guest notices, schedulers) | Runs only while UAT is awake (G4) | Wake UAT before showing notices or renewals |
 | Bell notifications | Up to about a minute after the event | Use Refresh, or open Approvals, which updates the list and all badges together |
 | Live service API and migration engine | None: always on and always ready (kept, as agreed) | – |
@@ -87,8 +87,11 @@ Test accounts and the one-off set-up are in the main checklist under "Test roles
 
 ### Not available or not finished (say so if asked)
 
-- **Guest invitations are not sent** (no `User.Invite.All`). Last sign-in is unavailable (no
-  `AuditLog.Read.All`).
+- **Guest invitation emails:** RENORYS invites the guest (Microsoft Graph accepts it and creates the Entra
+  account), but Microsoft's invitation email is not arriving. The same happens when inviting directly from
+  Microsoft's admin centre, so it is treated as a suspected Microsoft issue pending a support case
+  (external dependency below). Sponsor approvals, notifications, Resend invitation and Copy invitation
+  link all work. Last sign-in is unavailable (no `AuditLog.Read.All`).
 - **Locks and guest disabling are recorded only:** their enforcement is switched off (G6, G7). The same
   applies to technical ownership enforcement.
 - **Agent 365 data** is shown as unavailable (no Agent 365 licence).
@@ -97,6 +100,12 @@ Test accounts and the one-off set-up are in the main checklist under "Test roles
   waits for the isolation steps you have not yet approved.
 - **Real migrations on UAT:** UAT has no migration engine. Demonstrate migrations in Demonstration Mode.
 - **Email rendering** in delivered emails has not yet been checked by RENORYS staff (§26.5, §27).
+
+### External dependencies outstanding
+
+| Dependency | Status | Effect on demonstrations | Workaround |
+|---|---|---|---|
+| **Microsoft Entra B2B invitation email delivery** | Failing for RENORYS and for invitations sent directly from Microsoft's admin centre. Suspected Microsoft issue; **support case to be raised by RENORYS** | The guest doesn't receive Microsoft's email | Copy invitation link (sponsor or administrator; audited) and send it, or show the guest's status in Guest Users. Nothing in RENORYS was changed for this |
 
 ### Demonstration dependencies
 
@@ -123,21 +132,60 @@ Once every row above passes signed in on UAT:
    only after re-running the affected rows.
 4. **Production stays untouched.**
 
-## Demonstration dataset (to prepare after acceptance)
+## Keeping UAT responsive on demonstration days (recommendation)
 
-A small, named set in the UAT tenant, prepared once and reset between demonstrations:
+**Recommendation: set both UAT apps to keep one replica running on demonstration days only, and put them
+back afterwards.** This uses the existing Azure setting, needs no code and no redeployment, and leaves
+Production alone.
 
-| Item | Purpose |
+| | |
 |---|---|
-| Workspaces: one Team, one group-connected site, one confidential workspace, all with clear names (for example "Demo – Finance Team") | Workspace management, permissions, governance |
-| One request waiting for the Primary Business Owner, and one waiting for the Secondary | Sequential approvals and counters |
-| One access request waiting for the owner | Access requests |
-| One Access Review due, and one workspace renewal due | Reviews and renewals |
-| One guest with Primary and Secondary sponsors, renewal due | Guest renewal |
-| A workspace site with a small folder of 5–10 files, with file archiving turned on | Microsoft 365 file archive and Blob Archive (Demonstration Mode). A governed site avoids the permissions hold, which can also be shown deliberately |
-| The demonstration file share account `renorysdemofiles` (finance, hr-share, projects) | File-share migration (Demonstration Mode) |
-| A source SharePoint site and a destination workspace | SharePoint migration (Demonstration Mode) |
+| Before (the evening before, or the morning) | `az containerapp update -n ca-renorys-uat-api -g rg-polaris-api --min-replicas 1` and the same for `ca-renorys-uat-web` |
+| Check | The UAT web page opens in under a second; `/health` answers at once |
+| After the demonstration | The same commands with `--min-replicas 0` |
+| Takes effect | About a minute. A new revision with the same image is started; nothing is rebuilt |
+| Cost | About £0.60–1 a day for both apps while idle (0.5 vCPU and 1 GiB each, at the idle rate; partly within the monthly free allowance). About £20–25 a month if left on |
+| Deployments | A UAT deploy changes only the image, so the setting stays until it is put back |
+| Side benefit | The scheduled renewal and guest notices run all day (G4) |
 
-Between demonstrations, the three Settings resets remove the simulated records. Requests and reviews are
-re-created as needed. Creating this data writes to the UAT tenant, so it is prepared with your agreement
-once UAT is accepted.
+Rejected: a periodic "keep-alive" request (it keeps the app in the more expensive active state and still
+risks a cold start if a request is missed); leaving one replica on permanently (deferred cost decision, N6).
+
+The setting is a UAT infrastructure change with a small cost, so it is made only with your approval, per
+demonstration day.
+
+## Demonstration dataset (UAT, from existing workspaces, accounts and documents)
+
+Taken from a read-only look at UAT on 23 December. Nothing was created or changed. Names are the UAT
+workspace names.
+
+| Scenario | Reuse | Notes |
+|---|---|---|
+| Workspace management, Sort menu, permissions (Team) | **IT-AmherstProject-INT** (Microsoft Team, Internal) and **IT-TalentRecognition-CONF** (Microsoft Team, Confidential) | Show Internal and Confidential side by side |
+| Workspace management (SharePoint site) | **FIN-LenovoProject-INT** (site with a second library, "Policies and Procedures") | |
+| An existing site brought under governance | **NonRenSpaceTeams** (registered existing Team) | Administrative registration and governance |
+| Microsoft 365 Archive & Restore (site, Demonstration Mode) | **IT-VSCodeProject-INT** or **IT-MyUATTestDec-CONF** | The real workspace stays usable (1A) |
+| Microsoft 365 file archive and Blob Archive (Demonstration Mode) | **IT-ProjectAlpha-INT**: Documents → *Finance* (2 files), *Meeting Records* (2), *Confidential Documents* (2); file archiving is on | The only workspace with documents today. A governed site, so no permissions hold unless a file has its own permissions |
+| SharePoint migration (Demonstration Mode) | Source **IT-ProjectAlpha-INT** → Documents / Finance; destination **FIN-LenovoProject-INT** → Documents / Working | Nothing is copied |
+| Azure File Share migration (Demonstration Mode) | Demonstration account `renorysdemofiles`: *finance* → *projects*, or → a workspace | Choose "Plan needs approval by a second person" to show the approval |
+| Guest users and renewal | The **two existing governed guests** (sponsor: CloudAventa) | Invitation email: use Copy invitation link (above) |
+| Access requests | Seven completed requests exist (history) | A new one is made live during the demonstration (below) |
+| Test accounts | As in "Test roles" in the main checklist | |
+
+**Made live on the day (about 5 minutes, signed in), because UAT has none open today and they are better
+shown fresh:**
+
+1. **Sequential approval and counters:** as Owner B, request a new workspace naming Owner A as Primary
+   and the Service admin as Secondary. During the demonstration, approve as Owner A (the counters move to
+   the Secondary), then either approve as the Secondary to show provisioning (a real workspace is created
+   in the UAT tenant) or reject at that step so none is created.
+2. **Access request:** as the Ordinary user, request access to IT-AmherstProject-INT; approve it as its
+   owner during the demonstration.
+3. **Access Review:** an owner opens Access Reviews → the workspace → Complete review at any time (main
+   checklist §11), so nothing needs preparing. Use IT-AmherstProject-INT, as its owner.
+4. **Renewal:** none is due in UAT today. Showing a due renewal needs a shorter renewal period in the
+   lifecycle policy before the demonstration, restored afterwards. That is a settings change, so it is
+   made only with your agreement; otherwise describe it from the Renewal page.
+
+**Between demonstrations:** the three Settings resets remove the simulated archive, Blob and migration
+records. Workspaces, guests and documents are reused as they are.

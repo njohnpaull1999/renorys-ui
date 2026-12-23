@@ -9289,6 +9289,35 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-23 · Final demonstration preparation (documentation and read-only checks)
+
+Prompt:
+- Treat failing guest invitation email delivery as a suspected Microsoft issue (it also fails from Microsoft's admin centre). Keep all guest functionality and record it as an external dependency.
+- Keep all live functionality and the new UAT Demonstration Modes; the product owner will complete signed-in UAT.
+- Prepare the demonstration dataset from existing workspaces, accounts and documents.
+- Recommend how to keep UAT responsive on demonstration days.
+- Keep the live Archive & Restore, Syntex, the API and the migration engine; defer shutdown and cost work.
+- After UAT acceptance: stable release, versions and rollback, final checklist, log and backlog.
+- No new features; Production untouched.
+
+- **No code change; no deployment.**
+- **Guest invitations:**
+  - Confirmed from the code and the 20 December entries that User.Invite.All is granted in UAT. Graph accepts the invitation and creates the account; only Microsoft's email delivery fails.
+  - Corrected the demonstration checklist, which wrongly said invitations were not sent.
+  - Recorded the email as an outstanding external dependency, with Copy invitation link as the workaround, in `docs/DEMONSTRATION-ACCEPTANCE-CHECKLIST.md` and the main acceptance checklist.
+  - No permission, workflow or lifecycle setting changed.
+- **UAT read-only inventory**, run inside the UAT API container (`az containerapp exec`; SELECT-only SQL and Graph GETs; nothing written apart from the temporary script files in the container's `/tmp`):
+  - 13 active governed workspaces; file archiving is on for most.
+  - 2 governed guests, 7 completed access requests, no open approvals and no open review cycle.
+  - IT-ProjectAlpha-INT is the only workspace site with documents: 6 files in Finance, Meeting Records and Confidential Documents.
+  - The first upload attempt lost a chunk while UAT was scaling up and the exec then hung; I stopped my own task and re-uploaded with retries, checked by MD5.
+- **UAT scale settings read:** both apps have min 0, max 1, 0.5 vCPU and 1 GiB. `deploy-uat-image.sh` changes only the image.
+- **Demonstration dataset:** mapped to existing items in the demonstration checklist, with four steps made live on the day (approval, access request, review; renewal only with agreement). Nothing was created in UAT or the tenant.
+- **Recommendation written:** keep one replica per UAT app on demonstration days only (`--min-replicas 1`, then back to 0), about £0.60–1 a day. **Not applied**; it needs approval per day.
+- **Docs:** `docs/DEMONSTRATION-ACCEPTANCE-CHECKLIST.md`, `docs/RENSPACE-V1-ACCEPTANCE-CHECKLIST.md`, `docs/documentation-backlog.md`.
+- **Waiting for UAT acceptance:** the stable release tag, recorded versions and final checklist.
+- **Not changed:** Production, live Archive & Restore, Syntex, the API, the migration engine, UAT settings and modes, and permissions.
+
 ### 2026-12-23 · Demonstration readiness and stabilisation: Blob Archive Demonstration Mode, consolidated checklist
 
 Prompt: complete Blob Archive & Restore Demonstration Mode and keep the Microsoft 365 Archive and Migration Demonstration Modes. No infrastructure optimisation, suspension, architectural changes or unrelated features before the demonstrations. Keep the API and migration engine available. Prepare a consolidated end-to-end demonstration checklist; identify cold starts, intermittent failures, unfinished functionality and dependencies; set up a stable release with a rollback point and a demonstration dataset once UAT is accepted. Readiness only on signed-in UAT validation. Production untouched.
