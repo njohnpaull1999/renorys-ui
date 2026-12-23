@@ -9270,6 +9270,12 @@ Prompt: build the agreed Sort menu with these options: newest first (the default
   - Full backend suite 1,662 passed, 37 skipped.
   - `tsc` clean.
   - Sort e2e 3/3.
+- **UAT deploy:** `bcc217c` via `deploy/uat/deploy-uat-image.sh` → API `ca-renorys-uat-api--0000060`, web `ca-renorys-uat-web--0000055`. No migration, no settings change, production untouched.
+- **UAT check (read-only, inside the UAT API container, against the UAT database):**
+  - For the workspace owner with the most workspaces (14), each of the five orders gives the same order in pages of 4 as in pages of 100.
+  - Newest first starts IT-ServerPatch-INT, IT-AmherstProject-INT, FIN-LenovoProject-INT.
+  - The first exec attempt failed because the app was scaled to zero; it was retried.
+- **Not done:** signed-in UAT check in a browser (for the product owner).
 - **First failures, then fixed** (all test-side):
   - Test setup: `replace_grants` needs `status`; a division row was needed for the foreign key; `asyncio.run` was called inside a loop; a hand-worked expectation was wrong.
   - The e2e expected JavaScript's name collation (Postgres ignores the hyphen) and paged three rows at a time over 196 local rows (it timed out).
