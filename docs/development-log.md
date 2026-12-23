@@ -279,6 +279,31 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-23 · Migration Demonstration Mode: the real workflow on a simulated engine
+
+**What.**
+- New Service Administrator setting **Migration mode** (Disabled, Demonstration Mode, Live Mode), stored with the app settings and changed through `GET/PUT /governance/migration-mode` with a reason (10 characters or more); every change is audited. It reuses the Microsoft 365 Archive mode rules (`archive_mode_service`): Demonstration Mode only where `TESTING_DEMO_ENVIRONMENT=true` and never in production; Live Mode only where the migration engine is already connected. This setting can never connect an engine.
+- `migration_mode_service.scoped` gives every migration route its container: the real one (Live), a `Simulation` (Demonstration) or one without an engine (Disabled).
+- `migration_demo.Simulation` swaps four parts and keeps everything else real (workspaces, permissions, licensing, the approval rules):
+  - `migration_engine` → `DemoEngine`, the engine's own port (publish, receive, delete). A requested migration becomes a run in records; its status events (Enumerating, Compiling, AwaitingApproval when the plan needs approval, Copying with progress, Verifying, and the chosen ending) are derived from time and applied by the existing `sync_status`, exactly as live status messages are.
+  - `migrations` → simulated jobs in their own records, apart from real migration history.
+  - `audit` → the real audit log, each entry prefixed `simulated: ` and marked as Demonstration Mode.
+  - `settings` → a demonstration Azure Files account (`renorysdemofiles`, shares finance, hr-share, projects) added to the governed list in Demonstration Mode only.
+- The presenter picks each migration's ending in the form (`demoOutcome`): completes, needs a second person's approval (file shares), partly succeeds, fails part-way, or blocked by policy (file shares). Ignored outside Demonstration Mode.
+- SharePoint sources are listed with the existing read-only browse where Graph is configured; otherwise, and for file shares, the file list is illustrative.
+- `POST /governance/migration-mode/reset-demonstration` removes only the simulated migration records (audited).
+- Health reports `migrationMode`.
+- Front end (both themes): the Settings row and reset (the archive row is now one generic `ModeRows`, its test ids unchanged); a banner on New Migration and Migration History; a "Simulated" badge on each history row; the Simulated outcome picker in the form.
+
+**Why.** The product owner approved demonstrating the complete Azure File Share and SharePoint migration workflow (selection, configuration, submission, progress, completion, history), controlled by Service Administrators in the existing settings, with simulated work clearly told apart from real work, live functionality and history preserved, no new recurring cost, UAT only. UAT has no engine, and the real engine is connected to production with a single status reader, so it cannot be shared.
+
+**Rejected.**
+- Connecting UAT to the real engine or a second engine: a second status reader broke migrations before (27 Sep), and it adds recurring cost.
+- A separate demonstration page: the approval asked for the existing workflow.
+- Mixing simulated jobs into real history: they are kept apart and labelled.
+
+**Follow-ups.** Blob Archive & Restore Demonstration Mode next, on the same pattern.
+
 ### 2026-12-23 · Workspace Sort menu: served in order, remembered per browser
 
 **What.**
@@ -9241,6 +9266,29 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-23 · Migration Demonstration Mode (UAT only); budgets; SPMT and Blob checks; Start/Suspend investigation
+
+Prompt: build Migration Demonstration Mode (Azure File Share and SharePoint), then Blob Archive & Restore Demonstration Mode, reusing the archive pattern in Service Administration settings. Confirm Blob test isolation on `polmigdstqhcnxibi` before any real testing. Keep the migration engine always-ready. Create the agreed budgets and alerts. Complete the SPMT dependency and recovery checks and get confirmation before deleting. Investigate a Start/Suspend Environment mechanism (report only). UAT only; production untouched; no new recurring cost.
+
+- **Code (Migration Demonstration Mode)** as under Decisions.
+  - Back end: new `app/services/migration_mode_service.py`, `app/services/migration_demo.py`; `app/api/routes/migrations.py`, `governance.py`, `health.py`; `app/api/schemas.py`.
+  - Front end: new `components/shared/migration-demonstration.tsx`; `lib/api/types.ts`, `lib/api/governance.ts`; `components/shared/governance/settings-page.tsx`; both themes' `new-migration-page.tsx` and `migration-history-page.tsx`.
+- **Tests:**
+  - New `tests/test_migration_demonstration.py`: 15 passed (modes and who may change them, production refusal, stages for each outcome, approval, cancellation, separate history, simulated audit, reset).
+  - Full backend suite: 1,677 passed, 37 skipped.
+  - `tsc` clean.
+  - New `e2e/tests/migration-demonstration.spec.ts` (local API with `TESTING_DEMO_ENVIRONMENT=true`): 2 passed (both themes: Settings → Demonstration Mode, SharePoint migration from the form to Succeeded with the Simulated badge, file-share migration to AwaitingApproval, real history untouched, reset). `archive-demonstration.spec.ts` re-run after the settings refactor: both themes' Settings → archive and reactivate tests passed. The file-archive job test failed on local data ("File archiving is turned off for this workspace" for the first workspace Eleanor owns locally); that code path is not changed here; the last test did not run after it.
+  - Restarted my own local API on the new code.
+- **Azure budgets (created, as agreed; monitoring only, no cost):** `Microsoft.Consumption/budgets`, monthly, alerts at 50%, 80% and 100% actual and 100% forecast to the subscription Owner contact role.
+  - `renorys-subscription` (subscription) £110; `renorys-migration` (`rg-polaris-migration`) £30; `renorys-uat` (the two UAT container apps) £30; `renorys-production-api` (the production API, monitoring only) £55.
+  - £110 and £30 replace the earlier £90 and £10 because the always-ready migration engine is kept (R2 withdrawn).
+  - Resource filters use lowercase resource IDs, as billed.
+- **Migration engine always-ready:** unchanged.
+- **SPMT resource group `polaris-spmt-poc` (read-only checks):** no locks, peerings, snapshots or code references; no VM activity in 90 days. **It also holds `Syntex` (`Microsoft.Syntex/documentProcessors`), the Microsoft 365 pay-as-you-go billing link used by Microsoft 365 Archive**, so the resource group must not be deleted as a whole. The API app registration holds VM Contributor and Network Contributor on the group. Nothing deleted; awaiting confirmation.
+- **Blob isolation (read-only checks on `polmigdstqhcnxibi`):** shared keys disabled, no public access, TLS 1.2. The API app registration has Storage Blob Data Contributor at account scope; the migration identity has file-only roles. Containers `demo`, `finance`, `sharepoint-archive`. The code restricts the account but not the container. Production has no `BLOB_ARCHIVE_ACCOUNTS` (fails closed). Nothing created or changed; remedy awaiting approval.
+- **Start/Suspend Environment:** investigation only, written to `docs/reports/environment-start-suspend-2026-12.md`; nothing changed.
+- **Not changed:** production, production settings, permissions, storage, `M365_ARCHIVE_ENABLED`, `BLOB_ARCHIVE_ACCOUNTS`; no database migration.
 
 ### 2026-12-23 · Archive, Restore and Migration demonstration readiness (read-only)
 

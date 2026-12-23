@@ -462,6 +462,29 @@ Blob Archive and Migration are unchanged (row 24.28 still applies to them).
 | 27.2 | Service Administrator | Change the brand colour and preview again | The button follows the new colour |
 | 27.3 | Approver | A real approval email | The button opens the request in RENORYS; the email text is unchanged |
 
+## 28. Migration Demonstration Mode (23 December)
+
+Demonstration Mode runs the real migration forms, approvals and history on a simulated engine. Nothing is read
+from or written to a file share or SharePoint, no Azure processing runs and the production migration engine is
+not involved. Simulated migrations are labelled "Simulated" and kept apart from real migration history. A
+migration takes about a minute from start to finish. UAT's default stays **Disabled** until a Service
+Administrator chooses Demonstration Mode.
+
+| # | Role | Step | Expected |
+|---|---|---|---|
+| 28.1 | Service Administrator | Settings → Microsoft 365 → **Migration mode** | Reads Disabled. Offers Disabled and Demonstration Mode only (Live Mode needs a connected engine, which UAT doesn't have) |
+| 28.2 | Service Administrator | Choose Demonstration Mode, give a reason (10 characters or more), Save | Saved; the audit log records the change with old and new mode and the reason |
+| 28.3 | Anyone who isn't a Service Administrator | Settings | The mode is shown, not changeable; no reset. The API refuses a change or a reset (403) |
+| 28.4 | Migration user | Migrations → New Migration | A Demonstration Mode banner; the usual type choice |
+| 28.5 | Migration user | SharePoint → fill in source site, library and folder, destination workspace site, options; Simulated outcome "Completes successfully"; Start migration | Migration History opens with "Migration started"; the row reads "Simulated" and moves through Queued, Enumerating, Compiling, Copying (with file progress), Verifying, Succeeded |
+| 28.6 | Migration user | Azure file share → source `renorysdemofiles` / a share; destination another share or a governed workspace; require approval on; outcome "Plan needs approval by a second person" | The row reaches Awaiting approval with a loss report; a second person approves on Migration History and it continues to Succeeded |
+| 28.7 | Migration user | Repeat with "Partly succeeds", "Fails part-way" and (file shares) "Blocked by policy" | Partly succeeded with two failed files listed; Failed with a message; Policy blocked before anything moves |
+| 28.8 | Migration user | Cancel a simulated migration while it copies | Cancelled |
+| 28.9 | Service Administrator | Audit log | Each simulated action reads "simulated: …" |
+| 28.10 | Service Administrator | Settings → **Reset the migration demonstration** → reason → Remove simulated records | "Demonstration reset: N simulated records removed"; Migration History is empty of simulated jobs; nothing else changes; the reset is audited |
+| 28.11 | Any | Repeat 28.4–28.8 in Classic | The same |
+| 28.12 | Service Administrator | Choose Disabled again | Migrations can't be started, as before |
+
 ## What this acceptance does not cover
 
 - **Technical ownership enforcement against Microsoft 365.** Built, switched off, unverified. It is validated

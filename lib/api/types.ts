@@ -307,6 +307,8 @@ export interface Health {
   m365ArchiveConfigured?: boolean
   /** The Microsoft 365 Archive mode in effect. Demonstration Mode: Archive & Restore runs on a simulation. */
   m365ArchiveMode?: 'disabled' | 'demo' | 'live'
+  /** The Migration mode in effect. Demonstration Mode: migrations run on a simulated engine. */
+  migrationMode?: 'disabled' | 'demo' | 'live'
   /** True when notifications are also emailed. */
   emailConfigured?: boolean
 }
@@ -341,6 +343,8 @@ export interface FileShareLocation {
  * ones wait for a second person when `requireApproval` is set.
  */
 export interface FileShareMigrationBody {
+  /** Demonstration Mode only: how the simulated migration ends. Ignored for a real migration. */
+  demoOutcome?: MigrationDemoOutcome
   displayName: string
   source: FileShareLocation
   /** Another Azure file share, or… */
@@ -453,7 +457,12 @@ export type ConflictBehavior = 'skip' | 'overwrite' | 'rename'
  * destination is always a Polaris-governed workspace — `destinationWorkspaceId`,
  * not a URL — so its site is resolved by the service, never typed in.
  */
+/** How a simulated (Demonstration Mode) migration ends. */
+export type MigrationDemoOutcome = 'success' | 'approval' | 'partial' | 'failed' | 'blocked'
+
 export interface MigrationJobBody {
+  /** Demonstration Mode only: how the simulated migration ends. Ignored for a real migration. */
+  demoOutcome?: MigrationDemoOutcome
   displayName: string
   sourceSiteUrl: string
   sourceLibrary?: string

@@ -13,8 +13,10 @@ import type {
   ConflictBehavior,
   FileShareLocation,
   MigrationJob,
+  MigrationDemoOutcome,
   MigrationLocationKind,
 } from '@/lib/api/types'
+import { DemoOutcomeField, MigrationDemonstrationNotice, useMigrationMode } from '@/components/shared/migration-demonstration'
 import { PageHeader } from '@/components/shared/page-header'
 import { SharePointLogo } from '@/components/classic/shared/sharepoint-logo'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -125,6 +127,8 @@ export function NewMigrationPage({ onStarted }: { onStarted: (job: MigrationJob)
           </AlertDescription>
         </Alert>
       )}
+
+      <MigrationDemonstrationNotice />
 
       {banner && (
         <Alert variant="destructive" role="alert">
@@ -344,6 +348,8 @@ export function CreateMigrationForm({
   const [dryRun, setDryRun] = useState(false)
   const [scheduledAt, setScheduledAt] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const migrationMode = useMigrationMode()
+  const [demoOutcome, setDemoOutcome] = useState<MigrationDemoOutcome>('success')
 
   // Only workspaces with a site can receive content.
   const destinations = useMemo(() => workspaces.filter((w) => w.siteUrl), [workspaces])
@@ -388,6 +394,7 @@ export function CreateMigrationForm({
             dryRun,
             requireApproval,
             scheduledAt: startAt,
+            ...(migrationMode === 'demo' ? { demoOutcome } : {}),
           })
         } else {
           job = await createMigration({
@@ -401,6 +408,7 @@ export function CreateMigrationForm({
             conflictBehavior,
             dryRun,
             scheduledAt: startAt,
+            ...(migrationMode === 'demo' ? { demoOutcome } : {}),
           })
         }
         onCreated(job)
@@ -429,6 +437,8 @@ export function CreateMigrationForm({
       conflictBehavior,
       dryRun,
       scheduledAt,
+      migrationMode,
+      demoOutcome,
       onCreated,
       onError,
     ],
@@ -673,6 +683,10 @@ export function CreateMigrationForm({
           </p>
         </div>
       </div>
+
+      {migrationMode === 'demo' && (
+        <DemoOutcomeField value={demoOutcome} onChange={setDemoOutcome} fileShare={fileShare} />
+      )}
 
       <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
         <Button type="button" variant="outline" onClick={onBack}>

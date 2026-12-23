@@ -228,6 +228,18 @@ export const resetArchiveDemonstration = (reason: string) =>
     method: 'POST', body: { reason },
   })
 
+/** Migration: Disabled, Demonstration Mode or Live Mode (the same control as the archive mode). */
+export const getMigrationMode = (signal?: AbortSignal) =>
+  request<ArchiveModeSetting>(v1('/governance/migration-mode'), { signal })
+
+export const setMigrationMode = (mode: ArchiveMode, reason: string) =>
+  request<ArchiveModeSetting>(v1('/governance/migration-mode'), { method: 'PUT', body: { mode, reason } })
+
+export const resetMigrationDemonstration = (reason: string) =>
+  request<{ removed: Record<string, number> }>(v1('/governance/migration-mode/reset-demonstration'), {
+    method: 'POST', body: { reason },
+  })
+
 export const getAutoApproval = (signal?: AbortSignal) =>
   request<AutoApprovalSetting>(v1('/governance/auto-approval'), { signal })
 

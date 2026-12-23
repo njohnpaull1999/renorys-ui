@@ -9,6 +9,12 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-23 · Migration Demonstration Mode
+
+- **SAG: Settings → Migration mode.** Disabled, Demonstration Mode or Live Mode, changed by a Service Administrator with a reason (audited). Demonstration Mode is offered only in testing and demonstration environments, never production; Live Mode only where the migration engine is connected. **Reset the migration demonstration** removes the simulated migrations only.
+- **WAG: Migrations in Demonstration Mode.** A banner on New Migration and Migration History; each migration is labelled "Simulated" and kept apart from real history. The form's **Simulated outcome** chooses how it ends (completes, needs approval, partly succeeds, fails, blocked by policy; approval and blocked for file shares). About a minute from start to finish. File shares use the demonstration account `renorysdemofiles` (shares finance, hr-share, projects). Nothing is read or written, and the production engine is not used.
+- Where: `components/shared/migration-demonstration.tsx`; `app/services/migration_mode_service.py`, `app/services/migration_demo.py`.
+
 ## 2026-12-23 · Workspace Sort menu
 
 - **UG: My Workspaces and Manage Workspaces → Sort.**
