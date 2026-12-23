@@ -1,6 +1,6 @@
 # Workspace Governance Report and Guest User Governance Report: findings and proposed design
 
-**Status:** proposal for review. Nothing is implemented, and no existing behaviour changes.
+**Status:** design decisions taken 23 December 2026 (§9). Mock-ups await approval; nothing is implemented, and no existing behaviour changes.
 **Date:** 23 December 2026. **Branch:** `feature/renspace-v1` (UAT demonstration release).
 
 ## 1. What was previously agreed
@@ -249,3 +249,29 @@ No code, setting, permission, database, UAT or production change was made. Read-
 - the app's granted Microsoft Graph application permissions;
 - repository files;
 - earlier requirement messages.
+
+## 9. Decisions taken (23 December 2026)
+
+The product owner answered §7. The consolidated requirements are now Part 7 of
+`docs/specs/RENSPACE-V1-SPECIFICATION.md`.
+
+1. **Navigation:** one **Reports** menu under Administration, with two tabs: Workspace Governance and Guest User Governance.
+2. **Permissions:** separate report permissions, Service Administrators only at first, enforced by the API.
+3. **Last sign-in:** required, including inactivity duration and a configurable threshold (120 days by default).
+   - Permission and licensing were confirmed first (Part 7 §3): `AuditLog.Read.All` plus Entra ID P1/P2.
+   - **Consent has not been requested.**
+   - Missing data is shown as *No sign-in data*, never as inactive.
+4. **Refresh:** 02:00 UK by default, configurable, with a controlled manual refresh.
+5. **Export:** CSV and Excel. The table also has configurable columns, search, filters and sorting.
+6. **Trends:** 12 months of aggregated daily counts, with no duplicated records.
+7. **Scale:** validated at 15,000 workspaces or more; scalability to 30,000 assessed.
+8. **Dashboards:**
+   - donut charts for classification and for guest coverage;
+   - bar charts for issues, renewal status and inactivity;
+   - trend lines;
+   - clickable tiles and segments that filter the table.
+
+   All come from the one pre-computed dataset.
+9. **Mock-ups:** https://claude.ai/artifact/UxoatJMHgYzwXBoSEyPJDL (illustrative data). Awaiting approval before Phase 1.
+
+Still needing separate approval: the database migration (Phase 1), the `AuditLog.Read.All` consent (Phase 4) and any production change.

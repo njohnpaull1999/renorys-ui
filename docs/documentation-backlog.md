@@ -9,6 +9,25 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-23 · Governance Reports (agreed; not built; move to the guides once delivered)
+
+- **SAG: Administration › Reports.**
+  - Two tabs, Workspace Governance and Guest User Governance, under separate report permissions (Service Administrators only at first).
+  - Each tab has: summary tiles and charts that filter the table; trends from 12 months of daily counts; configurable columns; search, filters and sorting; CSV and Excel export (audited); and a details panel per row.
+- **SAG: Data freshness.**
+  - The "Data as at" time comes from the overnight refresh (02:00 UK by default, configurable). Manual refresh is rate-limited.
+  - Locked workspaces show last-known data marked *Locked — not refreshed*.
+- **SAG: Entra-only guests.**
+  - Reported only.
+  - Sponsors come from Entra, if recorded.
+  - Workspace access is limited to workspaces RENORYS has scanned, and other access may exist.
+  - No actions are offered for them.
+- **SAG: Guest sign-in.**
+  - The last successful sign-in comes from Microsoft Entra: it needs `AuditLog.Read.All` and Entra ID P1/P2, and may lag up to 24 hours.
+  - The inactivity threshold is configurable (120 days by default).
+  - *No sign-in data* is never counted as inactive.
+- **Where:** specification Part 7; `docs/reports/governance-reports-proposal.md`.
+
 ## 2026-12-23 · Nominated-owner approval message
 
 - **UG: Approval message for nominated Business Owners.**

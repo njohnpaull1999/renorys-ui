@@ -4032,3 +4032,96 @@ Do not change existing workspace permissions or ownership, enable technical owne
 Retain all existing security release blockers.
 
 Update the development log, feature register, delivery report and UAT acceptance checklist.
+
+---
+
+### Part 7 — Governance Reports: Workspace Governance and Guest User Governance (received 23 December 2026)
+
+> **Status (23 December 2026): requirements agreed; design mock-ups awaiting approval; not implemented.**
+> Nothing here may be implemented before the product owner approves the mock-ups. No new enforcement
+> rule, Microsoft Graph permission or database migration is to be made without separate approval. The
+> stable demonstration release must be preserved.
+>
+> Findings, reusable parts, gaps and phases: `docs/reports/governance-reports-proposal.md`.
+
+#### 1. Consolidated requirements
+
+1. **Location.** One **Reports** menu under Administration, with two tabs: **Workspace Governance**
+   and **Guest User Governance**.
+2. **Permissions.** Separate report permissions, one per report, initially held only by Service
+   Administrators. Enforced by the API, not only by the page.
+3. **Fields.** All previously agreed reporting fields, including:
+   - workspace ownership;
+   - renewal history;
+   - lock status;
+   - access information;
+   - classification;
+   - storage;
+   - policy violations;
+   - guest sponsorship;
+   - invitation status;
+   - workspace access details.
+4. **Non-RENORYS Entra guests** are included, for reporting only. The report must not imply that
+   RENORYS knows all of their SharePoint access or their sponsors:
+   - sponsors are shown only as recorded in Entra;
+   - workspace access is limited to workspaces RENORYS has scanned, and says so;
+   - no actions are offered for them.
+5. **Last successful guest sign-in** is required, with:
+   - the time since the last sign-in;
+   - a configurable inactivity threshold, 120 days by default.
+
+   The Microsoft permission and licensing requirements must be confirmed before consent is requested
+   (§3). Missing sign-in data must never be read as inactivity: it is shown as *No sign-in data* and
+   counted separately.
+6. **Refresh.** Overnight, 02:00 UK time by default and configurable. A controlled manual refresh is
+   allowed: rate-limited, incremental and audited.
+7. **Performance.**
+   - Database-backed reporting with incremental processing and server-side paging.
+   - The agreed target of p95 under 500 ms for paged queries.
+   - Validated with representative datasets of at least 15,000 workspaces, with scalability to
+     30,000 assessed.
+8. **No unnecessary recrawls.** The whole tenant is not re-read without need. Locked workspaces keep
+   their last-known data, and the report clearly shows its refresh status.
+9. **Table features.** Configurable columns, search, filters, sorting, and both CSV and Excel export.
+10. **History.** 12 months of aggregated daily governance counts are kept for trends. Complete
+    records are not duplicated.
+11. **Mock-ups.** Clickable mock-ups of both reports, with their drill-down panels, go to the product
+    owner for review.
+12. **Reuse.** Existing functionality and database information are reused wherever possible.
+
+#### 2. Visual dashboards (same date)
+
+- **Donut charts:**
+  - classification distribution;
+  - RENORYS-governed versus Entra-only guests.
+- **Bar charts:**
+  - governance issues;
+  - renewal status;
+  - guest inactivity.
+- **Trend charts** from the retained nightly aggregated statistics.
+- **Clickable tiles and segments.** Selecting a summary tile or chart segment filters the detailed
+  report underneath.
+- **Clear labelling:** counts, percentages, legends and the last refresh time.
+- **Look:** RENORYS branding in both themes; clean, professional and suitable for enterprise
+  customers.
+- **One dataset.** Every chart uses the same pre-computed, database-backed reporting dataset. No
+  Microsoft Graph call is made when a report is opened or used.
+
+#### 3. Microsoft requirements for last sign-in (confirmed 23 December 2026 from Microsoft Learn)
+
+- **Property:** `signInActivity.lastSuccessfulSignInDateTime` on `GET /v1.0/users`.
+- **Permissions:** application permissions `AuditLog.Read.All` and `User.Read.All`.
+  - `User.Read.All` is already granted. `AuditLog.Read.All` is **not granted** and needs approval and
+    administrator consent.
+- **Licence:** Microsoft Entra ID P1 or P2. CloudAventa has E5, which includes P2; each customer
+  tenant must be checked.
+- **History:** recorded from 1 December 2023, with no backfill.
+  - Empty when the account never signed in, or last signed in before that date. Shown as *No sign-in
+    data*, never as inactive.
+  - It may lag by up to 24 hours.
+- **Paging:** with `signInActivity` selected, a page holds at most 500 users (999 otherwise).
+  - Whether it can be selected on `/users/delta` is not confirmed: test before relying on it.
+  - Otherwise read sign-in activity in one paged pass a night.
+- **Guest sign-ins:** whether a guest's sign-ins to this tenant populate the property must be
+  verified in the tenant before release.
+- **Mock-ups:** `https://claude.ai/artifact/UxoatJMHgYzwXBoSEyPJDL` (illustrative data).

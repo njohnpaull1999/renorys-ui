@@ -279,6 +279,45 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-23 · Governance Reports: requirements consolidated, clickable mock-ups (no implementation)
+
+**What:**
+- Recorded the product owner's design decisions as Part 7 of `docs/specs/RENSPACE-V1-SPECIFICATION.md`, covering:
+  - one Reports menu with two tabs;
+  - separate report permissions for Service Administrators, enforced by the API;
+  - every agreed field;
+  - Entra-only guests, for reporting only;
+  - last successful sign-in with a configurable 120-day threshold;
+  - a 02:00 UK overnight refresh with controlled manual refresh;
+  - incremental, database-backed reporting with p95 under 500 ms, validated at 15,000 workspaces and assessed to 30,000;
+  - no unnecessary recrawl; last-known data for locked workspaces;
+  - configurable columns, search, filters, sorting, CSV and Excel;
+  - 12 months of daily counts;
+  - dashboards from one pre-computed dataset.
+- Built clickable mock-ups of both tabs on a design canvas (https://claude.ai/artifact/UxoatJMHgYzwXBoSEyPJDL), with:
+  - clickable tiles, donut segments and bars that filter the table;
+  - trend lines with hover;
+  - column chooser, search, filters and sorting;
+  - drill-down panels;
+  - export and refresh states;
+  - a Modern/Classic theme switch.
+
+  The data is illustrative and labelled as such.
+- Charts use the dataviz reference categorical palette (blue, orange, aqua, yellow). The validator passes every hard check; the contrast warning is met with legends that show counts and percentages, and with the table.
+
+**Why:** the product owner asked for consolidated requirements and clickable mock-ups for approval before implementation.
+
+**Rejected:**
+- Implementing now: not approved, and the demonstration release must stay stable.
+- Showing missing sign-in data as inactive: forbidden by the requirement.
+- Offering actions on Entra-only guests: reporting only.
+
+**Follow-ups, each needing approval:**
+- the Phase 1 migration;
+- consent for `AuditLog.Read.All`;
+- in the tenant, checking that guests' sign-ins populate `lastSuccessfulSignInDateTime`;
+- testing `signInActivity` on `/users/delta`.
+
 ### 2026-12-23 · Nominee approval message: display names, not addresses
 
 **What:** `notification_service.person` has a new `name_only` option, which returns "Aisha Rahman" rather than "Aisha Rahman (aisha.rahman@…)". The nominee approval message in `workspace_service._ask_for_decision` uses it for the requester and both owners. The address is still used when the directory records no name.
@@ -9326,6 +9365,22 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-23 · Governance Reports: design decisions, Microsoft requirements, clickable mock-ups
+
+**Prompt:** two instructions.
+1. Proceed with the design decisions (reports menu with two tabs, separate permissions, fields, Entra-only guests, last sign-in with a 120-day threshold, 02:00 refresh, performance, locked workspaces, columns, search, filters, sorting, CSV and Excel, 12-month counts, clickable mock-ups). No enforcement rules, Graph permissions or migrations without approval. Update the specification, development log and documentation backlog.
+2. Add visual dashboards to the mock-ups: donut charts, bar charts, trends, clickable tiles and segments, counts, percentages, legends, refresh time, both themes, one pre-computed dataset, no Graph calls.
+
+**Actions:**
+- **Confirmed Microsoft's requirements for last sign-in** from Microsoft Learn: `AuditLog.Read.All` plus `User.Read.All`, Entra ID P1/P2, data from 1 Dec 2023 with no backfill, up to 24 h lag, 500 per page. The earlier read-only check found `AuditLog.Read.All` not granted. **No consent was requested; no permission changed.**
+- **Mock-ups:** created a Design canvas artifact (private to the owner) with two interactive artboards, `Main.dc.html` (Workspace Governance) and `Guests.dc.html` (Guest User Governance). Illustrative data.
+- **Docs:**
+  - specification Part 7;
+  - `docs/reports/governance-reports-proposal.md` §9 (decisions);
+  - documentation backlog (Governance Reports, planned);
+  - this log.
+- **Not changed:** code, settings, permissions, database, UAT, production.
 
 ### 2026-12-23 · Workspace and Guest User Governance Reports: findings and proposed design (review only)
 
