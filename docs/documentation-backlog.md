@@ -36,7 +36,10 @@ Guides:
   - If `AuditLog.Read.All` isn't granted or there's no Entra ID P1/P2 licence, sign-in figures show as *not available*.
   - Nothing is counted as inactive.
   - The rest of the guest report works.
-- **Where:** specification Part 7 and addendum A; `docs/reports/governance-reports-proposal.md`.
+- **SAG: Guest states.** *Pending invitation*, *No sign-in recorded*, *Sign-in data not available*, *Inactive* and *Active* are shown separately; only *Inactive* means a recorded sign-in older than the threshold.
+- **SAG: Report filters.** The filters above the tiles apply to every tile, chart, trend, the table and filtered exports. The complete export ignores them.
+- **SAG: Refresh off by default.** A Service Administrator turns the scheduled refresh on per tenant.
+- **Where:** specification Part 7 and addenda A and B; `docs/reports/governance-reports-proposal.md`; `docs/reports/governance-reports-migration-safety.md`.
 
 ## 2026-12-23 · Nominated-owner approval message
 

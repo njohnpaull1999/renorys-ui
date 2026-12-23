@@ -294,3 +294,17 @@ See specification Part 7, addendum A, for the full text and the validation table
 - Filtering on `lastSuccessfulSignInDateTime` alone works, so the nightly sign-in read can be incremental.
 - Missing sign-in data comes back as an absent value.
 - An exact timestamp check against a fresh guest sign-in is still to be done in UAT.
+
+## 11. Approval and migration confirmation (23 December 2026)
+
+- The architecture and refresh approach are approved, subject to final visual approval of the
+  mock-ups. Requirements added are in specification Part 7, addendum B.
+- Phase 1 migration (0028) is approved in principle. Safety, rollback, tenant isolation and
+  performance were tested on a throwaway database; results and the decisions still needed are in
+  `governance-reports-migration-safety.md`.
+- Mock-ups updated: the report filters sit above the tiles and drive every tile, chart, trend and the
+  table; guest states (pending invitation, no sign-in recorded, not available, inactive, active) are
+  shown separately.
+- Not done: implementation, migration on UAT, permission requests (`AuditLog.Read.All` deferred),
+  UAT deployment, production.
+

@@ -279,6 +279,23 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-23 · Governance Reports: Phase 1 migration checked; guest states separated; one filter set
+
+**What:**
+- Proposed migration 0028 (four `report_*` tables) written and tested on a throwaway local database. It is not committed as a migration file and not applied anywhere.
+- New `docs/reports/governance-reports-migration-safety.md`: safety, rollback, tenant isolation, performance, refresh robustness and decisions needed.
+- Specification Part 7, addendum B.
+- Mock-ups: report filters above the tiles drive every tile, chart, trend and the table; guest states separated.
+
+**Why:** the user approved the architecture and the migration in principle, subject to evidence. Measuring on a real Postgres schema at 15k and 30k workspaces gives that evidence without touching UAT.
+
+**Rejected:**
+- Applying 0028 alone on a separate migration branch: two heads to manage.
+- Counting pending invitations or "no sign-in recorded" as inactive: forbidden.
+- Per-chart filters: charts could then disagree with the table.
+
+**Follow-up:** the user decides migration order and timing (0026 → 0027 → 0028 after the demonstrations is recommended) and the UAT backup; visual approval of the mock-ups.
+
 ### 2026-12-23 · Governance Reports: refresh design settled by validation; mock-ups refined
 
 **What:**
@@ -9386,6 +9403,30 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-23 · Governance Reports: architecture approved; migration safety confirmed on a throwaway database
+
+**Prompt:**
+- architecture and refresh approved, subject to mock-up visual approval;
+- keep all agreed fields, charts, filters, exports and drill-down;
+- incremental sign-in refresh must handle delays, failures, retries and pagination;
+- separate pending invitations, unavailable data and confirmed inactivity;
+- all charts and statistics from one dataset, following the same filters;
+- Phase 1 migration approved in principle, subject to safety, rollback, isolation and performance;
+- refresh off by default; no `AuditLog.Read.All` yet;
+- preserve the demonstration release; UAT only after migration approval; production untouched.
+
+**Actions:**
+- **Migration test (local only):**
+  - throwaway database `renorys_report_bench` in the local `polaris-bench` container;
+  - alembic 0001–0027 applied, then the proposed 0028 SQL (scratchpad);
+  - upgrade, idempotent rerun, downgrade, re-upgrade;
+  - tenant isolation and one-refresh-per-tenant checks;
+  - query timings at 15k and 30k workspaces.
+  - The database was dropped afterwards. Results are in `docs/reports/governance-reports-migration-safety.md`.
+- **Mock-ups:** both artboards of the Design canvas `UxoatJMHgYzwXBoSEyPJDL` updated (private to the owner).
+- **Docs:** migration-safety report, specification Part 7 addendum B, proposal §11, documentation backlog, this log.
+- **Not changed:** application code, migrations in the repository, UAT database, settings, permissions (no `AuditLog.Read.All` request), UAT deployment, production.
 
 ### 2026-12-23 · Governance Reports: refinements, sign-in validation, mock-ups updated
 

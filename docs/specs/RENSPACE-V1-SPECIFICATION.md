@@ -4175,3 +4175,43 @@ access; no application permission added or changed):**
   available*, and the rest of the refresh runs.
 - **Workspaces:** RENORYS records, plus the daily usage report. Sites locked to *NoAccess* are not
   read, and their last successful refresh time is kept.
+
+### Part 7, addendum B — architecture approved; Phase 1 migration approved in principle (23 December 2026)
+
+**Approved:** the reporting architecture and refresh approach, subject to final visual approval of
+the mock-ups. Phase 1 database migration is approved in principle, subject to confirmation of
+migration safety, rollback compatibility, tenant isolation and performance (see
+`docs/reports/governance-reports-migration-safety.md`).
+
+**Requirements added:**
+
+1. **Nothing previously agreed is dropped.** All Workspace and Guest User Governance Report fields,
+   interactive charts, filters, exports and drill-down are retained.
+2. **Incremental sign-in refresh loses nothing:**
+   - **delayed updates:** each run re-reads 48 hours before the last watermark, and a stored
+     sign-in time only ever moves forward;
+   - **failed refreshes:** the watermark and delta link advance only after a run completes; a failed
+     run is recorded as *partial* and the dashboard keeps showing the last complete data;
+   - **retries:** HTTP 429 and 5xx are retried, honouring `Retry-After`, with backoff;
+   - **pagination:** every `@odata.nextLink` is followed, and the position is saved so a resumed run
+     carries on from the same page;
+   - an expired delta token (HTTP 410) triggers a full identity pass.
+3. **Guest states kept apart:**
+   - *Pending invitation*: not yet accepted, never counted as inactive;
+   - *Sign-in data not available*: no permission or licence, never counted as inactive;
+   - *No sign-in recorded*: accepted, but Entra holds no sign-in (Entra keeps them from December
+     2023), never counted as inactive;
+   - *Inactive*: a recorded last successful sign-in older than the threshold;
+   - *Active*: a recorded sign-in within the threshold.
+   Missing data is never classified as inactivity.
+4. **One dataset, one set of filters.** Every tile, chart, trend, table and filtered export is
+   computed from the same reporting tables, and the report filters (workspace: division and type;
+   guest: source and account) apply to all of them. The complete export ignores filters and says so.
+5. **Refresh is off by default** for every tenant until configuration and testing are complete.
+6. **`AuditLog.Read.All` is not requested or granted.** It will be approved separately after its
+   implications for the shared UAT and production app registration have been reviewed. Until then
+   sign-in figures show as *not available*.
+7. **The demonstration release and all operational functionality are preserved.**
+8. **Deployment:** reporting changes go to CloudAventa UAT only, and only after the migration is
+   approved. Production remains untouched.
+
