@@ -176,6 +176,62 @@ test.describe.serial('Governance Reports: Workspace Governance', () => {
     })
   }
 
+  for (const theme of ['modern', 'classic'] as const) {
+    test(`a background report update keeps the page, filters, sorting, drill-down and scroll (${theme})`, async ({ page }) => {
+      // The instant update is simulated through the status read (rowsUpdatedAt moves); the page's handling is real.
+      let bumped: string | null = null
+      let rowReads = 0
+      await page.clock.install()
+      await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
+      await page.route('**/api/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), ...as(GOV) } }))
+      await page.route(/\/api\/v1\/reports\/workspaces\/rows/, async (r) => {
+        rowReads += 1
+        return r.continue({ headers: { ...r.request().headers(), ...as(GOV) } })
+      })
+      await page.route(/\/api\/v1\/reports\/status(\?|$)/, async (r) => {
+        const real = await (await r.fetch({ headers: { ...r.request().headers(), ...as(GOV) } })).json()
+        return r.fulfill({ json: bumped ? { ...real, rowsUpdatedAt: { any: bumped, workspaces: bumped, guests: null } } : real })
+      })
+      await page.goto('/?view=governance-reports')
+      await expect(page.getByTestId('report-table')).toBeVisible()
+
+      // Set a filter, a drill-down and a sort, then scroll down to the table.
+      await page.getByRole('combobox', { name: 'Division' }).selectOption({ label: 'Global Advisory' })
+      await page.getByRole('region', { name: 'Unique permissions scan results' }).getByRole('button', { name: /Not scanned/ }).click()
+      await expect(page.getByTestId('report-drill')).toContainText('Not scanned')
+      await page.getByTestId('report-table').getByRole('button', { name: /^Workspace/ }).click()
+      const sorted = page.locator('th[aria-sort]')
+      await expect(sorted).toHaveCount(1)
+      const sortBefore = `${await sorted.textContent()}|${await sorted.getAttribute('aria-sort')}`
+      await page.getByTestId('report-table').scrollIntoViewIfNeeded()
+      await page.mouse.wheel(0, 400)
+      const url = page.url()
+      const scrollBefore = await page.evaluate(() => {
+        const main = document.querySelector('main')
+        return (main?.scrollTop ?? 0) + window.scrollY
+      })
+      const readsBefore = rowReads
+
+      // An instant update elsewhere: the next 30-second check sees it and reloads the rows in place.
+      bumped = new Date(Date.now() + 60_000).toISOString()
+      await page.clock.fastForward(31_000)
+      await expect.poll(() => rowReads, { timeout: 15_000 }).toBeGreaterThan(readsBefore)
+      await expect(page.getByTestId('report-table')).toBeVisible()
+
+      expect(page.url()).toBe(url)
+      await expect(page.getByTestId('governance-reports-page')).toBeVisible()
+      await expect(page.getByRole('combobox', { name: 'Division' })).toHaveValue('Global Advisory')
+      await expect(page.getByTestId('report-drill')).toContainText('Not scanned')
+      expect(`${await sorted.textContent()}|${await sorted.getAttribute('aria-sort')}`).toBe(sortBefore)
+      const scrollAfter = await page.evaluate(() => {
+        const main = document.querySelector('main')
+        return (main?.scrollTop ?? 0) + window.scrollY
+      })
+      expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThan(5)
+      await page.screenshot({ path: `${SHOTS}/${theme}-7-after-background-update.png` })
+    })
+  }
+
   test('guest report: CSV export', async ({ page }) => {
     await openAs(page, GOV, 'modern', 'governance-reports')
     await page.getByTestId('report-tab-guests').click()

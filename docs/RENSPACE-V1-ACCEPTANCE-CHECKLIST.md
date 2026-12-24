@@ -584,6 +584,8 @@ Approved change E. Signed-in UAT validation is still required.
 | 34.6 | Storage, files and activity don't change on an instant update; they change only after Refresh now or the schedule. | ✅ unit tests | ⏳ |
 | 34.7 | If the report write fails, the change itself (lock, owner change, guest action) still succeeds. | ✅ unit test (report store failing) | ⏳ |
 | 34.8 | Refresh now and the schedule behave as before and reconcile everything. | ✅ e2e both themes | ⏳ |
+| 34.9 | Start Refresh now and, while it runs, lock a workspace or change a sponsor. After the refresh finishes, the report still shows the lock or the new sponsor. | ✅ unit tests (refresh racing an instant update; a workspace added during a refresh; the guest sweep). Each fails without the fix. PostgreSQL parity passes. | ⏳ |
+| 34.10 | While Reports is open with a division filter, a chart drill-down, a sort and the page scrolled down, a background update reloads the rows. The address, filter, drill-down, sort and scroll position don't change. | ✅ both themes (`governance-reports.spec.ts`) | ⏳ |
 
 ## What this acceptance does not cover
 

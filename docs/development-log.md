@@ -279,6 +279,25 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · A full refresh can no longer replace or remove a newer instant report update (UAT)
+
+**What:** the report tables already record when each row was written (`row_refreshed_at`). A full refresh stamps its rows with the time it started reading; an instant update stamps the time it read. Writes now compare the two, so the row from later data wins:
+- `upsert_workspaces` and `upsert_guests` (PostgreSQL and in-memory): a stored row is replaced only if the incoming row is not older. In PostgreSQL this is one extra condition on the existing `on conflict … where`, so there is no extra query.
+- `remove_workspaces_except(…, before=)`: a refresh no longer deletes a row written after it read its workspace list (for example a workspace provisioned during the refresh).
+- `mark_guests_removed(…, before=)`: the full guest read's "not seen in Entra" sweep no longer marks a guest whose row RENORYS added after the read began. Entra's own deletions (`page.removed`) still apply at once.
+- `report_refresh_service` passes the refresh start time to both removals.
+
+**Why:** a lock, owner, sponsor or renewal change saved while a refresh was running could be overwritten by the refresh's older row until the next change or refresh. A workspace provisioned during a refresh could disappear from the report.
+
+**Trade-off (agreed in the proposal):** when a refresh's row for a workspace is skipped, that refresh's Microsoft 365 figures for that one workspace (storage, activity) wait for the next refresh. The governance data shown is the newer one.
+
+**Rejected:**
+- Comparing record versions: a row combines several records (workspace, validity, lock, renewal), so several versions would need tracking per row.
+- Locking report rows during a refresh: it would block instant updates or the refresh.
+- Re-reading each row before writing: doubles the refresh's queries.
+
+**Migrations:** none (existing column). **Unchanged:** Graph calls and permissions, enforcement, the page.
+
 ### 2026-12-24 · Phase 2: instant report rows after RENORYS changes; report and Microsoft 365 times shown apart (UAT)
 
 **What (approved E):**
@@ -9719,6 +9738,27 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-24 · Race between a full refresh and instant updates fixed (UAT only)
+
+**Prompt:** stop an older full-refresh result from overwriting a newer instant update; keep it lightweight; confirm background updates don't affect navigation, filters, sorting or performance; test and deploy to UAT only; no further enhancements; Production untouched.
+
+**Actions:**
+- Code as under Decisions (the refresh race entry): `app/store/reports.py` and `app/services/report_refresh_service.py`.
+- Tests:
+  - 4 new in `tests/test_report_rows.py`. The three race tests fail with the fix disabled and pass with it. A test wrapper first recursed, and the guest test first ran its stand-in twice; both fixed so the tests show the race.
+  - A guard section added to `tests/test_reports_pg.py`; passes against the local `polaris-bench` PostgreSQL.
+  - Back-end suite: 1,754 passed, 38 skipped.
+  - New e2e test (both themes): a background update keeps the address, filter, drill-down, sort and scroll.
+  - `governance-reports.spec.ts` and `deep-link-background.spec.ts`: 14 passed. The first run, straight after restarting the local API, had one failure, and 4 tests after it in the same group didn't run. Its details were overwritten by the rerun, so the failing test is not known. The rerun passed in full.
+  - `tsc` clean.
+- Benchmark at 15k and 30k (throw-away tenant on `polaris-bench`, deleted afterwards):
+  - instant workspace row: 105–126 ms median;
+  - instant guest row: about 107 ms;
+  - workspace dashboard: 224–229 ms median (one earlier run read 295 ms at 30k; a rerun gave 229 ms; the query is unchanged).
+- Restarted my local API twice, on the e2e database.
+- Not done: the change to keep each report tab's filters when switching tabs (not approved).
+- Docs: checklist 34.9–34.10; this log.
 
 ### 2026-12-24 · Race between a full refresh and instant updates; 30-second check behaviour (investigation, no change)
 
