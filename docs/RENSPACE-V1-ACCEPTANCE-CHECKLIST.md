@@ -540,6 +540,21 @@ Repeat each row in the Modern and Classic themes.
 On UAT the `CloudAventa` account is also the provider's break-glass account (`GOVERNANCE_ADMINS`), so it
 keeps every service as well. Test 31.10 with a Service Administrator who isn't on that list.
 
+## 32. Unexpected return to My Tasks › Approvals; linked-request highlight (24 December)
+
+Defect: during signed-in UAT the page jumped to `/?view=approvals&item=…` (an approval link opened days before), and a completed approval kept a double blue outline. Signed-in UAT validation is still required. Local browser tests are listed separately.
+
+| # | Check | Local result | Signed-in UAT |
+|---|---|---|---|
+| 32.1 | Open an approval from its email link: that request is shown, focused and marked by a brief tint and a thin brand accent that fades within about 6 seconds. No ring or outline stays. | ✅ both themes (`deep-link-background.spec.ts`) | ⏳ |
+| 32.2 | Move to another page from the menu: the address bar drops `view=approvals&item=…`. | ✅ both themes | ⏳ |
+| 32.3 | Stay on another page (for example Reports › Guest User Governance with a filter, or My Workspaces with a search) while someone else approves or submits: the bell and My Tasks counter update; the page, tab, filter, search and sorting stay as they were. | ✅ both themes, two browser sessions (My Workspaces search) | ⏳ |
+| 32.4 | Reload the page after moving on: it does not return to the approval. | ✅ both themes | ⏳ |
+| 32.5 | Click a notification in the bell: its request opens and is marked as in 32.1. | ✅ both themes | ⏳ |
+| 32.6 | When the sign-in needs renewing (normally once a day), a small *Your sign-in needs renewing* prompt appears at the bottom, and the page doesn't move. *Renew sign-in* opens a Microsoft sign-in window and the page stays as it was. A full-page sign-in is used only if the browser blocks the window. | Not testable locally (no Entra sign-in in the local build) | ⏳ Leave a UAT tab open overnight, or remove the `refreshtoken` and `accesstoken` entries for the UAT app from the browser's Local Storage, then wait a minute. The prompt may not appear if the browser can renew silently; either way the page must not move. |
+| 32.7 | Keyboard: after opening a link, Tab continues from the marked request; a keyboard arrival shows a brand-coloured focus outline. | ✅ focus checked | ⏳ |
+| 32.8 | Existing links (guest renewal, workspace, Find & Request Access, sponsor approvals, *no longer waiting* message) behave as before. | ✅ 31 tests in 5 related specs | ⏳ |
+
 ## What this acceptance does not cover
 
 - **Guest invitation email delivery (external dependency, 23 December).** RENORYS invites the guest and

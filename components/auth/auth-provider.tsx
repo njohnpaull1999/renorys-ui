@@ -11,21 +11,28 @@ import { MsalProvider } from '@azure/msal-react'
 
 import { apiScope, apiTokenRequest, isAuthConfigured, msalConfig } from '@/lib/auth/msal-config'
 import { setActingUser, setTokenProvider } from '@/lib/api/client'
+import { setSessionRenewalNeeded } from '@/lib/auth/session-renewal'
+import { SessionRenewalPrompt } from '@/components/auth/session-renewal-prompt'
 
 /**
  * An access token for the RENORYS API: from MSAL's cache when it can, renewed
- * silently when it can't, and a sign-in redirect only when Entra insists.
+ * silently when it can't. When Entra insists on an interaction, no token: the
+ * session is marked as needing renewal and the person is asked
+ * (`SessionRenewalPrompt`). This runs for background reads too (the bell's
+ * poll, counters), so it must never leave the page by itself: a redirect here
+ * reloaded the app at the address the session started on, which could be an
+ * old approval link.
  */
 async function apiToken(instance: PublicClientApplication): Promise<string | null> {
   await instance.initialize()
   const account = instance.getActiveAccount() ?? instance.getAllAccounts()[0]
   if (!account) return null
   try {
-    return (await instance.acquireTokenSilent({ ...apiTokenRequest, account })).accessToken
+    const token = (await instance.acquireTokenSilent({ ...apiTokenRequest, account })).accessToken
+    setSessionRenewalNeeded(false)
+    return token
   } catch (error) {
-    if (error instanceof InteractionRequiredAuthError) {
-      await instance.acquireTokenRedirect({ ...apiTokenRequest, account })
-    }
+    if (error instanceof InteractionRequiredAuthError) setSessionRenewalNeeded(true)
     return null
   }
 }
@@ -101,5 +108,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return <>{children}</>
   }
 
-  return <MsalProvider instance={instance}>{children}</MsalProvider>
+  return (
+    <MsalProvider instance={instance}>
+      {children}
+      <SessionRenewalPrompt instance={instance} />
+    </MsalProvider>
+  )
 }

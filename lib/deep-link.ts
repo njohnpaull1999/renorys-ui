@@ -30,9 +30,24 @@ export function deepLink(): DeepLink {
     }
     window.addEventListener(NAVIGATE_EVENT, () => {
       current = { view: null, item: null }
+      forgetAddress()
     })
   }
   return current
+}
+
+/**
+ * Takes the link out of the address bar once the person has moved on. Pages change in memory, so
+ * without this the address keeps naming the linked request. Any later page load at that address would
+ * open it again: a sign-in renewal returning, a refresh, or a restored tab. Only `view` and `item` are
+ * removed; history gains no entry.
+ */
+function forgetAddress(): void {
+  const url = new URL(window.location.href)
+  if (!url.searchParams.has('view') && !url.searchParams.has('item')) return
+  url.searchParams.delete('view')
+  url.searchParams.delete('item')
+  window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
 }
 
 /** The linked item, when the address opened one of these pages. */

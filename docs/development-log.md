@@ -279,6 +279,39 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · Background sign-in renewal no longer reloads the app at an old approval link; linked-request highlight replaced
+
+**What:**
+- `components/auth/auth-provider.tsx`: when a token can't be renewed silently, the API token provider no longer calls `acquireTokenRedirect`. It marks the session as needing renewal (`lib/auth/session-renewal.ts`) and returns no token.
+- New `components/auth/session-renewal-prompt.tsx`: *Your sign-in needs renewing. This page stays as it is.* with **Renew sign-in**. This uses a popup, and a redirect only if the browser blocks the popup. After renewal, counters and lists read again.
+- `lib/deep-link.ts`: on the first navigation, `view` and `item` are removed from the address (`history.replaceState`, no history entry). Any later page load then can't reopen the linked request.
+- `hooks/use-show-item.ts` and `app/globals.css`: the permanent `ring-2 ring-primary ring-offset-2` (the "double blue outline") is replaced. The visible surface (request card, article or table row cells) now gets a brief 8% brand tint and a 3 px brand accent, faded back to its own colours in about 6 s. Focus still moves to the request (brand focus outline for keyboard arrivals only). Reduced motion: held, then removed without a fade.
+- New `e2e/tests/deep-link-background.spec.ts` (both themes, two browser sessions).
+
+**Root cause:**
+1. Pages change in memory, so the address bar keeps the link a session started on, here `/?view=approvals&item=req-8a232b6ffc4c`.
+2. Every API call, background polls included (the bell polls every 60 s and on window focus), asked MSAL for a token. When Entra required an interaction, `apiToken` started `acquireTokenRedirect`. Entra signed the user straight back in, and MSAL (`navigateToLoginRequestUrl` default) returned to the address the redirect started from: the old approval link.
+   - This happens when the browser refresh token expires (24 hours for single-page apps) and the hidden-frame renewal is blocked by third-party-cookie rules.
+3. The page load read that link again: My Tasks › Approvals, the request focused and outlined.
+
+UAT evidence (request log):
+- 13:30:38: `/reports/guests/dashboard` and `/reports/status` arrived **without a token** (401). That only happens on this path.
+- About 40 s later: a fresh page load (notifications ×3, entitlements).
+- The same 401-then-reload pattern appears on 21, 23 and 24 December on other pages (`/me/entitlements`, `/notifications`, `/me/counters`), matching "outside the Reports page too".
+
+**The outline is the same defect:** `useShowItem` added the ring classes and never removed them. Each unintended reload re-applied the old link, so the request (Project Blackstone Ridge EXT, decided by then and listed under Completed approvals) was outlined again.
+
+**Rejected:**
+- Disabling or slowing the bell poll or focus refresh: the request ruled it out, and counters would go stale.
+- Keeping the redirect and pointing `redirectStartPage` at the current page: it would still reload the page without the person asking, losing tab, filters, search and sorting.
+- `navigateToLoginRequestUrl: false`: the page would still reload (to Home), and the email links' first sign-in needs that return.
+- Writing the current page into the address on every navigation: wider change; not needed once nothing reloads by itself.
+- A permanent highlight in a lighter colour: asked to be temporary.
+
+**Follow-ups:**
+- Signed-in UAT check 32.6 (renewal prompt) can only be done with Entra; the local build has no Entra sign-in.
+- Production has the same code path; fixing it there needs approval.
+
 ### 2026-12-24 · Role-based access correction: AI & Platform for Service Administrators only; Access Governance by Workspaces Administrator scope (UAT)
 
 **What** (commit `3b0fbb2`, local only):
@@ -9608,6 +9641,26 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-24 · Unexpected return to My Tasks › Approvals and the lasting request outline (UAT only)
+
+**Prompts:**
+1. The Guest report page jumped to `/?view=approvals&item=req-8a232b6ffc4c`, repeatedly over several days. Find the root cause across polling, counters, sign-in renewal, focus events, retained links and navigation state; fix without disabling background refresh; add regression tests (both themes, several sessions); UAT only.
+2. Why the completed Project Blackstone Ridge EXT approval keeps a double blue outline; whether it is related; replace it with a subtle temporary highlight in the brand colour; keep keyboard access; both themes.
+
+**Actions:**
+- Read the code paths: `lib/deep-link.ts`, both shells' navigation, `notification-bell.tsx` (60 s poll plus focus), `work-changed.ts`, `auth-provider.tsx`, `msal-config.ts`, `use-show-item.ts`.
+- Queried UAT API logs in Log Analytics (read only), 5 days of 401s and the minutes around 13:30 today. Recorded counts and routes only.
+- Code and test as under Decisions.
+- Local tests (local API on the `renorys_e2e` database, `polaris-bench` container):
+  - new spec: 2 passed;
+  - against the old code it fails twice, at the ring check and at the address check (the address still held the approval link after navigating);
+  - related specs (`notification-links`, `find-access`, `my-requests`, `approval-rules`, `guest-lifecycle` and the new one): 31 passed;
+  - `tsc` clean; design check: no findings in the changed files (28 existing elsewhere).
+- Stopped my local API on the UAT copy (task `bwlxy6h9d`) and started it on the e2e database.
+- Docs: acceptance checklist section 32; this log.
+- Commit and UAT deployment: see the next entry.
+- Not changed: Production; Entra app registration and its permissions; UAT settings; poll intervals.
 
 ### 2026-12-24 · Guest User Governance deployed to UAT; role-based access correction (UAT only)
 

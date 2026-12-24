@@ -336,3 +336,45 @@
 :root[data-ui='classic'] body {
   font-family: 'Geist', var(--font-geist-sans), 'Geist Fallback', ui-sans-serif, system-ui, sans-serif;
 }
+
+/*
+ * The request a link opened (`data-linked`, set by `useShowItem`): a soft background and a thin accent
+ * in the brand colour, held briefly and then faded back to the element's own colours, so it reads as
+ * "this one" without staying marked. Only a deliberate link sets it (an email, a notification); a
+ * background refresh never does. It is drawn on the visible surface: a request card (the last child of
+ * a linked entry), a request article, or a table row's cells. The keyframes have no end state: the
+ * animation returns to each element's own background and shadow.
+ */
+@keyframes renorys-linked {
+  0%, 70% {
+    background-color: color-mix(in oklab, var(--brand) 8%, var(--card));
+    box-shadow: inset 3px 0 0 var(--brand);
+  }
+}
+@keyframes renorys-linked-cell {
+  0%, 70% { background-color: color-mix(in oklab, var(--brand) 8%, var(--card)); }
+}
+div[data-linked='true'] > :last-child,
+article[data-linked='true'],
+tr[data-linked='true'] > td:first-child {
+  animation: renorys-linked 6s ease-out;
+}
+tr[data-linked='true'] > td:not(:first-child) {
+  animation: renorys-linked-cell 6s ease-out;
+}
+/* Focus moves to the request so keyboard and screen-reader users land on it; a pointer arrival needs no ring. */
+[data-linked='true']:focus:not(:focus-visible) {
+  outline: none;
+}
+[data-linked='true']:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: var(--radius-md, 0.375rem);
+}
+@media (prefers-reduced-motion: reduce) {
+  div[data-linked='true'] > :last-child,
+  article[data-linked='true'],
+  tr[data-linked='true'] > td {
+    animation-timing-function: step-end;
+  }
+}
