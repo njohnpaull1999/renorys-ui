@@ -606,7 +606,7 @@ export function WorkspaceReport({ columns, refreshedAt }: { columns: ReportColum
   )
 }
 
-function ChartCard({ title, foot, children }: { title: string; foot?: string; children: React.ReactNode }) {
+export function ChartCard({ title, foot, children }: { title: string; foot?: string; children: React.ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
       <h2 className="text-sm font-semibold">{title}</h2>

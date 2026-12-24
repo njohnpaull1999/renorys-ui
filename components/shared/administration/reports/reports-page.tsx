@@ -25,10 +25,11 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { ActionError, GovernancePage, LoadingRows, errorText, formatWhen } from '@/components/shared/governance/kit-page'
+import { GuestReport } from '@/components/shared/administration/reports/guest-report'
 import { WorkspaceReport } from '@/components/shared/administration/reports/workspace-report'
 
 /** Guest User Governance is switched on here once its dashboard is complete and tested (Phase 4). */
-const GUEST_REPORT_READY = false
+const GUEST_REPORT_READY = true
 
 type Tab = 'workspaces' | 'guests'
 
@@ -166,6 +167,14 @@ export function GovernanceReportsPage() {
             </p>
           )}
           {tab === 'workspaces' && <WorkspaceReport columns={status.workspaceColumns} refreshedAt={last?.finishedAt ?? null} />}
+          {tab === 'guests' && (
+            <GuestReport
+              columns={status.guestColumns}
+              refreshedAt={last?.finishedAt ?? null}
+              defaultThreshold={status.settings.threshold}
+              thresholds={status.settings.thresholds}
+            />
+          )}
           <ScheduleDialog
             open={schedule}
             settings={status.settings}

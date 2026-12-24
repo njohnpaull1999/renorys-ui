@@ -213,6 +213,17 @@ export function Trend({
     .filter(({ d }, k, all) => k === 0 || d.slice(0, 7) !== all[k - 1].d.slice(0, 7))
   const byDay = series.map((s) => new Map(s.points.map((p) => [p.day, p.value])))
   const show = (v: number) => (unit === '%' ? `${v.toFixed(1)}%` : fmt(Math.round(v)))
+  // Line-end labels: at each line's last value, pushed apart so equal or close values never overlap.
+  const ends = series
+    .map((s, k) => {
+      const last = [...days].reverse().find((d) => byDay[k].has(d))
+      return last ? { k, v: byDay[k].get(last)!, y: y(byDay[k].get(last)!) + 3 } : null
+    })
+    .filter((e): e is { k: number; v: number; y: number } => e !== null)
+    .sort((p, q) => p.y - q.y)
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 11)
+  const overflow = ends.length ? ends[ends.length - 1].y - (H - B + 3) : 0
+  if (overflow > 0) for (const e of ends) e.y -= overflow
   return (
     <div className="relative">
       <svg
@@ -244,7 +255,7 @@ export function Trend({
         ))}
         {series.map((s, k) => {
           const pts = days.map((d, i) => (byDay[k].has(d) ? `${x(i)},${y(byDay[k].get(d)!)}` : null)).filter(Boolean)
-          const last = [...days].reverse().find((d) => byDay[k].has(d))
+          const end = ends.find((e) => e.k === k)
           return (
             <g key={s.key}>
               {pts.length > 1 ? (
@@ -252,9 +263,9 @@ export function Trend({
               ) : (
                 pts.map((p) => <circle key={p} cx={p!.split(',')[0]} cy={p!.split(',')[1]} r="4" fill={s.color} />)
               )}
-              {last && (
-                <text x={W - R + 6} y={y(byDay[k].get(last)!) + 3} className="fill-foreground text-[9px]">
-                  {`${s.label.length > 12 ? `${s.label.slice(0, 11)}…` : s.label} ${show(byDay[k].get(last)!)}`}
+              {end && (
+                <text x={W - R + 6} y={end.y} className="fill-foreground text-[9px]">
+                  {`${s.label.length > 12 ? `${s.label.slice(0, 11)}…` : s.label} ${show(end.v)}`}
                 </text>
               )}
             </g>

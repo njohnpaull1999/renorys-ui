@@ -181,3 +181,94 @@ export function refreshRefusal(e: unknown): string | null {
   const d = e.body as { detail?: { message?: string } } | undefined
   return d?.detail?.message ?? e.message
 }
+
+// ============================================================================ Guest User Governance
+
+export type GuestActivity = 'b0' | 'b1' | 'b2' | 'inactive' | 'pending' | 'none_recorded' | 'not_available'
+export type GuestRenewal = 'ok' | 'due30' | 'overdue' | 'pending' | 'na'
+export type SponsorState = 'valid' | 'one_invalid' | 'none' | 'na'
+
+export interface GuestDashboard {
+  total: number
+  governed: number
+  entra: number
+  disabled: number
+  activity: Record<GuestActivity, number>
+  withSignInData: number
+  renewal: Record<Exclude<GuestRenewal, 'na'>, number>
+  sponsors: Record<Exclude<SponsorState, 'na'>, number>
+  /** False until any sign-in data exists (AuditLog.Read.All not granted): nothing is counted as inactive. */
+  signInAvailable: boolean
+  threshold: number
+}
+
+export interface GuestRow {
+  id: string
+  displayName: string | null
+  mail: string | null
+  upn: string | null
+  domain: string | null
+  company: string | null
+  createdAt: string | null
+  accountEnabled: boolean | null
+  /** Disabled is reported on its own, whatever the sign-in activity says. */
+  disabled: boolean
+  invitation: string | null
+  source: 'renorys' | 'entra'
+  sourceLabel: string
+  primarySponsor: string | null
+  secondarySponsor: string | null
+  sponsorStatus: SponsorState | null
+  sponsorLabel: string
+  entraSponsors: string[]
+  renewal: GuestRenewal
+  renewalLabel: string
+  renewalDue: string | null
+  knownWorkspaces: number
+  /** The last successful sign-in only; never the account creation date. */
+  lastSignIn: string | null
+  signInData: 'present' | 'none_recorded' | 'not_available'
+  signInCheckedAt: string | null
+  activity: GuestActivity
+  activityLabel: string
+  rowRefreshedAt: string | null
+  workspaces?: { id: string; name: string | null; type: string | null; classification: string | null }[]
+}
+
+export interface GuestFilters {
+  source?: 'renorys' | 'entra'
+  account?: 'enabled' | 'disabled'
+  threshold?: number
+  /** "kind:value": act, source, renew or tile. */
+  drill?: string
+  q?: string
+}
+
+export type GuestSort = 'name' | 'signin' | 'renewal' | 'source'
+
+const guestBase = (f: GuestFilters) => ({ source: f.source, account: f.account })
+
+export const getGuestDashboard = (f: GuestFilters, signal?: AbortSignal) =>
+  request<GuestDashboard>(base(`/guests/dashboard${qs({ ...guestBase(f), threshold: f.threshold })}`), { signal })
+export const getGuestRows = (
+  f: GuestFilters & { sort: GuestSort; desc: boolean; offset: number; limit: number },
+  signal?: AbortSignal,
+) => request<RowsPage<GuestRow> & { threshold: number }>(base(`/guests/rows${qs({ ...f })}`), { signal })
+export const getGuestTrends = (f: GuestFilters, signal?: AbortSignal) =>
+  request<Trends>(base(`/guests/trends${qs(guestBase(f))}`), { signal })
+export const getGuestReportRow = (id: string, threshold?: number, signal?: AbortSignal) =>
+  request<GuestRow>(base(`/guests/${encodeURIComponent(id)}${qs({ threshold })}`), { signal })
+
+export async function downloadGuestReport(
+  format: 'csv' | 'xlsx',
+  scope: 'filtered' | 'all',
+  f: GuestFilters & { sort?: GuestSort },
+  columns: string[],
+): Promise<string> {
+  const { downloadFile } = await import('@/lib/api/client')
+  const params =
+    scope === 'all'
+      ? { format, scope, threshold: f.threshold, columns: columns.join(',') }
+      : { format, scope, ...f, columns: columns.join(',') }
+  return downloadFile(base(`/guests/export${qs(params)}`))
+}
