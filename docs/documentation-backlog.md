@@ -38,6 +38,13 @@ Guides:
   - The rest of the guest report works.
 - **SAG: Guest states.** *Pending invitation*, *No sign-in recorded*, *Sign-in data not available*, *Inactive* and *Active* are shown separately; only *Inactive* means a recorded sign-in older than the threshold.
 - **SAG: Report filters.** The filters above the tiles apply to every tile, chart, trend, the table and filtered exports. The complete export ignores them.
+- **SAG: Unique Permissions detail storage (after migration 0027).**
+  - Each scan keeps only the latest complete detail per workspace: at most 500 items by default, about 1.1 KB each.
+  - Scans run only when an administrator starts one.
+  - Deleting a workspace doesn't yet remove its scan detail.
+- **Operations: UAT migration backup and rollback.**
+  - Back up with `pg_dump` of `renorys_uat` only, never a Neon branch: a branch includes Production.
+  - Roll back with `alembic downgrade 0025`, or restore the dump into `renorys_uat`.
 - **SAG: Refresh off by default.** A Service Administrator turns the scheduled refresh on per tenant.
 - **Where:** specification Part 7 and addenda A and B; `docs/reports/governance-reports-proposal.md`; `docs/reports/governance-reports-migration-safety.md`.
 

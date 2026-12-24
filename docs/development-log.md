@@ -279,6 +279,27 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · Migration sequence 0026 → 0028 validated on a UAT copy; backup by dump, not Neon branch
+
+**What:**
+- The full sequence (0026, 0027 and the draft 0028) was validated against an isolated restore of the current UAT database: upgrade, idempotent rerun, downgrade to an identical 0025 schema, re-upgrade.
+- Scan-detail growth was measured with the application's own repository.
+- Mock-up tables changed from `<table>` to ARIA `div` tables.
+
+**Why:**
+- A Neon branch or point-in-time restore is branch-wide. It would include Production's `neondb`, so a `pg_dump` of `renorys_uat` is the only backup that cannot touch Production.
+- The mock-ups' table rows sit in `<sc-for>` and `<sc-if>`. A browser's HTML parser moves those out of `<tbody>` and `<tr>`, so the rows rendered empty when the boards were opened locally.
+
+**Rejected:**
+- A Neon branch as the backup.
+- A separate migration branch for 0028 (two heads).
+- Validating on synthetic data only: the user asked for the current UAT data.
+
+**Follow-ups:**
+- Final approval to apply, after the demonstrations.
+- A fresh dump immediately before applying.
+- Later: remove scan rows when a workspace is deleted (pre-existing behaviour).
+
 ### 2026-12-23 · Governance Reports: Phase 1 migration checked; guest states separated; one filter set
 
 **What:**
@@ -9403,6 +9424,31 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-24 · Migrations 0026–0028: details, growth, backup and validation on a UAT copy; mock-up screenshots
+
+**Prompt:**
+- Explain what 0026 and 0027 introduce, why they were deferred and their impact.
+- Explain scan-detail storage, refresh, retention and growth at 15k–30k workspaces.
+- Confirm the backup and recovery don't affect Production.
+- Validate the sequence on an isolated copy of UAT.
+- Keep refresh disabled and `AuditLog.Read.All` deferred. Don't apply the migrations.
+- Follow-up: screenshots of both dashboards, including the drill-down panels.
+
+**Actions:**
+- **Read UAT only:** the `database-url` secret of `ca-renorys-uat-api` (not printed; checked to contain `/renorys_uat`). No Production setting read.
+- **UAT backup (read-only):** `pg_dump -Fc` of `renorys_uat` with a `postgres:18` container. Saved to `C:\Users\renjp\RENORYS-UAT-backups\uat-20261223\` (outside Git): `renorys_uat-20261223-pre-0026-0028.dump`, `alembic.txt` (`0025`) and `pre-row-estimates.txt`.
+- **Isolated copy:**
+  - New local container `renorys-uatcopy` (`postgres:18`, port 5434), database `renorys_uat_copy` restored from the dump.
+  - Ran 0026 → 0027 → 0028 and back, using a scratch Alembic tree with the draft 0028.
+  - The first two attempts failed before validating anything: the draft 0028 ran as one multi-statement string, which asyncpg rejects, and the script had a path bug. Fixed by splitting the statements; the copy was re-restored before each rerun.
+  - App Postgres tests: 27 of 28 passed. The one failure was environmental (UAT role data → 403); the same test passes against its usual test store.
+  - Growth probe on a temporary tenant, removed afterwards.
+- **Mock-ups:**
+  - Tables converted to ARIA `div` tables in both boards. Design canvas `UxoatJMHgYzwXBoSEyPJDL` updated (private to the owner).
+  - 19 screenshots rendered locally with Playwright and the canvas runtime, saved to `docs/reports/governance-reports-mockups/`.
+- **Docs:** `governance-reports-migration-safety.md` §10–13 and the backup decision, documentation backlog, this log.
+- **Not changed:** the UAT database (still `0025`), UAT deployment, settings, permissions (no `AuditLog.Read.All`), Production, application code.
 
 ### 2026-12-23 · Governance Reports: architecture approved; migration safety confirmed on a throwaway database
 

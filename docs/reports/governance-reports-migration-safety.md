@@ -142,7 +142,72 @@ chart, trend and the table together. No chart has a separate source, and none ca
    - **Recommended:** apply 0026 → 0027 → 0028 together on UAT **after the demonstrations**. All three are additive with a tested downgrade.
    - **Alternative:** a separate migration branch for 0028 alone. Possible, but it leaves two heads to manage, so it's not recommended.
 2. **Timing:** after the customer demonstrations, so the demonstration release is untouched.
-3. **Backup:** take a Neon branch or snapshot of the UAT database before upgrading.
+3. **Backup:** a `pg_dump` of `renorys_uat` only, taken immediately before upgrading (see §12; a Neon branch is not recommended because it includes Production).
+
+## 10. Migrations 0026 and 0027 (added 24 December 2026)
+
+Both are committed in `services/api/alembic/versions/` and have never been applied to UAT or Production.
+
+| | 0026 `workspace_owner_lookup` | 0027 `permission_scan_scopes` |
+|---|---|---|
+| Adds | One index: `workspace_owners (lower(upn), workspace_id)`. | One table, `permission_scan_scopes`, with two indexes (path prefix and depth order). |
+| Why | Guest Access and the other "workspaces I own" lists look up one person's workspaces. Without the index that reads every owner row. | Unique Permissions detail as searchable, pageable rows, so large workspaces can be browsed one level at a time on the server (Part 6, addendum C). |
+| Why deferred | UAT deployments are image-only and never run migrations. Each migration was held for separate approval, and neither is needed for the code to work. | The same, plus decision N9 (raising the detail cap). Without the table, the app keeps the whole scan in one record, as before. |
+| Effect on existing functionality | None. Same queries, only faster. `create index` briefly blocks writes to `workspace_owners`: milliseconds at UAT size. | Existing scans are unchanged until rescanned. From the next complete scan, detail rows are written and the scan record keeps a 500-item preview plus every item that grants a guest, so Guest Access still sees all guests. |
+| Rollback | Drops the index. | Drops the table. Records keep their previews, and a rescan restores the full detail. |
+| Images | Images built before and after run at either revision. | Images built before and after run at either revision: the app checks whether the table exists. |
+
+## 11. Unique Permissions scan detail: storage, refresh, retention and growth
+
+- **Stored:** one row per item with unique permissions (library, folder or file). Each row holds the library, path, depth, kind, change counts, principal kinds, search text and the item as JSON.
+- **Refreshed:** scans run on demand, when an administrator starts one for a workspace. No timer runs them. A complete scan replaces that workspace's rows: delete and insert, in one transaction. A running or failed scan leaves the previous detail in place.
+- **Retained:** only the latest complete scan per workspace. There is no history and no accumulation; this was measured: rescanning 40 workspaces left the row count unchanged.
+- **Gap (pre-existing):** rows are not removed when a workspace is deleted. `permission_scans` already behaves the same way. Proposed as a later clean-up; not part of this migration.
+- **Cap:** `PERMISSION_SCAN_MAX_DETAILED` is 500 by default, so a workspace stores at most 500 rows. Raising it (up to 50,000) is decision N9, and is not proposed now.
+
+**Measured size:** 1.10–1.16 KB per row, including indexes. This was measured on the UAT copy with the application's own repository: 40 workspaces × 502 items, and 4 × 5,002. The scan record's 500-item preview adds about 12 KB per workspace (compressed), as today.
+
+**Estimated growth.** This counts only workspaces that have been scanned; UAT today has 13 scans, with at most 2 unique items each.
+
+| Average detailed items per scanned workspace | 15,000 workspaces | 30,000 workspaces |
+|---|---|---|
+| 5 | ~75k rows · ~85 MB | ~150k rows · ~170 MB |
+| 20 | ~300k rows · ~340 MB | ~600k rows · ~680 MB |
+| 100 | ~1.5M rows · ~1.7 GB | ~3M rows · ~3.4 GB |
+| Worst case: every workspace at the 500 cap | ~7.5M rows · ~8.5 GB | ~15M rows · ~17 GB |
+
+## 12. Backup and recovery without touching Production
+
+UAT (`renorys_uat`) and Production (`neondb`) are separate databases on the same Neon project, compute and role.
+
+- **Backup (recommended):** `pg_dump -Fc` of `renorys_uat` only. It is read-only and reads nothing else. One was taken on 23 December 2026: `C:\Users\renjp\RENORYS-UAT-backups\uat-20261223\renorys_uat-20261223-pre-0026-0028.dump` (Alembic `0025`). Take a fresh one immediately before applying.
+- **Recovery:**
+  1. First choice: `alembic downgrade 0025` against the UAT URL. This was validated (§13).
+  2. Second choice: `pg_restore --clean --if-exists -d <UAT URL>` of the dump, which affects `renorys_uat` only. The restore was validated by restoring the dump into an isolated container.
+- **Not recommended: a Neon branch or point-in-time restore.** Both work on the whole branch, which includes Production's `neondb`. Resetting or restoring the branch would roll Production back too, and a branch copies Production data. This replaces the earlier suggestion of a Neon branch or snapshot.
+- **Shared dependencies:**
+  - The migrations run on a connection to `renorys_uat` only, and their locks are per database.
+  - `pg_trgm` is created per database, in `renorys_uat` only. If the privilege were missing, the 0028 transaction would roll back.
+  - No roles, grants or server settings change.
+  - The shared compute is used for seconds.
+  - The UAT URL is taken from the UAT Container App's `database-url` secret and checked to contain `/renorys_uat` before use. No Production setting is read.
+
+## 13. Validation against an isolated copy of the UAT database (24 December 2026)
+
+The UAT dump was restored into a throwaway local `postgres:18` container: database `renorys_uat_copy`, Alembic `0025`, 37 tables, 3,267 rows, 13 MB. The steps ran with the real Alembic chain plus the draft 0028; the draft revision lives in a scratch folder and is not committed.
+
+| Step | Result |
+|---|---|
+| `upgrade 0026`, `0027`, `0028`, one at a time | All succeeded. 2.6–3.8 s each, mostly Python start-up. |
+| `upgrade head` rerun | No-op. |
+| Existing data | Row counts and per-table checksums of all 36 existing tables identical before and after. |
+| New objects | `workspace_owners_upn` and the two `permission_scan_scopes` indexes valid, 0 invalid indexes. The four `report_*` tables exist. The app's table check sees 0027. |
+| `downgrade` to `0027`, `0026`, `0025` | All succeeded. Data identical, and the schema dump identical to the original `0025`. |
+| `upgrade head` again | Succeeded (`0028`). |
+| App Postgres tests on the copy | 27 of 28 passed: Unique Permissions indexed store, inventory, directory and inventory sort. The one failure was a route test that, pointed at the copy, read UAT's real role assignments and got 403. It passes against its usual test store; it is not migration-related. Test tenants were removed afterwards. |
+| Storage growth probe | §11. The probe tenant was removed afterwards. |
+
+Nothing was written to UAT. The UAT database is still at `0025`.
 
 ## Appendix: proposed SQL
 
