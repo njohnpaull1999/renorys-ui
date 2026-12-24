@@ -9659,7 +9659,7 @@ Give evidence and recommendations. No code, chargeable service, permission or de
   - `tsc` clean; design check: no findings in the changed files (28 existing elsewhere).
 - Stopped my local API on the UAT copy (task `bwlxy6h9d`) and started it on the e2e database.
 - Docs: acceptance checklist section 32; this log.
-- Commit and UAT deployment: see the next entry.
+- Commit `dfaa8f3` (local, not pushed). Deployed to UAT, image only: API `ca-renorys-uat-api--0000068`, web `ca-renorys-uat-web--0000063`, both Healthy at 100%. `/health` 200; API 401 without sign-in; the live web bundle contains the renewal prompt.
 - Not changed: Production; Entra app registration and its permissions; UAT settings; poll intervals.
 
 ### 2026-12-24 · Guest User Governance deployed to UAT; role-based access correction (UAT only)
