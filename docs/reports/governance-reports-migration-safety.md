@@ -209,6 +209,19 @@ The UAT dump was restored into a throwaway local `postgres:18` container: databa
 
 Nothing was written to UAT. The UAT database is still at `0025`.
 
+## 14. Approval (24 December 2026)
+
+Migrations 0026, 0027 and 0028 are approved for CloudAventa UAT, to be applied after the customer demonstrations, on these conditions:
+- a fresh UAT-only dump first;
+- Production and shared Neon infrastructure unchanged;
+- the tested rollback and recovery kept;
+- the reporting refresh disabled by default;
+- no `AuditLog.Read.All` without separate approval.
+
+Production needs separate approval. The runbook is in `governance-reports-implementation-readiness.md`.
+
+**Change to the draft 0028 since §13:** `report_workspaces` gains `unique_detailed` and `permission_scan_state` (`complete`, `capped`, `failed`, `running`, `not_scanned`; default `not_scanned`). The report can then tell a capped or failed scan, and a workspace never scanned, apart from a complete one. It is additive in the same table, and the migration is re-validated on its branch before UAT.
+
 ## Appendix: proposed SQL
 
 Upgrade (abridged column comments). Applied verbatim in the throwaway test:

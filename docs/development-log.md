@@ -279,6 +279,29 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · Migrations approved for UAT after the demonstrations; scan states in the report; 0028 on its own branch
+
+**What:**
+- The draft 0028 `report_workspaces` gains `unique_detailed` and `permission_scan_state` (complete, capped, failed, running, not scanned).
+- The Workspace mock-up shows a scan-results chart, a column and the state in the details panel.
+- 0028 is prepared as an Alembic revision on `feature/governance-reports`, not on the demonstration branch.
+- New `docs/database-housekeeping-backlog.md`, with HK-1 for orphaned scan records.
+- New implementation-readiness runbook.
+
+**Why:**
+- The user asked for complete, capped, failed and unscanned results to be clearly distinguished. The workspace page already does this (Complete, Partial, Scanning, Last scan failed, Not scanned); the report needs the state stored.
+- Keeping 0028 off the demonstration branch means no `alembic upgrade head` there can apply it before the demonstrations.
+
+**Rejected:**
+- Deriving the scan state at query time from `permission_scans`: the dashboard must read only the report tables.
+- Committing 0028 to `feature/renspace-v1` now.
+
+**Follow-ups:**
+- Visual approval of the mock-ups.
+- Apply to UAT after the demonstrations, using the runbook.
+- HK-1 needs its own approval.
+- Isolate the sort route test from `DATABASE_URL`.
+
 ### 2026-12-24 · Migration sequence 0026 → 0028 validated on a UAT copy; backup by dump, not Neon branch
 
 **What:**
@@ -9424,6 +9447,34 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-24 · Migrations approved for UAT after the demonstrations; implementation prepared
+
+**Prompt:**
+- 0026–0028 approved for CloudAventa UAT after the customer demonstrations, on conditions: a fresh UAT-only dump, Production and shared Neon untouched, rollback kept, refresh off by default, no `AuditLog.Read.All`.
+- Confirm Unique Permissions reporting distinguishes complete, capped, failed and unscanned results.
+- Record orphaned scan records for housekeeping.
+- Verify the 403 test separately.
+- Prepare the implementation. Don't apply anything now; Production needs separate approval.
+- The demonstrations focus on Workspace Governance, Guest User Governance and Archive & Restore. The Migration module stays as it is.
+
+**Actions:**
+- **Scan states:**
+  - Read `permission_inventory_service._completeness` and `components/workspace/unique-permissions.tsx`: the existing page already shows Complete, Partial (capped), Scanning, Last scan failed and Not scanned.
+  - Added `permission_scan_state` and `unique_detailed` to the draft 0028 (scratchpad).
+  - Workspace mock-up: scan results chart with drill-down, a "Permission scan" column, the state in the details panel. Design canvas `UxoatJMHgYzwXBoSEyPJDL` updated (private).
+  - That update went on top of a newer version (`1798099228-191a`) that I hadn't made; only `Main.dc.html` was replaced.
+  - Screenshots W11–W13 added and the others re-rendered.
+- **403 verification:**
+  - Created a throwaway database `renorys_403check` in the local `polaris-bench` container and migrated it to head (0027).
+  - Re-created the local `renorys-uatcopy` container from the 23 Dec UAT dump.
+  - Single-session requests: 403 NOT_ASSIGNED on the UAT copy (entitlements enforced, unassigned test user); 200 for all five sorts and 422 for `size` on the fresh database.
+  - The test's 500 on a fresh database is the engine being reused across event loops (test-harness limit).
+  - Suites `test_entitlements`, `test_rbac`, `test_denial_audit`, `test_licence_seats` and `test_inventory_sort`: 118 passed, 1 skipped.
+  - Both throwaway databases and the container were removed afterwards.
+- **Docs:** `docs/database-housekeeping-backlog.md` (HK-1), `governance-reports-implementation-readiness.md` (runbook, plan, 403 note), migration-safety §14, screenshot index, documentation backlog, this log.
+- **Branch:** `feature/governance-reports` created locally with Alembic revision `0028_governance_reports.py`. Not pushed, not applied.
+- **Not changed:** the UAT database (still `0025`), UAT deployment, settings, permissions, Production, the demonstration release, the Migration module.
 
 ### 2026-12-24 · Migrations 0026–0028: details, growth, backup and validation on a UAT copy; mock-up screenshots
 

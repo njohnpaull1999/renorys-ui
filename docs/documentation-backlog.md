@@ -45,6 +45,11 @@ Guides:
 - **Operations: UAT migration backup and rollback.**
   - Back up with `pg_dump` of `renorys_uat` only, never a Neon branch: a branch includes Production.
   - Roll back with `alembic downgrade 0025`, or restore the dump into `renorys_uat`.
+- **SAG: Unique permissions scan results (Workspace Governance).**
+  - *Complete*: every item detailed.
+  - *Capped*: counts exact, details held for the first 500.
+  - *Failed*: the last scan failed; figures are from the previous complete scan, if any.
+  - *Not scanned*: never reported as having no unique permissions.
 - **SAG: Refresh off by default.** A Service Administrator turns the scheduled refresh on per tenant.
 - **Where:** specification Part 7 and addenda A and B; `docs/reports/governance-reports-proposal.md`; `docs/reports/governance-reports-migration-safety.md`.
 

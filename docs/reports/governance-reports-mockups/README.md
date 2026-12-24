@@ -14,6 +14,9 @@ Illustrative data. These are rendered from the Design canvas boards (`Main.dc.ht
 | W08 | Export menu: filtered or complete, CSV or Excel |
 | W09 | Refresh schedule setting |
 | W10 | Classic theme |
+| W11 | Unique permissions scan results: Capped drill-down |
+| W12 | Details panel: last scan failed (figures from the previous complete scan) |
+| W13 | Details panel: not scanned (not reported as having no unique permissions) |
 | G01 | Guest User Governance, Modern theme: separate Inactive, No sign-in recorded and Pending invitation tiles; activity chart |
 | G02 | Tile drill-down: Inactive 120+ days |
 | G03 | Tile drill-down: Pending invitation |
