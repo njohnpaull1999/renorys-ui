@@ -9642,6 +9642,47 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-24 · Investigation: report refresh delay, "Not checked" owners, refresh status, sponsor validity (no code change)
+
+**Prompt:** UAT findings on the Workspace Governance Report:
+1. The update from 17 to 21 workspaces took minutes.
+2. New workspaces show owner validity "Not checked" although their owners were validated and approved.
+3. Reuse existing validation results without extra Graph calls.
+4. Distinguish valid, invalid, missing and not-checked owners.
+5. Refresh status must be accurate.
+6. Check the guest report's sponsor validity.
+
+Investigate and report before architectural changes; UAT only.
+
+**Actions (read only):**
+- UAT database (`renorys_uat`, read-only queries; counts and dates only):
+  - `report_refresh_runs`: two manual runs, 13:03 and 16:27, 15 s each, both succeeded.
+  - `report_workspaces`: 14 valid, 7 unknown.
+  - `owner-validity` records: 14. The last estate owner check was 23 Dec 19:51. All 7 unknown workspaces were created after it and have no record.
+  - `report_guests`: 2 governed (sponsors valid), 2 Entra only.
+- UAT API request log (Log Analytics): after `POST /reports/refresh` at 16:27:42 there was one status read and no polling. The report data was read again only at 16:30:08.
+- Code read: `report_refresh_service.py`, `owner_validity_service.py`, `workspace_oversight_service._row`, `nominee_service.problem`, `workspace_service` submission check, `reports-page.tsx`, `store/reports.py` counts, guest `SponsorCheck`, `guest_lifecycle_service` sponsor pass.
+
+**Findings:**
+1. **Delay.** The run itself took 15 s. The page missed its end:
+   - the run record is created inside the background task, after a readiness query;
+   - the page reads status once, straight after starting;
+   - if that read comes first, `running` is false, nothing polls, and the report isn't reloaded until the page is opened again (2.5 minutes here).
+   - Separately, the report changes only when a refresh runs. Workspace rows come from RENORYS's own data (plus one Microsoft 365 usage report call per refresh), so a new or changed workspace could be written into the report on the event, without Graph.
+2. **"Not checked".** Owner validity is written only by the daily estate check (every 24 h), by opening a workspace in Administration, or by owner replacement and renewal. The submission check (`nominee_service.owner_problems`: in directory, member, enabled, not technical, not excluded) is not stored. Provisioning writes no validity record, so a new workspace shows "Not checked" for up to 24 h.
+3. **States.**
+   - `_assess` returns *valid* when one owner is valid and the other couldn't be checked; the report then says "Both valid".
+   - A single recorded owner who is valid is also *valid*, so *missing* isn't distinguished.
+   - "Not checked" is correctly not counted as invalid or valid in the report's tiles.
+4. **Status message.** "Refresh started…" stays on screen. No finished, partial or failed message replaces it; the alert appears only for partial runs, and only after a reload.
+5. **Sponsors.**
+   - The report checks sponsors against RENORYS's directory index, so a sponsor missing from the index (for example a stale index) counts as **invalid**.
+   - A single named sponsor counts as "one invalid" instead of missing.
+   - The guest lifecycle pass checks sponsors separately (directory lookups) and stores only an *invalid* flag, without a checked time, so the report can't reuse it.
+   - UAT's 2 governed guests show valid today.
+
+No code, setting, permission or data changed. Proposed changes are listed in the report to the product owner, awaiting approval.
+
 ### 2026-12-24 · Unexpected return to My Tasks › Approvals and the lasting request outline (UAT only)
 
 **Prompts:**
