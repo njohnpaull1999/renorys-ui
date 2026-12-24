@@ -9574,6 +9574,10 @@ Give evidence and recommendations. No code, chargeable service, permission or de
   - `ca-renorys-uat-api` and `ca-renorys-uat-web` run `:27c8184` (revisions `--0000064` and `--0000059`);
   - both images are present in the registry.
 - Created local tag `uat-rollback-pre-reports` on `27c8184`.
+- Timed the Workspace report on the throw-away local database `renorys_reports_check`, with seeded rows in temporary tenants that were deleted afterwards:
+  - 15k workspaces: dashboard p95 229 ms, table pages p95 66–154 ms;
+  - 30k workspaces: dashboard p95 316 ms, table pages p95 66–191 ms, complete export iteration 1.5 s.
+  - All are under the 500 ms target. Neon latency on UAT is still to be measured.
 - UAT release plan and rollback added to `governance-reports-implementation-readiness.md`. Acceptance tests and documentation backlog updated.
 - Not done: no UAT migration, deployment, push, merge, Graph permission or Production change.
 

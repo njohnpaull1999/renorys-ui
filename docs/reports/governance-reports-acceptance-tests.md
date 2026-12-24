@@ -82,8 +82,8 @@ Workspace Governance and Guest User Governance (specification Part 7, addenda A 
 
 | # | Test | Automated (local) | UAT (signed in) |
 |---|---|---|---|
-| F1 | Dashboard and table pages p95 < 500 ms at 15,000 workspaces and 15,000 guests | ⏳ Phase 5 | ⏳ |
-| F2 | Assessed at 30,000 | ⏳ Phase 5 | — |
+| F1 | Dashboard and table pages p95 < 500 ms at 15,000 workspaces and 15,000 guests | ✅ Workspaces at 15k (local Postgres 16, 24 Dec): dashboard p95 229 ms, table pages 66–154 ms, details 54 ms. ⏳ guests | ⏳ (Neon) |
+| F2 | Assessed at 30,000 | ✅ Workspaces at 30k: dashboard p95 316 ms, table pages 66–191 ms, complete export 1.5 s. ⏳ guests | — |
 | F3 | CSV exports stream in batches of 2,000 rows; Excel is built from the same batches (about 30 MB at 30k rows) | ✅ API; ⏳ timing (Phase 5) | ⏳ |
 
 ## G. Safeguards
