@@ -9801,6 +9801,28 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-24 · Certifications page: Classification column, filter, sorting; "Certified" with "Never" investigated and fixed (UAT only)
+
+**Prompt (with a UAT screenshot of the Certifications page):**
+- Add a Classification column with the colour-coded badges, and the configured frequency beneath each badge.
+- Add a Classification filter, and sorting by classification and by next certification date.
+- Frequency must come from the Service Administrator settings. Keep calendar months and the actual days remaining.
+- Investigate "Last certified: Never" shown as "Certified": distinguish a first certification without marking it overdue.
+- Keep all columns, actions, permissions and rules. Both themes. UAT only.
+
+**Actions:**
+- Investigation: `governance_service.certifications` state rule. Root cause and change are in Decisions.
+- Code: `governance_service.py`, `lib/api/governance.ts`, `certifications-page.tsx`.
+- Tests:
+  - `test_governance.py`: the existing state test updated to the corrected rule, plus 2 new tests (clean review turns Awaiting into Certified; never-certified past its date is Overdue, within the window Due). 40/40, then the full back end 1768 passed, 38 skipped;
+  - e2e `workspace-governance.spec.ts`, new test in both themes: frequency matches the settings, "Never" is never "Certified", both sorts, the filter. 10/10 against a CI-like build. In one rerun, the unrelated Classic Settings test timed out while the back-end suite ran at the same time; it passed when run alone.
+  - `tsc` clean.
+- Visual check (local screenshots, both themes, 1440 px): the first version pushed the actions off-screen in Classic, so the Due cell was made two lines (date, then days). Rechecked: every column and action is visible.
+- Local processes: the API and web were restarted and rebuilt (CI-like) three times.
+- Commit `b869935` (local, not pushed).
+- Deployed to UAT with `deploy-uat-image.sh b869935`: API `--0000073`, web `--0000068`, both Healthy at 100%. `/health` 200; certifications unsigned 401; web 200.
+- Not done: signed-in UAT check (product owner). No settings, permissions, migrations or Production changes.
+
 ### 2026-12-24 · Corrections 1–5 approved: identity isolation (API and front end), place across sign-in, duplicate archive jobs, View archived files, Simulated labels (UAT only)
 
 **Prompt:** corrections 1–5 approved. Identity isolation is a critical requirement, enforced on every request including in the API. Keep working state on renewal for the same identity only. Refuse duplicate archive submissions, add *View archived files*, and label simulated archive and reactivation throughout. Item 6: investigate a temporary always-on UAT around demonstrations only. Report the prerequisites, costs and safeguards for a temporary live Microsoft 365 Archive in UAT, without enabling it. Test automatically, then signed in. Production untouched. Then freeze.
