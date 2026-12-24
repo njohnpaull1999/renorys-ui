@@ -22,10 +22,10 @@ Workspace Governance and Guest User Governance (specification Part 7, addenda A 
 
 | # | Test | Automated (local) | UAT (signed in) |
 |---|---|---|---|
-| A1 | Only Service Administrators see Administration › Reports; anyone else gets 403 from every report endpoint, including exports and refresh | ⏳ Phase 2 | ⏳ |
+| A1 | Only Service Administrators see Administration › Reports; anyone else gets 403 from every report endpoint, including exports and refresh; refusals are audited | ✅ `test_reports_api` `test_only_service_administrators` (API); ⏳ menu (Phase 3) | ⏳ |
 | A2 | A tenant's reports, runs, counts and exports show only its own data | ✅ `test_reports_pg` (two tenants, one database) | ⏳ |
 | A3 | A refresh running in one tenant never blocks another tenant's refresh | ✅ `test_reports_pg`, `test_reports_refresh` | ⏳ |
-| A4 | Reports say "not ready" (no error) while migration 0028 is not applied, and nothing else in RENORYS changes | ✅ `ready()` check; refresh skips | ⏳ |
+| A4 | Reports say "not ready" (no error) while migration 0028 is not applied, and nothing else in RENORYS changes | ✅ `test_not_ready_without_migration_0028`; refresh skips | ⏳ |
 
 ## B. Refresh
 
@@ -52,7 +52,7 @@ Workspace Governance and Guest User Governance (specification Part 7, addenda A 
 | C3 | Unique Permissions shows Complete, Capped, Failed, Scanning and Not scanned separately; nothing unscanned reads as "no unique permissions" | ✅ `test_scan_states_never_read_as_clean_when_not_complete` | ⏳ both themes |
 | C4 | A workspace locked to *No access* keeps its last site figures, with the time they were read | ✅ `test_no_access_lock_keeps_last_site_figures` | ⏳ |
 | C5 | Read-only, No access and Lock pending are shown separately | ✅ `test_lock_states` | ⏳ |
-| C6 | Tiles, charts, trends, table and filtered export agree under the same filters | ✅ store parity; ⏳ API (Phase 2) | ⏳ |
+| C6 | Tiles, charts, trends, table and filtered export agree under the same filters | ✅ store parity; `test_dashboard_rows_and_drill_down_agree`, `test_csv_export_filtered_and_complete_is_audited` | ⏳ |
 
 ## D. Guest User Governance data
 
@@ -63,6 +63,7 @@ Workspace Governance and Guest User Governance (specification Part 7, addenda A 
 | D3 | Without AuditLog.Read.All (not requested), sign-in data reads *Not available* for everyone and no guest is counted inactive | ✅ `test_without_the_permission_sign_in_data_is_not_available` | ⏳ (expected on UAT: consent deferred) |
 | D4 | Sign-ins only move forward; late sign-ins (up to 48 h) are still picked up; the watermark advances only after a full read | ✅ `test_sign_ins_only_move_forward_and_the_watermark_overlaps`, `test_failed_guest_read_skips_sign_ins_and_keeps_the_watermark` | — (needs the permission) |
 | D5 | Thresholds of 90, 120 (default) and 180 days | ✅ `StateTests`, `test_reports_pg` | ⏳ |
+| D7 | A disabled account is shown as Disabled whatever its sign-in activity; the creation date is never shown as the last sign-in | ✅ `test_states_threshold_and_export_safety` | ⏳ |
 | D6 | Guests deleted in Entra leave the report | ✅ `test_deleted_guests_reported_by_the_change_read_are_removed` | ⏳ |
 
 ## E. Interface (Phases 3–4)
@@ -73,7 +74,7 @@ Workspace Governance and Guest User Governance (specification Part 7, addenda A 
 | E2 | Shared filters above the tiles apply to every tile, chart, trend, table and filtered export | ⏳ | ⏳ |
 | E3 | Details panel for a workspace and for a guest | ⏳ | ⏳ both themes |
 | E4 | Configurable columns, remembered per browser | ⏳ | ⏳ |
-| E5 | CSV and Excel export, filtered or complete; the complete Excel export includes summary and trend sheets; exports are audited | ⏳ | ⏳ |
+| E5 | CSV and Excel export, filtered or complete; the complete Excel export includes summary and trend sheets; exports are audited; cells never run as formulas | ✅ API (`test_complete_excel_export_has_summary_and_trend_sheets`, `test_states_threshold_and_export_safety`); ⏳ screen | ⏳ |
 | E6 | Schedule settings and manual refresh, with last-refresh time and run history | ⏳ | ⏳ |
 | E7 | Data freshness is shown on every dashboard | ⏳ | ⏳ |
 
@@ -83,7 +84,7 @@ Workspace Governance and Guest User Governance (specification Part 7, addenda A 
 |---|---|---|---|
 | F1 | Dashboard and table pages p95 < 500 ms at 15,000 workspaces and 15,000 guests | ⏳ Phase 5 | ⏳ |
 | F2 | Assessed at 30,000 | ⏳ Phase 5 | — |
-| F3 | Exports stream in batches without loading the whole report into memory | ⏳ Phase 2 | ⏳ |
+| F3 | CSV exports stream in batches of 2,000 rows; Excel is built from the same batches (about 30 MB at 30k rows) | ✅ API; ⏳ timing (Phase 5) | ⏳ |
 
 ## G. Safeguards
 

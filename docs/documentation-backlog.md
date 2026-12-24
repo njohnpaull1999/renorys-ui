@@ -59,6 +59,12 @@ Guides:
 - **SAG: Sign-in read window.** Each refresh re-reads the last 48 hours of sign-ins, so late-arriving ones are counted. A recorded sign-in never moves backwards.
 - **SAG: Sponsor validity (RENORYS-managed guests).** Checked against RENORYS's directory index. Before the directory has been synced it shows as *not available*, never as invalid.
 - **Acceptance tests:** `docs/reports/governance-reports-acceptance-tests.md`.
+- **SAG: Report exports (Phase 2).**
+  - The export uses the columns currently chosen.
+  - CSV opens in Excel with accented names intact.
+  - Values that look like formulas are prefixed with an apostrophe.
+  - Every export is audited with its format, scope, filters and number of columns (no row content).
+- **SAG: Guest sign-in column.** It shows the last *successful* sign-in only, never the account's creation date. A disabled account is shown as Disabled whatever its sign-in activity.
 - **Where:** specification Part 7 and addenda A and B; `docs/reports/governance-reports-proposal.md`; `docs/reports/governance-reports-migration-safety.md`.
 
 ## 2026-12-23 · Nominated-owner approval message

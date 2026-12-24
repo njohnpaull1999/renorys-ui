@@ -279,6 +279,35 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · Governance Reports Phase 2: report API (Service Administrators only); guest inactivity findings
+
+**What:**
+- `app/api/routes/reports.py`, registered like Administration: signed in, no module guard, and its own Service Administrator check on every route. Refusals are audited.
+  - Status, settings, manual refresh and run history.
+  - For each report: dashboard, rows (sort, search, drill-down), trends, export and details.
+  - Every data route returns 409 `notReady` while 0028 isn't applied.
+- `app/services/report_service.py`:
+  - row shaping and labels;
+  - configurable columns with defaults;
+  - CSV streamed in 2,000-row batches, with a BOM and formula-safe cells;
+  - Excel built with the repo's standard-library workbook writer (`xlsx_tables`); the complete export adds Summary and 12-month Trends sheets;
+  - settings validation and audit.
+- Guest rows report *Disabled* on its own and give the last successful sign-in only, never the creation date.
+- Findings and a proposed correction for the existing guest lifecycle's creation-date fallback, in `docs/reports/guest-inactivity-consistency-findings.md`. **No lifecycle or enforcement code changed.**
+
+**Why:**
+- Phase 2 of the approved plan.
+- The user asked for the lifecycle inconsistency to be investigated separately from the reporting work, without changing enforcement.
+
+**Rejected:**
+- Adding `openpyxl` or `xlsxwriter`: the existing writer is enough and requirements are kept small on purpose.
+- A module entitlement guard: the reports are central administration, as Administration is.
+- Fixing the lifecycle fallback now: it is an enforcement change, so it waits for approval.
+
+**Follow-ups:**
+- Phase 3: Workspace Governance dashboard, released to UAT first, per the user.
+- Lifecycle correction, if approved, on its own branch. It must be in place before AuditLog.Read.All is ever requested.
+
 ### 2026-12-24 · Governance Reports Phase 1: report store, sources and refresh (branch `feature/governance-reports`)
 
 **What:**
@@ -9488,6 +9517,29 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-24 · Phase 2 approved and built; guest lifecycle inconsistency investigated; Workspace report first to UAT
+
+**Prompt:**
+- Phase 1 accepted. Continue the remaining phases.
+- Investigate whether the creation-date fallback can disable or delete guests, and propose a consistent rule, without changing enforcement.
+- Release the Workspace Governance Report to UAT as soon as it is ready, subject to migration approval, without waiting for the Guest report.
+- Give a timeline per dashboard and the earliest date for signed-in UAT.
+- Preserve the demonstration release and Production.
+
+**Actions:**
+- A read-only helper agent traced the guest lifecycle. Its key lines were re-checked by hand: `sign_in_view`, `_inactive_for_enforcement`, the tick, the policy defaults and the enforcement gates.
+  - Result: with the defaults, a guest who never signed in would be *recorded* as inactive and then *Disable pending* and *Deletion pending*, with sponsor notices, once sign-in data becomes readable. A real disable or delete also needs the enforcement switches and further Graph permissions.
+  - The path is dormant today: AuditLog.Read.All isn't granted.
+- New `docs/reports/guest-inactivity-consistency-findings.md`. No lifecycle code changed.
+- Phase 2 code as under Decisions. New `tests/test_reports_api.py`: 8 tests.
+- Acceptance tests updated: A1, A4, C6, D7 and F3, plus E5 at API level.
+- Not done (by instruction): no UAT migration, deployment, push or Production change; demonstration branch unchanged.
+
+**Tests:**
+- Full back-end suite: 1714 passed, 38 skipped.
+- These are local automated results only.
+- Phase 2 committed locally on `feature/governance-reports`.
 
 ### 2026-12-24 · Governance Reports: designs approved; Phase 1 (data and refresh) implemented locally
 
