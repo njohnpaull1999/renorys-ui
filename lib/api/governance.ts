@@ -581,7 +581,14 @@ export const updateFeatureSettings = (
 
 // --- certifications ------------------------------------------------------
 
-export type CertificationState = 'Overdue' | 'Remediation outstanding' | 'Due' | 'Not scheduled' | 'Certified'
+export type CertificationState =
+  | 'Overdue'
+  | 'Remediation outstanding'
+  | 'Due'
+  /** Never certified, and its first date isn't near yet (set when the workspace was created). */
+  | 'Awaiting first certification'
+  | 'Not scheduled'
+  | 'Certified'
 
 export interface CertificationRecord extends AccessReviewRecord {
   /** The next certification date this sign-off set (clean outcomes only). */
@@ -597,6 +604,8 @@ export interface CertificationItem extends WorkspaceRef {
   certificationDays: number | null
   needsCertification: boolean
   state: CertificationState
+  /** A clean review has signed it off at least once. */
+  everCertified?: boolean
   lastCertifiedAt: string | null
   certifiedBy: string | null
   lastOutcome: string | null

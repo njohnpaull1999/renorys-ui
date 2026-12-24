@@ -279,6 +279,38 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · Certifications: Classification column, filter and sorting; "Awaiting first certification" instead of "Certified" for never-certified workspaces (UAT)
+
+**What:**
+- **Server** (`governance_service.certifications`):
+  - A workspace with no clean review yet, whose first date is not within the 30-day window, is now **Awaiting first certification**, not **Certified**.
+  - Before its date it is never overdue. Within the window it is **Due**; past the date, **Overdue**. Neither rule changed.
+  - Each row carries `everCertified`. The summary counts the new state.
+  - Sorting order: Overdue, Remediation outstanding, Due, Awaiting first certification, Not scheduled, Certified.
+- **Page** (`certifications-page.tsx`, shared by both themes):
+  - a **Classification** column with the existing colour-coded classification badge (as in My Workspaces), and beneath it *Every N months* from the row's `intervalMonths`, i.e. the Service Administrator setting (`app_settings_service.certification_months`), not hardcoded;
+  - a **Classification filter**, with counts;
+  - **sorting** by classification (least to most restricted: Internal, Confidential, External Limited, Strictly Confidential; nearest date within each) and by next certification date (actual days remaining; no date sorts last). With no sort chosen, the service's order is kept;
+  - a tab and a figure for *Awaiting first certification*;
+  - the CSV export gains *Certified every (months)*;
+  - the Due cell shows the date over the days remaining, so the table fits at 1440 px in Classic;
+  - the classification moved out of the Workspace cell into its own column.
+
+**Why (root cause):** the state rule labelled any workspace with a future due date outside the window "Certified", without checking for a clean review. Provisioning sets the first due date (`next_certification_due` from the lifecycle policy), so every new workspace looked certified while "Last certified" said "Never".
+
+**Unchanged:**
+- the calendar-month due date calculation (`add_months` and the lifecycle policy);
+- the day counts (`_days_until`, calendar days);
+- the sidebar badge rule (`needs_certification`);
+- who can review, oversight, actions, the remaining columns, reminders.
+
+**Rejected:**
+- Reusing "Not scheduled": these workspaces do have a date.
+- Showing "Certified" with a "first" note: still states something untrue.
+- Hardcoding intervals in the page: they come from the settings.
+
+**Migrations:** none.
+
 ### 2026-12-24 · Identity isolation per window (front end and API); place kept across sign-in; duplicate archive jobs refused; View archived files; Simulated labels (UAT)
 
 **What (approved corrections 1–5):**

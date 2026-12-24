@@ -38,6 +38,63 @@ test.describe('workspace governance', () => {
       await expect(page.getByText(/preview|illustrative/i)).toHaveCount(0)
     })
 
+    test(`${theme}: classification column, filter and sorting; never-certified is not "Certified"`, async ({ page, request }) => {
+      const API = process.env.API_URL ?? 'http://localhost:8000'
+      const data = (await (await request.get(`${API}/api/v1/governance/certifications`, { headers: { 'x-polaris-user': GOV } })).json()) as {
+        intervalMonths: Record<string, number>
+      }
+      await openAs(page, GOV, theme, 'certifications')
+      const cert = page.getByTestId('certifications-page')
+      await cert.getByRole('tab', { name: /^All/ }).click()
+      const rows = cert.getByTestId('certification-row')
+      await expect(rows.first()).toBeVisible()
+
+      // Each row: the classification badge, and beneath it the frequency from the Service Administrator settings.
+      const count = await rows.count()
+      for (let i = 0; i < Math.min(count, 10); i++) {
+        const cell = rows.nth(i).getByTestId('certification-classification')
+        const text = (await cell.innerText()).trim()
+        const sensitivity = Object.keys(data.intervalMonths).sort((a, b) => b.length - a.length).find((k) => text.startsWith(k))
+        expect(sensitivity, text).toBeTruthy()
+        const months = data.intervalMonths[sensitivity!]
+        await expect(cell.getByTestId('certification-frequency')).toHaveText(`Every ${months} month${months === 1 ? '' : 's'}`)
+      }
+
+      // Never certified ("Never") is never labelled "Certified".
+      // Columns: Workspace, Classification, State, Due, Owners, Last certified.
+      for (let i = 0; i < count; i++) {
+        const last = (await rows.nth(i).locator('td:nth-child(6)').innerText()).trim()
+        const state = (await rows.nth(i).locator('td:nth-child(3)').innerText()).trim()
+        if (last === 'Never') expect(state).not.toBe('Certified')
+      }
+
+      // Sorting by classification: least to most restricted.
+      const order = ['Internal', 'Confidential', 'External Limited', 'Strictly Confidential']
+      const ranks = async () =>
+        (await rows.getByTestId('certification-classification').allInnerTexts()).map((t) =>
+          order.indexOf(order.slice().sort((a, b) => b.length - a.length).find((o) => t.trim().startsWith(o))!),
+        )
+      await cert.getByTestId('certifications-sort-classification').click()
+      const asc = await ranks()
+      expect(asc).toEqual([...asc].sort((a, b) => a - b))
+      await cert.getByTestId('certifications-sort-classification').click()
+      const descending = await ranks()
+      expect(descending).toEqual([...descending].sort((a, b) => b - a))
+
+      // Sorting by the next certification date: actual days, nearest first.
+      await cert.getByTestId('certifications-sort-due').click()
+      const days = (await rows.locator('td:nth-child(4)').allInnerTexts())
+        .map((t) => (/in (\d+) day/.exec(t) ? Number(/in (\d+) day/.exec(t)![1]) : /(\d+) days? overdue/.exec(t) ? -Number(/(\d+) days? overdue/.exec(t)![1]) : null))
+        .filter((d): d is number => d != null)
+      expect(days).toEqual([...days].sort((a, b) => a - b))
+
+      // The Classification filter.
+      await cert.getByTestId('certifications-classification').selectOption('Confidential')
+      const shown = await rows.getByTestId('certification-classification').allInnerTexts()
+      expect(shown.length).toBeGreaterThan(0)
+      for (const t of shown) expect(t.trim().startsWith('Confidential')).toBeTruthy()
+    })
+
     test(`${theme}: a Business Owner certifies their own workspace`, async ({ page }) => {
       await openAs(page, OWNER, theme, 'certifications')
       const cert = page.getByTestId('certifications-page')

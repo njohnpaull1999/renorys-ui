@@ -13,11 +13,15 @@
 import { Fragment, useMemo, useState } from 'react'
 import { ClipboardCheck, ExternalLink } from 'lucide-react'
 
+import { cn } from '@/lib/utils'
+import type { Sensitivity } from '@/lib/api/types'
+
 import { getCertifications, type CertificationItem, type CertificationState } from '@/lib/api/governance'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { CountTabs, ExportButton, ListSearch } from '@/components/shared/list-page'
 import { StatusIndicator, type Tone } from '@/components/shared/status'
+import { SensitivityBadge } from '@/components/shared/status-badge'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { SignOffDialog } from '@/components/shared/governance/access-reviews-page'
 import {
@@ -32,14 +36,63 @@ import {
   useLoad,
 } from '@/components/shared/governance/kit-page'
 
-type Tab = 'attention' | 'Certified' | 'all'
+type Tab = 'attention' | 'Certified' | 'first' | 'all'
+type SortKey = 'classification' | 'due'
 
 const tone: Record<CertificationState, Tone> = {
   Overdue: 'danger',
   'Remediation outstanding': 'warning',
   Due: 'warning',
+  'Awaiting first certification': 'info',
   'Not scheduled': 'neutral',
   Certified: 'success',
+}
+
+/** Not needing anyone's action now: outside Needs attention. */
+const CALM = new Set<CertificationState>(['Certified', 'Not scheduled', 'Awaiting first certification'])
+
+/** Classifications from least to most restricted: the classification sort and the filter follow it. */
+const CLASSIFICATIONS: Sensitivity[] = ['Internal', 'Confidential', 'External Limited', 'Strictly Confidential']
+const rank = (s: string) => {
+  const i = CLASSIFICATIONS.indexOf(s as Sensitivity)
+  return i < 0 ? CLASSIFICATIONS.length : i
+}
+/** No date sorts last either way: it isn't scheduled. */
+const daysOf = (r: CertificationItem, desc: boolean) =>
+  r.certificationDays ?? (desc ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY)
+
+const selectClass =
+  'h-9 rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
+
+function SortableHead({
+  label,
+  id,
+  sort,
+  desc,
+  onSort,
+  className,
+}: {
+  label: string
+  id: SortKey
+  sort: SortKey | null
+  desc: boolean
+  onSort: (id: SortKey) => void
+  className?: string
+}) {
+  const active = sort === id
+  return (
+    <TableHead aria-sort={active ? (desc ? 'descending' : 'ascending') : undefined} className={cn('whitespace-nowrap', className)}>
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 hover:text-foreground"
+        onClick={() => onSort(id)}
+        data-testid={`certifications-sort-${id}`}
+      >
+        {label}
+        <span aria-hidden className="text-xs">{active ? (desc ? '▼' : '▲') : '↕'}</span>
+      </button>
+    </TableHead>
+  )
 }
 
 function dueText(r: CertificationItem): string {
@@ -83,15 +136,44 @@ export function CertificationsPage() {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [certifying, setCertifying] = useState<CertificationItem | null>(null)
+  const [classification, setClassification] = useState<string>('')
+  // No sort chosen: the service's order (what needs attention first, then by date).
+  const [sort, setSort] = useState<SortKey | null>(null)
+  const [desc, setDesc] = useState(false)
   const items = useMemo(() => data?.items ?? [], [data])
-  const attention = items.filter((i) => i.state !== 'Certified' && i.state !== 'Not scheduled')
+  const attention = items.filter((i) => !CALM.has(i.state))
+  const first = items.filter((i) => i.state === 'Awaiting first certification')
   const shown = useMemo(() => {
-    const base = tab === 'attention' ? attention : tab === 'Certified' ? items.filter((i) => i.state === 'Certified') : items
+    const base =
+      tab === 'attention'
+        ? items.filter((i) => !CALM.has(i.state))
+        : tab === 'Certified'
+          ? items.filter((i) => i.state === 'Certified')
+          : tab === 'first'
+            ? items.filter((i) => i.state === 'Awaiting first certification')
+            : items
     const q = query.trim().toLowerCase()
-    return q
-      ? base.filter((i) => `${i.workspaceTitle} ${i.workspaceName} ${i.owners.join(' ')}`.toLowerCase().includes(q))
-      : base
-  }, [items, attention, tab, query])
+    const filtered = base
+      .filter((i) => !classification || i.sensitivity === classification)
+      .filter((i) => !q || `${i.workspaceTitle} ${i.workspaceName} ${i.owners.join(' ')}`.toLowerCase().includes(q))
+    if (!sort) return filtered
+    const dir = desc ? -1 : 1
+    const byDue = (a: CertificationItem, b: CertificationItem) => daysOf(a, desc) - daysOf(b, desc)
+    return [...filtered].sort((a, b) => {
+      const primary = sort === 'classification' ? rank(a.sensitivity) - rank(b.sensitivity) : byDue(a, b)
+      if (primary) return primary * dir
+      // Within a classification, the nearest date first; then by name.
+      const next = sort === 'classification' ? byDue(a, b) : 0
+      return next || (a.workspaceTitle || a.workspaceName).localeCompare(b.workspaceTitle || b.workspaceName)
+    })
+  }, [items, tab, query, classification, sort, desc])
+  const onSort = (id: SortKey) => {
+    if (sort === id) setDesc((d) => !d)
+    else {
+      setSort(id)
+      setDesc(false)
+    }
+  }
   const months = data?.intervalMonths
 
   return (
@@ -102,10 +184,11 @@ export function CertificationsPage() {
         <>
           <ExportButton
             filename="certifications.csv"
-            header={['Workspace', 'Sensitivity', 'Primary owner', 'Secondary owner', 'State', 'Due', 'Last certified', 'Certified by', 'Last outcome']}
+            header={['Workspace', 'Sensitivity', 'Certified every (months)', 'Primary owner', 'Secondary owner', 'State', 'Due', 'Last certified', 'Certified by', 'Last outcome']}
             rows={items.map((i) => [
               i.workspaceName,
               i.sensitivity,
+              i.intervalMonths != null ? String(i.intervalMonths) : '',
               i.primaryOwner ?? '',
               i.secondaryOwner ?? '',
               i.state,
@@ -121,7 +204,7 @@ export function CertificationsPage() {
       error={error}
       testId="certifications-page"
     >
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Figure
           label="Needs certification"
           value={data ? data.needsCertification : null}
@@ -134,7 +217,12 @@ export function CertificationsPage() {
           value={data ? data.summary['Remediation outstanding'] : null}
           tip="The last review asked for changes or was escalated. It isn’t certified until a clean review."
         />
-        <Figure label="Certified" value={data ? data.summary.Certified : null} />
+        <Figure
+          label="Awaiting first certification"
+          value={data ? (data.summary['Awaiting first certification'] ?? 0) : null}
+          tip="Never certified yet. The first date was set when the workspace was created; it isn’t overdue before then."
+        />
+        <Figure label="Certified" value={data ? data.summary.Certified : null} tip="Signed off by a clean review at least once." />
       </div>
       {months && (
         <p className="text-xs text-muted-foreground" data-testid="certification-intervals">
@@ -153,10 +241,27 @@ export function CertificationsPage() {
           tabs={[
             { id: 'attention', label: 'Needs attention', count: attention.length, tone: 'warning' },
             { id: 'Certified', label: 'Certified', count: items.filter((i) => i.state === 'Certified').length },
+            { id: 'first', label: 'Awaiting first certification', count: first.length },
             { id: 'all', label: 'All', count: items.length },
           ]}
         />
-        <ListSearch value={query} onChange={setQuery} label="Search certifications" />
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Classification"
+            data-testid="certifications-classification"
+            className={selectClass}
+            value={classification}
+            onChange={(e) => setClassification(e.target.value)}
+          >
+            <option value="">All classifications</option>
+            {CLASSIFICATIONS.map((c) => (
+              <option key={c} value={c}>
+                {c} ({items.filter((i) => i.sensitivity === c).length})
+              </option>
+            ))}
+          </select>
+          <ListSearch value={query} onChange={setQuery} label="Search certifications" />
+        </div>
       </div>
       {loading && !data && <LoadingRows rows={4} />}
       {data && shown.length === 0 && (
@@ -170,8 +275,9 @@ export function CertificationsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Workspace</TableHead>
+                <SortableHead label="Classification" id="classification" sort={sort} desc={desc} onSort={onSort} className="hidden sm:table-cell" />
                 <TableHead>State</TableHead>
-                <TableHead className="hidden md:table-cell">Due</TableHead>
+                <SortableHead label="Due" id="due" sort={sort} desc={desc} onSort={onSort} className="hidden md:table-cell" />
                 <TableHead className="hidden lg:table-cell">Owners</TableHead>
                 <TableHead className="hidden lg:table-cell">Last certified</TableHead>
                 <TableHead className="text-right">
@@ -187,12 +293,16 @@ export function CertificationsPage() {
                       <span className="block max-w-[14rem] truncate font-medium lg:max-w-xs" title={r.workspaceName}>
                         {r.workspaceTitle || r.workspaceName}
                       </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {r.sensitivity}
-                        {r.intervalMonths ? ` · every ${r.intervalMonths} months` : ''}
-                      </span>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell" data-testid="certification-classification">
+                      <SensitivityBadge sensitivity={r.sensitivity as Sensitivity} compact />
+                      {r.intervalMonths != null && (
+                        <span className="mt-1 block text-xs text-muted-foreground" data-testid="certification-frequency">
+                          Every {r.intervalMonths} month{r.intervalMonths === 1 ? '' : 's'}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="max-w-[10rem] whitespace-normal [&_span]:whitespace-normal [&_span]:leading-tight">
                       {r.lastNotes && r.state === 'Remediation outstanding' ? (
                         <WithTip tip={`${r.lastOutcome}: ${r.lastNotes}`}>
                           <StatusIndicator tone={tone[r.state]}>{r.state}</StatusIndicator>
@@ -201,7 +311,20 @@ export function CertificationsPage() {
                         <StatusIndicator tone={tone[r.state]}>{r.state}</StatusIndicator>
                       )}
                     </TableCell>
-                    <TableCell className="hidden tabular-nums md:table-cell">{dueText(r)}</TableCell>
+                    <TableCell className="hidden tabular-nums md:table-cell" title={dueText(r)}>
+                      {r.certificationDue ? (
+                        <>
+                          <span className="block">{r.certificationDue}</span>
+                          {r.certificationDays != null && (
+                            <span className={cn('block text-xs', r.certificationDays < 0 ? 'text-destructive' : 'text-muted-foreground')}>
+                              {dueText(r).slice(r.certificationDue.length).trim().replace(/^\(|\)$/g, '')}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        dueText(r)
+                      )}
+                    </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       <span className="block max-w-[12rem] truncate" title={r.owners.join(', ')}>
                         {shortUpn(r.primaryOwner)}
@@ -232,7 +355,7 @@ export function CertificationsPage() {
                   </TableRow>
                   {open === r.workspaceId && (
                     <TableRow className="hover:bg-transparent">
-                      <TableCell colSpan={6} className="whitespace-normal">
+                      <TableCell colSpan={7} className="whitespace-normal">
                         <div className="flex max-w-3xl flex-col gap-3">
                           <div>
                             <span className="text-xs font-medium text-foreground">What the review covers</span>
