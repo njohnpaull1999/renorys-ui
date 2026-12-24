@@ -48,6 +48,10 @@ test.describe.serial('Governance Reports: Workspace Governance', () => {
       await expect(page.getByTestId('report-freshness')).toContainText('Data as at')
       const total = page.getByTestId('report-tile-all')
       await expect(total).toContainText(dash.total.toLocaleString('en-GB'))
+      // The owner tile counts invalid and missing owners, and says how many aren't checked (not counted).
+      const g = dash.ownerGroups
+      await expect(page.getByTestId('report-tile-owners')).toContainText((g.invalid + g.missing).toLocaleString('en-GB'))
+      await expect(page.getByTestId('report-tile-owners')).toContainText(`${g.not_checked.toLocaleString('en-GB')} not checked`)
       await expect(page.getByRole('region', { name: 'Unique permissions scan results' })).toContainText('Not scanned')
       await page.screenshot({ path: `${SHOTS}/${theme}-1-dashboard.png`, fullPage: true })
 
@@ -69,6 +73,10 @@ test.describe.serial('Governance Reports: Workspace Governance', () => {
       const panel = page.getByTestId('report-panel')
       await expect(panel).toBeVisible()
       for (const s of ['Ownership', 'Renewal', 'Lock', 'Access (last scan)', 'Activity and storage']) await expect(panel).toContainText(s)
+      // Each owner's own result: valid, invalid, missing or not checked, never guessed.
+      const people = panel.getByTestId('validity-person')
+      await expect(people).toHaveCount(2)
+      for (const p of await people.all()) expect(['valid', 'invalid', 'missing', 'not_checked']).toContain(await p.getAttribute('data-state'))
       await page.screenshot({ path: `${SHOTS}/${theme}-2-panel.png`, fullPage: true })
       await panel.getByRole('button', { name: 'Close details' }).click()
     })
@@ -130,9 +138,40 @@ test.describe.serial('Governance Reports: Workspace Governance', () => {
         const panel = page.getByTestId('guest-panel')
         await expect(panel).toBeVisible()
         for (const s of ['Sign-in', 'Last successful sign-in', 'Sponsors', 'Renewal', 'Workspace access']) await expect(panel).toContainText(s)
+        if ((await panel.textContent())?.includes('Governed by RENORYS')) await expect(panel.getByTestId('validity-person')).toHaveCount(2)
         await page.screenshot({ path: `${SHOTS}/${theme}-5-guest-panel.png`, fullPage: true })
         await panel.getByRole('button', { name: 'Close details' }).click()
       }
+    })
+  }
+
+  for (const theme of ['modern', 'classic'] as const) {
+    test(`a refresh started here is followed to its end, and "started" is replaced (${theme})`, async ({ page }) => {
+      // The refresh itself is simulated (the manual limit allows one an hour); the page's handling is real.
+      let started = false
+      let after = 0
+      // Routes added last are matched first: the signed-in header route goes in before the stubs.
+      await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
+      await page.route('**/api/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), ...as(GOV) } }))
+      const run = { id: 'rr-e2e', trigger: 'manual', requestedBy: GOV, status: 'running', stage: 'workspaces', startedAt: new Date().toISOString(), finishedAt: null, rowsChanged: 0, note: null }
+      await page.route(/\/api\/v1\/reports\/refresh(\?|$)/, (r) => {
+        started = true
+        return r.fulfill({ status: 202, json: { started: true, trigger: 'manual', runId: run.id } })
+      })
+      await page.route(/\/api\/v1\/reports\/status(\?|$)/, async (r) => {
+        const real = await (await r.fetch({ headers: { ...r.request().headers(), ...as(GOV) } })).json()
+        if (!started) return r.fulfill({ json: { ...real, nextManualAt: null, running: null } })
+        after += 1
+        const finished = after >= 3
+        const now = { ...run, status: finished ? 'succeeded' : 'running', finishedAt: finished ? new Date().toISOString() : null, rowsChanged: finished ? 4 : 0 }
+        return r.fulfill({ json: { ...real, nextManualAt: null, running: finished ? null : now, lastRun: now, lastSuccess: finished ? now : real.lastSuccess } })
+      })
+      await page.goto('/?view=governance-reports')
+      await page.getByTestId('report-refresh').click()
+      await expect(page.getByTestId('report-refresh-message')).toContainText('Refreshing')
+      await expect(page.getByTestId('report-refresh-outcome')).toContainText('4 rows updated', { timeout: 20_000 })
+      await expect(page.getByTestId('report-refresh-message')).toHaveCount(0)
+      await page.screenshot({ path: `${SHOTS}/${theme}-6-refresh-finished.png` })
     })
   }
 

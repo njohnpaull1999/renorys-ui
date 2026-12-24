@@ -279,6 +279,43 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · Phase 1: owner and sponsor validity reported per person; the refresh is followed to its end (UAT)
+
+**What (approved A–D):**
+- **A, refresh status.** `report_refresh_service._start` now records the run (`start_run`) before it replies and returns its `runId`. `reports-page.tsx` follows that run: it polls every 3 s while its own run is going (10 s for anyone else's) and reloads when the run finishes. It then replaces *Refreshing…* with *Refresh finished at … N rows updated*, *finished with warnings* or *failed*, with Dismiss. The old *Refresh started* text no longer stays on screen.
+- **B, reuse the check made at submission.** The owner check made when a request is submitted (`workspace_service`) is now stored with its time and source, *Nomination check at submission*, as record `owner-nomination-check` keyed by request. So is the check made at enrolment approval (`enrolment_service.plan`, *Nomination check at enrolment approval*). When provisioning or enrolment completes, `owner_validity_service.adopt` saves it as the workspace's owner validity. This happens only if no validity record exists yet, only if the results are fresh (under 2 × `OWNER_CHECK_HOURS`) and only for the people still named. There are no Graph calls, no notifications and no locks. A failure is logged and never stops provisioning.
+- **C, owner states.** New `app/domain/validity.py` gives each person one of four states, *valid*, *invalid*, *not checked* or *missing*, with the time and source of the result. A pair of people gives one of nine states: Both valid, One invalid, One invalid · one not checked, No valid owner, Missing owner, Missing owner · one not checked, None named, Partly checked, Not checked. Each pair state falls into one of four groups: valid / invalid / missing / not checked.
+  - Rules:
+    - A result counts only for the person named now, matched by sign-in name or alias with case ignored. A result for a previous owner is ignored.
+    - A result older than 2 × `OWNER_CHECK_HOURS` (48 h) counts as not checked.
+    - A failed directory lookup keeps that person's previous result and time rather than writing *not checked* over it.
+  - The daily owner check (`owner_validity_service.check`) now stores each owner's `result` {valid, problem, checkedAt, source "Directory check"}. Its enforcement fields and decisions are unchanged.
+  - The report row, tiles, issue counts and details panel read these saved results. The panel's *Each owner* shows each person's state, time and source. The owners tile reads *N invalid · N missing · N not checked*. *Not checked* is never counted as invalid or as valid.
+- **D, sponsors.** Sponsors use the same states. Each sponsor's result comes from the most recent of:
+  - the guest lifecycle pass's own check (now stored on the identity as `sponsorChecks`);
+  - the checks made at request, registration or sponsor change;
+  - the directory index (enabled / disabled, as at its sync time).
+  - A sponsor not found in the index counts as *not checked*, not invalid. A single named sponsor counts as *Missing sponsor*, not "one invalid".
+  - The lifecycle pass rewrites a stored result only when its value changes or it is at least 12 h newer, so it doesn't write every 15 minutes.
+  - Replaced sponsors' results are dropped.
+  - Guest enforcement (`validity`, notices, disabling) is unchanged.
+- Legacy report values still read correctly: `one_invalid` reads as One invalid and `none` as No valid owner/sponsor.
+- The tile sub-text now wraps instead of being cut off, so the *not checked* count is visible.
+
+**Why:** UAT showed *Not checked* for workspaces whose owners had been checked minutes earlier at submission. It counted an unchecked second owner as *Both valid*, counted a sponsor missing from the index as invalid, and left *Refresh started* on screen while the page never polled.
+
+**Unchanged:** approval, renewal, locking and guest enforcement rules; Graph permissions; Graph call volume (no new calls); tenant isolation (every read and write keeps its tenant).
+
+**Migrations:** none. The new data sits in existing JSON payloads (`app_records`) and existing report columns (`owner_status`, `owners_checked_at`, `sponsor_status`).
+
+**Rejected:**
+- A Graph check when the report is refreshed: more calls, and the page would wait on Microsoft.
+- Treating unchecked as valid (the old behaviour) or as invalid: both mislead.
+- Copying the submission check to existing UAT workspaces: it would be stale (over 48 h) and is not approved. They get results at the next daily owner check.
+- A new table for per-person results: needs a migration, and the payload is enough.
+
+**Follow-ups:** Phase 2 (E, instant row updates). Existing UAT workspaces show *Not checked* until the next owner check (every 24 h) followed by a report refresh.
+
 ### 2026-12-24 · Background sign-in renewal no longer reloads the app at an old approval link; linked-request highlight replaced
 
 **What:**
@@ -9641,6 +9678,29 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-24 · Phase 1 approved and built: validity per person, refresh followed to its end (UAT only)
+
+**Prompt:** A–E approved with conditions:
+- Phase 1 (A–D): consistent validity for owners and sponsors; Valid / Invalid / Missing / Not checked kept distinct; original time and source kept; no stale or previous person's result; enforcement unchanged.
+- Phase 2 (E): incremental report updates for workspaces and RENORYS-managed guests.
+- No new Graph permissions, extra calls or full rescans; tenant isolation and 15k/30k targets kept; migrations need approval; phased UAT deploys; Production untouched.
+
+**Actions (Phase 1):**
+- Code and tests as under Decisions (Phase 1 entry).
+  - Back end: `app/domain/validity.py` (new), `nominee_service`, `owner_validity_service`, `workspace_service`, `enrolment_service`, `guest_lifecycle_service`, `report_refresh_service`, `report_service`, `domain/reports.py`, `store/reports.py`, `api/routes/reports.py`.
+  - Front end: `lib/api/reports.ts`, `reports/validity.tsx` (new), `workspace-report.tsx`, `guest-report.tsx`, `reports-page.tsx`.
+- Tests (local; the local API on the `renorys_e2e` database):
+  - back-end suite: 1,739 passed, 38 skipped;
+  - new `tests/test_report_validity.py`: 22 passed;
+  - the PostgreSQL report parity test against the `polaris-bench` container: 1 passed;
+  - `tsc` clean;
+  - `governance-reports.spec.ts`: 10 passed, both themes.
+  - The new refresh test first failed: Playwright matched the test's catch-all header route ahead of its stubs. Fixed by adding the stubs last.
+- Screenshots reviewed (both themes): panel *Each owner*, the finished-refresh message, tiles. The owners tile sub-text was cut off and now wraps.
+- Migrations: none needed for Phase 1. Phase 2 may propose an optional `0029`, not applied.
+- Docs: checklist section 33, documentation backlog (validity states), this log.
+- Not changed: Production; Graph permissions; UAT settings; enforcement rules; existing UAT data (existing workspaces get results at the next daily owner check).
 
 ### 2026-12-24 · Investigation: report refresh delay, "Not checked" owners, refresh status, sponsor validity (no code change)
 

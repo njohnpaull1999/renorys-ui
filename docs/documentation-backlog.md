@@ -9,6 +9,22 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-24 · Owner and sponsor validity in the reports (SAG, WAG)
+
+- **States, for each person:** Valid, Invalid, Not checked (no result, or one older than 48 hours), Missing
+  (no second person named). Each shows when it was checked and how: *Nomination check at submission*,
+  *… at enrolment approval*, *… at request*, *… at registration*, *… at sponsor change*, *Directory
+  check* (daily owner check or guest lifecycle pass) or *Directory index*.
+- **Pairs:** Both valid, One invalid, One invalid · one not checked, No valid owner/sponsor, Missing owner/sponsor,
+  Missing · one not checked, None named, Partly checked, Not checked. Tiles count invalid and missing; not
+  checked is shown separately and never counted as either.
+- A result counts only for the person named now; a replaced owner's or sponsor's result is not shown.
+- New workspaces take their owners' results from the check made at submission or enrolment approval, so they
+  don't wait for the daily check.
+- **Refresh now:** the page follows the refresh to its end and says whether it finished, finished with warnings
+  or failed.
+- The report reads saved results; it never checks the directory itself. Enforcement is unchanged.
+
 ## 2026-12-24 · Who sees which administrative page (SAG, WAG, UG)
 
 Behaviour on UAT from `3b0fbb2`. Enforced in the menu, on the page (a direct address shows "For

@@ -555,6 +555,21 @@ Defect: during signed-in UAT the page jumped to `/?view=approvals&item=…` (an 
 | 32.7 | Keyboard: after opening a link, Tab continues from the marked request; a keyboard arrival shows a brand-coloured focus outline. | ✅ focus checked | ⏳ |
 | 32.8 | Existing links (guest renewal, workspace, Find & Request Access, sponsor approvals, *no longer waiting* message) behave as before. | ✅ 31 tests in 5 related specs | ⏳ |
 
+## 33. Report refresh status; owner and sponsor validity (24 December, Phase 1)
+
+Approved changes A–D. Signed-in UAT validation is still required. Local results (automated tests on the local build) are listed separately.
+
+| # | Check | Local result | Signed-in UAT |
+|---|---|---|---|
+| 33.1 | Reports › Refresh now: *Refreshing. This page updates when the refresh finishes.* with the current stage. When the refresh ends, the report reloads by itself and the message becomes *Refresh finished at … N rows updated* (or *finished with warnings* / *failed*). Nothing says "started" afterwards. | ✅ both themes (simulated run, `governance-reports.spec.ts`); API records the run before replying (unit test) | ⏳ |
+| 33.2 | Create a workspace with two valid owners. Once provisioned and after a report refresh, Owner validity is **Both valid**. The panel's *Each owner* shows each owner as Valid with the submission time and *Nomination check at submission*. No wait for the daily check. | ✅ end to end in unit tests (submission → provisioning → report row) | ⏳ |
+| 33.3 | Register an existing workspace through Workspace Registration: same as 33.2, with source *Nomination check at enrolment approval*. | ✅ unit tests | ⏳ |
+| 33.4 | A workspace whose owners have never been checked shows **Not checked**. It is not counted in *Invalid or missing owners*, and the tile's sub-text counts it as *not checked*. | ✅ both themes | ⏳ (existing UAT workspaces before the next daily owner check) |
+| 33.5 | Mixed results show each person's own result: for example *One invalid · one not checked*, or *Partly checked* when one owner is valid and the other unchecked. A single named owner shows *Missing owner*. | ✅ unit tests (all combinations) | ⏳ |
+| 33.6 | After a Business Owner change, the previous owner's result is not shown for the new owner (the new one is *Not checked* until checked). | ✅ unit tests | ⏳ |
+| 33.7 | Guest report: each guest's panel shows *Each sponsor* with state, time and source. A sponsor not found in the directory index is *Not checked*, not invalid. A single sponsor shows *Missing sponsor*. The sponsors tile reads *N invalid · N missing · N not checked*. | ✅ both themes; unit tests | ⏳ |
+| 33.8 | Enforcement unchanged: approvals, renewals, locks, guest sponsor notices and disabling behave as before. | ✅ full back-end suite (1,739 passed) | ⏳ |
+
 ## What this acceptance does not cover
 
 - **Guest invitation email delivery (external dependency, 23 December).** RENORYS invites the guest and

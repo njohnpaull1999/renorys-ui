@@ -28,6 +28,7 @@ import {
 } from '@/lib/api/reports'
 import { setLifecycleTarget } from '@/lib/lifecycle-target'
 import { cn } from '@/lib/utils'
+import { PeopleValidity, validityColor, validitySummary } from '@/components/shared/administration/reports/validity'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { Button } from '@/components/ui/button'
 import {
@@ -137,7 +138,7 @@ function cell(r: WorkspaceRow, key: string): React.ReactNode {
     case 'secondaryOwner':
       return r[key] ?? <span className="text-muted-foreground">None</span>
     case 'ownerStatusLabel':
-      return tone(r.ownerStatus === 'valid' ? GOOD : r.ownerStatus === 'none-valid' ? BAD : r.ownerStatus === 'one-invalid' ? WARN : NEUTRAL, r.ownerStatusLabel ?? '—')
+      return tone(validityColor(r.ownerCategory, r.ownerStatus), r.ownerStatusLabel ?? '—')
     case 'renewalLabel':
       return tone(renewColor(r), r.renewalLabel)
     case 'renewalDue':
@@ -296,7 +297,7 @@ export function WorkspaceReport({ columns, refreshedAt }: { columns: ReportColum
         { key: 'all', label: 'Total workspaces', value: total, sub: division || kind ? 'In the filtered report' : 'Created or registered in RENORYS' },
         { key: 'due30', label: 'Renewal due in 30 days', value: dash.renewal.due30, sub: share(dash.renewal.due30) },
         { key: 'overdue', label: 'Overdue renewals', value: dash.renewal.overdue, sub: share(dash.renewal.overdue), color: BAD },
-        { key: 'owners', label: 'Invalid or missing owners', value: dash.issues.owners, sub: `${fmt(dash.owners['none-valid'])} with no valid owner`, color: BAD },
+        { key: 'owners', label: 'Invalid or missing owners', value: dash.issues.owners, sub: validitySummary(dash.ownerGroups), color: BAD },
         { key: 'locked', label: 'Locked workspaces', value: dash.issues.locked, sub: `${fmt(dash.lock.noaccess + dash.lock.readonly)} in force · ${fmt(dash.lock.pending)} pending`, color: BAD },
         { key: 'violations', label: 'Open policy violations', value: dash.violations.open, sub: `Across ${fmt(dash.violations.workspaces)} workspaces`, color: WARN },
       ]
@@ -396,7 +397,7 @@ export function WorkspaceReport({ columns, refreshedAt }: { columns: ReportColum
               <span className="text-2xl leading-none font-semibold tabular-nums" style={t.color && t.value ? { color: t.color } : undefined}>
                 {fmt(t.value)}
               </span>
-              <span className="truncate text-xs text-muted-foreground">{t.sub}</span>
+              <span className="text-xs leading-snug text-muted-foreground">{t.sub}</span>
             </button>
           )
         })}
@@ -644,7 +645,8 @@ function WorkspacePanel({
       items: [
         ['Primary', r.primaryOwner ?? 'None'],
         ['Secondary', r.secondaryOwner ?? 'None'],
-        ['Validity', `${r.ownerStatusLabel ?? '—'}${r.ownersCheckedAt ? ` · checked ${formatWhen(r.ownersCheckedAt)}` : ''}`],
+        ['Validity', `${r.ownerStatusLabel ?? '—'}${r.ownersCheckedAt ? ` · confirmed ${formatWhen(r.ownersCheckedAt)}` : ''}`],
+        ...(r.owners ? ([['Each owner', <PeopleValidity key="people" people={r.owners} />]] as [string, React.ReactNode][]) : []),
       ],
     },
     {

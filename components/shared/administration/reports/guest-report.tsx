@@ -31,6 +31,7 @@ import {
   type Trends,
 } from '@/lib/api/reports'
 import { cn } from '@/lib/utils'
+import { PeopleValidity, validityColor, validitySummary } from '@/components/shared/administration/reports/validity'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -104,9 +105,6 @@ function activityColor(r: GuestRow) {
   return ACTIVITY.find((a) => a.key === r.activity)?.color ?? NEUTRAL
 }
 
-function sponsorColor(s: string | null) {
-  return s === 'valid' ? GOOD : s === 'one_invalid' ? WARN : s === 'none' ? BAD : NEUTRAL
-}
 
 function renewColor(r: GuestRow) {
   return RENEWALS.find((x) => x.key === r.renewal)?.color ?? NEUTRAL
@@ -149,7 +147,7 @@ function cell(r: GuestRow, key: string): React.ReactNode {
     case 'secondarySponsor':
       return r.source === 'entra' ? <span className="text-muted-foreground">—</span> : (r[key] ?? <span className="text-muted-foreground">None</span>)
     case 'sponsorLabel':
-      return r.source === 'entra' ? <span className="text-muted-foreground">Not managed</span> : tone(sponsorColor(r.sponsorStatus), r.sponsorLabel)
+      return r.source === 'entra' ? <span className="text-muted-foreground">Not managed</span> : tone(validityColor(r.sponsorCategory, r.sponsorStatus), r.sponsorLabel)
     case 'entraSponsors':
       return r.entraSponsors.length ? r.entraSponsors.join('; ') : '—'
     case 'renewalLabel':
@@ -313,8 +311,8 @@ export function GuestReport({
         {
           key: 'sponsors',
           label: 'Invalid or missing sponsors',
-          value: dash.sponsors.one_invalid + dash.sponsors.none,
-          sub: 'RENORYS-governed guests',
+          value: dash.sponsorGroups.invalid + dash.sponsorGroups.missing,
+          sub: validitySummary(dash.sponsorGroups),
           color: BAD,
         },
       ]
@@ -715,6 +713,7 @@ function GuestPanel({
             ['Primary', r.primarySponsor ?? 'None'],
             ['Secondary', r.secondarySponsor ?? 'None'],
             ['Validity', r.sponsorLabel],
+            ...(r.sponsors ? ([['Each sponsor', <PeopleValidity key="people" people={r.sponsors} />]] as [string, React.ReactNode][]) : []),
           ],
         }
       : { title: 'Sponsors', items: [['In Entra ID', r.entraSponsors.length ? r.entraSponsors.join('; ') : 'None recorded']] },

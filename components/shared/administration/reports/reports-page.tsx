@@ -33,11 +33,22 @@ const GUEST_REPORT_READY = true
 
 type Tab = 'workspaces' | 'guests'
 
+const STAGE: Record<string, string> = {
+  starting: 'starting',
+  workspaces: 'reading workspaces',
+  guests: 'reading guests',
+  'sign-ins': 'reading sign-ins',
+  counts: 'recording daily counts',
+}
+
 export function GovernanceReportsPage() {
   const [tab, setTab] = useState<Tab>('workspaces')
   const [status, setStatus] = useState<ReportStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  // The refresh started here, followed to its end; then what happened to it, in place of "started".
+  const [following, setFollowing] = useState<string | null>(null)
+  const [outcome, setOutcome] = useState<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null)
   const [schedule, setSchedule] = useState(false)
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -55,19 +66,39 @@ export function GovernanceReportsPage() {
     return () => c.abort()
   }, [load])
 
-  // While a refresh runs, check every 10 seconds; the report reloads when it finishes.
-  const running = !!status?.running
+  // While a refresh runs, check its progress: every 3 seconds for the one started here, every 10 for one
+  // started elsewhere (the schedule, another administrator). The report reloads when any run finishes.
+  const running = !!status?.running || following !== null
   useEffect(() => {
     if (!running) return
-    const t = setInterval(() => load(), 10_000)
+    const t = setInterval(() => load(), following ? 3_000 : 10_000)
     return () => clearInterval(t)
-  }, [running, load])
+  }, [running, following, load])
+
+  useEffect(() => {
+    if (!following || !status || status.running?.id === following) return
+    const run = status.lastRun
+    if (!run || run.id !== following || run.status === 'running') return
+    setFollowing(null)
+    setMessage(null)
+    const at = formatWhen(run.finishedAt)
+    const changed = run.rowsChanged ?? 0
+    setOutcome(
+      run.status === 'succeeded'
+        ? { tone: 'ok', text: `Refresh finished at ${at}: ${changed.toLocaleString('en-GB')} row${changed === 1 ? '' : 's'} updated. The report shows the new data.` }
+        : run.status === 'partial'
+          ? { tone: 'warn', text: `Refresh finished at ${at} with gaps: ${run.note ?? 'some data could not be read'}` }
+          : { tone: 'bad', text: `Refresh failed at ${at}: ${run.note ?? 'no reason recorded'}. The report keeps the data from the last refresh.` },
+    )
+  }, [following, status])
 
   async function refresh() {
     setMessage(null)
+    setOutcome(null)
     try {
-      await startReportRefresh()
-      setMessage('Refresh started. It runs in the background; the report updates when it finishes.')
+      const started = await startReportRefresh()
+      setFollowing(started.runId ?? null)
+      setMessage('Refreshing. This page updates when the refresh finishes.')
       await load()
     } catch (e) {
       setMessage(refreshRefusal(e) ?? errorText(e, "The refresh couldn't start."))
@@ -75,6 +106,8 @@ export function GovernanceReportsPage() {
   }
 
   const last = status?.lastSuccess ?? status?.lastRun
+  // Any finished run (this page's, the schedule's, another administrator's) reloads the report.
+  const reloadAt = status?.lastRun?.finishedAt ?? last?.finishedAt ?? null
   const nextManual = status?.nextManualAt ? new Date(status.nextManualAt) : null
   return (
     <GovernancePage
@@ -162,15 +195,29 @@ export function GovernanceReportsPage() {
             </Alert>
           )}
           {message && (
-            <p role="status" className="text-sm text-muted-foreground">
+            <p role="status" className="text-sm text-muted-foreground" data-testid="report-refresh-message">
               {message}
+              {status.running?.stage ? ` Now: ${STAGE[status.running.stage] ?? status.running.stage}.` : ''}
             </p>
           )}
-          {tab === 'workspaces' && <WorkspaceReport columns={status.workspaceColumns} refreshedAt={last?.finishedAt ?? null} />}
+          {outcome && (
+            <p
+              role="status"
+              data-testid="report-refresh-outcome"
+              data-tone={outcome.tone}
+              className={cn('flex items-center justify-between gap-3 text-sm', outcome.tone === 'bad' ? 'text-destructive' : 'text-foreground')}
+            >
+              <span>{outcome.text}</span>
+              <Button variant="ghost" size="sm" onClick={() => setOutcome(null)}>
+                Dismiss
+              </Button>
+            </p>
+          )}
+          {tab === 'workspaces' && <WorkspaceReport columns={status.workspaceColumns} refreshedAt={reloadAt} />}
           {tab === 'guests' && (
             <GuestReport
               columns={status.guestColumns}
-              refreshedAt={last?.finishedAt ?? null}
+              refreshedAt={reloadAt}
               defaultThreshold={status.settings.threshold}
               thresholds={status.settings.thresholds}
             />

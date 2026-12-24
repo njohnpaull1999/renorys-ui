@@ -58,7 +58,31 @@ export interface ReportStatus {
 export type RenewalBucket = 'ok' | 'due90' | 'due30' | 'overdue' | 'not_set'
 export type ScanState = 'complete' | 'capped' | 'failed' | 'running' | 'not_scanned'
 export type LockState = 'none' | 'noaccess' | 'readonly' | 'pending'
-export type OwnerState = 'valid' | 'one-invalid' | 'none-valid' | 'unknown'
+/** A primary and secondary's validity (owners and sponsors alike), in four categories. */
+export type ValidityState =
+  | 'valid'
+  | 'one-invalid'
+  | 'invalid-unchecked'
+  | 'none-valid'
+  | 'missing'
+  | 'missing-unchecked'
+  | 'none-named'
+  | 'partly-checked'
+  | 'unknown'
+export type ValidityCategory = 'valid' | 'invalid' | 'missing' | 'not_checked'
+export type OwnerState = ValidityState
+
+/** One person's own result, with the time and source of the check behind it. */
+export interface PersonResult {
+  upn: string | null
+  position: 'Primary' | 'Secondary'
+  state: 'valid' | 'invalid' | 'not_checked' | 'missing'
+  stateLabel: string
+  checkedAt: string | null
+  source: string | null
+  problem: string | null
+  stale: boolean
+}
 export type Issue = 'unique' | 'overdue' | 'violations' | 'owners' | 'locked'
 
 export interface WorkspaceDashboard {
@@ -68,6 +92,7 @@ export interface WorkspaceDashboard {
   classification: Record<string, number>
   lock: Record<LockState, number>
   owners: Record<OwnerState, number>
+  ownerGroups: Record<ValidityCategory, number>
   issues: Record<Issue, number>
   violations: { workspaces: number; open: number }
   compliant: number
@@ -87,6 +112,9 @@ export interface WorkspaceRow {
   secondaryOwner: string | null
   ownerStatus: OwnerState | null
   ownerStatusLabel: string | null
+  ownerCategory: ValidityCategory | null
+  /** Details only: each owner's current result. */
+  owners?: PersonResult[] | null
   ownersCheckedAt: string | null
   renewal: RenewalBucket
   renewalLabel: string
@@ -142,7 +170,8 @@ export type WorkspaceSort = 'name' | 'renewal' | 'storage' | 'activity' | 'owner
 export const getReportStatus = (signal?: AbortSignal) => request<ReportStatus>(base('/status'), { signal })
 export const saveReportSettings = (body: Partial<ReportSettings>) =>
   request<ReportSettings>(base('/settings'), { method: 'PUT', body })
-export const startReportRefresh = () => request<{ started: boolean }>(base('/refresh'), { method: 'POST' })
+export const startReportRefresh = () =>
+  request<{ started: boolean; runId?: string }>(base('/refresh'), { method: 'POST' })
 export const getReportRuns = (signal?: AbortSignal) => request<ReportRun[]>(base('/runs'), { signal })
 
 export const getWorkspaceDashboard = (f: WorkspaceFilters, signal?: AbortSignal) =>
@@ -186,7 +215,7 @@ export function refreshRefusal(e: unknown): string | null {
 
 export type GuestActivity = 'b0' | 'b1' | 'b2' | 'inactive' | 'pending' | 'none_recorded' | 'not_available'
 export type GuestRenewal = 'ok' | 'due30' | 'overdue' | 'pending' | 'na'
-export type SponsorState = 'valid' | 'one_invalid' | 'none' | 'na'
+export type SponsorState = ValidityState | 'na'
 
 export interface GuestDashboard {
   total: number
@@ -196,7 +225,8 @@ export interface GuestDashboard {
   activity: Record<GuestActivity, number>
   withSignInData: number
   renewal: Record<Exclude<GuestRenewal, 'na'>, number>
-  sponsors: Record<Exclude<SponsorState, 'na'>, number>
+  sponsors: Record<ValidityState, number>
+  sponsorGroups: Record<ValidityCategory, number>
   /** False until any sign-in data exists (AuditLog.Read.All not granted): nothing is counted as inactive. */
   signInAvailable: boolean
   threshold: number
@@ -220,6 +250,9 @@ export interface GuestRow {
   secondarySponsor: string | null
   sponsorStatus: SponsorState | null
   sponsorLabel: string
+  sponsorCategory: ValidityCategory | null
+  /** Details only: each sponsor's current result (RENORYS-managed guests). */
+  sponsors?: PersonResult[] | null
   entraSponsors: string[]
   renewal: GuestRenewal
   renewalLabel: string
