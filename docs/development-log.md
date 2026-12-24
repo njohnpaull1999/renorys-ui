@@ -279,6 +279,39 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · Role-based access correction: AI & Platform for Service Administrators only; Access Governance by Workspaces Administrator scope (UAT)
+
+**What** (commit `3b0fbb2`, local only):
+- `hooks/use-entitlements.ts`: the *AI & Platform* administration page now needs the Service Administrator role. It was mapped to the Agents administrator.
+- New `GET /administration/ai-platform` (Service Administrator only) returns the sources and pricing that page shows. The page now reads that instead of the Agents service's endpoints, so it opens for a Service Administrator who holds no Agents service.
+- `GET /governance/access` (Access Governance):
+  - open in full to the provider administrator and to a tenant-wide Workspaces Administrator;
+  - narrowed to the workspaces in their scope for a scoped one (`workspace.inventory.manage` held at division, site or another non-own scope);
+  - refused (403, audited) for everyone else.
+  It used the legacy `_is_admin` check (provider account only) plus "workspaces you own". So a normal owner saw their own workspaces' guest access, and a Workspaces Administrator saw nothing.
+- Tests: `test_access_governance_follows_the_workspaces_administrator_scope`, `test_ai_platform_admin_access.py`; one expectation in `test_endpoints_respond` updated (a normal user now gets 403).
+
+**Why:** the product owner reported Aisha Rahman (Workspace User, Archive Requester, Migration Requester) seeing administrative pages.
+
+**Root cause:**
+- The screenshots were taken at `www.renorys.com`, which is **Production**: Vercel calling the Production API `func-polapi-perrm346wmhua`.
+- As recorded on 6 December, Production runs with entitlement enforcement off, the development licence mode and no role assignments. So the baseline grants give every signed-in user every service and every administrative page.
+- This is an enforcement-configuration cause, not a role-mapping one: Aisha's switches off in Users & Access are stored assignments that Production does not enforce.
+- On UAT, with enforcement on, the current code already hid Administration, Environments and Agents from Aisha, blocked the addresses, and refused the APIs.
+- Reviewing every menu item against effective access found the two code gaps above.
+
+**Rejected:**
+- Replacing all 13 uses of the legacy `governance_service._is_admin`: the others are on oversight writes already behind module or permission guards. Changing them would alter accepted behaviour beyond the request.
+- Restricting the AI governance self-service endpoints: not asked, and "do not redesign AI governance".
+- Closing the configuration reads that self-service screens use (catalogue templates and workspace types, policies, taxonomy, terms, features, directory search): the request form and guest pages need them. Every configuration write is already refused to non-administrators (checked).
+- Changing `GOVERNANCE_ADMINS` on UAT so the CloudAventa account stops being the provider administrator: a setting change, not approved.
+- Turning enforcement on in Production, or deploying there: needs separate approval.
+
+**Follow-ups:**
+- Signed-in UAT retest with Aisha, a Workspaces Administrator and the Service Administrator (checklist section 31).
+- Production needs both this release and enforcement turned on with real assignments. That needs a separate approval and plan.
+- Observation only: Archive Requester includes `archive.blobmove.execute`. The Training page offers "Create a Workspace" to a Service Administrator who holds no Workspaces service.
+
 ### 2026-12-24 · Workspace Governance Report on CloudAventa UAT (0026–0028 applied); Guest User Governance dashboard (Phase 4)
 
 **What:**
@@ -9575,6 +9608,28 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-24 · Guest User Governance deployed to UAT; role-based access correction (UAT only)
+
+**Prompts:**
+1. Workspace report UAT testing complete; deploy the Guest User Governance Report to CloudAventa UAT. Overnight refresh, automatic guest disabling and deletion stay off; AuditLog.Read.All deferred; Production untouched.
+2. Role-based access correction: Aisha Rahman sees administrative pages; restrict central configuration to Service Administrators; keep Workspace Registration and Access Governance for Workspaces Administrators in scope; enforce at navigation, page and API; find the root cause; UAT only.
+
+**Actions:**
+- Deployed `58d9c33` to UAT (`deploy/uat/deploy-uat-image.sh`, image only): API `ca-renorys-uat-api--0000066`, web `ca-renorys-uat-web--0000061`, Healthy. `/health` 200; reports endpoints 401 without sign-in.
+- Read-only UAT checks:
+  - report schedule `enabled=false`;
+  - one refresh run (the product owner's);
+  - Alembic 0028.
+- Read UAT request timings from Log Analytics (product owner's session). Recorded in the readiness document and acceptance test F1.
+- Took a read-only UAT dump for local testing: `renorys_uat-20261224-rbac-check.dump` in the UAT backups folder. Restored to local container `renorys-uatcopy`. Its entitlement settings were not changed.
+- Read UAT settings and role assignments (read only; no values recorded beyond role names). Resolved `www.renorys.com` to Vercel and its API address to Production; no Production setting was read.
+- Browser probes (`e2e/perf/rbac_probe.mjs`, `rbac_api_probe.mjs`) against a local API on the UAT copy, as Aisha, a Workspaces Administrator and the Service Administrator, in both themes, before and after the change.
+- Code: commit `3b0fbb2` (see Decisions).
+- Tests: API suite 1715 passed, 38 skipped; targeted 33 passed; `tsc` clean.
+- Deployed `3b0fbb2` to UAT, image only: API `ca-renorys-uat-api--0000067`, web `ca-renorys-uat-web--0000062`, both Healthy at 100% traffic. `/health` 200; `/administration/ai-platform` and `/governance/access` 401 without sign-in; web 200.
+- Docs: acceptance checklist section 31; documentation backlog (access matrix); readiness document (Guest UAT checklist, UAT timings); acceptance tests F1; this log.
+- Not changed: Production; UAT settings, role assignments and enforcement; Graph permissions (AuditLog.Read.All not requested); migrations; Archive & Restore.
 
 ### 2026-12-24 · UAT approved: 0026–0028 applied and the Workspace report deployed; Guest dashboard built
 

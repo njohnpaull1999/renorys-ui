@@ -517,6 +517,29 @@ Archive). UAT's mode stays as it is today until a Service Administrator chooses 
 |---|---|---|---|
 | 30.1 | Product owner, signed in | `renorys.renit.co.uk` (the existing live service) | **Passed, 23 December 2026, as reported by the product owner:** the existing live Microsoft 365 Archive & Restore was tested successfully. To be kept, unchanged, for the customer demonstrations: no change to the live implementation, the Syntex billing link or its supporting infrastructure |
 
+## 31. Role-based access correction (24 December, version `3b0fbb2`)
+
+Reference accounts: **Aisha Rahman** (Workspaces User, Archive Requester, Migration Requester; Service
+Administrator, Environments and Agents off), a **Workspaces Administrator** (`nithish.rajkrish`, tenant scope)
+and a **Service Administrator**. Test the UAT web address, not `www.renorys.com`, which serves Production.
+Repeat each row in the Modern and Classic themes.
+
+| # | Who | Do | Expect |
+|---|---|---|---|
+| 31.1 | Aisha | Look at the menu | Home, Workspaces (My Workspaces, Create, Manage, Find & Request Access, My Tasks, Guest Users), Migrations, Archive & Restore, Training Materials. **No Administration, Environments or Agents** |
+| 31.2 | Aisha | Open `?view=templates`, `policies`, `taxonomy`, `settings`, `customer-branding`, `email-templates`, `terms-of-use`, `licence-management`, `users-access`, `governance-reports`, `ai-platform-admin`, `access-governance`, `workspace-registration` by address | "For administrators only" on each; no data is loaded |
+| 31.3 | Aisha | Open `?view=pp-overview` and `?view=ai-overview` | "Not part of your RENORYS services"; the Home page has no Environments or Agents card |
+| 31.4 | Aisha | Create a workspace, request access, view a guest, request an archive and a migration | All work as before |
+| 31.5 | Workspaces Administrator | Look at Administration | Audit, All Requests, Workspace Registration, Ownership Reconciliation, Workspace Renewal & Ownership, Access Governance only. No central configuration page |
+| 31.6 | Workspaces Administrator | Open Access Governance | Every workspace in the role's scope (all, for tenant scope) |
+| 31.7 | Workspaces Administrator | Open `?view=templates` and `?view=ai-platform-admin` | "For administrators only" |
+| 31.8 | Service Administrator | Look at Administration | Overview, Service Management, Users & Access, Licensing, Customer Branding, Email Templates, Terms of Use, Templates, Policies, Taxonomy, Settings, Audit, All Requests, Reports, Identity & Roles, AI & Platform |
+| 31.9 | Service Administrator | Open AI & Platform | The rules, discovery sources and cost defaults load (read only) |
+| 31.10 | Service Administrator with no service roles | Look at the menu | No Workspaces, Migration, Archive, Environments or Agents pages: Service Administrator status grants no service access |
+
+On UAT the `CloudAventa` account is also the provider's break-glass account (`GOVERNANCE_ADMINS`), so it
+keeps every service as well. Test 31.10 with a Service Administrator who isn't on that list.
+
 ## What this acceptance does not cover
 
 - **Guest invitation email delivery (external dependency, 23 December).** RENORYS invites the guest and

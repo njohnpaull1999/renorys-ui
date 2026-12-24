@@ -9,6 +9,32 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-24 · Who sees which administrative page (SAG, WAG, UG)
+
+Behaviour on UAT from `3b0fbb2`. Enforced in the menu, on the page (a direct address shows "For
+administrators only") and by the API.
+
+| Page | Normal user | Workspaces Administrator | Service Administrator |
+|---|---|---|---|
+| Overview, Service Management, Users & Access, Licensing, Customer Branding, Email Templates, Terms of Use, Templates, Policies, Taxonomy, Settings, Identity & Roles, Reports, AI & Platform | No | No | Yes |
+| Workspace Registration, Ownership Reconciliation, Workspace Renewal & Ownership, Access Governance | No | Yes, within the role's scope | Only if also a Workspaces Administrator |
+| Audit | No | Operational history | Full history |
+| All Requests | No | Yes | Yes |
+| The Administration menu | Hidden when nothing in it applies | Shown | Shown |
+| Environments, Agents | Only with the service assigned and switched on | Same | Same: Service Administrator status grants no service |
+
+- **SAG:** AI & Platform is read only and for Service Administrators; Agent Governance administrators use
+  the Agents pages. Some configuration (templates, workspace types, lifecycle policy, taxonomy terms,
+  terms of use, feature switches) is still read by everyone's self-service screens, such as Create
+  Workspace; only Service Administrators can change it.
+- **WAG:** Access Governance lists the workspaces in your role's scope; a division-scoped administrator sees
+  that division.
+- **UG:** a person sees only the services assigned to them. Business Owners find their workspaces' access
+  on My Workspaces, not Access Governance.
+- Code: `hooks/use-entitlements.ts`, `components/app-shell/nav-visibility.ts`,
+  `components/shared/entitlement-gate.tsx`, `services/api/app/api/routes/governance.py` (`/governance/access`),
+  `services/api/app/api/routes/administration.py` (`/administration/ai-platform`).
+
 ## 2026-12-23 · Governance Reports (agreed; not built; move to the guides once delivered)
 
 - **SAG: Administration › Reports.**

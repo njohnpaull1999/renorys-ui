@@ -171,6 +171,51 @@ available without a consent change, so none was sought.
 3. **Restore:** `pg_restore --clean --if-exists` of the 24 December dump into `renorys_uat` only. Loses
    UAT changes made after 10:51 UTC on 24 December; last resort.
 
+## Guest User Governance on UAT (24 December 2026)
+
+The product owner completed the Workspace report's UAT testing and approved the Guest report's release.
+Deployed as `58d9c33` (API `ca-renorys-uat-api--0000066`, web `ca-renorys-uat-web--0000061`), image only: no
+migration, setting or permission change. The overnight refresh stays off (`enabled=false`), automatic guest
+disabling and deletion stay off, and AuditLog.Read.All is not requested. The access correction `3b0fbb2`
+followed the same day; it carries the Guest report unchanged.
+
+**Signed-in UAT checklist (Guest User Governance)**, as the Service Administrator, Administration › Reports ›
+*Guest User Governance*:
+1. Select **Refresh now** (or use the last refresh); *Data as at …* updates.
+2. A banner says sign-in data isn't available (AuditLog.Read.All deferred). *Inactive* and *No sign-in
+   recorded* show "—" and can't be selected; no guest is shown as inactive.
+3. *Governed by RENORYS* and *Entra only* add up to the total; the governed count matches Guest Users.
+4. *Pending invitation* matches the guests still awaiting acceptance in Guest Users.
+5. Select a tile, the coverage donut segment and a renewal bar: the table narrows to the same count;
+   select again to clear.
+6. Source and Account filters change every tile, chart and the table together. With Account = Disabled,
+   disabled guests show *Disabled* in the Account column, apart from their sign-in activity.
+7. Change the inactivity threshold to 90 and 180 days: the labels follow; nothing becomes inactive while
+   sign-in data isn't available.
+8. Open a governed guest: Summary, Sign-in (Last successful sign-in shows *Not available*, never the
+   creation date), Sponsors, Renewal and Workspace access. *Open in Guest Users* opens that page.
+9. Open an Entra-only guest: "reported, not managed"; Entra sponsors; *Open in Guest Access*.
+10. Columns: change and reload (remembered). Export the filtered CSV and the complete Excel workbook
+    (Summary and *Trends (12 months)* sheets); both appear in Audit.
+11. Classic theme: repeat 2, 5 and 8.
+12. Schedule: *Refresh every night* is still off.
+
+**UAT timings (Workspace report, product owner's session, 24 December, from the request-timing log)**
+
+| Request | Calls | Median | Slowest | Database statements |
+|---|---|---|---|---|
+| Dashboard | 18 | 368 ms | 795 ms | 3 (7 on a new connection) |
+| Table page | 30 | 125 ms | 711 ms | 1 (5 on a new connection) |
+| Trends | 18 | 130 ms | 691 ms | 1 |
+| Status | 7 | 675 ms | 1,025 ms | 5–6 |
+
+Each statement from the UAT API to Neon costs about 60–130 ms, whatever the query, so time follows the
+number of round trips. The two slowest calls were the first on fresh database connections. For comparison,
+in the same log My Workspaces took 145–1,380 ms and Workspace Renewal & Ownership 916–1,179 ms. Steady-state
+dashboard calls were under 400 ms; the 500 ms target is missed only on a new connection. **Proposed
+follow-up (not done):** answer each dashboard and the status call with one statement, which would bring them
+to about 150 ms.
+
 ## Workspace Governance: UAT release plan (target 31 December 2026; needs migration approval)
 
 The product owner may include the reports in the customer demonstrations, so the Workspace report can go to
