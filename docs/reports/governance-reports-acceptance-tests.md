@@ -70,21 +70,21 @@ Workspace Governance and Guest User Governance (specification Part 7, addenda A 
 
 | # | Test | Automated (local) | UAT (signed in) |
 |---|---|---|---|
-| E1 | Donut, bar and 12-month trend charts; clicking a segment opens the matching drill-down list | ✅ Workspace: `governance-reports.spec.ts` (both themes); ⏳ Guest | ⏳ both themes |
-| E2 | Shared filters above the tiles apply to every tile, chart, trend, table and filtered export | ✅ Workspace (API tests and screen); ⏳ Guest | ⏳ |
-| E3 | Details panel for a workspace and for a guest | ✅ Workspace (both themes); ⏳ Guest | ⏳ both themes |
-| E4 | Configurable columns, remembered per browser | ✅ Workspace | ⏳ |
-| E5 | CSV and Excel export, filtered or complete; the complete Excel export includes summary and trend sheets; exports are audited; cells never run as formulas | ✅ API (`test_complete_excel_export_has_summary_and_trend_sheets`, `test_states_threshold_and_export_safety`); ⏳ screen | ⏳ |
+| E1 | Donut, bar and 12-month trend charts; clicking a segment opens the matching drill-down list | ✅ Workspace and Guest: `governance-reports.spec.ts` (both themes, 8 passed) | ⏳ both themes |
+| E2 | Shared filters above the tiles apply to every tile, chart, trend, table and filtered export | ✅ Workspace and Guest (API tests and screen; the guest threshold is sent with every request) | ⏳ |
+| E3 | Details panel for a workspace and for a guest | ✅ Workspace and Guest (both themes); the guest panel never shows the creation date as a sign-in | ⏳ both themes |
+| E4 | Configurable columns, remembered per browser | ✅ Workspace; Guest (same component, own key) | ⏳ |
+| E5 | CSV and Excel export, filtered or complete; the complete Excel export includes summary and trend sheets; exports are audited; cells never run as formulas | ✅ API (`test_complete_excel_export_has_summary_and_trend_sheets`, `test_states_threshold_and_export_safety`); ✅ screen: filtered CSV for both reports | ⏳ |
 | E6 | Schedule settings and manual refresh, with last-refresh time and run history | ✅ schedule off by default, manual refresh | ⏳ |
-| E7 | Data freshness is shown on every dashboard | ✅ Workspace | ⏳ |
+| E7 | Data freshness is shown on every dashboard | ✅ Workspace and Guest | ⏳ |
 
 ## F. Performance
 
 | # | Test | Automated (local) | UAT (signed in) |
 |---|---|---|---|
-| F1 | Dashboard and table pages p95 < 500 ms at 15,000 workspaces and 15,000 guests | ✅ Workspaces at 15k (local Postgres 16, 24 Dec): dashboard p95 229 ms, table pages 66–154 ms, details 54 ms. ⏳ guests | ⏳ (Neon) |
-| F2 | Assessed at 30,000 | ✅ Workspaces at 30k: dashboard p95 316 ms, table pages 66–191 ms, complete export 1.5 s. ⏳ guests | — |
-| F3 | CSV exports stream in batches of 2,000 rows; Excel is built from the same batches (about 30 MB at 30k rows) | ✅ API; ⏳ timing (Phase 5) | ⏳ |
+| F1 | Dashboard and table pages p95 < 500 ms at 15,000 workspaces and 15,000 guests | ✅ Workspaces at 15k (local Postgres 16, 24 Dec): dashboard p95 229 ms, table pages 66–154 ms, details 54 ms. ✅ Guests at 15k: dashboard p95 232 ms, table pages 64–105 ms, details 52 ms | ⏳ UAT (Neon): from the request-timing log after the first signed-in session |
+| F2 | Assessed at 30,000 | ✅ Workspaces at 30k: dashboard p95 316 ms, table pages 66–191 ms, complete export 1.5 s. ✅ Guests at 30k: dashboard p95 251 ms, table pages 70–128 ms, details 53 ms, complete export 4.2 s | — |
+| F3 | CSV exports stream in batches of 2,000 rows; Excel is built from the same batches (about 30 MB at 30k rows) | ✅ API; complete-export read at 30k: workspaces 1.5 s, guests 4.2 s | ⏳ |
 
 ## G. Safeguards
 

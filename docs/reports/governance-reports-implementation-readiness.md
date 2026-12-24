@@ -1,7 +1,8 @@
 # Governance Reports: implementation readiness (prepared 24 December 2026)
 
-Prepared so work can start as soon as the customer demonstrations are complete. Nothing in this
-document has been carried out on UAT or Production.
+Prepared so work can start as soon as the customer demonstrations are complete. **Update, 24 December
+2026:** with the product owner's approval, migrations 0026–0028 were applied to CloudAventa UAT and the
+Workspace Governance Report was deployed there (see *UAT deployment record*). Production is untouched.
 
 ## Priorities
 
@@ -18,7 +19,7 @@ Database migrations 0026–0028 are internal technical changes, unrelated to tha
 |---|---|
 | Customer demonstrations completed | Waiting |
 | Visual approval of the mock-ups (Design canvas `UxoatJMHgYzwXBoSEyPJDL`; screenshots in `governance-reports-mockups/`) | Waiting |
-| Migrations 0026, 0027 and 0028 approved for CloudAventa UAT | **Approved, 24 Dec 2026, to apply after the demonstrations** |
+| Migrations 0026, 0027 and 0028 approved for CloudAventa UAT | **Approved and applied to UAT, 24 Dec 2026** (the product owner brought UAT forward, before the demonstrations finish) |
 | `AuditLog.Read.All` | **Not requested or granted.** Needs separate approval. Until then sign-in figures show as *not available*. |
 | Production deployment | Needs separate approval |
 
@@ -104,16 +105,71 @@ Working days exclude 25, 28 December (Boxing Day substitute) and 1 January.
 
 | Step | Work | Ready (local, tested) |
 |---|---|---|
-| Workspace Governance dashboard | Screens, charts, drill-downs, columns, exports, schedule/refresh; both themes; browser tests; timing at 15k | 30 December 2026 |
-| UAT release of Workspace Governance | Fresh UAT-only dump, 0026–0028, UAT image deploy, signed-in check | Half a day after migration approval, on or after 31 December 2026 |
-| Guest User Governance dashboard | Screens, charts, drill-downs, columns, exports; both themes; browser tests | 5 January 2027 |
-| UAT release of Guest User Governance | UAT image deploy (no further migration) | 6 January 2027 |
+| Workspace Governance dashboard | Screens, charts, drill-downs, columns, exports, schedule/refresh; both themes; browser tests; timing at 15k | **Done** 24 December 2026 |
+| UAT release of Workspace Governance | Fresh UAT-only dump, 0026–0028, UAT image deploy, signed-in check | **Deployed** 24 December 2026 (`1605179`); signed-in UAT check waiting for the product owner |
+| Guest User Governance dashboard | Screens, charts, drill-downs, columns, exports; both themes; browser tests | **Done locally** 24 December 2026 (`62ddec5`) |
+| UAT release of Guest User Governance | UAT image deploy (no further migration) | On approval, after the Workspace report's signed-in UAT check |
 | Final validation | 15k and 30k timing, tenant isolation, both themes, signed-in walkthrough | 7 January 2027 |
 
 The earliest signed-in UAT start for Workspace Governance is **31 December 2026**. It also needs the customer
 demonstrations completed and the migration approved by then. Otherwise UAT starts half a day after approval.
 The optional guest lifecycle correction (`guest-inactivity-consistency-findings.md`) adds about one day, on
 its own branch, if approved.
+
+## UAT deployment record (24 December 2026)
+
+Approved by the product owner on 24 December 2026. Production, its settings and the shared Neon
+infrastructure were not touched.
+
+| Step | Result |
+|---|---|
+| Target check | UAT URL read from the `database-url` secret of `ca-renorys-uat-api`; contains `/renorys_uat?` (not printed) |
+| Backup | `C:\Users\renjp\RENORYS-UAT-backups\uat-20261224\renorys_uat-20261224-pre-0026-0028.dump` (`pg_dump -Fc`, postgres:18). Alembic `0025`; 36 tables, 3,291 rows; `pg_restore --list` reads 37 table-data entries. Row counts and checksums in `pre-sums.txt` |
+| Rehearsal | The dump restored into a local throw-away container: 0026 → 0027 → 0028, downgrade to 0025 (data and schema identical to the original), re-upgrade. All passed with the final committed 0028 |
+| Apply | `alembic upgrade 0026`, `0027`, `0028` against UAT, one at a time; `alembic_version` checked after each. Now `0028` |
+| Integrity | Row counts of every existing table unchanged; 0 invalid indexes; the four `report_*` tables and `permission_scan_scopes` present and empty of report rows. Two checksums (`workspaces`, `inventory_sites`) moved during the window because UAT's own background reconciliation was writing at the same time (`last_reconciled_at` 10:53 UTC); the rehearsal on the identical copy showed the migrations change no existing data |
+| Deploy | `deploy/uat/deploy-uat-image.sh 1605179`: `ca-renorys-uat-api--0000065` and `ca-renorys-uat-web--0000060`, both Healthy, 100% traffic. No setting or secret changed |
+| Smoke | `/health` 200; `/api/v1/reports/*` 401 without a token (the `X-Polaris-User` header is ignored: `AUTH_MODE=required`); start-up log clean, no errors |
+| Refresh | Off: no `report-settings` record, 0 refresh runs. The first refresh is the product owner's, from the page |
+| Existing functionality | The previous release (`27c8184`) and the new one were run against the migrated copy, signed in with the header, for 16 read-only pages (My Workspaces, Workspaces, Renewal tasks, Guests, Guest approvals, Policy violations, Permission scans, Administration overview, Audit, Requests, Archive demonstration inventory and others): the same status and the same number of items from both |
+
+**Where to find it on UAT:** sign in as a Service Administrator (on UAT, the CloudAventa administrator
+account), then **Administration › Reports**, under *Workspace administration*, below *Workspace Renewal &
+Ownership*. The same place in the Classic theme. Other people neither see it nor get data from it.
+
+**Signed-in UAT checklist (Workspace Governance)**
+1. Reports opens; *Not refreshed yet* shows; the schedule dialog shows *Refresh every night* **off**.
+2. Select **Refresh now**. The status moves to running and then shows *Data as at …*. A second refresh
+   within the hour is refused with the time it becomes available.
+3. Total workspaces matches *Workspace Renewal & Ownership*; overdue and due-in-30-days match its renewal
+   figures.
+4. Select a tile, a donut segment and a bar: the table narrows to the same count; select again to clear.
+5. Division and Type filters change every tile, chart and the table together.
+6. Open a row: the panel shows Summary, Ownership, Renewal, Lock, Access, Activity and Compliance. The
+   buttons open *Workspace Renewal & Ownership* and *Audit*.
+7. Unique permissions: workspaces never scanned show *Not scanned*, never *0*.
+8. Columns: add and remove one; reload; the choice is remembered.
+9. Export the filtered CSV and the complete Excel workbook (Summary and *Trends (12 months)* sheets).
+   Both appear in *Audit*.
+10. Classic theme: repeat 1, 4 and 6.
+11. As someone who isn't a Service Administrator: no Reports menu item.
+12. Storage and activity: if blank after the refresh, the run notes say whether the Microsoft 365 usage
+    report couldn't be read (Reports.Read.All) or site names are concealed. Nothing is requested.
+
+**Performance on UAT:** the API logs every request's duration by route (`renorys.request_timing`, no
+person or query string). After the first signed-in session the `/api/v1/reports/*` timings are read from
+the UAT logs and recorded in the acceptance tests (F1). An Azure CLI token for the UAT API isn't
+available without a consent change, so none was sought.
+
+**Rollback (in order of preference; none needed so far)**
+1. **Application only, no data loss:** `deploy/uat/deploy-uat-image.sh 27c8184`, leaving the schema at
+   0028. `27c8184` already handles 0026 and 0027 and never reads the report tables. Tested on 24 December
+   against the migrated copy (identical results to the new release). Report data stays for a re-deploy.
+2. **Schema downgrade:** after step 1, `alembic downgrade 0025`. Drops only what 0026–0028 add (report
+   rows, daily counts and the indexed scan detail; the previous release then reads its scan preview,
+   and a rescan restores full detail). Tested on the copy.
+3. **Restore:** `pg_restore --clean --if-exists` of the 24 December dump into `renorys_uat` only. Loses
+   UAT changes made after 10:51 UTC on 24 December; last resort.
 
 ## Workspace Governance: UAT release plan (target 31 December 2026; needs migration approval)
 

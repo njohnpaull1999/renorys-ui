@@ -279,6 +279,31 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · Workspace Governance Report on CloudAventa UAT (0026–0028 applied); Guest User Governance dashboard (Phase 4)
+
+**What:**
+- Migrations 0026, 0027 and 0028 applied to CloudAventa UAT (`renorys_uat`), one at a time, after a fresh UAT-only dump and a rehearsal on a local copy of it. UAT now runs `1605179` (API `--0000065`, web `--0000060`).
+- Guest User Governance dashboard (`components/shared/administration/reports/guest-report.tsx`, commit `62ddec5`, local only):
+  - source and account filters; six tiles; coverage donut; sign-in activity with the 90/120/180-day threshold; renewal bars; two 12-month trends; configurable table; details panel; CSV and Excel exports;
+  - `GUEST_REPORT_READY` set to true on the branch. UAT still runs `1605179`, where the Guest tab shows "in preparation".
+- `Trend` (charts.tsx): line-end labels are pushed apart so equal values no longer overlap.
+- Guest lifecycle correction: the product owner confirmed keeping the starting grace period **only as an enforcement safeguard**. The creation or enrolment date is never a successful sign-in and never classifies a guest as inactive. That is how `366ad37` already works; no code change.
+
+**Why:**
+- The product owner wants to use the reports in customer demonstrations and asked for UAT as soon as possible.
+- The guest tiles follow the approved mock-up. Without sign-in data, Inactive and No sign-in recorded show "—" and can't be selected, so nothing is implied to be inactive.
+
+**Rejected:**
+- A Neon branch as the backup: it would include Production `neondb`. A UAT-only `pg_dump` was used.
+- `alembic upgrade head` in one step: one revision at a time, with a check after each, as the runbook requires.
+- Granting the Azure CLI consent to the UAT API to measure signed-in performance: that would be a permission change. UAT's request-timing log is used instead.
+- Deep-linking "Open in Guest Users" to one guest: the report holds the Entra object id, while that page opens on its own record id. It opens the page instead.
+
+**Follow-ups:**
+- Read `/api/v1/reports/*` timings from the UAT log after the product owner's first signed-in session and record them (acceptance test F1).
+- Deploy the Guest dashboard to UAT after approval (image only, no migration).
+- Merge `fix/guest-inactivity` only with approval.
+
 ### 2026-12-24 · Governance Reports Phase 3: Workspace Governance dashboard; UAT rollback point; guest inactivity correction (separate branch)
 
 **What:**
@@ -9550,6 +9575,49 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-24 · UAT approved: 0026–0028 applied and the Workspace report deployed; Guest dashboard built
+
+**Prompt:**
+- Approved: deploy the Workspace Governance Report to CloudAventa UAT as soon as possible.
+  - fresh UAT-only backup; 0026, 0027, 0028 in sequence; validate integrity and existing functionality; deploy;
+  - give the menu path and a short checklist; measure UAT performance;
+  - overnight refresh off, first refresh started manually by the product owner;
+  - keep the rollback point, preferring an application rollback or tested downgrade over losing data.
+- Guest inactivity: keep the starting grace period purely as an enforcement safeguard; the creation or enrolment date is never a successful sign-in and never makes a guest inactive.
+- Continue the Guest dashboard. Auto-disable and deletion stay off. No additional Graph permissions. Production untouched.
+
+**Actions:**
+- **UAT backup:** read the UAT database URL from the `database-url` secret of `ca-renorys-uat-api` (not printed; checked for `/renorys_uat?`). `pg_dump -Fc` into `C:\Users\renjp\RENORYS-UAT-backups\uat-20261224\` with alembic version (0025) and per-table row counts and checksums (36 tables, 3,291 rows). `pg_restore --list` read 37 table-data entries.
+  - The first attempt ran no dump: a quoting mistake meant `psql` got no URL and the script stopped.
+- **Rehearsal (local only):** restored the dump into a new container `renorys-uatcopy` (postgres:18, port 5434). 0026 → 0027 → 0028, downgrade to 0025 (data and schema identical), re-upgrade. All passed.
+- **UAT migration:** `alembic upgrade 0026`, `0027`, `0028`, checked after each; now `0028`. Row counts unchanged; 0 invalid indexes. Two checksums changed because of UAT's own reconciliation running at the same time (see Decisions).
+- **UAT deploy:** `deploy/uat/deploy-uat-image.sh 1605179` (ACR runs `db71` and `db72`). API `ca-renorys-uat-api--0000065` and web `ca-renorys-uat-web--0000060`, Healthy, 100% traffic. No setting, secret or scale change.
+- **UAT checks:**
+  - `/health` 200; report endpoints 401 without a token;
+  - start-up log clean;
+  - no `report-settings` record and no refresh runs (refresh off; none started).
+- **Read-only checks that failed:** `az account get-access-token` for the UAT API scope failed with AADSTS65001 (no consent for the Azure CLI). Left as is.
+- **Rollback compatibility (local only):**
+  - worktree `C:\Work\git\polaris-rollback-check` at `27c8184`;
+  - ran `27c8184` and `1605179` in-process against the migrated copy with header sign-in and no Microsoft 365 credentials;
+  - the CloudAventa administrator account (gov.admin holds no role on UAT data) over 16 read-only pages; same statuses and item counts;
+  - to exercise the module pages, set `entitlement-config.enforced` to false **in the local copy only**.
+- **Guest dashboard:** as under Decisions.
+  - `npx tsc --noEmit` clean.
+  - `governance-reports.spec.ts`: 8 passed, twice (once before and once after the label and tile polish). Screenshots reviewed in both themes.
+  - Commit `62ddec5` (local).
+- **Guest timing (local `renorys_reports_check`, temporary tenants deleted):**
+  - 15k: dashboard p95 232 ms, table pages 64–105 ms;
+  - 30k: dashboard p95 251 ms, table pages 70–128 ms, complete export read 4.2 s.
+- **Documents:** UAT deployment record, checklist, menu path and rollback order in `governance-reports-implementation-readiness.md`; acceptance tests E1–E7 and F1–F3.
+- **Clean-up:** removed the rollback-check worktree and the `renorys-uatcopy` container. The UAT dump is kept.
+- **Not done:**
+  - no refresh started on UAT;
+  - no Graph permission requested or granted;
+  - automatic guest disabling and deletion untouched;
+  - no push or merge;
+  - no Production or Neon project change.
 
 ### 2026-12-24 · Lifecycle correction approved; Workspace report for UAT by 31 December; rollback point
 
