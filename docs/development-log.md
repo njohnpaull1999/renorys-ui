@@ -9739,6 +9739,32 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-24 · CRITICAL report: archive "missing" in Archived Items; app reloaded to Home with `#code=` (investigation, no change yet)
+
+**Prompt:** signed-in UAT as Aisha Rahman. Two files archived in GA-Neo-SCONF did not appear in Archived Items. While preparing another archive, the app reloaded to Home with `#code=` in the address. Trace the archive through logs, database and job history; find the root cause of the reload across all sign-in, renewal, API-error and redirect paths; keep page and operation state; no weakening of security; test multiple users, sessions and both themes; feature work suspended. A follow-up asked to verify the files under GA-Neo-SCONF and, if present, add a *View archived files* button that selects the workspace.
+
+**Actions (all read only on UAT):**
+- Log Analytics (`4582aa9a-…`), 16:30–18:50:
+  - API request log: 1 archive job, polled to completion;
+  - 401s: only my own 3 unauthenticated checks after deploys;
+  - web container and system logs: scale to zero and wake-ups.
+- UAT database, read-only transaction (connection string from the Container App secret, not printed): `audit_events` 18:15–18:50, `file_archive_jobs` and items (none: Demonstration Mode keeps its own), and the `m365-archive-demo-*` records.
+- Code review of every path that can leave the page: `sign-in-gate.tsx` (`loginRedirect` on click), `session-renewal-prompt.tsx` (popup, redirect only if the popup is blocked), `top-bar.tsx` (`logoutRedirect`), `notification-bell.tsx` and `inventory.tsx` (explicit link clicks), `auth-provider.tsx`, `msal-config.ts` (`localStorage` cache, `redirectUri` = site root), and MSAL 3.30 and msal-react 2.2 behaviour.
+- Experiment: a local production build (`next build`, `next start` on port 3100, against the local API) with the web server cut off after the page loaded, while the app was used. Result: no requests to the web server and no reload. The build and server were stopped and the experiment file removed.
+
+**Findings:**
+1. The archive succeeded, in Demonstration Mode:
+   - one job `fa-862c7d0118b6`, 18:25:33 to 18:25:37, "2 archived, 0 skipped, 0 failed";
+   - both files are recorded as archived under `ws-37c2d1cf466d` (GA-Neo-SCONF);
+   - Archived Items opens with no workspace selected, and no archived-files request was made, so the list was never loaded for GA-Neo-SCONF.
+2. The reload was not the token renewal path fixed on 24 December: no request went without a token, so the renewal prompt could not have shown.
+3. The UAT web front end scales to zero after 5 idle minutes (`minReplicas 0`). Running the app needs no web requests, so scaling down doesn't reload it. A page load, however, waits about 20–28 s for a cold start: here 18:26:06 down, 18:26:08 woken, 18:26:26 started, app started on Home at 18:26:36.
+4. The `#code=` address means a full-page Microsoft sign-in returned to the site root; the app then starts on Home. RENORYS only starts one on a click: *Sign in with Microsoft* on the sign-in screen, or *Renew sign-in* when the popup is blocked.
+5. Every InPrivate window shares one sign-in cache and one "active account". Signing in or out as another persona in one window changes the identity, or removes the account, under the other windows. After that, the next screen in the affected window is the sign-in screen, and signing in returns to Home. This fits the screenshots (two InPrivate windows) and three personas active within 10 minutes.
+6. Not proven from server logs: what removed the account or started the sign-in in Aisha's window. That needs a signed-in reproduction with the browser's sign-in log.
+
+No code, setting, permission, data or deployment changed. Proposals and approvals are in the reply to the product owner.
+
 ### 2026-12-24 · Race between a full refresh and instant updates fixed (UAT only)
 
 **Prompt:** stop an older full-refresh result from overwriting a newer instant update; keep it lightweight; confirm background updates don't affect navigation, filters, sorting or performance; test and deploy to UAT only; no further enhancements; Production untouched.
