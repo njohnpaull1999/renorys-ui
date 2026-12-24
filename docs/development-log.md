@@ -9759,6 +9759,8 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my local API twice, on the e2e database.
 - Not done: the change to keep each report tab's filters when switching tabs (not approved).
 - Docs: checklist 34.9–34.10; this log.
+- Commit `e75c262` (local, not pushed). Deployed to UAT, image only: API `ca-renorys-uat-api--0000071` and web `ca-renorys-uat-web--0000066`, both Healthy at 100%. `/health` 200; `/reports/status` 401 without sign-in; web 200.
+- Not changed: Production; Graph permissions; UAT settings; database schema; enforcement rules.
 
 ### 2026-12-24 · Race between a full refresh and instant updates; 30-second check behaviour (investigation, no change)
 
