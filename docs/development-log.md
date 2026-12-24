@@ -9769,6 +9769,53 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-24 · Corrections 1–5 approved: identity isolation (API and front end), place across sign-in, duplicate archive jobs, View archived files, Simulated labels (UAT only)
+
+**Prompt:** corrections 1–5 approved. Identity isolation is a critical requirement, enforced on every request including in the API. Keep working state on renewal for the same identity only. Refuse duplicate archive submissions, add *View archived files*, and label simulated archive and reactivation throughout. Item 6: investigate a temporary always-on UAT around demonstrations only. Report the prerequisites, costs and safeguards for a temporary live Microsoft 365 Archive in UAT, without enabling it. Test automatically, then signed in. Production untouched. Then freeze.
+
+**Actions:**
+- Code (see Decisions):
+  - `deps.py` session check;
+  - `window-identity.ts`, `kept-place.ts`, `sign-in.ts`;
+  - `auth-provider.tsx`, `identity-interruption.tsx`, `session-renewal-prompt.tsx`, `sign-in-gate.tsx`, both top bars, both app shells, `themed-app.tsx`;
+  - `client.ts`, `ai.ts`, `identity.ts`;
+  - `file_archive_service.py` duplicate guard;
+  - `file-archive.tsx`, `archive-site.tsx`, `restore-jobs.tsx`, `archive-demonstration.tsx`, both Archive & Restore pages.
+- Tests added:
+  - `test_auth.py` (+5) and `test_identity_consistency.py` (3);
+  - duplicate-job tests: 3 service, 1 demonstration. All four fail with the guard disabled (checked, then restored);
+  - Node unit tests `e2e/unit/window-identity.test.mts` (7) and `kept-place.test.mts` (6);
+  - e2e: `identity-isolation.spec.ts` (API refusal; window stops in place in both themes, driven by the bell's poll with Playwright's clock) and `archive-demonstration.spec.ts` (+2 file-journey tests in both themes, +1 concurrent API submission).
+- Results:
+  - back end 1766 passed, 38 skipped;
+  - `tsc` clean;
+  - unit tests 13/13;
+  - new and changed e2e specs all pass;
+  - full e2e suite against a CI-like production build (local API with `TESTING_DEMO_ENVIRONMENT=true`): 186 passed, 2 failed, 12 not run, 3 skipped.
+- The 2 e2e failures:
+  - `administration.spec.ts` setup: GOV is refused role assignment by the local database's RBAC data. The calls carry no window header, so the new check doesn't apply.
+  - `approval-rules.spec.ts` guest test: 14 pending "Ada Rules" requests are left in the local database from earlier runs, and the test approves `.last()`, which is an old one. It passed in the first run.
+  - Both depend on accumulated local data (CI starts from a clean database). Neither is caused by this change.
+- Found along the way:
+  - The e2e double-click check also passes with the form's own guard removed (the button disables in time). The server refusal is what is proven.
+  - The first full run used a dev server started without `NEXT_PUBLIC_POLARIS_DEV_USER`, which caused the create-workspace failures. That dev server (started by me) was stopped, and the suite rerun against `next build` and `next start` as in CI.
+- Local processes: the API restarted twice (new code; then `TESTING_DEMO_ENVIRONMENT=true`). The production web server is running on port 3000.
+- Commit `4cd3727` (local only, not pushed).
+- Deployed to UAT with `deploy/uat/deploy-uat-image.sh 4cd3727` (image only):
+  - API `ca-renorys-uat-api--0000072` and web `--0000067`, both Healthy at 100%;
+  - `/health` 200; `/api/v1/me` unsigned 401, also with the header; web 200;
+  - CORS preflight allows `x-renorys-session`.
+- Item 6 (read only): both UAT apps are Consumption, 0.5 vCPU and 1 GiB, `minReplicas 0`, `maxReplicas 1`, cooldown 300 s. **The API also scales to zero**, not only the web. The temporary procedure and costs already in the checklist ("Keeping UAT responsive on demonstration days") still apply. Nothing changed.
+- Live Microsoft 365 Archive in UAT (read only):
+  - UAT API has `M365_ARCHIVE_ENABLED=false`, `GRAPH_ENABLED=true`, `TESTING_DEMO_ENVIRONMENT=true`;
+  - the UAT Graph app registration already holds `Sites.FullControl.All`;
+  - live mode is offered only when `M365_ARCHIVE_ENABLED` is on (`archive_mode_service.live_allowed`).
+  - Nothing enabled or changed.
+- Docs: checklist section "Session stability and identity isolation: signed-in UAT checks" (S1–S9); documentation backlog entry.
+- Not done:
+  - signed-in UAT validation (needs the product owner). The session issue is **not** declared resolved;
+  - no Production, setting, permission, migration or scale change.
+
 ### 2026-12-24 · CRITICAL report: archive "missing" in Archived Items; app reloaded to Home with `#code=` (investigation, no change yet)
 
 **Prompt:** signed-in UAT as Aisha Rahman. Two files archived in GA-Neo-SCONF did not appear in Archived Items. While preparing another archive, the app reloaded to Home with `#code=` in the address. Trace the archive through logs, database and job history; find the root cause of the reload across all sign-in, renewal, API-error and redirect paths; keep page and operation state; no weakening of security; test multiple users, sessions and both themes; feature work suspended. A follow-up asked to verify the files under GA-Neo-SCONF and, if present, add a *View archived files* button that selects the workspace.
