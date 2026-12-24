@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { ChevronDown, ChevronRight, CircleHelp, House, LogOut, Stethoscope } from 'lucide-react'
 import { useMsal } from '@azure/msal-react'
+import { signOut } from '@/lib/auth/sign-in'
 
 import { cn } from '@/lib/utils'
 import { ThemeMenuGroup } from '@/components/ui-theme'
@@ -145,7 +146,7 @@ function SignOutItem() {
   return (
     <DropdownMenuItem
       onClick={() => {
-        void instance.logoutRedirect()
+        void signOut(instance) // this window's account only; its identity and place are forgotten
       }}
     >
       <LogOut />

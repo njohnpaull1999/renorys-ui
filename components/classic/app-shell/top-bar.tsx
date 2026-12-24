@@ -4,6 +4,7 @@
 import Link from 'next/link'
 import { CircleHelp, LogOut } from 'lucide-react'
 import { useMsal } from '@azure/msal-react'
+import { signOut } from '@/lib/auth/sign-in'
 
 import { cn } from '@/lib/utils'
 import { getHealth, isApiConfigured } from '@/lib/api/client'
@@ -76,7 +77,7 @@ function SignOutButton() {
             size="icon-sm"
             aria-label="Sign out"
             onClick={() => {
-              void instance.logoutRedirect()
+              void signOut(instance) // this window's account only; its identity and place are forgotten
             }}
           />
         }

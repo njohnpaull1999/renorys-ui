@@ -7,7 +7,7 @@
  * only carries what it reports.
  */
 
-import { ApiError, API_BASE_URL, authHeaders, request, v1 } from '@/lib/api/client'
+import { ApiError, API_BASE_URL, authHeaders, noteIdentityRefusal, request, v1 } from '@/lib/api/client'
 import type { ModuleId } from '@/lib/api/entitlements'
 
 export type AccountType = 'member' | 'guest' | 'service'
@@ -427,7 +427,9 @@ export async function exportUsers(f: UserFilters): Promise<void> {
   if (!response.ok) {
     let detail: string | undefined
     try {
-      detail = (await response.json())?.detail
+      const body = await response.json()
+      noteIdentityRefusal(response.status, body)
+      detail = body?.detail
     } catch {
       // not JSON
     }

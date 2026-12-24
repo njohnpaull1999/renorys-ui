@@ -136,3 +136,23 @@ export function SimulatedBadge() {
     </span>
   )
 }
+
+/**
+ * The short "Simulated" line wherever an archive or reactivation is started or shown in
+ * Demonstration Mode (UAT, 24 Dec: simulated archival must be clear throughout). `what` says what
+ * is simulated here.
+ */
+export function SimulatedArchiveNote({ what, testId }: { what: string; testId?: string }) {
+  return (
+    <p
+      data-testid={testId ?? 'archive-simulated-note'}
+      className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-muted/60 px-3 py-2 text-xs text-foreground"
+    >
+      <FlaskConical className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
+      <span>
+        <span className="font-medium">Simulated: Demonstration Mode.</span> {what} Nothing changes in Microsoft 365, no
+        archive charges apply and no one is emailed.
+      </span>
+    </p>
+  )
+}

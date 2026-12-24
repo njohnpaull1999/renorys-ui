@@ -9,6 +9,19 @@ Guides:
 - **Workspace Administrator Guide (WAG)**: workspace operations.
 - **Service Administrator Guide (SAG)**: central configuration.
 
+## 2026-12-24 · One person per browser window; place kept across sign-in; archive journey (UG, WAG)
+
+- **Each window is one person.** Signing in or out in another window never changes who this window is. If
+  this window's sign-in disappears, another account signs in here, or the service refuses a request as
+  not this window's person, the window stops and asks: *Continue as <name>* (same person; the page carries
+  on) or *Sign in again* (starts over; nothing of the previous page is kept). Sign-out signs out only this
+  window's account.
+- **A full-page sign-in returns to the same place** (page, section, workspace, library, folder, ticked
+  files) when the same person comes back within 30 minutes; otherwise it starts on Home.
+- **Archiving files:** the same files can't be sent twice while a job is running ("already being
+  archived"). After a job, *View archived files* opens Archived items on that workspace.
+- **Demonstration Mode** is labelled "Simulated" on every archive, reactivation and restore screen.
+
 ## 2026-12-24 · Owner and sponsor validity in the reports (SAG, WAG)
 
 - **States, for each person:** Valid, Invalid, Not checked (no result, or one older than 48 hours), Missing

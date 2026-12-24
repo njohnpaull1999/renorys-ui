@@ -28,6 +28,7 @@ import { BlobArchiveForm, BlobArchivedFilesList } from '@/components/shared/blob
 import { ArchivedWorkspacesList, SiteArchivePicker } from '@/components/shared/archive-site'
 import { DELETED_EXPLAINER, DeletedWorkspacesList } from '@/components/shared/deleted-workspaces'
 import { ArchivedFilesList, FileArchiveForm } from '@/components/shared/file-archive'
+import { restoredPart, useKeptPart } from '@/lib/auth/kept-place'
 import { RestoreJobsList } from '@/components/shared/restore-jobs'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -143,8 +144,18 @@ const tabs = [
 ] as const
 
 export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJob) => void }) {
-  const [view, setView] = useState<View>('overview')
+  // The section and the Archived items workspace are kept across a full-page sign-in.
+  const [kept] = useState(() => restoredPart<{ view?: View; archivedWorkspaceId?: string }>('archive-restore'))
+  const [view, setView] = useState<View>(kept?.view ?? 'overview')
   const [banner, setBanner] = useState<string | null>(null)
+  // Kept here, not in the list, so it stays when the person moves between sections.
+  const [archivedWorkspaceId, setArchivedWorkspaceId] = useState(kept?.archivedWorkspaceId ?? '')
+  useKeptPart('archive-restore', () => ({ view, archivedWorkspaceId }))
+  const showArchivedFiles = (workspaceId: string) => {
+    setArchivedWorkspaceId(workspaceId)
+    setBanner(null)
+    setView('archived')
+  }
   const {
     items: realWorkspaces,
     loading: workspacesLoading,
@@ -238,7 +249,13 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
 
         {view === 'overview' && <Overview onSelect={setView} m365Available={archiveOn} />}
         {view === 'm365-files' && (
-          <M365FilesForm onBack={back} live={archiveOn} workspaces={workspaces} loading={workspacesLoading} />
+          <M365FilesForm
+            onBack={back}
+            live={archiveOn}
+            workspaces={workspaces}
+            loading={workspacesLoading}
+            onShowArchived={showArchivedFiles}
+          />
         )}
         {view === 'm365-site' && (
           <M365SiteForm
@@ -266,7 +283,12 @@ export function ArchiveRestorePage({ onStarted }: { onStarted: (job: MigrationJo
             <p className="text-sm text-muted-foreground">
               Files archived in a workspace, by RENORYS or in SharePoint. Owners and members can reactivate them.
             </p>
-            <ArchivedFilesList workspaces={workspaces} loading={workspacesLoading} />
+            <ArchivedFilesList
+              workspaces={workspaces}
+              loading={workspacesLoading}
+              workspaceId={archivedWorkspaceId}
+              onWorkspaceChange={setArchivedWorkspaceId}
+            />
           </section>
         )}
         {view === 'deleted' && (
@@ -756,11 +778,13 @@ function M365FilesForm({
   live,
   workspaces,
   loading,
+  onShowArchived,
 }: {
   onBack: () => void
   live: boolean
   workspaces: ApiWorkspace[]
   loading: boolean
+  onShowArchived: (workspaceId: string) => void
 }) {
   const [selection, setSelection] = useState<Selection>('inactive')
   const [inactiveDays, setInactiveDays] = useState('365')
@@ -776,7 +800,7 @@ function M365FilesForm({
             description="Inactive files in a library or folder, or files and folders you pick. Only owners can archive."
             pill="SharePoint Online"
           >
-            <FileArchiveForm workspaces={workspaces} loading={loading} />
+            <FileArchiveForm workspaces={workspaces} loading={loading} onShowArchived={onShowArchived} />
           </NumberedStep>
         </section>
       </section>

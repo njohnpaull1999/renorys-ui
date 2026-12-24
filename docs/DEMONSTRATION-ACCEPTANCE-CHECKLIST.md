@@ -145,6 +145,24 @@ Once every row above passes signed in on UAT:
    only after re-running the affected rows.
 4. **Production stays untouched.**
 
+## Session stability and identity isolation: signed-in UAT checks (24 Dec release)
+
+Not yet signed off: the session issue counts as resolved only once it has been reproduced and retested
+signed in. Use two InPrivate windows of the same browser, as when it was seen. Open the browser's developer
+tools (Console, with *Preserve log*) in each window, to capture the MSAL messages if anything goes wrong.
+
+| # | Do | Expect |
+|---|---|---|
+| S1 | Window A: sign in as Aisha, open Archive & Restore → Microsoft 365 Archive: files, choose GA-Neo-SCONF, tick a file | — |
+| S2 | Window B: sign in as John Smith (*Sign in with Microsoft*, pick another account) | Window B is John |
+| S3 | Window A: wait a minute (the bell's poll), or click anything | Window A stays Aisha. No page shows John's data. If Entra makes A's renewal pick an account, choosing John is refused ("That sign-in wasn't …") |
+| S4 | Window B: sign out | Window A shows "You were signed out in another window" over its unchanged page, and sends nothing |
+| S5 | Window A: *Continue as Aisha* (sign in as Aisha) | The notice closes; the page, workspace and ticked file are as they were |
+| S6 | Repeat S4, then in A choose *Sign in again* and sign in as John | A starts on Home as John. Nothing of Aisha's page is restored |
+| S7 | Allow a full-page renewal (block popups for the site, then *Renew sign-in*) as Aisha | Returns to Archive & Restore with the same section and selections; no `#code=` left in the address |
+| S8 | Archive the ticked file; click *Archive* twice quickly | One job. Then *View archived files* opens Archived items on GA-Neo-SCONF; move to Restore jobs and back, and it is still selected |
+| S9 | Demonstration Mode labels | "Simulated: Demonstration Mode" on the file form, the job, each archived file, the reactivation result, the site picker and dialog, and Restore jobs (both themes) |
+
 ## Keeping UAT responsive on demonstration days (recommendation)
 
 **Recommendation: set both UAT apps to keep one replica running on demonstration days only, and put them

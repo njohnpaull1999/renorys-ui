@@ -279,6 +279,36 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · Identity isolation per window (front end and API); place kept across sign-in; duplicate archive jobs refused; View archived files; Simulated labels (UAT)
+
+**What (approved corrections 1–5):**
+1. **Identity isolation, enforced by the API.** Each browser window keeps the identity it signed in as, in its own sessionStorage (`lib/auth/window-identity.ts`):
+   - Tokens are requested only for that account (`getAccountByHomeId`), never for MSAL's shared active account.
+   - Every request names the identity in `X-Renorys-Session` (the Entra object id). `app/api/deps.py` `_resolve_caller` compares it with the verified token (object id; the UPN in header mode) and refuses a mismatch with **409 `identity_mismatch`** before any route runs. This covers every endpoint, because all identity resolution goes through it.
+   - A request without the header behaves as before (scripts, older tabs).
+   - If the window's account is removed (signed out in another window; MSAL account storage events are now enabled), a sign-in in the window returns someone else, or the API refuses a request, the window stops sending requests (`authHeaders` throws before fetching). It then shows `IdentityInterruptionNotice` in place over the unchanged page, with two options: **Continue as <first name>** (a renewal popup accepted only if the same object id returns) or **Sign in again** (the window's identity and saved place are dropped first).
+   - `SignInGate` keeps the page under the notice instead of replacing it.
+   - Sign-out now signs out only the window's own account (`logoutRedirect({ account })`) and forgets the identity and place.
+2. **Place kept across a full-page sign-in** (`lib/auth/kept-place.ts`). Before a redirect renewal, the page and each taking part page's state are saved in sessionStorage with the identity. They are restored only if the same object id returns, within 30 minutes. Otherwise the saved state is deleted unread. Archive & Restore takes part (section, Archived items workspace, file form: workspace, library, mode, folder, days, ticked files, reason, running job). `#code=…` is removed from the address. Pages start only once the window's identity is settled.
+3. **Sign-in windows and hidden renewal frames don't start the app**: `AuthProvider` renders nothing and creates no MSAL instance when the page is a popup or frame carrying an Entra answer.
+4. **Duplicate archive jobs refused** (`file_archive_service.create_job`): a job whose files overlap a still-open job in the same library is refused with a reason (409), in Live and Demonstration Mode. Planning is serialised per library with an in-process lock, so two simultaneous submissions start one job. The form also ignores a second submit while the first is in flight.
+5. **View archived files**: after a job archives something, a button opens Archived items with the workspace preselected. The selection is held by the page, so it stays when moving between sections. In Demonstration Mode, a "Simulated: Demonstration Mode" note or badge now shows on the file form, the job, the archived files list (each row and the reactivation result), the site archive picker and its confirmation, and Restore jobs. The site dialog and site rows already had one. Both themes.
+
+**Why:** the UAT report of 24 December. Two InPrivate windows share one MSAL cache and active account, so one persona's sign-in could change or remove the identity under another window, and a full-page sign-in returned to Home. Archived Items opened with no workspace, so the archived files looked missing. Concurrent submissions were not blocked.
+
+**Rejected:**
+- `cacheLocation: 'sessionStorage'`: isolates windows but forces a sign-in for every new tab, and it doesn't protect the API.
+- Enforcing only in the front end: the product owner requires server enforcement.
+- A separate redirect page for popups: it needs a new redirect URI on the app registration (a tenant change).
+- A database uniqueness rule for jobs: it would need a migration.
+
+**Limits:**
+- The in-process lock covers one API replica (UAT runs at most 1). Across replicas, the open-job check still refuses anything submitted after the first job is recorded.
+- In the E2E build (no MSAL), pinning and restore can't run in a browser. They are covered by Node unit tests (`e2e/unit/*.test.mts`); the server refusal and the in-place notice are covered end to end.
+- The e2e double-click check also passes without the form's own guard: the button already disables in time. The server guard is what the tests prove.
+
+**Migrations, Graph permissions, enforcement settings:** none. **Unchanged:** the archive mechanism (live and simulated), sign-in strength, the Production deployment.
+
 ### 2026-12-24 · A full refresh can no longer replace or remove a newer instant report update (UAT)
 
 **What:** the report tables already record when each row was written (`row_refreshed_at`). A full refresh stamps its rows with the time it started reading; an instant update stamps the time it read. Writes now compare the two, so the row from later data wins:

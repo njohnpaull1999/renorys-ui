@@ -6,9 +6,9 @@ import { Archive, CircleCheck, RotateCcw } from 'lucide-react'
 import type { ApiWorkspace } from '@/lib/api/types'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { WorkspaceArchiveDialog, isArchived } from '@/components/shared/workspace-archive'
+import { WorkspaceArchiveDialog, isArchived, useArchiveMode } from '@/components/shared/workspace-archive'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
-import { SimulatedBadge, formatBytes } from '@/components/shared/archive-demonstration'
+import { SimulatedArchiveNote, SimulatedBadge, formatBytes } from '@/components/shared/archive-demonstration'
 
 /**
  * Archive & Restore's Microsoft 365 *site* pieces, shared by both themes
@@ -49,6 +49,7 @@ export function SiteArchivePicker({
   const [open, setOpen] = useState(false)
   const [done, setDone] = useState<string | null>(null)
   const picked = choices.find((w) => w.id === chosen)
+  const demo = useArchiveMode() === 'demo'
 
   if (loading) return <Skeleton className="h-10 w-full" />
 
@@ -88,6 +89,7 @@ export function SiteArchivePicker({
           <CircleCheck className="size-4" aria-hidden /> {done}
         </p>
       )}
+      {demo && <SimulatedArchiveNote what="Archiving a site here is simulated." testId="site-archive-simulated" />}
       <div>
         <Button onClick={() => setOpen(true)} disabled={!picked}>
           <Archive className="size-4" />
@@ -101,7 +103,11 @@ export function SiteArchivePicker({
           open={open}
           onOpenChange={setOpen}
           onChanged={() => {
-            setDone(`${picked.displayName} is being archived. It now appears under Archived items.`)
+            setDone(
+              demo
+                ? `Simulated: ${picked.displayName} is being archived in the demonstration. It now appears under Archived items.`
+                : `${picked.displayName} is being archived. It now appears under Archived items.`,
+            )
             setChosen('')
             onArchived()
           }}

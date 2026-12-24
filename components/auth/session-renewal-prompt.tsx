@@ -4,15 +4,17 @@ import { useEffect, useState } from 'react'
 import { BrowserAuthError, type PublicClientApplication } from '@azure/msal-browser'
 
 import { Button } from '@/components/ui/button'
-import { apiTokenRequest } from '@/lib/auth/msal-config'
 import { onSessionRenewal, sessionRenewalNeeded, setSessionRenewalNeeded } from '@/lib/auth/session-renewal'
+import { renewByPopup, renewByRedirect } from '@/lib/auth/sign-in'
+import { identityInterruption } from '@/lib/auth/window-identity'
 import { workChanged } from '@/lib/work-changed'
 
 /**
  * Asks the person to renew their sign-in when Entra requires it, instead of leaving the page.
  * Renewal opens a sign-in window, so the page, its tab, filters, search and sorting stay as they are.
  * A full-page sign-in is used only if the browser blocks that window, and then only because the
- * person asked for it.
+ * person asked for it; the place is kept and restored if the same person comes back.
+ * Renewal is always as this window's own identity: another account is refused (window-identity).
  */
 export function SessionRenewalPrompt({ instance }: { instance: PublicClientApplication }) {
   const [needed, setNeeded] = useState(sessionRenewalNeeded)
@@ -20,18 +22,19 @@ export function SessionRenewalPrompt({ instance }: { instance: PublicClientAppli
 
   useEffect(() => onSessionRenewal(setNeeded), [])
 
-  if (!needed) return null
+  // The identity notice takes over when the window's identity is in question.
+  if (!needed || identityInterruption()) return null
 
   async function renew() {
     setBusy(true)
-    const account = instance.getActiveAccount() ?? instance.getAllAccounts()[0]
     try {
-      await instance.acquireTokenPopup({ ...apiTokenRequest, ...(account ? { account } : {}) })
-      setSessionRenewalNeeded(false)
-      workChanged() // counters and open lists read again with the renewed sign-in
+      if (await renewByPopup(instance)) {
+        setSessionRenewalNeeded(false)
+        workChanged() // counters and open lists read again with the renewed sign-in
+      }
     } catch (error) {
       if (error instanceof BrowserAuthError && error.errorCode === 'popup_window_error') {
-        await instance.acquireTokenRedirect({ ...apiTokenRequest, ...(account ? { account } : {}) })
+        await renewByRedirect(instance)
         return
       }
       // Closed or cancelled: the prompt stays, nothing else changes.

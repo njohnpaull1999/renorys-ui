@@ -120,6 +120,84 @@ test.describe.serial('Microsoft 365 Archive Demonstration Mode', () => {
     })
   }
 
+  for (const theme of ['modern', 'classic'] as const) {
+    test(`${theme}: files archived once (a double click starts one job), labelled Simulated, then View archived files`, async ({
+      page,
+      request,
+    }) => {
+      test.setTimeout(180_000)
+      await request.put(`${API}/api/v1/governance/m365-archive-mode`, { headers: headers(GOV), data: { mode: 'demo', reason } })
+      await request.post(`${API}/api/v1/governance/m365-archive-mode/reset-demonstration`, { headers: headers(GOV), data: { reason } })
+      let created = 0
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && /\/file-archive\/jobs$/.test(r.url())) created += 1
+      })
+      await as(page, ELEANOR, theme)
+      await page.goto('/?view=archive-restore')
+      await expect(page.getByTestId('m365-archive-files')).toBeVisible({ timeout: 60_000 })
+      await page.getByTestId('m365-archive-files').getByRole('button').click()
+      const pick = page.getByTestId('file-archive-workspace')
+      await expect(pick).toBeVisible({ timeout: 30_000 })
+      const choice = pick.locator('option:not([value=""])').first()
+      const workspaceId = (await choice.getAttribute('value')) as string
+      const workspaceName = ((await choice.textContent()) ?? '').trim()
+      await pick.selectOption(workspaceId)
+      await page.getByTestId('file-archive-mode-selection').click()
+      // The mock library's Projects folder has files that can be archived (Archive's are archived already).
+      const box = page.getByTestId('folder-browser').getByRole('checkbox', { name: 'Select Projects' })
+      await expect(box).toBeVisible({ timeout: 30_000 })
+      await box.click()
+      await expect(page.getByTestId('file-archive-simulated')).toContainText('Simulated: Demonstration Mode')
+
+      // A double click sends one job.
+      await page.getByTestId('file-archive-start').dblclick()
+      const job = page.getByTestId('file-archive-job')
+      await expect(job).toBeVisible({ timeout: 30_000 })
+      await expect(job.getByTestId('file-archive-job-simulated')).toBeVisible()
+      await expect(job).toContainText('Completed', { timeout: 90_000 })
+      expect(created).toBe(1)
+
+      // View archived files: Archived items, on this workspace, each file labelled Simulated.
+      await page.getByTestId('file-archive-view-archived').click()
+      const list = page.getByTestId('archived-files')
+      await expect(list.getByTestId('archived-files-workspace')).toHaveValue(workspaceId)
+      await expect(list.getByTestId('archived-files-simulated')).toBeVisible()
+      await expect(list.locator('tbody tr').first()).toContainText('Simulated', { timeout: 30_000 })
+
+      // The workspace stays chosen across sections.
+      if (theme === 'modern') {
+        await page.getByRole('button', { name: 'Restore jobs' }).first().click()
+        await expect(page.getByTestId('restore-jobs-simulated')).toBeVisible({ timeout: 30_000 })
+        await page.getByRole('button', { name: 'Archived items' }).first().click()
+      } else {
+        // Back to the overview with the section's own back button, then Archived items again.
+        await page.getByRole('region', { name: 'Archived items' }).getByRole('button', { name: /Archive & Restore/ }).click()
+        await page.getByTestId('m365-archived-items').getByRole('button').click()
+      }
+      await expect(page.getByTestId('archived-files-workspace')).toHaveValue(workspaceId, { timeout: 30_000 })
+      expect(workspaceName.length).toBeGreaterThan(0)
+    })
+  }
+
+  test('a second job for the same files is refused while the first is running', async ({ request }) => {
+    await request.put(`${API}/api/v1/governance/m365-archive-mode`, { headers: headers(GOV), data: { mode: 'demo', reason } })
+    await request.post(`${API}/api/v1/governance/m365-archive-mode/reset-demonstration`, { headers: headers(GOV), data: { reason } })
+    const mine = (await (await request.get(`${API}/api/v1/workspaces`, { headers: headers(ELEANOR) })).json()) as {
+      id: string
+      role?: string
+      siteUrl?: string | null
+    }[]
+    const ws = mine.find((w) => w.role === 'Owner' && w.siteUrl)
+    test.skip(!ws, 'No owned workspace with a site.')
+    const body = { kind: 'inactive', driveId: 'drive-docs', folder: '', olderThanDays: 30, reason }
+    const send = () => request.post(`${API}/api/v1/workspaces/${ws!.id}/file-archive/jobs`, { headers: headers(ELEANOR), data: body })
+    const [a, b] = await Promise.all([send(), send()])
+    test.skip(a.status() === 404 && b.status() === 404, 'No Documents library here.')
+    expect([a.status(), b.status()].sort()).toEqual([202, 409]) // one accepted, one refused
+    const refused = a.status() === 409 ? a : b
+    expect(await refused.text()).toContain('already being archived')
+  })
+
   test('a file archive job runs simulated, with sizes and history, and counts in the total', async ({ request }) => {
     test.setTimeout(120_000)
     await request.put(`${API}/api/v1/governance/m365-archive-mode`, { headers: headers(GOV), data: { mode: 'demo', reason } })

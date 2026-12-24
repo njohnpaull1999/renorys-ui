@@ -1,10 +1,11 @@
 'use client'
 
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { Compass } from 'lucide-react'
 
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { announceNavigation } from '@/components/workspace/flow-frame'
+import { setCurrentView } from '@/lib/auth/kept-place'
 import { linkedItem } from '@/lib/deep-link'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { AppSidebar } from '@/components/app-shell/app-sidebar'
@@ -56,6 +57,8 @@ export function AppShell({
   initialView?: string
 }) {
   const [activeItem, setActiveItem] = useState(initialView ?? 'home')
+  // The page to come back to after a full-page sign-in (lib/auth/kept-place.ts).
+  useEffect(() => setCurrentView(activeItem), [activeItem])
   // RenSpace pages carry RenSpace's colours; every other page keeps the platform's.
   useServiceScope(activeItem)
   // One flow overlay for the whole shell, not one per page that can trigger

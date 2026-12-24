@@ -17,6 +17,7 @@
  */
 
 import { isAuthConfigured } from '@/lib/auth/msal-config'
+import { identityInterruption, sessionHeader, setIdentityInterruption } from '@/lib/auth/window-identity'
 import { displayText } from '@/lib/branding'
 import type {
   AccessRole,
@@ -121,12 +122,31 @@ export function setTokenProvider(provider: TokenProvider | null): void {
  * accept the header. Every call to the API goes through this.
  */
 export async function authHeaders(): Promise<Record<string, string>> {
+  // A window whose identity is in question sends nothing until the person decides
+  // (lib/auth/window-identity.ts, components/auth/identity-interruption.tsx).
+  if (identityInterruption()) throw identityPaused()
   const headers: Record<string, string> = { 'X-Polaris-User': ACTING_USER }
   if (tokenProvider) {
     const token = await tokenProvider()
+    if (identityInterruption()) throw identityPaused()
     if (token) headers.Authorization = `Bearer ${token}`
   }
-  return headers
+  // The identity this window belongs to: the service refuses a request signed in as anyone else.
+  return { ...headers, ...sessionHeader() }
+}
+
+function identityPaused(): ApiError {
+  return new ApiError('This window has stopped sending requests until you confirm who you are.', 409, IDENTITY_MISMATCH)
+}
+
+const IDENTITY_MISMATCH = 'identity_mismatch'
+
+/** Notes the service's refusal of a request made as someone other than this window's identity. */
+export function noteIdentityRefusal(status: number, payload: unknown): void {
+  const d = (payload as { detail?: { code?: unknown } } | null)?.detail
+  if (status === 409 && d && typeof d === 'object' && d.code === IDENTITY_MISMATCH) {
+    setIdentityInterruption({ reason: 'refused' })
+  }
 }
 
 /**
@@ -212,6 +232,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     } catch {
       // Error bodies are not always JSON; the status alone still tells us enough.
     }
+    noteIdentityRefusal(response.status, payload)
     throw new ApiError(detail ?? fallbackMessage(response.status), response.status, detail, payload)
   }
 
@@ -862,7 +883,9 @@ export async function downloadDmsFile(workspaceId: string, itemId: string): Prom
   if (!response.ok) {
     let detail: string | undefined
     try {
-      detail = (await response.json())?.detail
+      const body = await response.json()
+      noteIdentityRefusal(response.status, body)
+      detail = body?.detail
     } catch {
       // not JSON
     }
@@ -892,7 +915,9 @@ export async function downloadFile(path: string): Promise<string> {
   if (!response.ok) {
     let detail: string | undefined
     try {
-      detail = (await response.json())?.detail
+      const body = await response.json()
+      noteIdentityRefusal(response.status, body)
+      detail = body?.detail
     } catch {
       // not JSON
     }

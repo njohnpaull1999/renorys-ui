@@ -1,9 +1,11 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { useMsal, useIsAuthenticated } from '@azure/msal-react'
 import { InteractionStatus } from '@azure/msal-browser'
 
 import { isAuthConfigured, loginRequest } from '@/lib/auth/msal-config'
+import { onIdentityInterruption, onIdentitySettled, pinnedIdentity } from '@/lib/auth/window-identity'
 import { Button } from '@/components/ui/button'
 import { RenorysLettering, RenorysMark } from '@/components/shared/polaris-mark'
 
@@ -16,12 +18,27 @@ import { RenorysLettering, RenorysMark } from '@/components/shared/polaris-mark'
 export function SignInGate({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useIsAuthenticated()
   const { instance, inProgress } = useMsal()
+  // Read after hydration: the server has no sessionStorage.
+  const [hasIdentity, setHasIdentity] = useState(false)
+  useEffect(() => {
+    const check = () => setHasIdentity(Boolean(pinnedIdentity()))
+    check()
+    const offSettled = onIdentitySettled(check)
+    const offInterrupted = onIdentityInterruption(check)
+    return () => {
+      offSettled()
+      offInterrupted()
+    }
+  }, [])
 
   if (!isAuthConfigured) {
     return <>{children}</>
   }
 
-  if (isAuthenticated) {
+  // A window that already belongs to someone keeps its page, even if its sign-in has just gone
+  // (another window signed out): the identity notice says so in place, instead of this page
+  // replacing the work underneath (lib/auth/window-identity.ts).
+  if (isAuthenticated || hasIdentity) {
     return <>{children}</>
   }
 
