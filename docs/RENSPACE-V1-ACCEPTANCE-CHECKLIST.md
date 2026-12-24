@@ -570,6 +570,21 @@ Approved changes A–D. Signed-in UAT validation is still required. Local result
 | 33.7 | Guest report: each guest's panel shows *Each sponsor* with state, time and source. A sponsor not found in the directory index is *Not checked*, not invalid. A single sponsor shows *Missing sponsor*. The sponsors tile reads *N invalid · N missing · N not checked*. | ✅ both themes; unit tests | ⏳ |
 | 33.8 | Enforcement unchanged: approvals, renewals, locks, guest sponsor notices and disabling behave as before. | ✅ full back-end suite (1,739 passed) | ⏳ |
 
+## 34. Instant report updates (24 December, Phase 2)
+
+Approved change E. Signed-in UAT validation is still required.
+
+| # | Check | Local result | Signed-in UAT |
+|---|---|---|---|
+| 34.1 | Lock or release a workspace (Workspace Renewal & Ownership). Within about 30 seconds the open Reports page shows the new lock state without a refresh. *Report updated* moves; *Microsoft 365 and Entra data as at* does not. | ✅ unit tests; page reload on `rowsUpdatedAt` | ⏳ |
+| 34.2 | Change a Business Owner: the row shows the new owner. The new owner is *Not checked* until checked; the previous owner's result is not carried over. | ✅ unit tests | ⏳ |
+| 34.3 | A newly provisioned or registered workspace appears in the report without a refresh. | ✅ hooks covered by unit tests | ⏳ |
+| 34.4 | Complete a renewal (clean access review): the row's renewal status and last renewed date update. | ✅ unit tests | ⏳ |
+| 34.5 | Guest: change sponsors, renew, or disable a RENORYS-managed guest. The guest row updates (sponsors and each sponsor's state, renewal, account). Invitation and sign-in data keep the last full refresh's values. | ✅ unit tests | ⏳ |
+| 34.6 | Storage, files and activity don't change on an instant update; they change only after Refresh now or the schedule. | ✅ unit tests | ⏳ |
+| 34.7 | If the report write fails, the change itself (lock, owner change, guest action) still succeeds. | ✅ unit test (report store failing) | ⏳ |
+| 34.8 | Refresh now and the schedule behave as before and reconcile everything. | ✅ e2e both themes | ⏳ |
+
 ## What this acceptance does not cover
 
 - **Guest invitation email delivery (external dependency, 23 December).** RENORYS invites the guest and

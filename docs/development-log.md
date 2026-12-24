@@ -279,6 +279,47 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · Phase 2: instant report rows after RENORYS changes; report and Microsoft 365 times shown apart (UAT)
+
+**What (approved E):**
+- New `app/services/report_row_service.py`. After a change is saved successfully, it rewrites that one workspace's or guest's report row from the RENORYS database.
+- Triggers:
+  - Workspaces: provisioning completed (`workspace_service`); enrolment (`enrolment_service._onboard`); Business Owner or member change (`access_service._record` when owners or the member count change, and `record_people`); a daily owner check *only when a person's result changed* (`owner_validity_service.check`); lock and release (`workspace_lock_service`); a clean access review or renewal (`governance_service`, which passes its completion time).
+  - Guests: every save of a RENORYS-managed guest record (`guest_lifecycle_service._save` for `guest-identity`). This covers creation, sponsor changes, renewal, disabling and enabling, registration and the lifecycle pass.
+- How it runs:
+  - One background worker per tenant container. Changes are coalesced by workspace or guest and written in batches of 100. Five changes to one workspace mean one write, and a lifecycle pass saving many guests never opens many database sessions at once.
+  - Any failure is logged as a warning and never reaches the caller. The change itself is already saved, and the next full refresh corrects the row.
+- What an instant update keeps from the last full refresh:
+  - Microsoft 365 usage: storage, files, usage report date, `site_data_refreshed_at`, and last activity when RENORYS has none.
+  - Entra data: invitation, sign-ins and Entra sponsors.
+  - The guest's known workspace count.
+  - It sets account enabled only from RENORYS's own enable or disable (recorded after Entra confirmed it).
+- What stays with the full refresh: rows of guests removed in Entra (never brought back), removal of workspace rows, the daily trend counts, and all Microsoft 365 and Entra reads. Scheduled and manual refresh are unchanged.
+- Times shown apart: `/reports/status` gains `rowsUpdatedAt` (record `report-row-updates/latest`, one small read). The page header reads **Report updated …**, the later of the last refresh and the last instant update, then **Microsoft 365 and Entra data as at …**, the last successful full refresh. The page checks status every 30 s while visible, and reloads the report when either time moves.
+
+**Performance (local `polaris-bench`, throw-away tenant, removed afterwards):**
+
+| | 15,000 rows | 30,000 rows |
+|---|---|---|
+| One instant workspace row, median / p95 | 100 / 103 ms | 104 / 108 ms |
+| One instant guest row, median / p95 | 97 / 107 ms | 96 / 102 ms |
+| Workspace dashboard, for reference | 184 / 197 ms | 226 / 233 ms |
+
+- The flat row cost shows the update is keyed: no scan.
+- Per change, an instant workspace update reads the workspace, its owner validity and lock records, its permission scan and the lifecycle policy. A guest update reads its report row and the directory index for two sponsors. All of these are keyed reads.
+
+**Unchanged:** Graph permissions and calls (a test fails if an instant update touches `report_sources`); tenant isolation (the container's tenant-scoped records and report store); enforcement rules.
+
+**Migrations:** none. The optional `0029` (a per-row Entra time on `report_guests`) is not needed: the page shows the Entra data time from the last full refresh.
+
+**Rejected:**
+- A task per change: bursts during a lifecycle pass.
+- Writing inside the caller's transaction: a report fault could then fail provisioning or guest management.
+- Hooking every workspace save at repository level: the inventory and sync jobs would trigger rewrites across the estate.
+- A database trigger: needs a migration, and the row needs service logic (validity, policy).
+
+**Known limit:** an instant update made while a full refresh is running can be overwritten by that refresh's slightly older row. The next change or refresh corrects it.
+
 ### 2026-12-24 · Phase 1: owner and sponsor validity reported per person; the refresh is followed to its end (UAT)
 
 **What (approved A–D):**
@@ -9700,6 +9741,19 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Screenshots reviewed (both themes): panel *Each owner*, the finished-refresh message, tiles. The owners tile sub-text was cut off and now wraps.
 - Migrations: none needed for Phase 1. Phase 2 may propose an optional `0029`, not applied.
 - Docs: checklist section 33, documentation backlog (validity states), this log.
+- Commit `a1eefb2` (local, not pushed). Deployed to UAT, image only: API `ca-renorys-uat-api--0000069` and web `ca-renorys-uat-web--0000064`, both Healthy at 100%. `/health` 200; `/reports/status` 401 without sign-in; web 200.
+
+**Actions (Phase 2):**
+- Code and tests as under Decisions (Phase 2 entry).
+  - Hooks in `workspace_service`, `enrolment_service`, `access_service`, `owner_validity_service`, `workspace_lock_service`, `governance_service` and `guest_lifecycle_service`.
+  - `report_service.status` gains `rowsUpdatedAt`; the page shows both times and checks status every 30 s.
+- Tests:
+  - new `tests/test_report_rows.py`: 11 passed;
+  - back-end suite: 1,750 passed, 38 skipped;
+  - `tsc` clean;
+  - `governance-reports.spec.ts`: 10 passed, both themes, against the local API restarted on the new code.
+- Local benchmark at 15k and 30k rows on `polaris-bench` (throw-away tenant, deleted afterwards); results under Decisions.
+- Migrations: none.
 - Not changed: Production; Graph permissions; UAT settings; enforcement rules; existing UAT data (existing workspaces get results at the next daily owner check).
 
 ### 2026-12-24 · Investigation: report refresh delay, "Not checked" owners, refresh status, sponsor validity (no code change)

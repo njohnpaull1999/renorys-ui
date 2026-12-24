@@ -45,7 +45,8 @@ test.describe.serial('Governance Reports: Workspace Governance', () => {
       const dash = await (await request.get(`${API}/api/v1/reports/workspaces/dashboard`, { headers: as(GOV) })).json()
       await openAs(page, GOV, theme, 'governance-reports')
       await expect(page.getByTestId('governance-reports-page')).toBeVisible()
-      await expect(page.getByTestId('report-freshness')).toContainText('Data as at')
+      await expect(page.getByTestId('report-freshness')).toContainText('Report updated')
+      await expect(page.getByTestId('report-data-at')).toContainText('Microsoft 365 and Entra data as at')
       const total = page.getByTestId('report-tile-all')
       await expect(total).toContainText(dash.total.toLocaleString('en-GB'))
       // The owner tile counts invalid and missing owners, and says how many aren't checked (not counted).

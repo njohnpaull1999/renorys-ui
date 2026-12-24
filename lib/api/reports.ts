@@ -51,6 +51,9 @@ export interface ReportStatus {
   running: ReportRun | null
   lastSuccess: ReportRun | null
   nextManualAt: string | null
+  /** When rows were last rewritten from RENORYS after a change (instant updates); the Microsoft 365 and
+   * Entra data is as at the last full refresh (`lastSuccess`). */
+  rowsUpdatedAt?: { any: string | null; workspaces: string | null; guests: string | null }
   workspaceColumns: ReportColumn[]
   guestColumns: ReportColumn[]
 }

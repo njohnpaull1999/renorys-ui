@@ -24,6 +24,10 @@ Guides:
 - **Refresh now:** the page follows the refresh to its end and says whether it finished, finished with warnings
   or failed.
 - The report reads saved results; it never checks the directory itself. Enforcement is unchanged.
+- **Instant updates (from Phase 2):** a workspace's row updates straight after it is provisioned, registered,
+  locked or released, renewed, or its owners change; a RENORYS-managed guest's row after any change RENORYS
+  makes to it. Storage, activity, invitations and sign-ins update only with a full refresh. The page shows
+  *Report updated* (any update) and *Microsoft 365 and Entra data as at* (the last full refresh).
 
 ## 2026-12-24 · Who sees which administrative page (SAG, WAG, UG)
 

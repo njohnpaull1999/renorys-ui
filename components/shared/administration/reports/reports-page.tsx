@@ -41,6 +41,12 @@ const STAGE: Record<string, string> = {
   counts: 'recording daily counts',
 }
 
+/** The later of two times (ISO strings), either possibly missing. */
+function latest(a: string | null, b: string | null): string | null {
+  if (!a || !b) return a ?? b
+  return new Date(b).getTime() > new Date(a).getTime() ? b : a
+}
+
 export function GovernanceReportsPage() {
   const [tab, setTab] = useState<Tab>('workspaces')
   const [status, setStatus] = useState<ReportStatus | null>(null)
@@ -75,6 +81,16 @@ export function GovernanceReportsPage() {
     return () => clearInterval(t)
   }, [running, following, load])
 
+  // Otherwise a light check every 30 seconds (one small status read): rows rewritten from RENORYS after a
+  // change elsewhere (instant updates) reload the report too. Skipped while the tab is hidden.
+  useEffect(() => {
+    if (running) return
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') load()
+    }, 30_000)
+    return () => clearInterval(t)
+  }, [running, load])
+
   useEffect(() => {
     if (!following || !status || status.running?.id === following) return
     const run = status.lastRun
@@ -106,8 +122,11 @@ export function GovernanceReportsPage() {
   }
 
   const last = status?.lastSuccess ?? status?.lastRun
-  // Any finished run (this page's, the schedule's, another administrator's) reloads the report.
-  const reloadAt = status?.lastRun?.finishedAt ?? last?.finishedAt ?? null
+  // Any finished run (this page's, the schedule's, another administrator's) or instant row update reloads the report.
+  const rowsAt = status?.rowsUpdatedAt?.any ?? null
+  const runAt = status?.lastRun?.finishedAt ?? last?.finishedAt ?? null
+  const reloadAt = latest(runAt, rowsAt)
+  const reportAt = latest(last?.finishedAt ?? null, rowsAt)
   const nextManual = status?.nextManualAt ? new Date(status.nextManualAt) : null
   return (
     <GovernancePage
@@ -175,9 +194,12 @@ export function GovernanceReportsPage() {
               })}
             </div>
             <div className="flex flex-col items-end text-xs text-muted-foreground" aria-label="Refresh status" data-testid="report-freshness">
-              <span className="text-sm text-foreground">
-                {last?.finishedAt ? `Data as at ${formatWhen(last.finishedAt)}` : 'Not refreshed yet: select Refresh now'}
+              <span className="text-sm text-foreground" data-testid="report-updated-at">
+                {reportAt ? `Report updated ${formatWhen(reportAt)}` : 'Not refreshed yet: select Refresh now'}
               </span>
+              {last?.finishedAt && (
+                <span data-testid="report-data-at">Microsoft 365 and Entra data as at {formatWhen(last.finishedAt)}</span>
+              )}
               <span>
                 {status.settings.enabled
                   ? `Overnight refresh daily at ${status.settings.time} (${status.settings.timezone === 'UTC' ? 'UTC' : 'UK time'})`
