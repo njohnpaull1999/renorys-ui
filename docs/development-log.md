@@ -9720,6 +9720,16 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-24 · Race between a full refresh and instant updates; 30-second check behaviour (investigation, no change)
+
+**Prompt:** investigate how a full refresh can overwrite a newer instant update, and propose a lightweight fix using existing timestamps or versions. Confirm that the 30-second check runs only while Reports is visible, stops on leaving the page, makes no Graph calls, and keeps filters, sorting, drill-downs and scroll. No new features or architecture without approval; Production untouched. Next focus: consolidated UAT, stability, demonstration readiness.
+
+**Actions:**
+- Read `report_refresh_service` (`refresh_workspaces` and `refresh_guests` build rows from data read after `started`, then upsert with `now = started`), `store/reports.py` (both upserts overwrite on any difference, with no time comparison), `report_row_service`, `reports-page.tsx`, `workspace-report.tsx`, `guest-report.tsx`, `views.tsx` and `report_service.status`.
+- Findings are in the reply to the product owner: the cause, a proposed guard on the existing `row_refreshed_at`, the 30-second check confirmed, and one gap found (switching report tabs resets that tab's filters, a behaviour that predates these changes).
+- Updated my working notes on project priorities.
+- No code, setting, permission, data or deployment changed.
+
 ### 2026-12-24 · Phase 1 approved and built: validity per person, refresh followed to its end (UAT only)
 
 **Prompt:** A–E approved with conditions:
