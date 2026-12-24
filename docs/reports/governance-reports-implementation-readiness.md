@@ -95,6 +95,26 @@ alone don't count as ready.
    - tenant isolation tests;
    - signed-in UAT walkthrough in both themes.
 
+## Delivery timeline (updated 24 December 2026)
+
+Phases 1 (data and refresh) and 2 (API) are complete and committed locally. Workspace Governance goes to UAT
+first, without waiting for Guest User Governance.
+
+Working days exclude 25, 28 December (Boxing Day substitute) and 1 January.
+
+| Step | Work | Ready (local, tested) |
+|---|---|---|
+| Workspace Governance dashboard | Screens, charts, drill-downs, columns, exports, schedule/refresh; both themes; browser tests; timing at 15k | 30 December 2026 |
+| UAT release of Workspace Governance | Fresh UAT-only dump, 0026–0028, UAT image deploy, signed-in check | Half a day after migration approval, on or after 31 December 2026 |
+| Guest User Governance dashboard | Screens, charts, drill-downs, columns, exports; both themes; browser tests | 5 January 2027 |
+| UAT release of Guest User Governance | UAT image deploy (no further migration) | 6 January 2027 |
+| Final validation | 15k and 30k timing, tenant isolation, both themes, signed-in walkthrough | 7 January 2027 |
+
+The earliest signed-in UAT start for Workspace Governance is **31 December 2026**. It also needs the customer
+demonstrations completed and the migration approved by then. Otherwise UAT starts half a day after approval.
+The optional guest lifecycle correction (`guest-inactivity-consistency-findings.md`) adds about one day, on
+its own branch, if approved.
+
 ## Test note: the 403 seen during migration validation
 
 On the UAT copy, `test_inventory_sort.py::SortRouteTests` returned 403. This was verified

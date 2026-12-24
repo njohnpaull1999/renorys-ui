@@ -9534,6 +9534,7 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - New `docs/reports/guest-inactivity-consistency-findings.md`. No lifecycle code changed.
 - Phase 2 code as under Decisions. New `tests/test_reports_api.py`: 8 tests.
 - Acceptance tests updated: A1, A4, C6, D7 and F3, plus E5 at API level.
+- Timeline per dashboard added to `governance-reports-implementation-readiness.md`. Earliest signed-in UAT for Workspace Governance is 31 December 2026, subject to the demonstrations being completed and the migration approved.
 - Not done (by instruction): no UAT migration, deployment, push or Production change; demonstration branch unchanged.
 
 **Tests:**
