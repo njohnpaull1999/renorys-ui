@@ -22,7 +22,7 @@ Workspace Governance and Guest User Governance (specification Part 7, addenda A 
 
 | # | Test | Automated (local) | UAT (signed in) |
 |---|---|---|---|
-| A1 | Only Service Administrators see Administration › Reports; anyone else gets 403 from every report endpoint, including exports and refresh; refusals are audited | ✅ `test_reports_api` `test_only_service_administrators` (API); ⏳ menu (Phase 3) | ⏳ |
+| A1 | Only Service Administrators see Administration › Reports; anyone else gets 403 from every report endpoint, including exports and refresh; refusals are audited | ✅ `test_reports_api` `test_only_service_administrators`; menu hidden (`governance-reports.spec.ts`) | ⏳ |
 | A2 | A tenant's reports, runs, counts and exports show only its own data | ✅ `test_reports_pg` (two tenants, one database) | ⏳ |
 | A3 | A refresh running in one tenant never blocks another tenant's refresh | ✅ `test_reports_pg`, `test_reports_refresh` | ⏳ |
 | A4 | Reports say "not ready" (no error) while migration 0028 is not applied, and nothing else in RENORYS changes | ✅ `test_not_ready_without_migration_0028`; refresh skips | ⏳ |
@@ -70,13 +70,13 @@ Workspace Governance and Guest User Governance (specification Part 7, addenda A 
 
 | # | Test | Automated (local) | UAT (signed in) |
 |---|---|---|---|
-| E1 | Donut, bar and 12-month trend charts; clicking a segment opens the matching drill-down list | ⏳ | ⏳ both themes |
-| E2 | Shared filters above the tiles apply to every tile, chart, trend, table and filtered export | ⏳ | ⏳ |
-| E3 | Details panel for a workspace and for a guest | ⏳ | ⏳ both themes |
-| E4 | Configurable columns, remembered per browser | ⏳ | ⏳ |
+| E1 | Donut, bar and 12-month trend charts; clicking a segment opens the matching drill-down list | ✅ Workspace: `governance-reports.spec.ts` (both themes); ⏳ Guest | ⏳ both themes |
+| E2 | Shared filters above the tiles apply to every tile, chart, trend, table and filtered export | ✅ Workspace (API tests and screen); ⏳ Guest | ⏳ |
+| E3 | Details panel for a workspace and for a guest | ✅ Workspace (both themes); ⏳ Guest | ⏳ both themes |
+| E4 | Configurable columns, remembered per browser | ✅ Workspace | ⏳ |
 | E5 | CSV and Excel export, filtered or complete; the complete Excel export includes summary and trend sheets; exports are audited; cells never run as formulas | ✅ API (`test_complete_excel_export_has_summary_and_trend_sheets`, `test_states_threshold_and_export_safety`); ⏳ screen | ⏳ |
-| E6 | Schedule settings and manual refresh, with last-refresh time and run history | ⏳ | ⏳ |
-| E7 | Data freshness is shown on every dashboard | ⏳ | ⏳ |
+| E6 | Schedule settings and manual refresh, with last-refresh time and run history | ✅ schedule off by default, manual refresh | ⏳ |
+| E7 | Data freshness is shown on every dashboard | ✅ Workspace | ⏳ |
 
 ## F. Performance
 

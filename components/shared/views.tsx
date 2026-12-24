@@ -46,6 +46,7 @@ import { CustomerBrandingPage, EmailTemplatesPage } from '@/components/shared/ad
 import { TermsOfUsePage } from '@/components/shared/administration/terms-of-use-page'
 import { OwnershipReconciliationPage } from '@/components/shared/administration/ownership-reconciliation-page'
 import { WorkspaceOversightPage } from '@/components/shared/administration/workspace-oversight-page'
+import { GovernanceReportsPage } from '@/components/shared/administration/reports/reports-page'
 import { AllRequestsPage } from '@/components/shared/administration/all-requests-page'
 import { LicenceManagementPage } from '@/components/shared/administration/licence-management-page'
 import { WorkspaceRegistrationPage } from '@/components/shared/governance/workspace-registration-page'
@@ -170,6 +171,8 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <TermsOfUsePage navigate={navigate} />
     case 'workspace-oversight':
       return <WorkspaceOversightPage />
+    case 'governance-reports':
+      return <GovernanceReportsPage />
     case 'all-requests':
       return <AllRequestsPage navigate={navigate} />
     case 'ownership-reconciliation':

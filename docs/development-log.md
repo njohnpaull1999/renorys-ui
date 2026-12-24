@@ -279,6 +279,39 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · Governance Reports Phase 3: Workspace Governance dashboard; UAT rollback point; guest inactivity correction (separate branch)
+
+**What:**
+- *Administration › Reports* (`components/shared/administration/reports/`):
+  - page, Workspace Governance report, and SVG charts (donut, bar list, 12-month trend with crosshair);
+  - `lib/api/reports.ts`.
+- Registered in both themes' navigation and the view switch. `governance-reports` is added to `SERVICE_ADMIN_PAGES`, so only Service Administrators see it. The API enforces the same rule.
+- The Guest User Governance tab is shown disabled ("in preparation") behind `GUEST_REPORT_READY`, so the Workspace report can be released on its own.
+- New browser spec `e2e/tests/governance-reports.spec.ts`.
+- Rollback point: local tag `uat-rollback-pre-reports` on `27c8184`, the commit UAT runs.
+- Guest inactivity correction (approved), on branch `fix/guest-inactivity`, commit `366ad37`, built by a helper agent and reviewed.
+  - Only a recorded successful sign-in counts.
+  - Pending invitations, no sign-in recorded and unavailable data are never inactive.
+  - Disabled is reported separately.
+  - Thresholds, renewal policy and enforcement settings are unchanged; there is no never-signed-in rule.
+  - One addition for the product owner to confirm: the inactivity action still waits until a guest has been governed for the threshold, as before. Without it, guests enrolled with old sign-ins would be actioned sooner than today.
+
+**Why:**
+- The product owner asked for the Workspace report on UAT by 31 December, ahead of the Guest report.
+- They approved the lifecycle correction, on its own branch, before AuditLog.Read.All.
+
+**Found and fixed while testing:** the export menu crashed on open (Base UI menu labels must sit inside a group). The browser spec caught it.
+
+**Rejected:**
+- A chart library (none in the project; plain SVG is enough).
+- Hiding the Guest tab entirely: a disabled tab tells administrators what is coming.
+
+**Follow-ups:**
+- Phase 4: Guest dashboard, switching on `GUEST_REPORT_READY`.
+- UAT release after migration approval.
+- Merge `fix/guest-inactivity` after approval.
+- Check whether UAT has Reports.Read.All, without requesting it.
+
 ### 2026-12-24 · Governance Reports Phase 2: report API (Service Administrators only); guest inactivity findings
 
 **What:**
@@ -9517,6 +9550,32 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-24 · Lifecycle correction approved; Workspace report for UAT by 31 December; rollback point
+
+**Prompt:**
+- Phase 2 accepted.
+- The guest lifecycle correction approved on a separate branch: successful sign-in only; pending, missing or unavailable never inactive; disabled distinguished; threshold, renewal and auto-disable/delete settings unchanged; no never-signed-in policy; done before AuditLog.Read.All.
+- Continue both reports.
+- Prepare the Workspace report for UAT by 31 December, subject to testing and migration approval.
+- Keep a reliable rollback point. Production untouched.
+
+**Actions:**
+- Created worktree `../polaris-guest-inactivity`, branch `fix/guest-inactivity` from `feature/renspace-v1`.
+  - A helper agent implemented the correction there and committed `366ad37` locally.
+  - Its backend suite: 1690 passed, 37 skipped. Typecheck clean.
+  - I reviewed the diff.
+- Phase 3 front end as under Decisions. `npx tsc --noEmit` clean. ESLint isn't configured in the repo, so it wasn't run.
+- Local only:
+  - stopped and restarted the local API (port 8000) with the new code;
+  - migrated the local throw-away e2e database `renorys_e2e` (container `polaris-bench`) from 0027 to 0028. This is not UAT.
+  - `governance-reports.spec.ts`: first run, 2 passed, 1 failed (export menu crash), 2 didn't run; after the fix, 5 passed, twice.
+- Read-only UAT checks:
+  - `ca-renorys-uat-api` and `ca-renorys-uat-web` run `:27c8184` (revisions `--0000064` and `--0000059`);
+  - both images are present in the registry.
+- Created local tag `uat-rollback-pre-reports` on `27c8184`.
+- UAT release plan and rollback added to `governance-reports-implementation-readiness.md`. Acceptance tests and documentation backlog updated.
+- Not done: no UAT migration, deployment, push, merge, Graph permission or Production change.
 
 ### 2026-12-24 · Phase 2 approved and built; guest lifecycle inconsistency investigated; Workspace report first to UAT
 

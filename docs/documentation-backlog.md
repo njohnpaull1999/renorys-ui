@@ -64,6 +64,13 @@ Guides:
   - CSV opens in Excel with accented names intact.
   - Values that look like formulas are prefixed with an apostrophe.
   - Every export is audited with its format, scope, filters and number of columns (no row content).
+- **SAG: Administration › Reports › Workspace Governance (Phase 3).**
+  - **Tiles:** total, renewal due in 30 days, overdue, invalid or missing owners, locked (in force or pending), and open policy violations.
+  - **Charts:** classification, issues, renewal status and Unique Permissions scan results; overdue and owner trends; compliance rate over 12 months.
+  - **Using them:** select a tile, segment or bar to narrow the table, and select it again to clear it. Choose columns (remembered in the browser). The details panel links to Workspace Renewal & Ownership and Audit.
+  - **Refresh and schedule:** *Schedule* switches the overnight refresh on (off by default). *Refresh now* is limited per organisation.
+  - **Guest User Governance** shows as "in preparation" until it is released.
+- **SAG: Storage and activity figures** come from Microsoft's daily usage report (Reports.Read.All). Without that permission, or if the tenant conceals site names in usage reports, they stay empty and the refresh notes why.
 - **SAG: Guest sign-in column.** It shows the last *successful* sign-in only, never the account's creation date. A disabled account is shown as Disabled whatever its sign-in activity.
 - **Where:** specification Part 7 and addenda A and B; `docs/reports/governance-reports-proposal.md`; `docs/reports/governance-reports-migration-safety.md`.
 

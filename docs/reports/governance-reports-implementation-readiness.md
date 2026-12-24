@@ -115,6 +115,47 @@ demonstrations completed and the migration approved by then. Otherwise UAT start
 The optional guest lifecycle correction (`guest-inactivity-consistency-findings.md`) adds about one day, on
 its own branch, if approved.
 
+## Workspace Governance: UAT release plan (target 31 December 2026; needs migration approval)
+
+The product owner may include the reports in the customer demonstrations, so the Workspace report can go to
+UAT before they finish. **Applying 0026–0028 to UAT still needs the product owner's explicit approval.**
+
+**What changes on UAT**
+- The image moves from `27c8184` to the `feature/governance-reports` commit. Between `27c8184` and the
+  branch's base `611ab9d`, only documents changed. Everything else live on UAT is unchanged, including
+  Archive & Restore, Migration and the demonstration modes.
+- *Administration › Reports* appears for Service Administrators only. Workspace Governance is enabled; Guest
+  User Governance shows as "in preparation" until its dashboard is complete.
+- The overnight refresh stays **off**. The first refresh is started manually by a Service Administrator.
+- No Graph permission is requested or granted. On UAT:
+  - sign-in data reads *not available* (AuditLog.Read.All deferred);
+  - storage and activity need Microsoft's usage report (Reports.Read.All). If that permission isn't already
+    granted, the refresh records the usage report as unreadable and those figures stay empty. Everything
+    else is complete.
+  - If the tenant conceals site names in Microsoft 365 usage reports, storage can't be matched to sites
+    either. That is a tenant setting; it is not changed here.
+
+**Rollback point**
+- Git tag `uat-rollback-pre-reports` on `27c8184`.
+- Images `renorys-uat-api:27c8184` and `renorys-uat-web:27c8184` confirmed in the registry on 24 December 2026.
+- Database: the fresh UAT-only `pg_dump` taken immediately before migrating (runbook above).
+
+**Steps (after approval)**
+1. UAT-only `pg_dump` of `renorys_uat`. Check the URL contains `/renorys_uat?`, then check the dump with
+   `pg_restore --list`.
+2. `alembic upgrade 0026`, then `0027`, then `0028`, each checked (runbook above).
+3. `deploy/uat/deploy-uat-image.sh <commit>`: API and web, both Healthy.
+4. Smoke checks: `/health` 200; `/api/v1/reports/status` 401 without sign-in, 403 for a non-administrator,
+   `ready: true` for a Service Administrator.
+5. Signed-in check in both themes: first manual refresh, tiles against Workspace Renewal & Ownership,
+   drill-downs, details panel, CSV and Excel export, schedule still off.
+
+**Rollback** (about 15 minutes)
+- `deploy/uat/deploy-uat-image.sh 27c8184`.
+- Then either `alembic downgrade 0025` (tested on the UAT copy) or restore the fresh dump into
+  `renorys_uat`.
+- Production and the shared Neon infrastructure are not touched at any step.
+
 ## Test note: the 403 seen during migration validation
 
 On the UAT copy, `test_inventory_sort.py::SortRouteTests` returned 403. This was verified

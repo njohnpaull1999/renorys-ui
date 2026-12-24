@@ -4,6 +4,7 @@ import { ConceptIcon as I } from '@/lib/icons'
 import {
   BrainCircuit,
   CalendarClock,
+  ChartColumn,
   ClipboardList,
   ListChecks,
   CreditCard,
@@ -228,6 +229,8 @@ export const navGroups: NavGroup[] = [
       { id: 'workspace-registration', label: 'Workspace Registration', icon: FolderPlus },
       { id: 'ownership-reconciliation', label: 'Ownership Reconciliation', icon: KeyRound },
       { id: 'workspace-oversight', label: 'Workspace Renewal & Ownership', icon: CalendarClock },
+      // Governance Reports: Service Administrators only (spec Part 7).
+      { id: 'governance-reports', label: 'Reports', icon: ChartColumn },
       { id: 'access-governance', label: 'Access Governance', icon: I.accessGovernance },
       { id: 'licensing', label: 'Identity & Roles', icon: KeyRound, heading: 'Advanced' },
       { id: 'ai-platform-admin', label: 'AI & Platform', icon: I.createAgent },

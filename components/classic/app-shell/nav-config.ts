@@ -1,6 +1,7 @@
 // Polaris Classic: the origin/master version of components/app-shell/nav-config.ts, kept for the Classic theme.
 import {
   CalendarClock,
+  ChartColumn,
   ClipboardList,
   ListChecks,
   CreditCard,
@@ -154,6 +155,7 @@ export const navGroups: NavGroup[] = [
       { id: 'workspace-registration', label: 'Workspace Registration', icon: FolderPlus },
       { id: 'ownership-reconciliation', label: 'Ownership Reconciliation', icon: KeyRound },
       { id: 'workspace-oversight', label: 'Workspace Renewal & Ownership', icon: CalendarClock },
+      { id: 'governance-reports', label: 'Reports', icon: ChartColumn },
       { id: 'access-governance', label: 'Access Governance', icon: I.accessGovernance },
       { id: 'licensing', label: 'Identity & Roles', icon: KeyRound },
       { id: 'ai-platform-admin', label: 'AI & Platform', icon: I.createAgent },
