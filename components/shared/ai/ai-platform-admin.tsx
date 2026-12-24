@@ -15,7 +15,7 @@ import { useState } from 'react'
 import { useApi } from '@/hooks/use-api'
 import { Switch } from '@/components/ui/switch'
 import { PLATFORMS } from '@/lib/api/agents'
-import { getAgentPricing, listAgentSources } from '@/lib/api/ai-governance'
+import { getAiPlatformAdmin } from '@/lib/api/ai-governance'
 import { Card, Frame, Loading, SEVERITY, Table, date, td } from '@/components/shared/ai/copilot-governance'
 import { ToneBadge } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
@@ -108,8 +108,10 @@ function RuleTable({ rules }: { rules: Rule[] }) {
 }
 
 export function AiPlatformAdminPage({ navigate }: { navigate: Navigate }) {
-  const sources = useApi(listAgentSources)
-  const pricing = useApi(getAgentPricing)
+  // One Service Administrator read; the Agent Governance pages keep their own endpoints.
+  const admin = useApi(getAiPlatformAdmin)
+  const sources = { ...admin, data: admin.data?.sources }
+  const pricing = { ...admin, data: admin.data?.pricing }
   const money = (v: number) =>
     v.toLocaleString('en-GB', { style: 'currency', currency: pricing.data?.currency || 'GBP', maximumFractionDigits: 4 })
 

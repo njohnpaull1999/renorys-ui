@@ -99,7 +99,8 @@ const ADMIN_PAGES: Record<string, ModuleId | 'platform'> = {
   'ownership-reconciliation': 'workspace',
   'workspace-oversight': 'workspace',
   'access-governance': 'workspace',
-  'ai-platform-admin': 'agents',
+  // AI & Platform administration: central configuration, Service Administrators only (not Agents administrators).
+  'ai-platform-admin': 'platform',
   audit: 'platform',
   settings: 'platform',
   'all-requests': 'platform',
