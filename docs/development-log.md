@@ -9754,6 +9754,8 @@ Give evidence and recommendations. No code, chargeable service, permission or de
   - `governance-reports.spec.ts`: 10 passed, both themes, against the local API restarted on the new code.
 - Local benchmark at 15k and 30k rows on `polaris-bench` (throw-away tenant, deleted afterwards); results under Decisions.
 - Migrations: none.
+- Commit `979d64a` (local, not pushed). Deployed to UAT, image only: API `ca-renorys-uat-api--0000070` and web `ca-renorys-uat-web--0000065`, both Healthy at 100%. `/health` 200; `/reports/status` 401 without sign-in; web 200.
+- Not changed: Production; Graph permissions; UAT settings (overnight refresh still off, automatic guest disabling and deletion still off); enforcement rules; database schema.
 - Not changed: Production; Graph permissions; UAT settings; enforcement rules; existing UAT data (existing workspaces get results at the next daily owner check).
 
 ### 2026-12-24 · Investigation: report refresh delay, "Not checked" owners, refresh status, sponsor validity (no code change)
