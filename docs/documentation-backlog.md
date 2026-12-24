@@ -51,6 +51,14 @@ Guides:
   - *Failed*: the last scan failed; figures are from the previous complete scan, if any.
   - *Not scanned*: never reported as having no unique permissions.
 - **SAG: Refresh off by default.** A Service Administrator turns the scheduled refresh on per tenant.
+- **SAG: Refresh results (Phase 1, 2026-12-24).**
+  - Each run shows *Succeeded* or *Partial*, with a note per stage that didn't finish (for example "the usage report couldn't be read; storage and activity keep their last values").
+  - A partial run resumes where it stopped at the next refresh.
+  - An overnight refresh more than six hours late waits for the next night, rather than running in the working day.
+  - A refresh that stops responding for 30 minutes is marked failed.
+- **SAG: Sign-in read window.** Each refresh re-reads the last 48 hours of sign-ins, so late-arriving ones are counted. A recorded sign-in never moves backwards.
+- **SAG: Sponsor validity (RENORYS-managed guests).** Checked against RENORYS's directory index. Before the directory has been synced it shows as *not available*, never as invalid.
+- **Acceptance tests:** `docs/reports/governance-reports-acceptance-tests.md`.
 - **Where:** specification Part 7 and addenda A and B; `docs/reports/governance-reports-proposal.md`; `docs/reports/governance-reports-migration-safety.md`.
 
 ## 2026-12-23 · Nominated-owner approval message

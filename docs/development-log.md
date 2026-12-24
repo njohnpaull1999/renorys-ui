@@ -279,6 +279,47 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-24 · Governance Reports Phase 1: report store, sources and refresh (branch `feature/governance-reports`)
+
+**What:**
+- `app/domain/reports.py`: one set of rules for the report states:
+  - guest activity (pending invitation, not available, no sign-in recorded, inactive, active);
+  - renewal buckets, scan and lock states;
+  - report settings (off by default) and the overnight window.
+- `app/store/reports.py`: `InMemoryReportStore` and `PgReportStore` over the 0028 tables, with:
+  - dashboards, pages, drill-downs and batched export iterators;
+  - daily counts (400 days);
+  - refresh runs (one running per tenant, stale after 30 minutes).
+- `app/providers/report_sources.py`: Graph sources (guest delta, sign-ins since a time, sponsors by `$batch`, the SharePoint usage report) and in-memory sources for tests and demo.
+- `app/services/report_refresh_service.py`: workspaces, guests, sign-ins, then daily counts.
+  - Each stage is recorded; the run is *partial* on failure.
+  - The guest change link is saved after every page.
+  - An expired link (410) leads to a full read.
+  - The sign-in watermark is re-read with a 48-hour overlap and advances only after a full read.
+  - A manual-refresh limit applies per tenant. Every run is audited.
+- `governance_service.open_violation_counts` (additive).
+- Container wiring, plus a lifespan loop that checks once a minute and does nothing while the schedule is off or 0028 is missing.
+
+**Why:**
+- To meet the approved requirements for refresh, accuracy and isolation; see `docs/reports/governance-reports-acceptance-tests.md`.
+
+**Found and fixed while testing:**
+- asyncpg returns -1 rows for multi-row executes, so changed-row counts were wrong. Upserts now send one `jsonb_populate_recordset` statement per 500 rows, which gives exact counts and one round trip.
+- `last_cursor()` skipped an empty cursor and so brought back an expired change link. The newest run's cursor is now authoritative.
+- A removed guest who reappeared unchanged stayed removed in the memory store. Fixed.
+- Reverse sorts broke ties differently in memory and Postgres. Postgres's order is now the reference: the tie-break stays ascending and missing values stay last.
+- No time-zone database on Windows dev machines. The schedule falls back to UTC there; the API image has tzdata. No new dependency.
+
+**Rejected:**
+- Adding the `tzdata` package (not needed in the image).
+- Reading lock state from the oversight row's display text (the lock record is used instead).
+- One directory lookup per guest for sponsor validity (one lookup per page instead).
+
+**Follow-ups:**
+- Phase 2 (API: Service Administrators only, exports).
+- Export iterators use offset batches; use keyset paging if Phase 5 timing at 30k needs it.
+- `sign_in_view` behaviour to raise with the user: it counts days since creation when no sign-in is recorded. This is pre-existing and unchanged here.
+
 ### 2026-12-24 · Migrations approved for UAT after the demonstrations; scan states in the report; 0028 on its own branch
 
 **What:**
@@ -9447,6 +9488,30 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-24 · Governance Reports: designs approved; Phase 1 (data and refresh) implemented locally
+
+**Prompt:**
+- The product owner approved the Workspace and Guest User Governance designs.
+- They asked for the phased implementation on `feature/governance-reports`, keeping every agreed requirement, and for a timeline.
+- They asked to be asked before migrations reach UAT, with AuditLog.Read.All deferred and Production untouched.
+- They asked for the development log, acceptance tests and documentation backlog to be updated.
+
+**Actions:**
+- Timeline given: about 6–7 working days across five phases. Then stop for confirmation before applying 0026–0028 to UAT.
+- Phase 1 code as under Decisions. New tests:
+  - `tests/test_reports_refresh.py`: 25 tests.
+  - `tests/test_reports_pg.py`: Postgres parity, two tenants. It runs only with `REPORTS_PG_URL`.
+- Local throw-away database `renorys_reports_check` on the `polaris-bench` container (port 5433). Migrated 0001 → 0028 there for the parity test. This is not UAT or Production.
+- New `docs/reports/governance-reports-acceptance-tests.md`, with separate columns for automated (local) and signed-in UAT results.
+- Documentation backlog: Phase 1 notes added.
+- Not done (by instruction): no UAT migration, deployment, push, merge, Graph permission or Production change. The demonstration branch is unchanged.
+
+**Tests:**
+- Full back-end suite: 1706 passed, 38 skipped. This includes the 25 new refresh tests.
+- Postgres parity on the local throw-away database: passed.
+- These are automated local results only. Signed-in UAT validation waits for the UAT migration.
+- Phase 1 committed locally on `feature/governance-reports`; not pushed.
 
 ### 2026-12-24 · Migrations approved for UAT after the demonstrations; implementation prepared
 
