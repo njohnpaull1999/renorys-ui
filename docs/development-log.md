@@ -279,6 +279,48 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · Certification Demo Controls under Administration → Settings (UAT only)
+
+**What:** a new section, *Certification Demo Controls*, for Service Administrators. A Service Administrator can:
+- search and select up to 25 governed workspaces;
+- move their next certification date to one of four scenarios, worked out from each workspace's own classification schedule in the lifecycle policy:
+  - **Upcoming**: due in the notice lead time, so the first reminder falls due today;
+  - **Due**: due tomorrow;
+  - **Overdue**: past the due date and the grace period;
+  - **Specific date**;
+- run the **existing renewal pass** (`workspace_renewal_service.tick`) for the selected workspaces only, after a confirmation dialog;
+- restore the original dates.
+
+Pieces:
+- `certification_demo_service` and routes `GET /governance/certification-demo`, plus `POST …/adjust`, `…/preview`, `…/process` and `…/restore`;
+- `lib/api/certification-demo.ts`;
+- `components/shared/governance/certification-demo-section.tsx`, shared by both themes;
+- the record `certification-demo` (one per held workspace, keeping the original date).
+
+**Rules:**
+- **Where:** only where `auto_approval_service.available` holds (`TESTING_DEMO_ENVIRONMENT=true` and `ENVIRONMENT` is not production). UAT is `development` with the flag on.
+- **Who:** `app_settings_service.may_configure`, with a reason of at least 10 characters for every change.
+- **Audit:** every move, run and restore is audited per workspace (old and new date, scenario, reason). A run's audit line records notices sent, escalations, locks, and whether locking was confirmed.
+- **No global change:** the lifecycle policy, certification intervals and the lock switch are read, never written.
+- **No new notices:** emails are the renewal pass's own notices (`WORKSPACE_RENEWAL_DUE` / `_OVERDUE`) with their existing templates. They go to each workspace's Business Owners and, past the deadline, to the pass's usual escalation recipients.
+- **Held workspaces:** while its date is moved, a workspace is held. Both scheduled paths skip it: the lifecycle pass (`tick` without `only`) and the tenant-sync `remind_certifications`. So moving a date sends nothing until a confirmed run. `held()` returns nothing wherever the control isn't available, so a stored record can never hold anything back in production.
+- **Latest notice only:** a scoped run sends only the latest notice that has fallen due, not every earlier reminder a moved date would catch up on (one email per Business Owner per scenario). Dedupe keys are unchanged: a notice goes once per date.
+- **Locking:** the preview says per workspace whether the run will lock, and whether the lock takes effect in SharePoint (lock switch on) or is recorded in RENORYS only. A run that can lock is refused (409) unless locking is confirmed separately.
+- **Restore:** puts the original date back and ends the hold. It releases a renewal lock only if the demonstration run placed it (`by` = "RENORYS (demonstration run by …)", placed after the hold began). Other lock reasons stay.
+- `tick` gained `only` and `by` parameters. Without them it behaves exactly as before, apart from skipping held workspaces.
+
+**Why the hold:** without it, the 15-minute lifecycle pass would act on a moved date before anyone confirmed anything. That would defeat the "confirmation before processing" requirement.
+
+**Rejected:**
+- *Sending every caught-up reminder:* three or more emails per owner at once in a demonstration.
+- *Synthetic notices:* forbidden ("no dummy notifications").
+- *Changing the lifecycle policy to show locking:* forbidden (no global policy change). In UAT every classification's deadline action is "record" and the lock switch is off. So today an overdue run escalates but locks nothing.
+- *Also running `remind_certifications`:* it emails reviewers as well as owners, and would send a second email per owner.
+
+**Follow-ups:**
+- To demonstrate locking, someone with approval must set a classification's action to "lock" in the lifecycle policy, which is a global change. The SharePoint lock also needs the lock switch on.
+- Signed-in UAT validation by the product owner.
+
 ### 2026-12-24 · Certifications: Classification column, filter and sorting; "Awaiting first certification" instead of "Certified" for never-certified workspaces (UAT)
 
 **What:**
@@ -9800,6 +9842,36 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-25 · Certification Demo Controls (UAT only)
+
+**Prompt:** add a UAT-only Certification Demo Controls section under Administration → Settings, for Service Administrators. It should:
+- search and select workspaces;
+- adjust next certification dates (upcoming, due, overdue);
+- trigger the existing certification processing for the selected workspaces only;
+- send real emails to Business Owners with the existing templates;
+- restore the original dates.
+
+Also: confirm before processing, especially where locking may occur; audit everything; leave unselected workspaces and global policies alone; no dummy notifications; no Production changes.
+
+**Actions:**
+- Read-only UAT checks:
+  - Container App setting names and the non-secret values `ENVIRONMENT=development` and `TESTING_DEMO_ENVIRONMENT=true`; `NOTIFICATION_SENDER` is set (value not read).
+  - UAT database, read only: lifecycle policy enforcement all off; every classification's deadline action is "record"; 23 Active workspaces; no locks held.
+- Code (Decisions entry above), committed locally as `72a3fc4`:
+  - new service, routes, API client and Settings section;
+  - `tick(only=, by=)` and the hold in the renewal pass and `remind_certifications`;
+  - tests: `test_certification_demo.py` (9) and `e2e/tests/certification-demo.spec.ts` (both themes, plus a non-administrator check).
+- Tests:
+  - back end: 1,777 passed, 38 skipped;
+  - `tsc` clean;
+  - e2e against a local CI-like build (API with `TESTING_DEMO_ENVIRONMENT=true`): 3/3 passed;
+  - confirmation dialog and both themes checked from screenshots.
+- Restarted my local API and web processes with the new code.
+- Deployed to CloudAventa UAT only (`deploy/uat/deploy-uat-image.sh 72a3fc4`, image only): API `ca-renorys-uat-api--0000074` (Healthy, 100%), web `ca-renorys-uat-web--0000069` (100%).
+  - Health 200; new routes refuse unsigned calls (401); web 200.
+- No database migration, policy, setting, permission or Production change. No emails sent from UAT by me.
+- Not done: signed-in UAT validation (product owner).
 
 ### 2026-12-24 · Certifications page: Classification column, filter, sorting; "Certified" with "Never" investigated and fixed (UAT only)
 
