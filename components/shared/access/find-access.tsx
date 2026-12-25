@@ -86,10 +86,19 @@ export const accessTone: Record<AccessStatus, Tone> = {
 
 const MIN_JUSTIFICATION = 10
 
-/** The guest a request was raised for (by name where known), or null for a person's own request. */
+/** The guest a request was raised for (by name where known), or null. */
 export function guestOf(r: AccessRequest): string | null {
   return r.onBehalfOfGuest ? r.requestedForName || shortUpn(r.requestedFor ?? '') : null
 }
+
+/** Who a request raised for someone else is for: "guest Name" or "Name"; null for a person's own request. */
+export function recipientOf(r: AccessRequest): string | null {
+  if (!r.onBehalf && !r.onBehalfOfGuest) return null
+  const name = r.requestedForName || shortUpn(r.requestedFor ?? '')
+  return r.onBehalfOfGuest ? `guest ${name}` : name
+}
+
+type RequestedFor = 'self' | 'internal' | 'guest'
 
 
 /** The site's governance status in the shared three terms (older APIs send only `managed`). */
@@ -373,17 +382,20 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<AccessRequest | null>(null)
-  // Requested for: Myself (the default), or an existing guest (External Collaboration workspaces only).
-  const [forGuest, setForGuest] = useState(false)
-  const [guest, setGuest] = useState<DirectoryPrincipal | null>(null)
+  // Requested for: Myself (the default), another internal user, or an existing guest (External
+  // Collaboration workspaces only).
+  const [forWho, setForWho] = useState<RequestedFor>('self')
+  const [person, setPerson] = useState<DirectoryPrincipal | null>(null)
+  const forGuest = forWho === 'guest'
+  const forOther = forWho !== 'self'
 
   useEffect(() => {
     const ctrl = new AbortController()
     setData(null)
     setLoadError(null)
     setSent(null)
-    setForGuest(false)
-    setGuest(null)
+    setForWho('self')
+    setPerson(null)
     getAccessOptions(item.siteId, ctrl.signal)
       .then((d) => {
         setData(d)
@@ -402,10 +414,12 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
         optionId: option,
         justification: why.trim(),
         durationDays: duration ? Number(duration) : null,
-        ...(forGuest && guest ? { onBehalfOf: guest.email ?? guest.id } : {}),
+        ...(forOther && person
+          ? { onBehalfOf: person.email ?? person.id, recipientType: forGuest ? ('guest' as const) : ('internal' as const) }
+          : {}),
       })
       setSent(r)
-      setGuest(null)
+      setPerson(null)
       onDone()
     } catch (e) {
       setError(errorText(e, 'That didn’t work. Try again.'))
@@ -415,18 +429,26 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
   }
 
   const guestInfo = data?.guest ?? null
-  const options = forGuest ? (guestInfo?.options ?? []) : (data?.options ?? [])
-  const durations: (number | null)[] = forGuest ? (guestInfo?.durations ?? []) : (data?.durations ?? [])
-  const choose = (toGuest: boolean) => {
-    setForGuest(toGuest)
+  const internalInfo = data?.internal ?? null
+  const choice = (who: RequestedFor) =>
+    who === 'guest'
+      ? { options: guestInfo?.options ?? [], durations: (guestInfo?.durations ?? []) as (number | null)[] }
+      : who === 'internal'
+        ? { options: internalInfo?.options ?? [], durations: internalInfo?.durations ?? [] }
+        : { options: data?.options ?? [], durations: data?.durations ?? [] }
+  const { options, durations } = choice(forWho)
+  const choose = (who: RequestedFor) => {
+    setForWho(who)
+    setPerson(null)
     setError(null)
-    const list = toGuest ? (guestInfo?.options ?? []) : (data?.options ?? [])
-    if (!list.some((o) => o.id === option)) setOption(list[0]?.id ?? '')
+    const next = choice(who)
+    if (!next.options.some((o) => o.id === option)) setOption(next.options[0]?.id ?? '')
     // Guest access always ends: no "until removed" for a guest.
-    if (toGuest && !(guestInfo?.durations ?? []).map(String).includes(duration)) setDuration(String(guestInfo?.durations[0] ?? ''))
-    if (!toGuest && !(data?.durations ?? []).map((d) => (d == null ? '' : String(d))).includes(duration)) setDuration('')
+    const allowed = next.durations.map((d) => (d == null ? '' : String(d)))
+    if (!allowed.includes(duration)) setDuration(allowed.includes('') ? '' : (allowed[0] ?? ''))
   }
-  const formOpen = forGuest ? !!guestInfo?.allowed : !!data?.requestable
+  const formOpen = forWho === 'guest' ? !!guestInfo?.allowed : forWho === 'internal' ? !!internalInfo?.allowed : !!data?.requestable
+  const showChoice = !!internalInfo || !!guestInfo
 
   return (
     <section className="flex flex-col gap-4 rounded-lg border border-border/70 bg-card p-4" aria-label={`Request access to ${item.name}`} data-testid="access-request-panel">
@@ -493,7 +515,7 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
 
       {data && sent && (
         <p className="rounded-md border border-success/30 bg-success/5 px-3 py-2 text-sm text-foreground" role="status">
-          {sent.onBehalfOfGuest ? `Request for ${guestOf(sent)} sent to ` : 'Request sent to '}
+          {recipientOf(sent) ? `Request for ${recipientOf(sent)} sent to ` : 'Request sent to '}
           {approverText(sent)}. You’ll be notified when it’s decided; follow it below.
         </p>
       )}
@@ -519,31 +541,57 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
         <p className="text-sm text-muted-foreground">This {item.product === 'teams' ? 'Team' : 'site'} doesn’t offer access that can be requested here.</p>
       )}
 
-      {data && !sent && guestInfo && (
+      {data && !sent && showChoice && (
         <div className="flex flex-col gap-2" data-testid="requested-for">
           <label className="flex flex-col gap-1.5 sm:max-w-sm">
             <span className="text-sm font-medium text-foreground">Requested for</span>
             <select
               className={selectClass}
-              value={forGuest ? 'guest' : 'self'}
-              onChange={(e) => choose(e.target.value === 'guest')}
+              value={forWho}
+              onChange={(e) => choose(e.target.value as RequestedFor)}
               aria-label="Requested for"
               data-testid="requested-for-select"
             >
               <option value="self">Myself ({data.requester.upn})</option>
-              <option value="guest" disabled={!guestInfo.allowed}>An existing guest</option>
+              {internalInfo && (
+                <option value="internal" disabled={!internalInfo.allowed}>Another internal user</option>
+              )}
+              {guestInfo && (
+                <option value="guest" disabled={!guestInfo.allowed}>Existing Guest User</option>
+              )}
             </select>
           </label>
-          {!guestInfo.allowed && guestInfo.reason && (
+          {internalInfo && !internalInfo.allowed && internalInfo.reason && (
+            <p className={`text-xs text-muted-foreground ${wrapText}`} data-testid="internal-request-blocked">
+              {internalInfo.reason}
+            </p>
+          )}
+          {guestInfo && !guestInfo.allowed && guestInfo.reason && (
             <p className={`text-xs text-muted-foreground ${wrapText}`} data-testid="guest-request-blocked">
               Access can’t be requested for a guest here: {guestInfo.reason}
             </p>
           )}
+          {forWho === 'internal' && (
+            <div className="flex flex-col gap-1 text-sm">
+              <PrincipalPicker
+                value={person}
+                onChange={setPerson}
+                kinds={['user']}
+                internalOnly
+                label="Person to request access for"
+                placeholder="Search colleagues…"
+              />
+              <span className={`text-xs text-muted-foreground ${wrapText}`}>
+                A colleague with an active, licensed account. They are checked as if they had asked: the site’s owners approve
+                as for any request, and only they are given the access.
+              </span>
+            </div>
+          )}
           {forGuest && (
             <div className="flex flex-col gap-1 text-sm">
               <PrincipalPicker
-                value={guest}
-                onChange={setGuest}
+                value={person}
+                onChange={setPerson}
                 kinds={['user']}
                 guestsOnly
                 label="Guest to request access for"
@@ -552,7 +600,7 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
               <span className={`text-xs text-muted-foreground ${wrapText}`}>
                 Only a guest who already exists in your organisation’s directory. To invite someone new, use Guest Users. The
                 site’s owners approve as for any request; RENORYS doesn’t change sharing settings.
-                {guestInfo.approvedDomains.length ? ` Approved domains: ${guestInfo.approvedDomains.join(', ')}.` : ''}
+                {guestInfo?.approvedDomains.length ? ` Approved domains: ${guestInfo.approvedDomains.join(', ')}.` : ''}
               </span>
             </div>
           )}
@@ -561,11 +609,11 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
 
       {data && !sent && formOpen && (
         <div className="flex flex-col gap-4">
-          {!forGuest && data.currentAccess && (
+          {!forOther && data.currentAccess && (
             <p className="text-sm text-muted-foreground">You have {data.currentAccess.toLowerCase()} access now; you can ask for more.</p>
           )}
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-foreground">{forGuest ? 'Access the guest needs' : 'Access you need'}</span>
+            <span className="text-sm font-medium text-foreground">{forGuest ? 'Access the guest needs' : forOther ? 'Access they need' : 'Access you need'}</span>
             <OptionChoice options={options} value={option} onChange={setOption} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -579,7 +627,7 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
                 ))}
               </select>
             </label>
-            {!guestInfo && (
+            {!showChoice && (
               <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium text-foreground">Requested for</span>
                 <span className="flex h-9 items-center truncate rounded-lg border border-border/70 bg-muted/40 px-3 text-sm text-muted-foreground">
@@ -589,14 +637,16 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
             )}
           </div>
           <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-foreground">{forGuest ? 'Why the guest needs it' : 'Why you need it'}</span>
+            <span className="text-sm font-medium text-foreground">{forGuest ? 'Why the guest needs it' : forOther ? 'Why they need it' : 'Why you need it'}</span>
             <Textarea
               value={why}
               onChange={(e) => setWhy(e.target.value)}
               placeholder={
                 forGuest
                   ? 'What the guest will be working on, and for how long. The owners see this.'
-                  : 'What you’ll be working on, and for how long. The owners see this.'
+                  : forOther
+                    ? 'What they’ll be working on, and for how long. The owners see this.'
+                    : 'What you’ll be working on, and for how long. The owners see this.'
               }
               rows={3}
               maxLength={2000}
@@ -611,7 +661,12 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
             </Button>
             <Button
               onClick={submit}
-              disabled={busy || !option || why.trim().length < MIN_JUSTIFICATION || (forGuest && (!guest || !guest.guest))}
+              disabled={
+                busy ||
+                !option ||
+                why.trim().length < MIN_JUSTIFICATION ||
+                (forOther && (!person || (forGuest ? !person.guest : !!person.guest)))
+              }
               data-testid="submit-access-request"
             >
               {busy ? 'Sending…' : 'Submit request'}
@@ -772,9 +827,9 @@ function MyAccessRequests({ reloadKey }: { reloadKey: number }) {
                     <TableRow className={panel ? 'border-b-0' : undefined} data-item={r.id} data-testid="access-request-row">
                       <TableCell>
                         <span className="block max-w-[14rem] truncate font-medium lg:max-w-xs" title={r.siteName}>{r.siteName}</span>
-                        {guestOf(r) && (
-                          <span className="block max-w-[14rem] truncate text-xs text-muted-foreground lg:max-w-xs" data-testid="requested-for-guest">
-                            For guest {guestOf(r)}
+                        {recipientOf(r) && (
+                          <span className="block max-w-[14rem] truncate text-xs text-muted-foreground lg:max-w-xs" data-testid="requested-for-recipient">
+                            For {recipientOf(r)}
                           </span>
                         )}
                       </TableCell>
@@ -929,7 +984,7 @@ function ApproveDialog({ item, open, onClose, onDone }: { item: AccessRequest; o
         <DialogHeader>
           <DialogTitle>Approve access to {item.siteName}?</DialogTitle>
           <DialogDescription>
-            {guestOf(item) ? `Guest ${guestOf(item)}` : shortUpn(item.requester)} is added to the group you choose, and RENORYS confirms the membership in Microsoft 365
+            {guestOf(item) ? `Guest ${guestOf(item)}` : recipientOf(item) ?? shortUpn(item.requester)} is added to the group you choose, and RENORYS confirms the membership in Microsoft 365
             before it’s marked Completed.
           </DialogDescription>
         </DialogHeader>
@@ -959,7 +1014,7 @@ export function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDo
         <div className="min-w-0">
           <h3 className={`text-sm font-semibold text-foreground ${wrapText}`}>
             {item.requesterName || shortUpn(item.requester)} asks for access to {item.siteName}
-            {guestOf(item) ? ` for guest ${guestOf(item)}` : ''}
+            {recipientOf(item) ? ` for ${recipientOf(item)}` : ''}
           </h3>
           <p className="text-xs text-muted-foreground">
             {optionText(item.requestedOption)} · {durationLabel(item.durationDays)} · {formatWhen(item.createdAt)}

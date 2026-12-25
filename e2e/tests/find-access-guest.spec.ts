@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 
 /**
- * Requests on behalf of an existing guest (25 Dec 2026), both themes, against the local API.
+ * Requests on behalf of someone else (25 Dec 2026), both themes, against the local API.
  *
- * 1. Find & Request Access: "Requested for" with Myself as the default, and "An existing guest"
- *    only for External Collaboration workspaces. The local demo has no active External
+ * 1. Find & Request Access: "Requested for" with Myself as the default, Another internal user on
+ *    any requestable site (end to end: raised, shown to the approver, rejected), and Existing Guest
+ *    User only for External Collaboration workspaces. The local demo has no active External
  *    Collaboration site, so the guest choice is shown by adding the API's `guest` block to the
  *    real options response; everything else (the guest search, the request) is the real API,
  *    which refuses the request because the site isn't External Collaboration. Approval and
@@ -14,7 +15,9 @@ import { expect, test, type Page } from '@playwright/test'
 
 const TOM = 'tom.beckett@cloudaventa.onmicrosoft.com'
 const ELEANOR = 'eleanor.vance@cloudaventa.onmicrosoft.com'
+const SOFIA = 'sofia.marchetti@cloudaventa.onmicrosoft.com'
 const GUEST = 'Alex Morgan (Partner Firm)'
+const API = process.env.API_URL ?? 'http://localhost:8000'
 
 async function as(page: Page, upn: string) {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
@@ -43,16 +46,56 @@ async function openFinance(page: Page, theme: 'modern' | 'classic') {
   return panel
 }
 
-test.describe('requests for an existing guest', () => {
+test.describe('requests for someone else', () => {
   test.skip(!!process.env.PRODUCTION, 'local demo identities only')
 
+  // Leave nothing open: one open request per person and site.
+  test.afterEach(async ({ request }) => {
+    const headers = { 'x-polaris-user': TOM }
+    const mine = (await (await request.get(`${API}/api/v1/access-requests/mine`, { headers })).json()) as {
+      items: { id: string; canCancel: boolean }[]
+    }
+    for (const r of mine.items.filter((x) => x.canCancel)) {
+      await request.post(`${API}/api/v1/access-requests/${r.id}/cancel`, { headers })
+    }
+  })
+
   for (const theme of ['modern', 'classic'] as const) {
-    test(`${theme}: no guest choice outside External Collaboration; Myself stays as it was`, async ({ page }) => {
+    test(`${theme}: Myself is the default; no guest choice outside External Collaboration`, async ({ page }) => {
       await as(page, TOM)
       const panel = await openFinance(page, theme)
-      await expect(panel.getByTestId('requested-for')).toHaveCount(0)
-      await expect(panel.getByText('Requested for')).toBeVisible()
-      await expect(panel.getByText(TOM)).toBeVisible()
+      const who = panel.getByTestId('requested-for-select')
+      await expect(who).toHaveValue('self')
+      await expect(who.locator('option')).toHaveText([`Myself (${TOM})`, 'Another internal user'])
+    })
+
+    test(`${theme}: another internal user is asked for, approved by the owners as usual`, async ({ page }) => {
+      await as(page, TOM)
+      const panel = await openFinance(page, theme)
+      await panel.getByTestId('requested-for-select').selectOption('internal')
+      const search = panel.getByLabel('Person to request access for')
+      await search.fill('a')
+      const listed = page.getByRole('option')
+      await expect(listed.first()).toBeVisible()
+      for (const text of await listed.allInnerTexts()) expect(text).not.toContain('Guest')
+      await search.fill('Priya')
+      await page.getByRole('option', { name: /Priya Nair/ }).click()
+      await panel.getByText('FinanceLegacy2015 Members').click()
+      await panel.getByLabel('Justification').fill('Priya covers the quarterly close this month.')
+      await panel.getByTestId('submit-access-request').click()
+      await expect(panel.getByRole('status')).toContainText('Request for Priya Nair sent to')
+      await expect(page.getByTestId('my-access-requests').getByTestId('requested-for-recipient').first()).toHaveText('For Priya Nair')
+      await page.screenshot({ path: `test-results/${theme}-find-access-internal.png` })
+
+      // The owner sees who asked and who it is for, and decides as for any request.
+      await as(page, SOFIA)
+      await page.goto('/?view=approvals')
+      const card = page.getByTestId('access-approval-card').filter({ hasText: 'for Priya Nair' }).first()
+      await expect(card).toContainText('Finance Legacy 2015')
+      await card.getByRole('button', { name: 'Reject' }).click()
+      await page.getByLabel('Reason').fill('Priya already has the published close report.')
+      await page.getByRole('button', { name: 'Reject request' }).click()
+      await expect(card).toHaveCount(0)
     })
 
     test(`${theme}: Myself is the default; an existing guest is searched among guests only`, async ({ page }) => {
@@ -61,6 +104,7 @@ test.describe('requests for an existing guest', () => {
       const panel = await openFinance(page, theme)
       const who = panel.getByTestId('requested-for-select')
       await expect(who).toHaveValue('self')
+      await expect(who.locator('option')).toHaveText([`Myself (${TOM})`, 'Another internal user', 'Existing Guest User'])
       await who.selectOption('guest')
 
       // Guest access always ends: no "until removed".

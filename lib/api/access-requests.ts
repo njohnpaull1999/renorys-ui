@@ -86,6 +86,9 @@ export interface AccessRequest {
   /** Who gets the access: the guest for a request raised on their behalf, otherwise the requester. */
   requestedFor?: string
   requestedForName?: string | null
+  /** 'self', 'internal' (another internal user) or 'guest'. */
+  requestedForKind?: 'self' | 'internal' | 'guest'
+  onBehalf?: boolean
   onBehalfOfGuest?: boolean
   requestedOption: AccessOption
   grantedOption: AccessOption | null
@@ -127,6 +130,13 @@ export interface SiteAccessOptions {
    * and durations for the guest (guest access always ends); `reason` when the workspace's own
    * policy, or the caller, doesn't allow it.
    */
+  /** On behalf of another internal user (any requestable site); `reason` when the caller may not. */
+  internal?: {
+    allowed: boolean
+    reason: string | null
+    options: AccessOption[]
+    durations: (number | null)[]
+  } | null
   guest?: {
     allowed: boolean
     reason: string | null
@@ -151,8 +161,10 @@ export const raiseAccessRequest = (body: {
   optionId: string
   justification: string
   durationDays: number | null
-  /** An existing Entra guest (UPN or object id); External Collaboration workspaces only. */
+  /** Who the access is for when not the caller (UPN or object id). */
   onBehalfOf?: string
+  /** Another internal user, or an existing Entra guest (External Collaboration workspaces only). */
+  recipientType?: 'internal' | 'guest'
 }) => request<AccessRequest>(v1('/access-requests'), { method: 'POST', body })
 
 /** One request, with its stages and history: its requester, the people it's routed to, or an administrator. */

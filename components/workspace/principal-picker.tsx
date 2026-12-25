@@ -48,6 +48,7 @@ export function PrincipalPicker({
   kinds,
   members = false,
   guestsOnly = false,
+  internalOnly = false,
   placeholder = 'Search people and groups…',
   label = 'Person or group to add',
 }: {
@@ -62,6 +63,8 @@ export function PrincipalPicker({
   members?: boolean
   /** For a dedicated guest access request: only existing Entra guests are searched and offered. */
   guestsOnly?: boolean
+  /** Internal people only (no guests, no groups), without the nomination rules `members` applies. */
+  internalOnly?: boolean
   placeholder?: string
   label?: string
 }) {
@@ -97,9 +100,13 @@ export function PrincipalPicker({
   const items = useMemo(
     () =>
       results.filter(
-        (p) => (!kinds || kinds.includes(p.kind)) && !(members && p.guest) && !(guestsOnly && (p.kind !== 'user' || !p.guest)),
+        (p) =>
+          (!kinds || kinds.includes(p.kind)) &&
+          !(members && p.guest) &&
+          !(guestsOnly && (p.kind !== 'user' || !p.guest)) &&
+          !(internalOnly && (p.kind !== 'user' || p.guest)),
       ),
-    [results, kinds, members, guestsOnly],
+    [results, kinds, members, guestsOnly, internalOnly],
   )
   const taken = (p: DirectoryPrincipal) =>
     !!existing && (existing.has(p.id) || (!!p.email && existing.has(p.email.toLowerCase())))
@@ -129,7 +136,7 @@ export function PrincipalPicker({
         <Combobox.Positioner sideOffset={4} className="isolate z-50 outline-none">
           <Combobox.Popup className="max-h-72 w-(--anchor-width) min-w-64 overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10">
             <Combobox.Empty className="px-2 py-1.5 text-sm text-muted-foreground empty:hidden">
-              {searching ? 'Searching…' : guestsOnly ? 'No existing guests match.' : 'No people or groups match.'}
+              {searching ? 'Searching…' : guestsOnly ? 'No existing guests match.' : internalOnly ? 'No colleagues match.' : 'No people or groups match.'}
             </Combobox.Empty>
             <Combobox.List>
               {(p: DirectoryPrincipal) => (
