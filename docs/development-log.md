@@ -279,6 +279,16 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · Guest lookup by sign-in name: the '#' in a guest's name is URL-encoded
+
+**What** (a49329b): `GraphWorkspaceAccess.principal` now URL-encodes the identity in `GET /users/{id}` (and `/groups/{id}`), as the other user lookups in the provider already did.
+
+**Why:** a guest's sign-in name has the form `name_domain#EXT#@tenant`. Unencoded, the `#` ended the URL path, so Graph looked up `/users/name_domain`, answered 404, and RENORYS reported an existing guest as "No person '…' in the directory". This blocked every guest access request by sign-in name, for example Dhanush Priyan on FA-ProjectBlackstoneRidgeEXT-EXT. Internal users have no `#` in their names, so they were never affected.
+
+**Rejected:** looking the guest up by object id from the picker. That would fix one caller only; every caller resolves through `principal()`.
+
+**Tests:** a regression test in `tests/test_directory_search.py` checks the encoded path and that the result is a guest.
+
 ### 2026-12-25 · Guest access domains configurable in Settings (tenant policies or approved domains)
 
 **What** (93b9b60):
@@ -10213,6 +10223,17 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-25 · Existing guest refused as "not in the directory" when requesting guest access (UAT)
+
+**Prompt:** screenshots: Dhanush Priyan exists in Entra as a guest, yet Request guest access says "No person 'dhanush.priyan_gmail.com#EXT#@CloudAventa.onmicrosoft.com' in the directory." Why?
+- Cause: `workspace_access.GraphWorkspaceAccess.principal` put the sign-in name into the Graph URL without encoding, so `#EXT#…` was cut off and Graph answered 404.
+- Code (a49329b): `services/api/app/providers/workspace_access.py`, plus a test in `services/api/tests/test_directory_search.py`.
+- Tests: API suite 1859 passed, 38 skipped.
+- UAT deploy (`deploy-uat-image.sh a49329b`): API `ca-renorys-uat-api--0000086`, web `ca-renorys-uat-web--0000080`, lifecycle job image a49329b. `GUEST_DOMAIN_POLICY_DEFAULT` still `tenant`.
+- Checks: health 200; signed-out features 401.
+- Signed-in UAT validation not done.
+- No Production, Microsoft 365 tenant policy, Conditional Access, sharing, Entra or permission change; no migration; nothing pushed.
 
 ### 2026-12-25 · External sharing restricted to the EXT template in definitions and backend validation (UAT)
 
