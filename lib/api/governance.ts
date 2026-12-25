@@ -492,6 +492,11 @@ export interface FeatureSettings {
   certificationMonths?: Record<string, number>
   /** Who approves access to registered workspaces (owners first; delegated approvers by policy). */
   approvalPolicy?: ApprovalPolicy
+  /**
+   * Guest access domains: `tenant` (Microsoft 365 tenant policies only, no extra RENORYS restriction)
+   * or `approved` (RENORYS also restricts guests to the workspace's approved domains).
+   */
+  guestDomainPolicy?: 'tenant' | 'approved'
   /** Whether the signed-in user may change them. */
   canChange: boolean
 }
@@ -574,7 +579,7 @@ export const getFeatureSettings = (signal?: AbortSignal) =>
 
 export const updateFeatureSettings = (
   changes: Partial<
-    Pick<FeatureSettings, 'askPartnerDomains' | 'enhancedGroupView' | 'accessRequestExpiryDays' | 'certificationMonths'>
+    Pick<FeatureSettings, 'askPartnerDomains' | 'enhancedGroupView' | 'accessRequestExpiryDays' | 'certificationMonths' | 'guestDomainPolicy'>
   > & { approvalPolicy?: Partial<ApprovalPolicy> },
 ) =>
   request<FeatureSettings>(v1('/governance/features'), { method: 'PUT', body: changes })

@@ -366,6 +366,24 @@ function WorkspaceRequestSwitches() {
           </select>
         )}
       </Row>
+      <Row
+        label="Guest access domains"
+        tip="Which guest domains are allowed. Microsoft 365 tenant policies: your tenant's external sharing, domain allow and block lists and Conditional Access decide; RENORYS adds no domain restriction. Approved domains: RENORYS also limits guests to each workspace's approved domains. Either way guests are existing Entra guests only, for External Collaboration workspaces only, with the same approval. RENORYS never changes a Microsoft 365 policy or sharing setting."
+      >
+        {features && (
+          <select
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+            value={features.guestDomainPolicy ?? 'approved'}
+            disabled={saving || !features.canChange}
+            onChange={(e) => save({ guestDomainPolicy: e.target.value as 'tenant' | 'approved' })}
+            aria-label="Guest access domains"
+            data-testid="setting-guest-domain-policy"
+          >
+            <option value="tenant">Use Microsoft 365 tenant policies</option>
+            <option value="approved">Restrict to approved domains</option>
+          </select>
+        )}
+      </Row>
       <OverrideApprovalRow />
       <AutoApprovalRow />
       <NominationExclusionsRow />

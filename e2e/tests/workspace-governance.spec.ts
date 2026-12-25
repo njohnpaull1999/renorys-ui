@@ -112,6 +112,20 @@ test.describe('workspace governance', () => {
       await expect(page.getByTestId('setting-access-request-expiry')).toBeVisible()
       await expect(page.getByTestId('setting-certification-strictly-confidential')).toHaveValue('4')
     })
+
+    test(`${theme}: a Service Administrator chooses how guest access domains are restricted`, async ({ page }) => {
+      await openAs(page, GOV, theme, 'settings')
+      const choice = page.getByTestId('setting-guest-domain-policy')
+      const before = await choice.inputValue()
+      await expect(choice.locator('option')).toHaveText(['Use Microsoft 365 tenant policies', 'Restrict to approved domains'])
+      const other = before === 'tenant' ? 'approved' : 'tenant'
+      await choice.selectOption(other)
+      await expect(choice).toBeEnabled()
+      await page.reload()
+      await expect(page.getByTestId('setting-guest-domain-policy')).toHaveValue(other)   // saved
+      await page.getByTestId('setting-guest-domain-policy').selectOption(before)        // put back
+      await expect(page.getByTestId('setting-guest-domain-policy')).toBeEnabled()
+    })
   }
 
   test('module readiness separates the RENORYS licence from Microsoft prerequisites', async ({ page }) => {

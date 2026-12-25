@@ -22,6 +22,8 @@ interface GuestEligibility {
   reason: string | null
   sharing: string
   approvedDomains: string[]
+  /** `tenant`: Microsoft 365 tenant policies decide guest domains; `approved`: RENORYS also restricts them. */
+  domainPolicy?: 'tenant' | 'approved'
   maxDays: number
 }
 
@@ -67,7 +69,13 @@ export function WorkspaceGuestAccess({
           <p className="text-[13px] text-muted-foreground">
             External sharing: {data.sharing}.{' '}
             {data.allowed
-              ? `Guests are given access by request, for at most ${data.maxDays} days, once someone other than the requester approves.`
+              ? `Existing guests are given access by request, for at most ${data.maxDays} days, once someone other than the requester approves.${
+                  data.domainPolicy === 'tenant'
+                    ? ' Guest domains are decided by your Microsoft 365 tenant policies.'
+                    : data.approvedDomains.length
+                      ? ` Approved domains: ${data.approvedDomains.join(', ')}.`
+                      : ''
+                }`
               : (data.reason ?? 'This workspace’s policy doesn’t allow guests.')}
           </p>
         </div>
