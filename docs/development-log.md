@@ -9880,6 +9880,32 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-25 · Locking design agreed; email templates review for approval (no code change)
+
+**Prompt:** proceed with the agreed locking and unlocking design:
+- Service Administrators only;
+- temporary unlock: default 3 days, maximum 14;
+- seven-day Business Owner remediation with a High violation;
+- external lock and unlock reconciliation;
+- Service Desk instructions in Settings, with HTML;
+- free-text ticket reference;
+- UAT only.
+
+A second message asked that, before implementing, the existing email templates under Customer Branding be reviewed (configurable vs fixed wording, recipients, triggers, missing notices), with no duplicate templates and no new email functionality until the findings are reviewed.
+
+**Actions:**
+- Read the email template catalogue and every sender of the certification, renewal, owner-validity, lock and guest-lifecycle notification kinds.
+- Read-only UAT query: 11 customised templates, none in these families.
+- Wrote `docs/reviews/email-templates-lifecycle-2026-12-25.md`. Findings:
+  - four kinds are shared between unrelated situations;
+  - two overlapping certification streams;
+  - `workspace_locked` is never sent;
+  - no unlock, re-lock, guest-disabled, guest-deleted or guest-re-enabled templates;
+  - the current owner lock is immediate and releases itself, unlike the agreed design.
+  It also proposes the changes.
+- Held the locking implementation, because it depends on the template decisions (the second message asked for the review first).
+- No code, configuration, UAT or Production change.
+
 ### 2026-12-25 · Unlock design revised: Service Administrators only; external lock and unlock reconciled (no change)
 
 **Prompt:** every unlock, whatever the lock reason, is restricted to Service Administrators in RENORYS; Business Owners and Workspaces Administrators must not unlock. Customers may instead have their SharePoint support team unlock the site directly in Microsoft 365. RENORYS should detect and reconcile lock and unlock changes made outside it, without marking an overdue workspace as certified. An authorised unlock of a lock for overdue recertification must not clear the outstanding certification requirement. Incorporate this into the design.
