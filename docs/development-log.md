@@ -279,6 +279,22 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · A Business Owner adds an existing guest straight away, without approval
+
+**What** (248e43e):
+- `workspace_change_service.submit`: a `guest-add` raised by a Business Owner (the only people who can raise one) is marked approved and applied at once, like `guest-remove`. It is recorded with the event "Added by a Business Owner" and audited as "added guest access (Business Owner) to".
+- **UI:** the button, dialog and card say "Add guest" and that no approval is needed. Files: `workspace-changes.tsx`, `workspace-guest-access.tsx`, `guest-access-page.tsx`, and the hint in both `workspace-access-panel.tsx`.
+
+**Why:** the product owner decided (25 Dec 2026) that a site owner adding a guest needs no second approval.
+
+**Still enforced:** only an existing Entra guest; EXT workspaces only; POL-001; the domain setting; an end date of at most 365 days; the sponsor; the re-check just before the guest is added; the open-request duplicate check. Guest requests raised by other people through Find & Request Access still need the owner's approval.
+
+**Rejected:**
+- Making it a Settings switch. Not asked for; it can be added if other tenants need the approval step.
+- Letting Microsoft 365 owners who aren't Business Owners do it. Unchanged: the right to ask is the existing Business Owner check.
+
+**Tests:** in `test_workspace_changes.py`, the sponsor and end-date test now expects immediate completion, and the "nobody to decide" test became "a sole owner adds a guest without anyone else to approve". The e2e test in `find-access-guest.spec.ts` checks the dialog wording.
+
 ### 2026-12-25 · Guest lookup by sign-in name: the '#' in a guest's name is URL-encoded
 
 **What** (a49329b): `GraphWorkspaceAccess.principal` now URL-encodes the identity in `GET /users/{id}` (and `/groups/{id}`), as the other user lookups in the provider already did.
@@ -10223,6 +10239,17 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-25 · Business Owner adds a guest without approval (UAT)
+
+**Prompt:** "if i am the site owner and i want to add Guest user i should be able to add straight away no need for any approval".
+- Code (248e43e): `services/api/app/services/workspace_change_service.py`; UI wording in 5 components; tests in `services/api/tests/test_workspace_changes.py` and `e2e/tests/find-access-guest.spec.ts`.
+- A first scripted test edit removed unrelated tests by mistake. I restored the file with `git checkout` and redid the edit before committing.
+- Tests: API suite 1859 passed, 38 skipped; `tsc` clean; web rebuilt; local API restarted (my scratchpad script, new background task); e2e find-access-guest, renspace-governed-changes, workspace-governance and renspace: 48 passed.
+- UAT deploy (`deploy-uat-image.sh 248e43e`): API `ca-renorys-uat-api--0000087`, web `ca-renorys-uat-web--0000081`, lifecycle job image 248e43e. `GUEST_DOMAIN_POLICY_DEFAULT` still `tenant`.
+- Checks: health 200; signed-out features 401; web 200.
+- Signed-in UAT validation not done.
+- No Production, Microsoft 365 tenant policy, Conditional Access, sharing, Entra or permission change; no migration; nothing pushed.
 
 ### 2026-12-25 · Existing guest refused as "not in the directory" when requesting guest access (UAT)
 
