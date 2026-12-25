@@ -279,6 +279,24 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · Guest access domains configurable in Settings (tenant policies or approved domains)
+
+**What** (93b9b60):
+- **Setting:** `app_settings_service.guest_domain_mode` (`tenant` / `approved`), stored as `guestDomainPolicy` in the `app-settings` record. Only Service Administrators can change it (`may_configure`), and every change is audited ("guest access domains → …").
+- **Default:** set per deployment by `GUEST_DOMAIN_POLICY_DEFAULT` (default `approved`, the existing behaviour). A choice saved in Settings overrides it.
+- **Rule:** `workspace_change_service.guest_rule(..., restrict_domains=)` skips only the approved-domains check when set to `tenant`. `guest_block`, the new `approved_guest_domains`, guest-eligibility (now also returns `domainPolicy`), Find & Request Access guest options and the Guest Users list all follow the setting.
+- **Settings page:** "Guest access domains" row, with "Use Microsoft 365 tenant policies" and "Restrict to approved domains". The workspace Guest access card says "Guest domains are decided by your Microsoft 365 tenant policies" under the tenant option.
+- **Unchanged under either option:** existing Entra guests only; External Collaboration workspaces only; POL-001 (Strictly Confidential internal-only); sharing Disabled and "no guests" still refuse; the same approval and end date; the re-check before the change.
+
+**Why:** the user asked for the domain restriction to be configurable, with UAT using Microsoft 365 tenant policies only. This also resolves the earlier finding: both UAT EXT workspaces had an empty partner-domain list, so every guest was refused.
+
+**Rejected:**
+- Writing the UAT choice straight into the UAT database: a direct data change. The deployment default does the same job, and the choice stays changeable in Settings.
+- Defaulting the product to `tenant`: it would change behaviour for any other deployment.
+- Reinterpreting an empty list under `approved`: not asked for.
+
+**RENORYS changes no Microsoft 365 tenant policy, Conditional Access policy or sharing setting.**
+
 ### 2026-12-25 · Workspace access: the direct add control offers internal users and groups only
 
 **What** (19e6e64): the workspace's general add control (role, then Add), which sits under the Guest access card, now has its own heading, "Add internal users and groups". It no longer lists guests: a new `noGuests` option on the principal picker in both themes hides them, while internal people and groups are unchanged and no nomination rules apply. Its hint points to Request guest access. No server or policy change.
@@ -10184,6 +10202,17 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - UAT deploy: API `ca-renorys-uat-api--0000083`, web `ca-renorys-uat-web--0000078`, job image 19e6e64; health 200, signed-out options 401, web 200.
 - Not changed, pending the user's decision: the guest rule for Approved Domains with an empty partner-domain list.
 - No Production, Microsoft 365, Entra, permission or data change; no migration; nothing pushed.
+
+### 2026-12-25 · Guest access domain restriction configurable in Settings; UAT uses tenant policies (UAT)
+
+**Prompt:** make the guest access domain restriction configurable by Service Administrators in Settings: Microsoft 365 tenant policies only, or approved domains. UAT uses the first. Guests stay existing Entra guests on EXT workspaces only, with the existing approval and Microsoft 365 policies. No Microsoft 365, Conditional Access or sharing change. UAT only.
+- Code (93b9b60): `config.py`, `app_settings_service.py`, `workspace_change_service.py`, `access_request_service.py`, `renspace_service.py`, routes `workspace_changes.py` and `governance.py`; `lib/api/governance.ts`, `settings-page.tsx`, `workspace-guest-access.tsx`. Tests: 2 in `test_workspace_changes.py`, 1 in `test_access_requests.py`, 1 e2e in `workspace-governance.spec.ts`.
+- Tests: API suite 1858 passed, 38 skipped; `tsc` clean; web rebuilt; local API restarted (my scratchpad script). e2e workspace-governance, find-access-guest, renspace-governed-changes and renspace: 48 passed.
+- UAT deploy (`deploy-uat-image.sh 93b9b60`): API `--0000084`, web `ca-renorys-uat-web--0000079`, lifecycle job image 93b9b60.
+- UAT configuration: plain environment value `GUEST_DOMAIN_POLICY_DEFAULT=tenant` set on `ca-renorys-uat-api` (new revision `ca-renorys-uat-api--0000085`, Healthy) and on job `caj-renorys-uat-lifecycle`. Not a secret.
+- Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
+- Signed-in UAT validation not done.
+- No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
 
 ### 2026-12-25 · External sharing restricted to the EXT template in definitions and backend validation (UAT)
 
