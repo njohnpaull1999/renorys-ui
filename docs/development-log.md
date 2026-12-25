@@ -279,6 +279,28 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · External sharing only through the External Collaboration template: type definitions and backend validation
+
+**What** (257ce68):
+- **Type definitions** (`specs.py`): SharePoint Site, Microsoft Team, GADD Deal Site, Five Arrows Deal Site and DMS Workspace allow `Disabled` sharing only (they allowed Approved Domains too). External Collaboration is unchanged (Approved Domains only).
+- **Request validation:** the existing blocking rule `external-boundary`, part of REQ-BASICS (not switchable), now also refuses a guest-access answer of Yes for those types. Before, it quietly fell back to Disabled sharing while recording guest access and the External Limited label.
+- **Existing workspaces** (`workspace_change_service.guest_rule`): a guest is given access only on an External Collaboration workspace. Nothing about an existing workspace's sharing is changed in RENORYS or Microsoft 365.
+- **Unchanged:** POL-001, the GUEST rule, classification rules, enrolment (it records an existing site's sharing as found), the Copilot sharing checks, and the email layout and footer ("Create. Govern. Protect.").
+- **UAT data** (read-only query): every active non-EXT workspace already has sharing Disabled. The only Approved Domains workspaces are the 2 active External Collaboration ones (and one deleted Five Arrows site). No existing workspace is affected.
+
+**Why:** the product owner's requirement that external sharing is permitted exclusively through the EXT template, enforced in the definitions and the backend rather than only by hiding the guests question.
+
+**Rejected:**
+- Changing the seed demo data (local in-memory demo only; Cedar is kept as a deal site with approved domains, and is now shown as refused).
+- Switching off sharing on existing sites (not asked for, and it would change existing sharing).
+
+**Tests:**
+- `test_workspace_changes` uses Cedar as an External Collaboration workspace for the guest flow and adds `test_guests_only_on_external_collaboration` (the seeded deal site is refused, its sharing untouched).
+- `test_guests_ai_ready` asserts a Yes answer is refused outside EXT.
+- The `renspace-governed-changes` e2e now checks the refusal on Atlas and Cedar in both themes. The guest-request dialog itself is covered by the API tests, since there is no local EXT workspace for Eleanor.
+
+**Seen, not changed:** in Classic at 390 px, the Manage Workspace guest access section is wider than the screen (pre-existing; the old test measured only the dialog).
+
 ### 2026-12-25 · Classification change never changes sharing (correction); every email template in the common branded layout (check)
 
 **Findings (before the correction):**
@@ -9999,6 +10021,23 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-25 · External sharing restricted to the EXT template in definitions and backend validation (UAT)
+
+**Prompt:** enforce that external sharing is permitted only through the External Collaboration template, in the type definitions and backend validation, not only by hiding the guests question. Change no other sharing, classification or governance policy. Keep the email branding and footer. UAT only.
+
+**Actions:**
+- Read the request rules, the type definitions, the guest rule and the front end's choices (which are derived from the type definitions).
+- Read-only UAT query of workspace sharing by type.
+- Changed `specs.py`, `policy.py` (external-boundary) and `guest_rule`. Updated the unit tests and `renspace-governed-changes.spec.ts`.
+- Tests:
+  - full API suite 1845 passed, 38 skipped;
+  - e2e: create-workspace, renspace-governed-changes (10 passed after the update), guest-users-access, live-external-collaboration and workspace-locking all passed, 1 skipped;
+  - the first run of governed-changes failed 4 tests that expected guest requests on the seeded deal site, as the rule now forbids;
+  - the email template tests are unchanged and pass.
+- Restarted my own local API.
+- Committed 257ce68. Deployed to UAT (images only): API `--0000079`, web `--0000074`, lifecycle job `257ce68`. `/health` ok.
+- No Production change, no permission change, no migration, no email layout change.
 
 ### 2026-12-25 · Sharing review and correction for classification changes; email branding check
 
