@@ -279,6 +279,37 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · Classification change never changes sharing (correction); every email template in the common branded layout (check)
+
+**Findings (before the correction):**
+- **Already part of RENORYS before this development:**
+  - POL-001, "Strictly Confidential is internal-only" (blocking, switchable), and the GUEST rule.
+  - Guest access refused on Strictly Confidential in workspace changes.
+  - At creation, the guest answer is set by the type: "Yes" only for External Collaboration, which gets approved domains and External Limited. Every other new site gets Disabled, and provisioning restricts it to organisation-only sharing (`runner.restrict_sharing`).
+  - Copilot CP-007 and its sharing alignment action.
+  - Note: the template definitions (`specs.py`) still *allow* approved-domain sharing on SharePoint Site, Team, the deal sites and DMS. Only the creation flow (`guestAnswerForType`, with the guests question hidden) keeps it to External Collaboration. Not changed here.
+- **Introduced by the classification change (cba1508, 9c2f199), now removed:**
+  - On a change to Strictly Confidential: SharePoint sharing set to organisation-only (`provisioner.internal_only`, a new method), and RENORYS's sharing record set to Disabled.
+  - A sharing read-back that failed a Strictly Confidential change unless SharePoint reported organisation-only.
+  - The dialog text "Sharing is set to people in the organisation only".
+- **Introduced and adjusted:** the guest check for Strictly Confidential was a rule of its own. It is now the existing POL-001 and follows its switch.
+- **A gap in the new feature, now closed:** External Collaboration (External Limited) workspaces could be reclassified to Internal or Confidential. That swaps their label, and any sharing the label enforces. They are no longer offered a change.
+- **Microsoft label settings versus RENORYS:** a Purview label may carry its own site and group settings (privacy, external sharing, guest access, unmanaged devices). Microsoft 365 applies them when the label is set, at creation as before and now on a change. RENORYS sets none of them. It now only reads the site's sharing before and after, and records both.
+- **UAT impact:** no classification change has run in UAT (read-only query), so no site's sharing was changed by the removed step.
+
+**What changed** (2e8d935): the items above removed or adjusted; the dialog says sharing and guest access are not changed; tests updated (12 classification tests).
+
+**Email layout:**
+- Every notification email (52 catalogue templates) is rendered by `email_template_service.for_notification` → `compose` → `email_render.render`. That is the customer logo, name and footer, then "Create. Govern. Protect." and "Sent by RENORYS | Powered by REN-IT".
+- New lifecycle notices (`notices.tell`) take the same stored-then-emailed path.
+- `email_render.py` and `branding_service.py` were not changed by this development.
+- New test `EveryTemplateKeepsTheCommonLayoutTests` renders every kind through that path with every template field.
+- The tagline reads "Create. Govern. Protect." (full stops), as it already did; not changed.
+
+**Rejected:**
+- Restricting `specs.py` to EXT-only sharing now (pre-existing, and outside this correction; for the product owner to decide).
+- Reverting a label's own site settings after a change (that would be RENORYS changing sharing).
+
 ### 2026-12-25 · Scheduled lifecycle job (UAT); no concurrent or duplicate processing; run audit; classification partial-failure record and sharing read-back
 
 **What** (commits 9c2f199, plus the job and script):
@@ -9968,6 +9999,29 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-25 · Sharing review and correction for classification changes; email branding check
+
+**Prompt:**
+- No new external sharing rules were approved.
+- Identify which sharing behaviour existed before and which this development added, and separate what labels enforce from what RENORYS changes.
+- Add no sharing, guest-eligibility or downgrade restrictions, and give findings before correcting.
+- Then: external sharing belongs to the EXT template only, and classification changes must not change sharing; review and correct, UAT only.
+- During the work: confirm that every email template keeps the RENORYS branding, the footer and the common layout.
+
+**Actions:**
+- Compared the code with the pre-development commit 9a34f16 (sharing, guest and label paths). Findings are in the Decisions entry.
+- Read-only UAT query: no classification-change request exists.
+- Removed the Strictly Confidential sharing change, the RENORYS sharing flip and the read-back failure. Removed `internal_only` from the Graph and mock providers. Made the guest check follow POL-001. Excluded External Collaboration workspaces. Corrected the dialog wording.
+- Tests:
+  - classification tests 12 passed;
+  - full API suite 1843 passed, 38 skipped;
+  - `tsc` clean;
+  - `workspace-locking.spec.ts` 6 passed (both themes).
+- Restarted my own local API and web.
+- Committed 2e8d935 and deployed it to UAT (images only): API `--0000078`, web `--0000073`, lifecycle job image `2e8d935`.
+- Email: confirmed the single rendering path. Added a test covering all 52 templates (12 passed in that file). No change to the layout or footer.
+- No Production change, no permission change, no migration. Template sharing definitions (`specs.py`) left as they were.
 
 ### 2026-12-25 · UAT lifecycle job created; concurrency and duplicate safeguards; run audit; classification clarifications
 
