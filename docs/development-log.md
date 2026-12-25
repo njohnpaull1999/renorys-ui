@@ -279,6 +279,41 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · Scheduled lifecycle job (UAT); no concurrent or duplicate processing; run audit; classification partial-failure record and sharing read-back
+
+**What** (commits 9c2f199, plus the job and script):
+- **UAT job `caj-renorys-uat-lifecycle`** (approved).
+  - Runs every 30 minutes: Consumption plan, 0.25 vCPU / 0.5 GiB, one replica, 10-minute limit, no retry.
+  - Same image, settings and secrets as the UAT API, plus `PYTHONPATH=/app`. It runs `python /app/app/jobs/lifecycle_once.py`. `LIFECYCLE_TICK_ENABLED` is left out.
+  - It pulls with the API's user-assigned identity, so no new role assignment was needed.
+  - `deploy-uat-image.sh` keeps its image in step with the API.
+- **One pass at a time, without queueing.** The pass lock is `pg_try_advisory_xact_lock`: when the API loop and the job meet, the second records "skipped" and exits.
+- **Decisions re-checked at the point of action.** A scheduled pass decides from data read earlier, so each action is checked again under the workspace's Postgres advisory lock, shared with the API's unlock, override, renewal and lock paths:
+  - `lock(guard=…)`: the renewal step locks only if the certification date is unchanged; the owners step only if the remediation is still open and expired.
+  - The owner-validity record is read, merged and saved under its lock (directory lookups stay outside), so an override and a scheduled check never overwrite each other. Remediation reminders and expiry re-read the record under that lock.
+  - `reconcile` confirms a site's state inside the lock before recording an outside change. A bulk read made before a Service Administrator's unlock is set aside ("superseded"), not taken for an external lock.
+- **No duplicate notifications** (already the case, now stated): every notice has a dedupe key with a unique constraint in Postgres (`on conflict do nothing`), and email goes only for newly stored notices.
+- **Run audit.**
+  - Every pass is kept in `lifecycle-runs` (last 100: source, start, duration, outcome, failed steps), readable through `GET /governance/lifecycle-runs` (Service Administrators) and shown in Settings → Workspace locking.
+  - Scheduled runs and every failed pass are audited.
+  - A failed step is reported to Service Administrators once a day per step, with the new `lifecycle_pass_failed` template (now 17 new templates).
+  - A run that crashes before its first line (for example an image problem) shows only in the Container Apps execution history and Log Analytics.
+- **Classification change.**
+  - A partly applied change is recorded on the request (done steps, failed step, error), audited, and reported to Service Administrators. The wording now says what Microsoft 365 holds; it used to say "Nothing was changed".
+  - A retry applies every step again (each is safe to repeat), checks it, and only then records the change in RENORYS.
+  - The site's sharing setting is read back and recorded for every change. For Strictly Confidential it must read organisation only, or the change fails.
+
+**Why:** product owner approval of the job, with the requirements that scheduled and API processing never duplicate notifications or lock and unlock concurrently, that job runs are audited and failures reported, and three questions about classification changes.
+
+**Rejected:**
+- Raising the API's minimum replicas (it costs more and still runs only one loop).
+- A blocking pass lock (runs would queue behind each other).
+- Rolling back Microsoft 365 steps on a partial failure (riskier than a recorded, safe-to-repeat retry).
+
+**Found while creating the job:**
+- `az containerapp job create` and `job update` check secret references before the secrets are stored, so the secret-referencing settings were added by an ARM PATCH of the template (names only, never values).
+- Windows Python's CRLF output had put a carriage return in every plain setting value. This was corrected from the API's JSON before the first successful run, and the script now strips it.
+
 ### 2026-12-25 · Workspace locking and unlocking, Business Owner remediation, Service Desk, lifecycle email templates, classification change (UAT)
 
 **What** (commits 414fecd, aaed253, 9445f19, e415b60, cba1508, 959e922):
@@ -9933,6 +9968,30 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-25 · UAT lifecycle job created; concurrency and duplicate safeguards; run audit; classification clarifications
+
+**Prompt:** approved creating the UAT lifecycle job, every 30 minutes. Scheduled and API processing must never cause duplicate notifications or concurrent lock and unlock operations; job runs are audited and failures reported. Clarify how partly applied classification changes are recorded and recovered, whether all classification-specific SharePoint settings are applied, and whether the 14-day classification remediation period is configurable independently. UAT only.
+
+**Actions:**
+- Reviewed the pass lock, per-workspace locks and notification dedupe. Found three check-then-act gaps (renewal and ownership lock decisions, owner-validity record writes, reconcile's bulk read) and fixed them. See the Decisions entry.
+- Added the run history, audit and failure report, `GET /governance/lifecycle-runs` and the Settings status.
+- Added the classification partial-failure record and report, and the sharing read-back.
+- Tests:
+  - new `ConcurrencyTests` and `RunAuditTests`; classification tests updated;
+  - full API suite 1842 passed, 38 skipped;
+  - `tsc` clean;
+  - `workspace-locking.spec.ts` 6 passed (both themes);
+  - Postgres `try_lock` checked across two connections on the local database;
+  - the job's entry point run against local Postgres (exit 0).
+- A stray untracked file (`services/api/app/store/demo_rename.py`) was swept into the local commit. Removed by amending that unpushed commit; the file is untouched on disk.
+- Deployed 9c2f199 to UAT (images only): API `--0000077`, web `--0000072`.
+- Created `caj-renorys-uat-lifecycle` in `rg-polaris-api` with `deploy/uat/create-lifecycle-job.sh`. Secrets were copied from the UAT API without being printed or written to disk.
+  - The first attempts failed on secret references; the job was finished with an ARM PATCH of its template.
+  - Two executions (one scheduled, one manual) failed with `ModuleNotFoundError` because a carriage return was in every plain setting value. The settings were corrected from the API's JSON.
+  - Manual execution `caj-renorys-uat-lifecycle-nij4urd`: Succeeded. Its run was recorded in `lifecycle-runs` and audited as "RENORYS (scheduled job) · ran the lifecycle pass". Read-only UAT queries were used to check this.
+- Restarted my own local API and web processes to load the new code.
+- No Production change, no permission or consent change, no migration. Enforcement switches unchanged. No Purview functionality.
 
 ### 2026-12-25 · Locking and unlocking, Business Owner remediation, Service Desk, email templates and classification change: built, tested, deployed to UAT
 
