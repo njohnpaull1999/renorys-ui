@@ -63,6 +63,7 @@ import { ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { GovernancePage, InfoTip, LoadingRows, RefreshButton, errorText } from '@/components/shared/governance/kit-page'
 import { LifecyclePolicySection } from '@/components/shared/lifecycle/lifecycle-policy-section'
+import { CertificationDemoSection } from '@/components/shared/governance/certification-demo-section'
 
 interface Loaded {
   health: Health | null
@@ -267,6 +268,7 @@ export function SettingsPage(_: { navigate: Navigate }) {
           </Row>
         </Section>
       </div>
+      {isApiConfigured && <CertificationDemoSection />}
       {isApiConfigured && <LifecyclePolicySection />}
     </GovernancePage>
   )
