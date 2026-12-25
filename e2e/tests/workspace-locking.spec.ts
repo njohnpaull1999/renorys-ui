@@ -88,6 +88,9 @@ test.describe.serial('Workspace locking, Service Desk and classification change'
       await openAs(page, GOV, theme, 'settings')
       const s = page.getByTestId('lock-settings')
       await expect(s).toBeVisible({ timeout: 60_000 })
+      // When the scheduled and in-use lifecycle runs last ran.
+      await expect(s.getByTestId('lifecycle-runs')).toContainText('Lifecycle processing')
+      await expect(s.getByTestId('lifecycle-runs-job')).toContainText('Scheduled:')
       await s.getByTestId('lock-settings-temporaryUnlockDays').fill(theme === 'modern' ? '4' : '3')
       await s.getByTestId('lock-settings-temporaryUnlockMaxDays').fill('14')
       const editor = s.getByTestId('service-desk-editor').locator('[contenteditable="true"]')

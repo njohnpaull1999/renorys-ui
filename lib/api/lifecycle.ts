@@ -557,6 +557,22 @@ export const saveLockSettings = (
   body: Partial<Omit<LockSettings, 'canChange' | 'ceilingDays' | 'defaultInstructions'>> & { reason: string },
 ) => request<LockSettings>(v1('/governance/lock-settings'), { method: 'PUT', body })
 
+export interface LifecycleRun {
+  source: 'job' | 'api'
+  at: string
+  ms: number
+  outcome: 'succeeded' | 'failed' | 'skipped'
+  failed: string[]
+}
+
+export interface LifecycleRuns {
+  last: Partial<Record<'job' | 'api', LifecycleRun>>
+  runs: LifecycleRun[]
+}
+
+/** The last lifecycle passes (scheduled job and the API's background loop): Service Administrators. */
+export const getLifecycleRuns = (signal?: AbortSignal) => request<LifecycleRuns>(v1('/governance/lifecycle-runs'), { signal })
+
 export const remediateOwner = (id: string, subject: string, replaces: string | null, reason: string) =>
   request<OversightRow>(ovPath(id, '/owner'), { method: 'POST', body: { subject, replaces, reason } })
 

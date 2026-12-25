@@ -16,13 +16,13 @@
 
 import { useCallback, useEffect, useState } from 'react'
 
-import { getLockSettings, saveLockSettings, type LockSettings } from '@/lib/api/lifecycle'
+import { getLifecycleRuns, getLockSettings, saveLockSettings, type LifecycleRun, type LifecycleRuns, type LockSettings } from '@/lib/api/lifecycle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { RichTextEditor } from '@/components/shared/administration/rich-text-editor'
 import { ServiceDeskInstructions } from '@/components/shared/lifecycle/lock-notice'
-import { errorText } from '@/components/shared/governance/kit-page'
+import { errorText, formatWhen } from '@/components/shared/governance/kit-page'
 
 type Days = Pick<LockSettings, 'temporaryUnlockDays' | 'temporaryUnlockMaxDays' | 'ownerRemediationDays' | 'classificationRemediationDays'>
 
@@ -97,6 +97,7 @@ export function LockSettingsSection() {
           temporary, and the workspace locks again automatically unless it is completed.
         </p>
       </header>
+      <LifecycleRunsStatus />
       <div className="flex flex-col gap-4 border-t border-border/70 px-4 py-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {DAY_FIELDS.map((f) => (
@@ -170,5 +171,52 @@ export function LockSettingsSection() {
         </div>
       </div>
     </section>
+  )
+}
+
+const STEP: Record<string, string> = {
+  guests: 'guest lifecycle',
+  workspaces: 'workspace renewals',
+  owners: 'Business Owner checks',
+  ownerRemediation: 'owner replacement deadlines',
+  relock: 're-locking',
+  reconcile: 'SharePoint lock reconciliation',
+}
+
+function describe(run: LifecycleRun | undefined): string {
+  if (!run) return 'No run recorded yet.'
+  const when = formatWhen(run.at)
+  if (run.outcome === 'skipped') return `${when}: skipped, another run was in progress.`
+  if (run.outcome === 'failed') return `${when}: failed (${run.failed.map((s) => STEP[s] ?? s).join(', ')}); the other steps ran.`
+  return `${when}: completed in ${Math.max(1, Math.round(run.ms / 1000))} s.`
+}
+
+/** When re-locking, reconciliation and deadlines last ran, so an idle-time failure is visible here too. */
+function LifecycleRunsStatus() {
+  const [runs, setRuns] = useState<LifecycleRuns | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    getLifecycleRuns(controller.signal)
+      .then(setRuns)
+      .catch(() => undefined) // shown only to Service Administrators; nothing to say otherwise
+    return () => controller.abort()
+  }, [])
+  if (!runs) return null
+  const recentFailures = runs.runs.slice(0, 48).filter((r) => r.outcome === 'failed').length
+  return (
+    <div className="flex flex-col gap-1 border-t border-border/70 px-4 py-3 text-xs" data-testid="lifecycle-runs">
+      <span className="font-medium text-foreground">Lifecycle processing</span>
+      <span className="text-muted-foreground">
+        Re-locking, SharePoint reconciliation and certification and owner deadlines run every 30 minutes on a schedule, and while RENORYS
+        is in use. Each run is audited; a failure is reported to Service Administrators.
+      </span>
+      <span data-testid="lifecycle-runs-job">Scheduled: {describe(runs.last.job)}</span>
+      <span data-testid="lifecycle-runs-api">While in use: {describe(runs.last.api)}</span>
+      {recentFailures > 0 && (
+        <span className="text-destructive" data-testid="lifecycle-runs-failures">
+          {recentFailures} of the last {Math.min(48, runs.runs.length)} runs had a failed step.
+        </span>
+      )}
+    </div>
   )
 }
