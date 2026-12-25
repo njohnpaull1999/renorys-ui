@@ -279,6 +279,43 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · Certification Demo Controls: real SharePoint NoAccess lock and unlock for UAT-created workspaces (UAT)
+
+**What:**
+- **Real lock option.** When moving dates, a Service Administrator may tick "Lock in SharePoint (NoAccess) when the run passes the deadline". It is stored as `realLock` on the workspace's `certification-demo` hold record.
+  - It can be chosen only for workspaces this environment provisioned itself (`created_here`: a completed provisioning request in this environment's own database names the workspace) that have a SharePoint Online site.
+  - Otherwise the whole move is refused, with the reason for each workspace. In UAT, 22 of 23 active workspaces qualify. `NonRenSpaceTeams`, registered from an existing site, does not.
+- **Lock.** A confirmed demonstration run past the deadline locks such a workspace through the existing `workspace_lock_service.lock`. The changes that make this possible:
+  - `workspace_renewal_service.tick` treats a real-lock selection as `lock_it` (scoped runs only);
+  - `_apply` treats it as enforced for that workspace alone;
+  - the lock mode is forced to NoAccess.
+  - The classification's action and `enforcement.workspaceLock` are not changed. Verified in UAT after the deploy: all enforcement switches still off.
+- **Unlock on certification.**
+  - Completing the renewal (My Tasks) already released the renewal lock.
+  - **New:** a clean access-review sign-off on Certifications (`governance_service.complete_review`) releases it too. Both are "completing certification".
+  - The renewal page now explains, when a NoAccess lock stops RENORYS reading who has access, that signing off under Certifications completes the certification and unlocks.
+- **Unlocking a lock in force always reaches SharePoint.** Before, `_apply("Unlock")` returned "Held in RENORYS only" whenever the switch was off. A lock applied while the switch (or a demonstration selection) was on would then be marked released in RENORYS while the site stayed locked. `release` calls it only for applied locks, so this only ever restores access.
+- **Restore.** Restore (already) releases a renewal lock placed by the demonstration run; with the change above, that now unlocks the site.
+- **Live lock state.**
+  - New `SharePointSiteLock.get_state`: the same admin client service, a `Query` of `LockState` on `GetSitePropertiesByUrl`.
+  - New `workspace_lock_service.live_state`.
+  - The Settings section shows a "SharePoint lock" column for workspaces chosen for a real lock or with a lock in force. Run and restore results report the state read back from SharePoint.
+  - Each row also shows "Created in this UAT" or "Registered, not created here".
+- **Confirmation.** The dialog says "Locked in SharePoint (NoAccess): people lose access to the site until it is certified or restored; permissions kept", and still needs its separate locking tick box. The server refuses a run that can lock unless locking is confirmed.
+- **Audit.** Moves record whether a real lock was chosen. The existing lock service audits each "locked the workspace" / "unlocked the workspace". Runs and restores are audited as before.
+- No Purview policy exclusion work (as instructed).
+
+**"Not managed by Production":**
+- What is verified: each workspace was created by UAT's own provisioning.
+- What is not verified: Production's database and settings were not read (standing rule), so I could not prove from Production's side that it doesn't also hold a record for the same site. Whether UAT and Production share one Microsoft 365 tenant was not checked either.
+
+**First real use:** `SharePointSiteLock` was documented as unproven on the tenant (gate G7). Its first real use will be the product owner's signed-in UAT run on a UAT-created site.
+
+**Rejected:**
+- *Turning on `enforcement.workspaceLock` or setting a classification's action to "lock":* global changes, forbidden.
+- *A new lock mechanism:* the existing lock service is reused.
+- *Allowing registered workspaces:* they may be sites another deployment governs.
+
 ### 2026-12-25 · Certification Demo Controls under Administration → Settings (UAT only)
 
 **What:** a new section, *Certification Demo Controls*, for Service Administrators. A Service Administrator can:
@@ -9842,6 +9879,37 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-25 · Real SharePoint locking and unlocking through the Certification Demo Controls (UAT only)
+
+**Prompt:** enable a real Microsoft 365 lock and unlock through the Certification Demo Controls in UAT:
+- confirm the selected workspaces were created in UAT and are not managed by Production;
+- an overdue certification triggers a real SharePoint NoAccess lock;
+- Business Owners completing certification automatically unlocks the site, without changing permissions;
+- Service Administrators can restore dates and release demonstration locks;
+- show the actual SharePoint lock status; audit everything; reuse the existing logic.
+
+Also: don't change global lifecycle policies or affect unselected workspaces; deploy to UAT only; no Production changes; no Purview policy exclusions.
+
+**Actions:**
+- Read-only UAT checks:
+  - setting names `SHAREPOINT_CERT_PEM`, `SHAREPOINT_KEY_PEM`, `SHAREPOINT_HOST`, `GRAPH_ENABLED` and `AZURE_TENANT_ID` are present (values not read);
+  - UAT database, read only: 22 of 23 active workspaces have a completed UAT provisioning request (`NonRenSpaceTeams` does not).
+- Production: nothing read or changed.
+- Code (Decisions entry above), committed locally as `54f9f4b`.
+- Tests:
+  - back end 1,792 passed, 38 skipped;
+  - `test_certification_demo.py`: 24, including the real-lock, certification-unlock, restore-unlock, switch-off-unlock and lock-state-query tests;
+  - one timing-dependent failure in the first full run: the test counted tenant-sync certification reminders for the unselected workspace. Fixed by checking renewal notices only; three repeat runs and a full run passed;
+  - `tsc` clean;
+  - e2e (local CI-like build, in-memory SharePoint lock): 18/18 across the certification-demo (including the real-lock journey in both themes), auto-approval and workspace-governance specs.
+- Screenshots: the lock confirmation wording was wrong ("RENORYS only" for a real lock). Fixed to read from the real-lock count, and e2e now checks it.
+- Restarted my local API and web processes.
+- Deployed to CloudAventa UAT only (`deploy/uat/deploy-uat-image.sh 54f9f4b`): API `ca-renorys-uat-api--0000075`, web `ca-renorys-uat-web--0000070`, both Healthy at 100%.
+  - Health 200; demo routes refuse unsigned calls (401); web 200.
+  - Afterwards the lifecycle policy enforcement was still all off, with 0 demonstration holds and 0 locks.
+- No site was locked by me. No database migration, policy, permission or Production change.
+- Not done: the first real SharePoint lock and unlock, which needs the product owner's signed-in run.
 
 ### 2026-12-25 · Certification Demo Controls (UAT only)
 
