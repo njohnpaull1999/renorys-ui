@@ -159,5 +159,20 @@ test.describe('requests for someone else', () => {
       await search.fill('tom')
       await expect(page.getByText('No existing guests match.')).toBeVisible()   // members aren't offered
     })
+
+    test(`${theme}: the workspace's own add control offers internal users and groups, never guests`, async ({ page }) => {
+      await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
+      await as(page, ELEANOR)
+      await page.goto('/?view=manage-workspace')
+      await page.getByRole('button', { name: /FA-ProjectCedar-CONF/ }).first().click()
+      const add = page.getByTestId('add-internal-access')
+      await expect(add.getByText('Add internal users and groups')).toBeVisible()
+      await expect(add).toContainText('use Request guest access under Guest access')
+      const search = add.getByRole('combobox', { name: 'Person or group to add' })
+      await search.fill('Alex')
+      await expect(page.getByText('No people or groups match.')).toBeVisible()   // the guest isn't offered here
+      await search.fill('Priya')
+      await expect(page.getByRole('option', { name: /Priya Nair/ })).toBeVisible()   // internal people still are
+    })
   }
 })

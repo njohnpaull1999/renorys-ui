@@ -31,6 +31,7 @@ export function PrincipalPicker({
   existingLabel = 'Has access',
   kinds,
   members = false,
+  noGuests = false,
   placeholder = 'Search people and groups…',
   label = 'Person or group to add',
 }: {
@@ -43,6 +44,8 @@ export function PrincipalPicker({
   kinds?: PrincipalKind[]
   /** For naming a Business Owner or Guest Sponsor: external (guest) accounts are never offered. */
   members?: boolean
+  /** Internal people and groups (guests never offered): a workspace's direct add, where guests go by request. */
+  noGuests?: boolean
   placeholder?: string
   label?: string
 }) {
@@ -76,8 +79,8 @@ export function PrincipalPicker({
   }, [value])
 
   const items = useMemo(
-    () => results.filter((p) => (!kinds || kinds.includes(p.kind)) && !(members && p.guest)),
-    [results, kinds, members],
+    () => results.filter((p) => (!kinds || kinds.includes(p.kind)) && !((members || noGuests) && p.guest)),
+    [results, kinds, members, noGuests],
   )
   const taken = (p: DirectoryPrincipal) =>
     !!existing && (existing.has(p.id) || (!!p.email && existing.has(p.email.toLowerCase())))

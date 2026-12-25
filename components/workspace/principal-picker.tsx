@@ -49,6 +49,7 @@ export function PrincipalPicker({
   members = false,
   guestsOnly = false,
   internalOnly = false,
+  noGuests = false,
   placeholder = 'Search people and groups…',
   label = 'Person or group to add',
 }: {
@@ -65,6 +66,8 @@ export function PrincipalPicker({
   guestsOnly?: boolean
   /** Internal people only (no guests, no groups), without the nomination rules `members` applies. */
   internalOnly?: boolean
+  /** Internal people and groups (guests never offered): a workspace's direct add, where guests go by request. */
+  noGuests?: boolean
   placeholder?: string
   label?: string
 }) {
@@ -102,11 +105,11 @@ export function PrincipalPicker({
       results.filter(
         (p) =>
           (!kinds || kinds.includes(p.kind)) &&
-          !(members && p.guest) &&
+          !((members || noGuests) && p.guest) &&
           !(guestsOnly && (p.kind !== 'user' || !p.guest)) &&
           !(internalOnly && (p.kind !== 'user' || p.guest)),
       ),
-    [results, kinds, members, guestsOnly, internalOnly],
+    [results, kinds, members, guestsOnly, internalOnly, noGuests],
   )
   const taken = (p: DirectoryPrincipal) =>
     !!existing && (existing.has(p.id) || (!!p.email && existing.has(p.email.toLowerCase())))

@@ -464,10 +464,12 @@ function AddAccess({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" data-testid="add-internal-access">
+      <h4 className="text-[13px] font-medium text-foreground">Add internal users and groups</h4>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1">
-          <PrincipalPicker value={selected} onChange={choose} existing={existing} />
+          <PrincipalPicker value={selected} onChange={choose} existing={existing} noGuests
+            placeholder="Search internal people and groups…" />
         </div>
 
         <ToggleGroup
@@ -496,7 +498,7 @@ function AddAccess({
             ? 'Groups get access to the document library. Microsoft 365 groups can’t contain other groups, so a group can’t be an owner or member.'
             : selected
               ? `${role ? ROLE_HINT[role] : 'Choose a role'}. They join the workspace’s Microsoft 365 group.`
-              : 'Pick a person or a group, then a role.'}
+              : 'Pick a person or a group, then a role. Guests aren’t added here: use Request guest access under Guest access.'}
       </p>
     </div>
   )
