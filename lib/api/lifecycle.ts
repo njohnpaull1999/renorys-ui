@@ -350,6 +350,9 @@ export interface RenewalTask {
   due: string | null
   view: 'workspace-renewal' | 'guest-renewal'
   target: string
+  /** Workspace renewals: locked (and how), so the Business Owner raises a Service Desk ticket. */
+  locked?: boolean
+  lockStatus?: string
   /** Guest renewals: the facts a sponsor decides on. */
   lastSignIn?: string | null
   lastSignInNote?: string | null
@@ -409,7 +412,19 @@ export interface WorkspaceRenewal {
   deadline: string | null
   status: string
   snoozedUntil: string | null
-  lock: { locked: boolean; status: string; reasons: string[]; note: string | null }
+  lock: {
+    locked: boolean
+    status: string
+    reasons: string[]
+    note: string | null
+    /** Locked in SharePoint now (not pending, not temporarily unlocked). */
+    inForce?: boolean
+    applied?: boolean
+    /** When a temporary unlock ends (ISO), while one is running. */
+    temporaryUntil?: string | null
+    /** The customer's Service Desk instructions (cleaned HTML), while locked. */
+    serviceDesk?: string | null
+  }
   policy: { classification: string | null; period: string; version: number; action: string }
   consequence: string
   reviewExceptions: { label: string; reason: string }[]
@@ -475,6 +490,13 @@ export interface OversightRow {
   lockReasons: string[]
   lockNote: string | null
   lockHistory?: { at: string; by: string; what: string; detail: string }[]
+  lockResolved?: string[]
+  lockApplied?: boolean
+  temporaryUnlock?: { from: string; until: string; ticket: string | null; by: string; source: 'renorys' | 'external'; justification: string } | null
+  ownerRemediation?: { since: string; until: string; expired: boolean } | null
+  /** Service Administrators only: unlock and override the ownership approval. */
+  canUnlock?: boolean
+  unlockDays?: { default: number; max: number }
 }
 
 export interface Oversight {
@@ -506,8 +528,34 @@ export const escalateWorkspace = (id: string, text: string) =>
 export const lockWorkspace = (id: string, text: string) =>
   request<OversightRow>(ovPath(id, '/lock'), { method: 'POST', body: { text } })
 
-export const unlockWorkspace = (id: string, text: string) =>
-  request<OversightRow>(ovPath(id, '/unlock'), { method: 'POST', body: { text } })
+/** Service Administrators only: against a Service Desk ticket; temporary while a renewal or owner replacement is outstanding. */
+export const unlockWorkspace = (id: string, ticket: string, justification: string, days?: number) =>
+  request<OversightRow>(ovPath(id, '/unlock'), { method: 'POST', body: { ticket, justification, days } })
+
+/** Service Administrators only: assign a replacement Business Owner without approval, and optionally unlock. */
+export const overrideOwner = (
+  id: string,
+  body: { subject: string; replaces: string | null; justification: string; unlock: boolean; ticket?: string; days?: number },
+) => request<OversightRow>(ovPath(id, '/owner-override'), { method: 'POST', body })
+
+// --- Settings: workspace locking and Service Desk instructions ------------------------------------------------
+
+export interface LockSettings {
+  temporaryUnlockDays: number
+  temporaryUnlockMaxDays: number
+  ownerRemediationDays: number
+  classificationRemediationDays: number
+  serviceDeskInstructions: string
+  canChange: boolean
+  ceilingDays: number
+  defaultInstructions: string
+}
+
+export const getLockSettings = (signal?: AbortSignal) => request<LockSettings>(v1('/governance/lock-settings'), { signal })
+
+export const saveLockSettings = (
+  body: Partial<Omit<LockSettings, 'canChange' | 'ceilingDays' | 'defaultInstructions'>> & { reason: string },
+) => request<LockSettings>(v1('/governance/lock-settings'), { method: 'PUT', body })
 
 export const remediateOwner = (id: string, subject: string, replaces: string | null, reason: string) =>
   request<OversightRow>(ovPath(id, '/owner'), { method: 'POST', body: { subject, replaces, reason } })

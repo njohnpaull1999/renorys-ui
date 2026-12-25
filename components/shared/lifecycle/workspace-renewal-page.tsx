@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlarmClock, Lock, ShieldAlert, User, UserX, Users } from 'lucide-react'
+import { AlarmClock, ShieldAlert, User, UserX, Users } from 'lucide-react'
 
 import {
   completeWorkspaceRenewal,
@@ -27,6 +27,7 @@ import {
   type WorkspaceRenewal,
 } from '@/lib/api/lifecycle'
 import { lifecycleTarget } from '@/lib/lifecycle-target'
+import { WorkspaceLockNotice } from '@/components/shared/lifecycle/lock-notice'
 import { cn } from '@/lib/utils'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -99,6 +100,7 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
   const blockers = useMemo(() => {
     if (!data) return []
     const out: string[] = []
+    if (data.lock.inForce) out.push('The workspace is locked: raise a service ticket to ask for a temporary unlock, then renew it.')
     if (invalidOwners.length) out.push(`Replace the invalid Business Owner${invalidOwners.length > 1 ? 's' : ''} first.`)
     if (tooFew) out.push(`${data.classification} workspaces need ${data.minimumOwners} Business Owners.`)
     if (data.people.error) out.push(data.people.error)
@@ -170,15 +172,7 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
               <AlertDescription>Only the workspace’s Business Owners or reviewers renew it.</AlertDescription>
             </Alert>
           )}
-          {data.lock.locked && (
-            <Alert variant="destructive" data-testid="workspace-renewal-locked">
-              <Lock />
-              <AlertTitle>{data.lock.status}</AlertTitle>
-              <AlertDescription>
-                {data.lock.reasons.join('; ')}. Content and permissions are kept. {data.lock.note}
-              </AlertDescription>
-            </Alert>
-          )}
+          <WorkspaceLockNotice lock={data.lock} />
 
           <section className="grid grid-cols-2 gap-3 rounded-lg border border-border/70 bg-card p-4 sm:grid-cols-3 lg:grid-cols-6">
             <Fact label="Status">

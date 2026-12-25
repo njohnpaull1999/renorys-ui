@@ -9,7 +9,10 @@
  * loads. Counters double as filters: upcoming and overdue renewals, invalid owners, no valid
  * owners, locked. Opening a workspace offers the administrator's actions: check its owners now,
  * escalate what is outstanding, arrange a replacement for an invalid owner (recorded in RENORYS
- * only), and lock or unlock it (authorised recovery), each with a reason and audited.
+ * only), and lock it, each with a reason and audited. Only a Service Administrator unlocks a
+ * workspace, against a ticket from the customer's Service Desk with a justification: temporary while a
+ * renewal or owner replacement is outstanding (it locks again automatically), and may override the
+ * ownership approval to assign a replacement owner and unlock in one step.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -21,6 +24,7 @@ import {
   getOversight,
   getOversightRow,
   lockWorkspace,
+  overrideOwner,
   remediateOwner,
   unlockWorkspace,
   type OwnerCheck,
@@ -35,6 +39,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { CountTabs, ListSearch } from '@/components/shared/list-page'
@@ -272,6 +277,9 @@ function WorkspaceActions({ id, onClose, onChanged, onOwnerRecorded }: {
   const [asking, setAsking] = useState<Asking>(null)
   const [text, setText] = useState('')
   const [who, setWho] = useState('')
+  const [ticket, setTicket] = useState('')
+  const [days, setDays] = useState<number | ''>('')
+  const [alsoUnlock, setAlsoUnlock] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
@@ -296,6 +304,9 @@ function WorkspaceActions({ id, onClose, onChanged, onOwnerRecorded }: {
       setAsking(null)
       setText('')
       setWho('')
+      setTicket('')
+      setDays('')
+      setAlsoUnlock(false)
       setNotice(done)
       onChanged()
       return true
@@ -309,6 +320,13 @@ function WorkspaceActions({ id, onClose, onChanged, onOwnerRecorded }: {
 
   const invalid = row ? [row.primaryOwner, row.secondaryOwner].filter((o): o is OwnerCheck => !!o && o.valid === false) : []
   const minText = asking === 'lock' || asking === 'unlock' || (asking && typeof asking === 'object') ? 20 : 10
+  // An unlock is temporary while a renewal or an owner replacement is still outstanding.
+  const temporary = !!row && row.lockReasons.some((r) => r === 'Renewal overdue' || r === 'No valid Business Owners')
+  const maxDays = row?.unlockDays?.max ?? 14
+  const chosenDays = days === '' ? (row?.unlockDays?.default ?? 3) : days
+  const needsTicket = asking === 'unlock' || (typeof asking === 'object' && asking !== null && alsoUnlock)
+  const ticketOk = !needsTicket || ticket.trim().length >= 3
+  const daysOk = !(needsTicket && temporary) || (chosenDays >= 1 && chosenDays <= maxDays)
 
   return (
     <Dialog open={id !== null} onOpenChange={(o) => !o && !busy && onClose()}>
@@ -350,6 +368,27 @@ function WorkspaceActions({ id, onClose, onChanged, onOwnerRecorded }: {
                   {row.lockReasons.length ? ` · ${row.lockReasons.join('; ')}` : ''}
                 </dd>
               </div>
+              {row.temporaryUnlock && (
+                <div className="flex flex-col sm:col-span-2" data-testid="oversight-temporary">
+                  <dt className="text-xs text-muted-foreground">Temporary unlock</dt>
+                  <dd>
+                    Until {formatWhen(row.temporaryUnlock.until)} ·{' '}
+                    {row.temporaryUnlock.source === 'external'
+                      ? 'unlocked in SharePoint outside RENORYS (detected)'
+                      : `ticket ${row.temporaryUnlock.ticket} · ${shortUpn(row.temporaryUnlock.by)}`}
+                  </dd>
+                </div>
+              )}
+              {row.ownerRemediation && (
+                <div className="flex flex-col sm:col-span-2" data-testid="oversight-remediation">
+                  <dt className="text-xs text-muted-foreground">Business Owner replacement</dt>
+                  <dd className={cn(row.ownerRemediation.expired && 'text-destructive')}>
+                    {row.ownerRemediation.expired
+                      ? `Deadline passed (${day(row.ownerRemediation.until)}): the locking policy applies`
+                      : `To be in place by ${day(row.ownerRemediation.until)}; the workspace stays active meanwhile`}
+                  </dd>
+                </div>
+              )}
             </dl>
             {row.lockNote && <p className="text-xs text-muted-foreground">{row.lockNote}</p>}
             {(row.lockHistory ?? []).length > 0 && (
@@ -374,16 +413,60 @@ function WorkspaceActions({ id, onClose, onChanged, onOwnerRecorded }: {
                       {asking.replaces ? `In place of ${asking.replaces}. ` : ''}Recorded in RENORYS only: it doesn’t make them a SharePoint or
                       Microsoft 365 group owner.
                     </p>
+                    {row.canUnlock && row.locked && (
+                      <label className="flex items-center gap-2 text-xs" data-testid="oversight-also-unlock">
+                        <input type="checkbox" checked={alsoUnlock} onChange={(e) => setAlsoUnlock(e.target.checked)} />
+                        Service Administrator override: also unlock the workspace (ticket required)
+                      </label>
+                    )}
                   </>
+                )}
+                {asking === 'unlock' && (
+                  <p className="text-xs text-muted-foreground">
+                    {temporary
+                      ? `A temporary unlock: ${row.lockReasons.join('; ')} is outstanding. The workspace locks again automatically when it ends unless that is completed. Its certification is not changed.`
+                      : 'Nothing is outstanding: the workspace is unlocked.'}
+                  </p>
+                )}
+                {needsTicket && (
+                  <div className="flex flex-wrap items-end gap-3">
+                    <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs">
+                      Service Desk ticket reference
+                      <Input
+                        value={ticket}
+                        onChange={(e) => setTicket(e.target.value)}
+                        maxLength={100}
+                        placeholder="As your Service Desk gives it"
+                        data-testid="oversight-ticket"
+                      />
+                    </label>
+                    {temporary && (
+                      <label className="flex w-36 flex-col gap-1 text-xs">
+                        Days (1–{maxDays})
+                        <Input
+                          type="number"
+                          min={1}
+                          max={maxDays}
+                          value={days === '' ? chosenDays : days}
+                          onChange={(e) => setDays(e.target.value === '' ? '' : Number(e.target.value))}
+                          data-testid="oversight-days"
+                        />
+                      </label>
+                    )}
+                  </div>
                 )}
                 <Textarea
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   rows={2}
                   maxLength={2000}
-                  aria-label="Reason"
+                  aria-label={asking === 'unlock' ? 'Justification' : 'Reason'}
                   placeholder={
-                    asking === 'escalate' ? 'What is outstanding (at least 10 characters)' : `Why (at least ${minText} characters)`
+                    asking === 'escalate'
+                      ? 'What is outstanding (at least 10 characters)'
+                      : asking === 'unlock'
+                        ? `Justification (at least ${minText} characters)`
+                        : `Why (at least ${minText} characters)`
                   }
                 />
                 <div className="flex justify-end gap-2">
@@ -392,12 +475,29 @@ function WorkspaceActions({ id, onClose, onChanged, onOwnerRecorded }: {
                   </Button>
                   <Button
                     size="sm"
-                    disabled={busy || text.trim().length < minText || (typeof asking === 'object' && !who)}
+                    disabled={busy || text.trim().length < minText || (typeof asking === 'object' && !who) || !ticketOk || !daysOk}
                     onClick={() => {
                       const t = text.trim()
                       if (asking === 'escalate') void act(() => escalateWorkspace(row.id, t), 'Sent to the Business Owners.')
                       else if (asking === 'lock') void act(() => lockWorkspace(row.id, t), 'Locked.')
-                      else if (asking === 'unlock') void act(() => unlockWorkspace(row.id, t), 'Unlocked.')
+                      else if (asking === 'unlock')
+                        void act(
+                          () => unlockWorkspace(row.id, ticket.trim(), t, temporary ? chosenDays : undefined),
+                          temporary ? `Temporarily unlocked for ${chosenDays} day${chosenDays === 1 ? '' : 's'}.` : 'Unlocked.',
+                        )
+                      else if (alsoUnlock)
+                        void act(
+                          () =>
+                            overrideOwner(row.id, {
+                              subject: who,
+                              replaces: asking.replaces,
+                              justification: t,
+                              unlock: true,
+                              ticket: ticket.trim(),
+                              days: temporary ? chosenDays : undefined,
+                            }),
+                          'Business Owner assigned and the workspace unlocked.',
+                        ).then((ok) => ok && onOwnerRecorded?.())
                       else void act(() => remediateOwner(row.id, who, asking.replaces, t), 'Business Owner recorded.').then((ok) => ok && onOwnerRecorded?.())
                     }}
                     data-testid="oversight-submit"
@@ -435,9 +535,15 @@ function WorkspaceActions({ id, onClose, onChanged, onOwnerRecorded }: {
               </Button>
             )}
             {row.locked ? (
-              <Button size="sm" disabled={busy} onClick={() => setAsking('unlock')} data-testid="oversight-unlock">
-                <Unlock className="size-4" aria-hidden /> Unlock
-              </Button>
+              row.canUnlock ? (
+                <Button size="sm" disabled={busy} onClick={() => setAsking('unlock')} data-testid="oversight-unlock">
+                  <Unlock className="size-4" aria-hidden /> {temporary ? 'Unlock temporarily' : 'Unlock'}
+                </Button>
+              ) : (
+                <span className="self-center text-xs text-muted-foreground" data-testid="oversight-unlock-note">
+                  Only a Service Administrator can unlock it.
+                </span>
+              )
             ) : (
               <Button variant="outline" size="sm" disabled={busy} onClick={() => setAsking('lock')} data-testid="oversight-lock">
                 <Lock className="size-4" aria-hidden /> Lock

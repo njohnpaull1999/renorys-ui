@@ -68,6 +68,11 @@ export function RenewalTasks({ navigate }: { navigate: Navigate }) {
                 </TableCell>
                 <TableCell>
                   <StatusIndicator tone={renewalTone(t.status)}>{t.status}</StatusIndicator>
+                  {t.locked && (
+                    <span className="mt-0.5 block text-[11px] font-medium text-destructive" data-testid="renewal-task-lock">
+                      {t.lockStatus}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="tabular-nums">{day(t.due)}</TableCell>
                 <TableCell className="text-right">
