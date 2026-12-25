@@ -9880,6 +9880,18 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-25 · Unlock design revised: Service Administrators only; external lock and unlock reconciled (no change)
+
+**Prompt:** every unlock, whatever the lock reason, is restricted to Service Administrators in RENORYS; Business Owners and Workspaces Administrators must not unlock. Customers may instead have their SharePoint support team unlock the site directly in Microsoft 365. RENORYS should detect and reconcile lock and unlock changes made outside it, without marking an overdue workspace as certified. An authorised unlock of a lock for overdue recertification must not clear the outstanding certification requirement. Incorporate this into the design.
+
+**Actions:** revised proposal sent to the product owner. It covers:
+- unlock restricted to Service Administrators, with a ticket reference;
+- no automatic unlock from renewal completion, Certifications sign-off or owner replacement while the site is locked;
+- unlocks of renewal locks are always temporary, with the certification requirement kept;
+- reconciliation of external lock and unlock from SharePoint's live lock state, never touching certification dates or reviews.
+
+Open questions were listed. No code, configuration, UAT or Production change.
+
 ### 2026-12-25 · Temporary unlock by service ticket: review of the current implementation and proposal (no change)
 
 **Prompt:** when a workspace is locked for an overdue renewal, Business Owners must raise a service ticket. Only Service Administrators may authorise and unlock. Requested:
