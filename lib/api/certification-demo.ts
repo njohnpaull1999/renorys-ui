@@ -23,6 +23,14 @@ export interface DemoWorkspace {
   originalDue: string | null
   heldSince: string | null
   lock: string
+  lockApplied: boolean
+  /** Provisioned by this environment (its completed request is in this database). */
+  createdHere: boolean
+  /** Why a real SharePoint lock can't be chosen; null when it can. */
+  realLockBlocked: string | null
+  realLock: boolean
+  /** The lock state SharePoint holds now (NoAccess, ReadOnly, Unlock), read live; null when not read. */
+  sharePointLock: string | null
 }
 
 export interface CertificationDemoView {
@@ -48,6 +56,8 @@ export interface DemoPlanRow {
   escalation: string[]
   lock: string | null
   skipped: string | null
+  realLock?: boolean
+  sharePointLock?: string | null
 }
 
 export interface DemoPlan {
@@ -65,11 +75,17 @@ const base = '/governance/certification-demo'
 export const getCertificationDemo = (q: string, signal?: AbortSignal) =>
   request<CertificationDemoView>(v1(`${base}?q=${encodeURIComponent(q)}`), { signal })
 
-export const adjustCertificationDates = (workspaceIds: string[], scenario: DemoScenario, reason: string, date?: string) =>
-  request<{ changed: { id: string; name: string; due: string; originalDue: string | null }[] }>(v1(`${base}/adjust`), {
-    method: 'POST',
-    body: { workspaceIds, scenario, reason, date: date || null },
-  })
+export const adjustCertificationDates = (
+  workspaceIds: string[],
+  scenario: DemoScenario,
+  reason: string,
+  date?: string,
+  realLock = false,
+) =>
+  request<{ changed: { id: string; name: string; due: string; originalDue: string | null; realLock: boolean }[] }>(
+    v1(`${base}/adjust`),
+    { method: 'POST', body: { workspaceIds, scenario, reason, date: date || null, realLock } },
+  )
 
 export const previewCertificationRun = (workspaceIds: string[]) =>
   request<DemoPlan>(v1(`${base}/preview`), { method: 'POST', body: { workspaceIds } })
@@ -81,7 +97,7 @@ export const runCertificationProcessing = (workspaceIds: string[], reason: strin
   })
 
 export const restoreCertificationDates = (workspaceIds: string[], reason: string) =>
-  request<{ items: { id: string; name: string; restored: boolean; due?: string | null; note: string | null }[] }>(
+  request<{ items: { id: string; name: string; restored: boolean; due?: string | null; note: string | null; sharePointLock?: string | null }[] }>(
     v1(`${base}/restore`),
     { method: 'POST', body: { workspaceIds, reason } },
   )

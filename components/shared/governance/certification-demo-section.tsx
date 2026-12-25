@@ -36,6 +36,12 @@ const SCENARIOS: { value: DemoScenario; label: string; hint: string }[] = [
   { value: 'date', label: 'Specific date', hint: 'A date you choose.' },
 ]
 
+/** "SharePoint now: X NoAccess" for the rows whose live lock state was read. */
+function sharePointText(items: { name: string; sharePointLock?: string | null }[]): string {
+  const read = items.filter((i) => i.sharePointLock)
+  return read.length ? ` SharePoint now: ${read.map((i) => `${i.name} ${i.sharePointLock}`).join('; ')}.` : ''
+}
+
 function daysText(days: number | null): string {
   if (days == null) return ''
   if (days === 0) return 'today'
@@ -54,6 +60,7 @@ export function CertificationDemoSection() {
   const [message, setMessage] = useState<string | null>(null)
   const [plan, setPlan] = useState<DemoPlan | null>(null)
   const [lockConfirmed, setLockConfirmed] = useState(false)
+  const [realLock, setRealLock] = useState(false)
 
   const load = useCallback((q: string, signal?: AbortSignal) => {
     if (!isApiConfigured) return
@@ -75,6 +82,9 @@ export function CertificationDemoSection() {
   const max = view?.maxSelected ?? 25
   const reasonOk = reason.trim().length >= 10
   const heldSelected = (view?.items ?? []).filter((w) => w.held && selected.has(w.id)).length
+  const chosen = (view?.items ?? []).filter((w) => selected.has(w.id))
+  const realBlocked = chosen.filter((w) => w.realLockBlocked)
+  const canReal = chosen.length > 0 && realBlocked.length === 0
 
   if (!view?.available || !view.canUse) return null
 
@@ -102,10 +112,11 @@ export function CertificationDemoSection() {
 
   const move = () =>
     act(async () => {
-      const out = await adjustCertificationDates(ids, scenario, reason.trim(), scenario === 'date' ? date : undefined)
+      const real = realLock && canReal
+      const out = await adjustCertificationDates(ids, scenario, reason.trim(), scenario === 'date' ? date : undefined, real)
       return `Moved ${out.changed.length} date${out.changed.length === 1 ? '' : 's'}: ${out.changed
         .map((c) => `${c.name} → ${c.due}`)
-        .join('; ')}. Nothing is sent until you run certification processing.`
+        .join('; ')}.${real ? ' Real SharePoint lock (NoAccess) at the deadline: on.' : ''} Nothing is sent until you run certification processing.`
     })
 
   const openRun = async () => {
@@ -129,7 +140,9 @@ export function CertificationDemoSection() {
       const out = await runCertificationProcessing(ids, reason.trim(), locking)
       return `Certification processing ran for ${ids.length} workspace${ids.length === 1 ? '' : 's'}: ${out.notices} notice${
         out.notices === 1 ? '' : 's'
-      } sent, ${out.escalated} escalated, ${out.locked} locked.${out.notices === 0 ? ' A notice goes once per date: move the date to send again.' : ''}`
+      } sent, ${out.escalated} escalated, ${out.locked} locked.${sharePointText(out.items)}${
+        out.notices === 0 ? ' A notice goes once per date: move the date to send again.' : ''
+      }`
     })
 
   const restore = () =>
@@ -137,7 +150,9 @@ export function CertificationDemoSection() {
       const out = await restoreCertificationDates(ids, reason.trim())
       const done = out.items.filter((i) => i.restored)
       const notes = out.items.filter((i) => i.note).map((i) => `${i.name}: ${i.note}`)
-      return `Restored ${done.length} original date${done.length === 1 ? '' : 's'}.${notes.length ? ' ' + notes.join(' ') : ''}`
+      return `Restored ${done.length} original date${done.length === 1 ? '' : 's'}.${notes.length ? ' ' + notes.join(' ') : ''}${sharePointText(
+        out.items,
+      )}`
     })
 
   return (
@@ -160,7 +175,9 @@ export function CertificationDemoSection() {
         <p className="text-xs text-muted-foreground" data-testid="certification-demo-context">
           Email: <strong className="text-foreground">{view.emailOn ? 'on (real emails)' : 'off (in-app notices only)'}</strong>
           {' · '}Locks in Microsoft 365:{' '}
-          <strong className="text-foreground">{view.lockEnforced ? 'carried out' : 'off (recorded in RENORYS only)'}</strong>
+          <strong className="text-foreground">
+            {view.lockEnforced ? 'carried out' : 'switch off (recorded in RENORYS only, except workspaces chosen for a real lock)'}
+          </strong>
           {' · '}Deadline action:{' '}
           {Object.entries(view.schedules ?? {})
             .map(([k, s]) => `${k} ${s.action}`)
@@ -200,6 +217,7 @@ export function CertificationDemoSection() {
                 <th className="px-2 py-1.5 font-medium">Next certification</th>
                 <th className="px-2 py-1.5 font-medium">Stage</th>
                 <th className="px-2 py-1.5 font-medium">Demonstration</th>
+                <th className="px-2 py-1.5 font-medium">SharePoint lock</th>
               </tr>
             </thead>
             <tbody>
@@ -214,7 +232,12 @@ export function CertificationDemoSection() {
                       aria-label={`Select ${w.name}`}
                     />
                   </td>
-                  <td className="px-2 py-1.5 font-medium text-foreground">{w.name}</td>
+                  <td className="px-2 py-1.5">
+                    <div className="font-medium text-foreground">{w.name}</div>
+                    <div className="text-muted-foreground" data-testid="certification-demo-origin">
+                      {w.createdHere ? 'Created in this UAT' : 'Registered, not created here'}
+                    </div>
+                  </td>
                   <td className="px-2 py-1.5">
                     <SensitivityBadge sensitivity={w.classification as Sensitivity} compact />
                   </td>
@@ -237,13 +260,25 @@ export function CertificationDemoSection() {
                     ) : (
                       <span className="text-muted-foreground">—</span>
                     )}
+                    {w.realLock && <div className="text-destructive">Real lock at the deadline</div>}
                     {w.lock !== 'Unlocked' && <div className="text-muted-foreground">{w.lock}</div>}
+                  </td>
+                  <td className="px-2 py-1.5" data-testid="certification-demo-sharepoint">
+                    {w.sharePointLock == null ? (
+                      <span className="text-muted-foreground">—</span>
+                    ) : w.sharePointLock === 'Unlock' ? (
+                      <ToneBadge tone="success">Unlocked</ToneBadge>
+                    ) : w.sharePointLock === 'NoAccess' || w.sharePointLock === 'ReadOnly' ? (
+                      <ToneBadge tone="danger">{w.sharePointLock}</ToneBadge>
+                    ) : (
+                      <span className="text-muted-foreground">{w.sharePointLock}</span>
+                    )}
                   </td>
                 </tr>
               ))}
               {view.items.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-2 py-3 text-center text-muted-foreground">
+                  <td colSpan={8} className="px-2 py-3 text-center text-muted-foreground">
                     No governed workspace matches.
                   </td>
                 </tr>
@@ -293,6 +328,25 @@ export function CertificationDemoSection() {
           </label>
         </div>
         <p className="text-xs text-muted-foreground">{SCENARIOS.find((s) => s.value === scenario)?.hint}</p>
+        <label className="flex items-start gap-2 text-xs text-foreground">
+          <input
+            type="checkbox"
+            checked={realLock && canReal}
+            disabled={!canReal}
+            onChange={(e) => setRealLock(e.target.checked)}
+            data-testid="certification-demo-real-lock"
+          />
+          <span>
+            Lock in SharePoint (NoAccess) when the run passes the deadline. For workspaces created in this UAT only; the
+            classification&apos;s action and the lock switch stay as they are. Certification by the Business Owners, or
+            restoring the dates, unlocks the site; permissions are never changed.
+            {realBlocked.length > 0 && (
+              <span className="block text-muted-foreground">
+                Not available for: {realBlocked.map((w) => `${w.name} (${w.realLockBlocked})`).join('; ')}
+              </span>
+            )}
+          </span>
+        </label>
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
@@ -374,8 +428,8 @@ export function CertificationDemoSection() {
               <span>
                 I understand {plan.locksInForce + plan.locksRecorded} workspace
                 {plan.locksInForce + plan.locksRecorded === 1 ? '' : 's'} will be locked
-                {plan.lockEnforced
-                  ? ' in SharePoint (people lose access until it is unlocked; permissions are kept).'
+                {plan.locksInForce > 0
+                  ? ` in SharePoint, NoAccess${plan.locksRecorded ? ` (${plan.locksRecorded} recorded in RENORYS only)` : ''}: people lose access to the site until it is certified or restored; permissions are kept.`
                   : ' in RENORYS only (nothing changes in Microsoft 365 while the lock switch is off).'}{' '}
                 Restoring the original date releases a lock this run places.
               </span>
