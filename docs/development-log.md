@@ -279,6 +279,41 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · Find & Request Access on behalf of an existing guest (EXT only); guests-only picker for dedicated guest access requests
+
+**What** (38933be):
+- **On behalf of a guest** (`access_request_service`, `domain/access_request.py`):
+  - `submit(..., on_behalf_of=)` (API body `onBehalfOf`) lets an internal, licensed user ask for access for an existing Entra guest.
+    - Refused: a guest caller, or a caller without the Workspace Governance entitlement; a person who isn't a guest; an unknown or disabled account.
+    - Only External Collaboration workspaces; the workspace's own guest policy decides, through the existing `workspace_change_service.guest_block`: POL-001, sharing Disabled, recorded "no guests", approved domains.
+  - The approval is the existing one, unchanged: the site's owners and, for External Collaboration, the governance approval by a Workspace Approver. The guest can never decide their own request.
+  - Guest access always has an end date (30/90/180/365 days; the workspace guest flow's rule). One open request per guest and site.
+  - New record fields `beneficiary`, `beneficiary_id`, `beneficiary_name` (old records load unchanged). `ar.holder()` is who gets the access.
+  - Provisioning, read-back, expiry removal and the access-review feed (`granted_by_workspace`) use the holder. The guest policy and the guest account are checked again just before the change.
+  - The requester follows, answers and cancels the request, and is notified. Their own request for the site isn't blocked by one for a guest.
+  - Audit "requested site access for a guest" names the guest. All Requests shows "for guest …".
+- **Options** (`GET /access/sites/{id}/options`): a `guest` block for External Collaboration workspaces only (allowed, reason, options, durations, approved domains). For any other site it is null and the page is unchanged.
+- **UI** (both themes, `find-access.tsx`):
+  - "Requested for": Myself (the default) or An existing guest. Shown only for External Collaboration; when the policy doesn't allow guests the guest choice is disabled with the reason.
+  - A guests-only picker, guest durations only, and "for guest …" on My access requests, the approval card, the approve dialog and the My Work details.
+- **Guests-only picker for dedicated guest access requests:**
+  - `GET /directory/principals?guests=true` searches existing Entra guests only, through a new provider method `search_guests` (Graph: `userType eq 'Guest'` as an advanced query; disabled guests left out).
+  - `PrincipalPicker guestsOnly` uses it. It is set on the guest mode of the shared guest request dialog and on the new Find & Request Access guest picker.
+  - The existing `search` and the general membership and group pickers are unchanged.
+
+**Why:** the product owner asked:
+1. Allow internal licensed users to request on behalf of an existing guest for EXT workspaces only, keeping Myself as the default and using the existing approval.
+2. Restrict the dedicated guest picker to existing Entra guests, leaving the general picker alone.
+
+**Rejected:**
+- Reusing `requester` as the guest: the guest can't follow, answer or cancel, and the requester's lists and notifications would break.
+- Filtering guests only in the browser: Graph returns the top 10 mixed results, so members would crowd guests out.
+- Allowing "until removed" for guests: the existing guest policy always sets an end date.
+
+**Unchanged:** sharing settings (never changed), POL-001, approval routing and governance approval, the email layout and footer, the general people and group pickers, All Requests' existing target text (only the guest is appended).
+
+**No new Graph permission:** the guest search uses User.Read.All, already held.
+
 ### 2026-12-25 · External sharing only through the External Collaboration template: type definitions and backend validation
 
 **What** (257ce68):
@@ -10021,6 +10056,29 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-25 · Requests on behalf of an existing guest (EXT only); guests-only guest picker (UAT)
+
+**Prompt:**
+1. Under Find & Request Access, allow internal licensed users to request access on behalf of an existing guest for EXT workspaces only, keeping Myself as the default and using the existing workspace access approval process.
+2. For dedicated guest access requests, restrict the people picker to existing Entra guests, without restricting the general internal membership and group picker.
+
+Preserve existing sharing policies and approval requirements. UAT only.
+
+**Actions:**
+- Code as under Decisions; commit `38933be` (local, not pushed).
+- Tests:
+  - Back end: 1850 passed, 38 skipped, including the new `GuestOnBehalfTests` (5).
+  - Type check clean.
+- Browser tests (local, both themes; the local API and web restarted on the new code):
+  - New `find-access-guest.spec.ts`: 8 passed. The local demo has no active External Collaboration site, so the spec adds the `guest` block to the real options response and stubs the guest eligibility for the dedicated dialog. The guest search and the request itself use the real local API; the server refused it because the site isn't External Collaboration.
+  - `find-access` and `renspace-governed-changes`: all passed (23 in total with the new spec).
+- **Deployment (UAT only):** `deploy/uat/deploy-uat-image.sh 38933be`.
+  - API `ca-renorys-uat-api--0000080` (Healthy), web `ca-renorys-uat-web--0000075`, lifecycle job image `38933be`.
+  - Smoke: `/health` 200, the guest search without sign-in 401, web 200.
+- Read-only UAT query: the active External Collaboration workspaces are FA-ProjectBlackstoneRidgeEXT-EXT and FIN-HisWays-EXT (External Limited, Approved Domains, guests allowed).
+- No settings, permissions, migrations or Production changes.
+- Signed-in UAT validation by the product owner is still to do.
 
 ### 2026-12-25 · External sharing restricted to the EXT template in definitions and backend validation (UAT)
 
