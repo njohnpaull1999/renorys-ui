@@ -152,7 +152,7 @@ function WorkspaceGuests({
           )}
           {w.canRequestGuest && (
             <Button size="sm" onClick={onAsk} data-testid="request-guest-access">
-              <UserPlus className="size-4" aria-hidden /> Request guest access
+              <UserPlus className="size-4" aria-hidden /> Add guest
             </Button>
           )}
         </div>
@@ -331,7 +331,7 @@ export function GuestAccessPage({ navigate }: { navigate: Navigate }) {
           <EmptyNote>
             {data.totals.workspaces === 0
               ? 'You don’t own a workspace, so there is no guest access for you to review.'
-              : 'No workspace you can review has guests. To give a guest access to a workspace, open the workspace and use Request guest access.'}
+              : 'No workspace you can review has guests. To give a guest access to a workspace, open the workspace and use Add guest.'}
           </EmptyNote>
         </div>
       )}

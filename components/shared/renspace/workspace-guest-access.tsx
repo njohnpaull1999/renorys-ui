@@ -3,9 +3,9 @@
 /**
  * Guest access for one workspace, where its owners manage it (both themes):
  * whether the workspace's own policy allows guests, the guest requests raised
- * for it, and, for a Business Owner, the request to give a guest access.
- *
- * This is the same request, approval and expiry as the Guest Access page uses,
+ * for it, and, for a Business Owner, adding a guest. A Business Owner adds an existing
+ * guest straight away, without approval (25 Dec 2026); the guest rules and the end
+ * date still apply. This is the same record and expiry as the Guest Access page uses,
  * reached from the workspace instead of from a tenant-wide list. Administrators
  * keep that page for oversight across workspaces.
  */
@@ -69,7 +69,7 @@ export function WorkspaceGuestAccess({
           <p className="text-[13px] text-muted-foreground">
             External sharing: {data.sharing}.{' '}
             {data.allowed
-              ? `Existing guests are given access by request, for at most ${data.maxDays} days, once someone other than the requester approves.${
+              ? `A Business Owner adds existing guests straight away, for at most ${data.maxDays} days.${
                   data.domainPolicy === 'tenant'
                     ? ' Guest domains are decided by your Microsoft 365 tenant policies.'
                     : data.approvedDomains.length
@@ -81,7 +81,7 @@ export function WorkspaceGuestAccess({
         </div>
         {canRequest && data.allowed && (
           <Button size="sm" variant="outline" onClick={() => setAsking(true)} data-testid="request-guest-access">
-            <UserRoundPlus className="size-4" /> Request guest access
+            <UserRoundPlus className="size-4" /> Add guest
           </Button>
         )}
       </div>

@@ -446,7 +446,7 @@ function AddAccess({
             ? 'Groups get access to the document library. Microsoft 365 groups can’t contain other groups, so a group can’t be an owner or member.'
             : selected
               ? `${role ? ROLE_HINT[role] : 'Choose a role'}. They join the workspace’s Microsoft 365 group.`
-              : 'Pick a person or a group, then a role. Guests aren’t added here: use Request guest access under Guest access.'}
+              : 'Pick a person or a group, then a role. Guests aren’t added here: use Add guest under Guest access.'}
       </p>
     </div>
   )

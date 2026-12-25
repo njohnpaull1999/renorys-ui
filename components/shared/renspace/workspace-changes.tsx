@@ -163,7 +163,7 @@ export function ChangeRequestDialog({
       )
       onClose()
     } catch (cause) {
-      setError(message(cause, 'The request could not be raised.'))
+      setError(message(cause, mode === 'guest' ? 'The guest could not be added.' : 'The request could not be raised.'))
     } finally {
       setBusy(false)
     }
@@ -175,10 +175,11 @@ export function ChangeRequestDialog({
     <Dialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" data-testid="change-request-dialog">
         <DialogHeader>
-          <DialogTitle>{mode === 'guest' ? 'Request guest access' : 'Request ownership change'}</DialogTitle>
+          <DialogTitle>{mode === 'guest' ? 'Add guest' : 'Request ownership change'}</DialogTitle>
           <DialogDescription>
-            {workspaceName}. Nothing changes until the request is approved by someone other than you and the person
-            concerned.
+            {mode === 'guest'
+              ? `${workspaceName}. As a Business Owner you add the guest straight away; no approval is needed. RENORYS still checks the guest and this workspace's guest rules.`
+              : `${workspaceName}. Nothing changes until the request is approved by someone other than you and the person concerned.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -312,7 +313,7 @@ export function ChangeRequestDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button onClick={submit} disabled={busy || !ready || (mode === 'guest' && !!person && !person.guest)} data-testid="submit-change-request">
             {busy && <Loader2 className="animate-spin" aria-hidden />}
-            Send for approval
+            {mode === 'guest' ? 'Add guest' : 'Send for approval'}
           </Button>
         </DialogFooter>
       </DialogContent>

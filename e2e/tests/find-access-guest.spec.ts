@@ -151,7 +151,12 @@ test.describe('requests for someone else', () => {
       await page.goto('/?view=manage-workspace')
       await page.getByRole('button', { name: /FA-ProjectCedar-CONF/ }).first().click()
       await page.getByTestId('workspace-guest-access').getByTestId('request-guest-access').click()
-      const search = page.getByRole('dialog').getByLabel('Guest to give access')
+      // A Business Owner adds the guest at once: no approval step is offered.
+      const dialog = page.getByRole('dialog')
+      await expect(dialog.getByRole('heading', { name: 'Add guest' })).toBeVisible()
+      await expect(dialog).toContainText('no approval is needed')
+      await expect(dialog.getByTestId('submit-change-request')).toHaveText('Add guest')
+      const search = dialog.getByLabel('Guest to give access')
       await search.fill('a')
       const listed = page.getByRole('option')
       await expect(listed.first()).toBeVisible()
@@ -167,7 +172,7 @@ test.describe('requests for someone else', () => {
       await page.getByRole('button', { name: /FA-ProjectCedar-CONF/ }).first().click()
       const add = page.getByTestId('add-internal-access')
       await expect(add.getByText('Add internal users and groups')).toBeVisible()
-      await expect(add).toContainText('use Request guest access under Guest access')
+      await expect(add).toContainText('use Add guest under Guest access')
       const search = add.getByRole('combobox', { name: 'Person or group to add' })
       await search.fill('Alex')
       await expect(page.getByText('No people or groups match.')).toBeVisible()   // the guest isn't offered here
