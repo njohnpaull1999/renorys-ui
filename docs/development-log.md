@@ -279,6 +279,21 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · Requests for another internal user: the recipient needs no RENORYS licence
+
+**What** (34124bf):
+- `access_request_service._recipient` no longer checks the recipient's RENORYS entitlement. `_revalidate` no longer checks it before provisioning either. Both still check that the recipient is an existing, enabled, internal account and not the requester. The guest, discoverability, already-holds and one-open-request checks are unchanged.
+- The requester must still be internal and licensed (`_not_internal`, unchanged); an unlicensed requester gets 403.
+- No licence or seat is allocated for the recipient: entitlement isn't resolved for them at all.
+- The recipient's "You now have access" notification and the Find & Request Access hint say that workspace access is independent of RENORYS and that a RENORYS licence is needed only to use RENORYS itself.
+- Tests: the unlicensed-recipient test now expects the request to complete without the recipient's entitlement being resolved; a new test refuses an unlicensed requester.
+
+**Why:** SharePoint / Teams access doesn't depend on a RENORYS licence; it is granted subject to the site owners' approval.
+
+**Rejected:**
+- Keeping a warning or soft block for unlicensed recipients: not asked for.
+- Re-checking the requester's licence at provisioning for on-behalf requests: that would be a new rule, and the requester is already checked at submission.
+
 ### 2026-12-25 · Find & Request Access on behalf of another internal user
 
 **What** (8f4f592):
@@ -10135,6 +10150,16 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Read-only UAT query: the active External Collaboration workspaces are FA-ProjectBlackstoneRidgeEXT-EXT and FIN-HisWays-EXT (External Limited, Approved Domains, guests allowed).
 - No settings, permissions, migrations or Production changes.
 - Signed-in UAT validation by the product owner is still to do.
+
+### 2026-12-25 · Recipient of a request for another internal user needs no RENORYS licence (UAT)
+
+**Prompt:** remove the recipient's RENORYS licence validation from the access request and provisioning process. The requester still needs a licence; the recipient may be unlicensed. Don't allocate a licence automatically. Keep every other check. Highlight that RENORYS itself needs a licence while SharePoint access is independent and subject to the site owners' approval. UAT only.
+- Code: `services/api/app/services/access_request_service.py` (`_recipient`, `_revalidate`, recipient notification, module doc); `components/shared/access/find-access.tsx` (hint text); `services/api/tests/test_access_requests.py` (2 tests).
+- Tests: API suite 1855 passed, 38 skipped; `tsc` clean; web rebuilt; local API restarted (my own scratchpad script); e2e find-access-guest, find-access and renspace-governed-changes 25 passed.
+- Commit 34124bf (local only, not pushed).
+- UAT deploy (`deploy/uat/deploy-uat-image.sh 34124bf`): API `ca-renorys-uat-api--0000082`, web `ca-renorys-uat-web--0000077`, lifecycle job image 34124bf. Health 200; signed-out options 401; web 200.
+- Signed-in UAT validation not done.
+- No Production, Microsoft 365, Entra, permission or licence change; no migration.
 
 ### 2026-12-25 · External sharing restricted to the EXT template in definitions and backend validation (UAT)
 
