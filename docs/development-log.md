@@ -279,6 +279,40 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · Find & Request Access on behalf of another internal user
+
+**What** (8f4f592):
+- **"Requested for"** has three choices: Myself (the default), Another internal user (any requestable site), and Existing Guest User (External Collaboration workspaces only; the guest flow from 38933be is unchanged).
+- **One path for both recipients** (`submit(on_behalf_of=, recipient_type=)`; body `onBehalfOf`, `recipientType`):
+  - New record field `beneficiary_kind` (`internal` or `guest`). Older records with a beneficiary are read as guest requests.
+  - `ar.recipient_kind()` gives `self`, `internal` or `guest`.
+- **Requester:** must be internal and licensed (`_not_internal`).
+- **Internal recipient, checked as if they had asked** (`_recipient`):
+  - an existing member account (not a guest), enabled, licensed for Workspace Governance (read with `claim_seats=False`, so no seat is taken for them), and not the requester;
+  - can find the site under the same rule as for themselves (a hidden-sensitivity site only for people with access), doesn't already hold the access, and has no open request for the site, whoever raised it.
+  - "One open request per person and site" now counts requests raised for a person as well as their own, in both directions.
+  - Checked again before the change: enabled, still internal, still licensed.
+- **Approval:** the existing routing, unchanged. The recipient can never decide their own request.
+- **Recorded:**
+  - **Request:** requester and recipient (`requester`, `requestedFor`, `requestedForKind`, `onBehalf`). The recipient may view the request.
+  - **Approvals, My Work and All Requests:** show "for <name>" and "Requested by".
+  - **Audit:** "requested site access for another user" with "requested by <requester> for <recipient>". The approve, reject, override, grant, failure and expiry audits name the recipient and add "requested by <requester>" for on-behalf requests.
+- **Access:** granted to and read back for the recipient only; expiry removes the recipient's access.
+- **Notifications:** the requester follows the request, and an internal recipient is told on completion and on expiry.
+- **UI** (both themes): an internal-only people picker (`PrincipalPicker internalOnly`: users, no guests; the nomination rules don't apply).
+
+**Why:** the product owner asked to let internal licensed users request workspace access for another internal user, through the existing approval, validated against the recipient, with both people recorded and access for the recipient only.
+
+**Rejected:**
+- Reusing the nomination eligibility rules (`members`) for the picker: those are for Business Owner and Sponsor nominations, not access.
+- Taking a licence seat for the recipient when checking: a request is not a sign-in.
+- Skipping the hidden-site rule because the requester can see the site: that would let a requester open a hidden site to people who couldn't request it themselves.
+
+**Unchanged:**
+- guest access rules (EXT only, POL-001, sharing, approved domains, end date);
+- classification and sharing; approval routing and governance approval;
+- the email layout and footer; the general membership pickers.
+
 ### 2026-12-25 · Find & Request Access on behalf of an existing guest (EXT only); guests-only picker for dedicated guest access requests
 
 **What** (38933be):
@@ -10056,6 +10090,28 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-25 · Requests on behalf of another internal user (UAT)
+
+**Prompt:** extend Find & Request Access so internal licensed users can request workspace access on behalf of another internal user.
+- "Requested for": Myself (default), Another internal user, Existing Guest User (EXT only).
+- Use the existing approval and validate governance restrictions against the recipient.
+- Record the requester and the recipient in requests, approvals and audit logs; grant access to the recipient only.
+- Retain the guest, classification and sharing restrictions. UAT only.
+
+**Actions:**
+- Code as under Decisions; commit `8f4f592` (local, not pushed).
+- Tests:
+  - Back end: 1854 passed, 38 skipped, including the new `InternalOnBehalfTests` (4); the guest tests now send `recipientType`.
+  - Type check clean.
+- Browser tests (local, both themes; the local API and web rebuilt and restarted on the new code):
+  - `find-access-guest`, `find-access` and `renspace-governed-changes`: 25 passed.
+  - The new internal test runs end to end with no stubs. Tom asks for Priya Nair: the guest-free picker, the request raised, "For Priya Nair" on My access requests, and Sofia sees the card "for Priya Nair" and rejects it. Nothing is left open.
+- **Deployment (UAT only):** `deploy/uat/deploy-uat-image.sh 8f4f592`.
+  - API `ca-renorys-uat-api--0000081` (Healthy), web `ca-renorys-uat-web--0000076`, lifecycle job image `8f4f592`.
+  - Smoke: `/health` 200, options without sign-in 401, web 200.
+- No settings, permissions, migrations or Production changes.
+- Signed-in UAT validation by the product owner is still to do.
 
 ### 2026-12-25 · Requests on behalf of an existing guest (EXT only); guests-only guest picker (UAT)
 
