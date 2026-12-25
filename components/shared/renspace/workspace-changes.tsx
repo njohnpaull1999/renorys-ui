@@ -225,6 +225,7 @@ export function ChangeRequestDialog({
               onChange={setPerson}
               kinds={['user']}
               members={mode !== 'guest'}
+              guestsOnly={mode === 'guest'}
               existing={mode === 'guest' ? undefined : ownerSet}
               existingLabel="Already an owner"
               label={mode === 'guest' ? 'Guest to give access' : 'Person to make a Business Owner'}

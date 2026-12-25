@@ -545,11 +545,14 @@ export const getWorkspaceAccess = (workspaceId: string, signal?: AbortSignal) =>
   request<WorkspaceAccess>(v1(`/workspaces/${encodeURIComponent(workspaceId)}/access`), { signal })
 
 /** Users and groups the access picker can offer. */
-export const searchPrincipals = (query: string, signal?: AbortSignal) =>
-  request<DirectoryPrincipal[]>(
-    v1(`/directory/principals${query ? `?q=${encodeURIComponent(query)}` : ''}`),
-    { signal },
-  )
+/** People and groups for a picker; `guests`: existing Entra guests only (filtered server-side). */
+export const searchPrincipals = (query: string, signal?: AbortSignal, guests = false) => {
+  const params = new URLSearchParams()
+  if (query) params.set('q', query)
+  if (guests) params.set('guests', 'true')
+  const qs = params.toString()
+  return request<DirectoryPrincipal[]>(v1(`/directory/principals${qs ? `?${qs}` : ''}`), { signal })
+}
 
 /** Owner-only. Checked against POL-003 and the sharing policy server-side. */
 export const grantWorkspaceAccess = (

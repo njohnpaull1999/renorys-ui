@@ -154,6 +154,7 @@ function AccessRequestBody({ record }: { record: AccessRequest }) {
     <div className="flex flex-col gap-3">
       <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
         <Fact label="Access asked for">{record.requestedOption.label}</Fact>
+        {record.onBehalfOfGuest && <Fact label="Requested for (guest)">{record.requestedForName || record.requestedFor}</Fact>}
         {record.status === 'Awaiting Approval' && stage && <Fact label="Who can decide">{approverText(record)}</Fact>}
         {stage && <Fact label="Approval stage">{stage.label}</Fact>}
         {record.respondBy && record.status === 'Awaiting Approval' && <Fact label="Decision due by">{formatWhen(record.respondBy, false)}</Fact>}
