@@ -64,7 +64,8 @@ export function WorkspaceLockNotice({ lock }: { lock: WorkspaceRenewal['lock'] }
       <Lock />
       <AlertTitle>{lock.status}</AlertTitle>
       <AlertDescription>
-        {reasons}. Content and permissions are kept. {lock.note}
+        {reasons}. Content and permissions are kept. {lock.note} Only a Service Administrator can unlock it, against a service ticket.
+        {lock.serviceDesk && <ServiceDeskInstructions html={lock.serviceDesk} />}
       </AlertDescription>
     </Alert>
   )
