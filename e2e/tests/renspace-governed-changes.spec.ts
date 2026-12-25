@@ -142,31 +142,16 @@ for (const theme of ['modern', 'classic'] as const) {
       const guestPage = page.getByTestId('guest-access-page')
       await expect(guestPage.getByTestId('guest-access-scope')).toContainText('To ask for someone who isn’t a guest yet, use Guest Users')
 
-      // Sharing disabled: no request button, and the reason is the workspace's own policy.
-      await page.goto('/?view=manage-workspace')
-      await page.getByRole('button', { name: /GA-ProjectAtlas-CONF/ }).first().click()
-      const atlas = page.getByTestId('workspace-guest-access')
-      await expect(atlas).toContainText('External sharing is disabled')
-      await expect(atlas.getByTestId('request-guest-access')).toHaveCount(0)
-
-      // Approved domains: a guest can be asked for; only an existing directory guest, with an end date.
-      await page.goto('/?view=manage-workspace')
-      await page.getByRole('button', { name: /FA-ProjectCedar-CONF/ }).first().click()
-      const cedar = page.getByTestId('workspace-guest-access')
-      await cedar.getByTestId('request-guest-access').click()
-      const dialog = page.getByTestId('change-request-dialog')
-      await expect(dialog).toContainText('Approved domains for this workspace: partnerfirm.com')
-      await dialog.getByLabel('Guest to give access').fill('Alex')
-      await page.getByRole('option', { name: /Alex Morgan/ }).click()
-      await dialog.getByLabel('Days of access').fill('30')
-      await dialog.getByLabel('Justification').fill('External adviser on the Cedar transaction until completion.')
-      await page.screenshot({ path: `${SHOTS}/${theme}-guest-access-request.png` })
-      await dialog.getByTestId('submit-change-request').click()
-      // The request is routed by the organisation's approval policy. Here this workspace is behind
-      // an ethical wall and no approver is assigned for it, so it is refused rather than self-approved.
-      await expect(dialog.getByRole('alert').or(dialog.getByText(/No one other than the people involved can approve this/))).toBeVisible()
-      await expect(dialog).toContainText(/governance approval|Workspace Approver/)
-      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      // External sharing is permitted only through the External Collaboration template (25 Dec 2026): any other
+      // workspace offers no guest request and says why, its sharing left exactly as it is. (The request
+      // dialog for an External Collaboration workspace is covered by the API tests, test_workspace_changes.py.)
+      for (const name of [/GA-ProjectAtlas-CONF/, /FA-ProjectCedar-CONF/]) {
+        await page.goto('/?view=manage-workspace')
+        await page.getByRole('button', { name }).first().click()
+        const access = page.getByTestId('workspace-guest-access')
+        await expect(access).toContainText('only to External Collaboration workspaces')
+        await expect(access.getByTestId('request-guest-access')).toHaveCount(0)
+      }
       await page.screenshot({ path: `${SHOTS}/${theme}-guest-access.png`, fullPage: true })
     })
 
@@ -255,14 +240,9 @@ for (const theme of ['modern', 'classic'] as const) {
         }
         await openAs(page, ELEANOR, theme, 'manage-workspace')
         await page.getByRole('button', { name: /FA-ProjectCedar-CONF/ }).first().click()
-        await page.getByTestId('workspace-guest-access').getByTestId('request-guest-access').click()
-        const dialog = page.getByTestId('change-request-dialog')
-        const box = (await dialog.boundingBox())!
-        expect(box.x).toBeGreaterThanOrEqual(0)
-        expect(box.x + box.width).toBeLessThanOrEqual(width + 1)
-        await expect(dialog.getByTestId('submit-change-request')).toBeVisible()
-        if (width === 390) await page.screenshot({ path: `${SHOTS}/${theme}-guest-request-390.png` })
-        await dialog.getByRole('button', { name: 'Cancel' }).click()
+        const access = page.getByTestId('workspace-guest-access')
+        await expect(access).toContainText('only to External Collaboration workspaces')
+        if (width === 390) await page.screenshot({ path: `${SHOTS}/${theme}-guest-access-390.png` })
       }
     })
   })
