@@ -4,7 +4,7 @@
  * Reclassify a workspace (both themes): a Business Owner asks for its classification to change.
  *
  * Shows each classification its template allows, what the change does (the new name suffix, the site
- * address unchanged, the sensitivity label, Strictly Confidential internal-only) and what happens to
+ * address unchanged, the sensitivity label; sharing is never changed) and what happens to
  * its certification: the new classification's interval from the last certification (or creation),
  * never restarted; if that has already passed, certification is required at once, with a remediation
  * period before the overdue policies apply. Raised for approval as any governed change; applied in
@@ -80,7 +80,7 @@ export function ReclassifyDialog({
           <DialogTitle>Change classification</DialogTitle>
           <DialogDescription>
             {data ? `${data.name} is ${data.current}.` : ''} The change is approved as any governed change, then applied in Microsoft 365:
-            sensitivity label, name suffix (the site address doesn’t change) and the classification’s sharing settings.
+            sensitivity label and name suffix (the site address doesn’t change). Sharing and guest access are not changed.
           </DialogDescription>
         </DialogHeader>
         {!data && !error && <p className="text-sm text-muted-foreground">Loading…</p>}
@@ -108,7 +108,6 @@ export function ReclassifyDialog({
                     {c.certification.elapsed
                       ? `Certification required at once: ${c.certification.interval} from the ${c.certification.baseKind} has passed. The workspace stays active; the overdue policies apply after ${c.certification.remediationDays} days.`
                       : `Next certification due ${day(c.certification.due)} (${c.certification.interval} from the ${c.certification.baseKind}).`}
-                    {c.value === 'Strictly Confidential' ? ' Sharing is set to people in the organisation only.' : ''}
                   </span>
                   {c.problems.length > 0 && (
                     <span className="text-xs text-destructive">{c.problems.join(' ')}</span>
