@@ -582,8 +582,9 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
                 placeholder="Search colleagues…"
               />
               <span className={`text-xs text-muted-foreground ${wrapText}`}>
-                A colleague with an active, licensed account. They are checked as if they had asked: the site’s owners approve
-                as for any request, and only they are given the access.
+                Any colleague with an active account. They are checked as if they had asked: the site’s owners approve
+                as for any request, and only they are given the access. Workspace access is independent of RENORYS and
+                no licence is assigned; they need a RENORYS licence only to use RENORYS itself.
               </span>
             </div>
           )}
