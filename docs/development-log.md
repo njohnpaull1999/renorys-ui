@@ -279,6 +279,19 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · Workspace access: the direct add control offers internal users and groups only
+
+**What** (19e6e64): the workspace's general add control (role, then Add), which sits under the Guest access card, now has its own heading, "Add internal users and groups". It no longer lists guests: a new `noGuests` option on the principal picker in both themes hides them, while internal people and groups are unchanged and no nomination rules apply. Its hint points to Request guest access. No server or policy change.
+
+**Why:** the user saw guests and members together "in the guest access area". The control listed guests, but the server always refuses to add a guest there (`access_service.grant`: guests only by guest access request). So the list offered people who could never be added.
+
+**Rejected:**
+- Reusing `members`: it also applies the nomination blocks.
+- Reusing `internalOnly`: it drops groups.
+- Moving the control: a layout change nobody asked for.
+
+**Found, not changed (awaiting the user's decision):** both UAT EXT workspaces (FA-ProjectBlackstoneRidgeEXT-EXT, FIN-HisWays-EXT) were created with Approved Domains and an empty partner-domain list. Creation policy (`policy._rule_guest_domains_declared`) defines that as "existing guest users only". `workspace_change_service.guest_rule` treats it as "no list held" and refuses every guest, so no guest can be requested on either workspace.
+
 ### 2026-12-25 · Requests for another internal user: the recipient needs no RENORYS licence
 
 **What** (34124bf):
@@ -10160,6 +10173,17 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - UAT deploy (`deploy/uat/deploy-uat-image.sh 34124bf`): API `ca-renorys-uat-api--0000082`, web `ca-renorys-uat-web--0000077`, lifecycle job image 34124bf. Health 200; signed-out options 401; web 200.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365, Entra, permission or licence change; no migration.
+
+### 2026-12-25 · Guests listed in the workspace add control; guest access can't be requested on the UAT EXT workspaces (UAT)
+
+**Prompt:** "i am still seeing non guest in the guest access area" (screenshot: the workspace's general add control under the Guest access card); then "i am unable to add guest user through guest access" (screenshot: a guest refused by the general add control; the Guest access card says RENORYS holds no list of approved domains).
+- Investigation: the picker was the general add control, not the guest request. The server refuses guests there by design.
+- Read-only UAT queries (`provisioning_requests`, payload keys only): both EXT workspaces have `externalSharing` Approved Domains, `externalGuestAccess` true and `guestDomains` empty.
+- Code (19e6e64): `components/workspace/principal-picker.tsx`, `components/classic/workspace/principal-picker.tsx` (`noGuests`); both `workspace-access-panel.tsx` (heading, hint, placeholder); e2e test in `find-access-guest.spec.ts`.
+- Tests: `tsc` clean; web rebuilt. e2e find-access-guest, manage-workspace, renspace, renspace-governed-changes and find-access: 50 passed, 1 failed. The failure is a stale "Reclassify" menu-item check in `manage-workspace.spec.ts`: Reclassify is now a button. It is not caused by this change and was left as is. A first run also failed on my heading text matching an existing heading check; the heading was renamed.
+- UAT deploy: API `ca-renorys-uat-api--0000083`, web `ca-renorys-uat-web--0000078`, job image 19e6e64; health 200, signed-out options 401, web 200.
+- Not changed, pending the user's decision: the guest rule for Approved Domains with an empty partner-domain list.
+- No Production, Microsoft 365, Entra, permission or data change; no migration; nothing pushed.
 
 ### 2026-12-25 · External sharing restricted to the EXT template in definitions and backend validation (UAT)
 
