@@ -9880,6 +9880,27 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
 
+### 2026-12-25 · Temporary unlock by service ticket: review of the current implementation and proposal (no change)
+
+**Prompt:** when a workspace is locked for an overdue renewal, Business Owners must raise a service ticket. Only Service Administrators may authorise and unlock. Requested:
+- propose a temporary unlock for a configurable period, so the Business Owners can complete the full recertification, with an automatic re-lock if they don't;
+- require a ticket reference and justification, and audit every unlock and re-lock;
+- Business Owners must not bypass the lock by signing off on the Certifications page;
+- review the current implementation and explain the proposed changes before implementing.
+
+**Findings (code read only):**
+1. Signing off on Certifications releases the renewal lock (`governance_service.complete_review`, added in `54f9f4b` today, UAT only). That is the bypass the requirement forbids.
+2. Completing the renewal (`workspace_renewal_service.complete`) is allowed while locked, and releases the lock. Nothing asks for a ticket or an administrator.
+3. The administrator unlock (`workspace_oversight_service.unlock`, `POST /workspace-oversight/{id}/unlock`):
+   - is allowed to Workspaces Administrators (`workspace.inventory.manage`), not only Service Administrators;
+   - takes a reason only (no ticket);
+   - refuses while the renewal is overdue;
+   - releases every lock reason permanently.
+4. Removing the renewal reason would not last: the lifecycle pass re-locks any workspace past its deadline that has no renewal reason, at its next run (15 minutes, while the app is awake). A temporary unlock has to be a state of the lock, not a removal.
+5. No ticket field exists anywhere.
+
+**Actions:** code and the dev log read; proposal sent to the product owner with open questions. No code, configuration, UAT or Production change.
+
 ### 2026-12-25 · Real SharePoint locking and unlocking through the Certification Demo Controls (UAT only)
 
 **Prompt:** enable a real Microsoft 365 lock and unlock through the Certification Demo Controls in UAT:
