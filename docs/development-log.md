@@ -279,6 +279,60 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-25 · Workspace locking and unlocking, Business Owner remediation, Service Desk, lifecycle email templates, classification change (UAT)
+
+**What** (commits 414fecd, aaed253, 9445f19, e415b60, cba1508, 959e922):
+- **Lock model** (`workspace_lock_service`). A workspace can hold several lock reasons at once (renewal, owners, manual, external). A reason is *resolved*, not released. The site unlocks only when no reason is outstanding, and clearing one never clears another.
+- **Unlock: Service Administrators only** (`workspace_oversight_service.unlock`, `POST /workspace-oversight/{id}/unlock`).
+  - The unlock needs a free-text ticket reference and a justification. Both are audited.
+  - Business Owners and Workspaces administrators are refused with 403, and the refusal is audited too.
+  - While a renewal or owners reason is outstanding, the unlock is *temporary*: 3 days by default, at most 14 (configurable). A full renewal in that period keeps it unlocked; otherwise it locks again automatically at expiry.
+- **No bypass through Certifications.** `governance_service.complete_review` refuses a sign-off while a renewal is outstanding on a locked workspace, and no longer releases locks. `workspace_renewal_service.complete` refuses while a lock is in force and points to the Service Desk.
+- **External changes.** Every lifecycle pass reads the locked sites, and every site once a day (batched CSOM reads, 25 sites a call, at 50 sites or more).
+  - A lock made in SharePoint becomes an `external` reason.
+  - An unlock made in SharePoint (BAU support via the Service Desk) of an overdue workspace is treated as a temporary unlock.
+  - Neither marks a workspace certified.
+- **Idle re-lock.** `lifecycle_tick` runs isolated steps (guests, workspaces, owners, ownerRemediation, relock, reconcile); one failing doesn't stop the rest. `python -m app.jobs.lifecycle_once` runs one pass for a scheduled job. `deploy/uat/create-lifecycle-job.sh` is prepared but **not run** (approval needed). Until then, re-locking happens in the API's own 15-minute loop whenever a UAT replica is running.
+- **Business Owners** (`owner_validity_service`). An invalid or missing Business Owner raises the High POL-003 violation and opens a 7-day remediation; the workspace stays active.
+  - A reminder goes 2 days before the end (`OWNER_REMEDIATION_REMINDER`) and an expiry notice at the end (`OWNER_REMEDIATION_EXPIRED`).
+  - At expiry the classification's locking policy applies.
+  - Resolving it in time clears the violation without a lock. If the workspace is already locked, resolving the owners doesn't unlock it.
+  - Service Administrator override: `POST /workspace-oversight/{id}/owner-override` assigns a Business Owner and can also unlock, with a ticket and justification.
+- **Service Desk** (`lock_settings_service`, `GET/PUT /governance/lock-settings`, Settings → Workspace locking).
+  - The instructions support HTML, links and contacts. They are shown to Business Owners on the renewal page when the workspace is locked, also when the lock is held in RENORYS only, and in emails as `{{service_desk}}`.
+  - The section also holds the unlock days, the owner remediation days and the classification remediation days.
+- **Email templates.** 16 new kinds, plus `workspace_locked` now sent, in the new "Workspace locking" and "Classification" families.
+  - Lock, unlock, temporary unlock, temporary expiry warning, re-lock, external lock, external unlock, lock failed, unlock failed, re-lock failed, owner remediation reminder, owner remediation expired, workspace action needed (escalation), guest disabled, guest deleted, guest re-enabled. The classification change also has its awaiting-approval, decided and changed kinds.
+  - New fields: `service_desk` (raw HTML), `unlock_until`, `lock_reason`.
+  - Subjects and bodies are customisable like every other template, and customer-customised templates are untouched.
+  - Certification reminders no longer go to a reviewer who is also a Business Owner receiving the renewal notice for the same workspace.
+- **Classification change** (`classification_change_service`, `GET/POST /workspaces/{id}/classification-change`, "Change classification…" on Manage workspace in both themes). It goes through the existing governed-change approval, with the stricter owners rule, as an exceptional change. On approval:
+  - In Microsoft 365: the sensitivity label is applied and read back; the group name and site title get the new suffix, read back, with the site address unchanged; Strictly Confidential is set to organisation-only sharing. Any failure records nothing and can be retried.
+  - Then in RENORYS: the classification, name, sharing and certification date are recorded; the SharePoint inventory row is updated; the change is audited (old and new values, dates, approvals, Microsoft 365 steps); and Business Owners get `classification_changed`.
+  - The certification date is recalculated from the last clean certification, or the creation date, using the new interval, so the clock never restarts.
+  - Message B: if that interval has already passed, the workspace stays active, a certification task is created, the reason shown is "Certification required – Classification changed", and the overdue policies apply only after the remediation period (14 days, configurable). Nothing is marked certified.
+- **959e922 fix found by the end-to-end run.** The Postgres `workspaces.add` upsert deliberately leaves sensitivity and name alone, so a verified change wasn't stored (the in-memory test store hid this). The new `WorkspaceRepository.reclassify` updates exactly those columns.
+
+**Why:** the agreed locking design and the product owner's approval of 25 Dec 2026 (Messages A and B).
+
+**Rejected:**
+- Widening the shared upsert (it is used by provisioning and access changes with possibly stale objects).
+- A separate ticketing system (a free-text reference was asked for).
+- Restarting the certification clock on a classification change.
+- Locking or escalating at once when the new interval has already passed (Message B).
+- Creating the scheduled job without approval (it is new recurring infrastructure).
+
+**Assumptions:**
+- No classification-change process existed, so the governed-change routing was reused.
+- The remediation period is implemented as a recorded due date of now + days.
+- The owner-remediation lock follows the classification's schedule action (UAT: record only).
+- One invalid owner also gets the remediation period.
+- The lock card is on the renewal page and in My Tasks, not on Manage workspace.
+
+**Follow-ups:**
+- Approve and run `create-lifecycle-job.sh`.
+- Signed-in UAT validation (real lock and unlock via the Demo Controls, temporary unlock and re-lock, classification change on a UAT-created workspace, email delivery).
+
 ### 2026-12-25 · Certification Demo Controls: real SharePoint NoAccess lock and unlock for UAT-created workspaces (UAT)
 
 **What:**
@@ -9879,6 +9933,29 @@ Give evidence and recommendations. No code, chargeable service, permission or de
 - Restarted my own local API (started earlier by my scratchpad script) to load the new code.
 - Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
 - No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-25 · Locking and unlocking, Business Owner remediation, Service Desk, email templates and classification change: built, tested, deployed to UAT
+
+**Prompt:** proceed with the approved locking and unlocking design, the Business Owner remediation, the Service Desk configuration, the additional email templates and the classification-change enhancements. Test in both themes and deploy to CloudAventa UAT only, with no Production change and no Purview exclusion. A correction followed: when the new classification's interval has already passed, keep the workspace active, create a certification task, show "Certification required – Classification changed", and apply a configurable remediation period before the overdue policies.
+
+**Actions:**
+- Five phases committed locally: 414fecd (locking), aaed253 (Business Owner remediation), 9445f19 (Service Desk and lock display), e415b60 (email templates), cba1508 (classification change). See the Decisions entry.
+- New `e2e/tests/workspace-locking.spec.ts`, run against the local API (Postgres, mock Microsoft 365) in Modern and Classic. It covers Settings, the Business Owner lock card with Service Desk instructions, a Business Owner unlock refused (403), the Service Administrator unlock with ticket and justification, and a classification change request with approval.
+  - It found three problems: a classification change wasn't stored in Postgres; the inventory list kept the old name; a lock held in RENORYS only didn't show the Service Desk instructions. All three were fixed in 959e922, with a new unit test.
+  - Final run: 6 passed.
+- Regression checks:
+  - `certification-demo`, `guest-lifecycle` and `renspace-governed-changes` end-to-end specs: 25 passed;
+  - full API suite: 1836 passed, 38 skipped;
+  - `tsc` clean.
+- Stopped and restarted my own local API and web processes, the ones started by my scratchpad scripts, to load the new code.
+- Prepared `deploy/uat/create-lifecycle-job.sh`, a UAT Container Apps job running `python -m app.jobs.lifecycle_once` every 30 minutes. **Not run:** it is new scheduled infrastructure, so it waits for approval.
+- `deploy-uat-image.sh` now also updates that job's image once the job exists.
+- Deployed 959e922 to UAT with `deploy-uat-image.sh` (images only; no secret read, no setting changed, no migration):
+  - API `ca-renorys-uat-api--0000076`, Healthy, 100% traffic;
+  - web `ca-renorys-uat-web--0000071`, HTTP 200;
+  - `/health` ok, database ready.
+- Not done: signed-in UAT validation (real SharePoint lock and unlock, temporary unlock and re-lock, classification change on a UAT-created workspace, email delivery). It needs an interactive sign-in and is for the product owner.
+- No Production change. No Graph permission or consent change. No database migration (new data is in `app_records`; existing `workspaces` columns are used). Enforcement switches unchanged. No Purview functionality.
 
 ### 2026-12-25 · Locking design agreed; email templates review for approval (no code change)
 
