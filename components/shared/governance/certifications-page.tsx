@@ -42,6 +42,7 @@ type SortKey = 'classification' | 'due'
 const tone: Record<CertificationState, Tone> = {
   Overdue: 'danger',
   'Remediation outstanding': 'warning',
+  'Certification required – Classification changed': 'warning',
   Due: 'warning',
   'Awaiting first certification': 'info',
   'Not scheduled': 'neutral',

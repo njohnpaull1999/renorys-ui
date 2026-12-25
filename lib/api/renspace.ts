@@ -306,7 +306,7 @@ export const getOwnershipWorkspaces = (query: string, signal?: AbortSignal) =>
 /* --------------------------------------------- ownership and guest requests */
 
 export type WorkspaceChangeKind =
-  | 'owner-add' | 'owner-replace' | 'owner-remove' | 'owner-transfer' | 'guest-add' | 'guest-remove'
+  | 'owner-add' | 'owner-replace' | 'owner-remove' | 'owner-transfer' | 'guest-add' | 'guest-remove' | 'classification-change'
 
 /**
  * A governed change to a workspace: its Business Owners or its guests. Nothing
@@ -317,7 +317,11 @@ export interface WorkspaceChange {
   id: string
   kind: WorkspaceChangeKind
   type: string
-  family: 'ownership' | 'guest'
+  family: 'ownership' | 'guest' | 'classification'
+  /** Classification changes: from and to. */
+  from?: string | null
+  to?: string | null
+  certification?: ClassificationCertification | null
   workspaceId: string
   workspaceName: string
   requester: string
@@ -378,7 +382,41 @@ export const requestWorkspaceChange = (workspaceId: string, body: WorkspaceChang
 export const administrativeWorkspaceChange = (workspaceId: string, body: WorkspaceChangeInput) =>
   request<WorkspaceChange>(`${changesUrl(workspaceId)}/administrative`, { method: 'POST', body })
 
-export const getWorkspaceChanges = (workspaceId: string, family?: 'ownership' | 'guest', signal?: AbortSignal) =>
+/* --------------------------------------------- classification change */
+
+/** What a classification change does to the certification date (never restarts the clock). */
+export interface ClassificationCertification {
+  base: string
+  baseKind: 'last certification' | 'creation date'
+  interval: string
+  due: string
+  /** The new interval has already passed: certification is required at once, with a remediation period. */
+  elapsed: boolean
+  remediationDays: number
+  remediationUntil: string | null
+  recordedDue: string
+}
+
+export interface ClassificationOptions {
+  workspaceId: string
+  current: string
+  name: string
+  url: string | null
+  canRequest: boolean
+  /** An open classification change request, if any. */
+  pending: string | null
+  choices: { value: string; code: string; name: string; problems: string[]; certification: ClassificationCertification }[]
+}
+
+const classificationUrl = (workspaceId: string) => v1(`/workspaces/${encodeURIComponent(workspaceId)}/classification-change`)
+
+export const getClassificationOptions = (workspaceId: string, signal?: AbortSignal) =>
+  request<ClassificationOptions>(classificationUrl(workspaceId), { signal })
+
+export const requestClassificationChange = (workspaceId: string, to: string, justification: string) =>
+  request<WorkspaceChange>(classificationUrl(workspaceId), { method: 'POST', body: { to, justification } })
+
+export const getWorkspaceChanges = (workspaceId: string, family?: 'ownership' | 'guest' | 'classification', signal?: AbortSignal) =>
   request<{ items: WorkspaceChange[] }>(`${changesUrl(workspaceId)}${family ? `?family=${family}` : ''}`, { signal })
 
 export const getWorkspaceChangeApprovals = (signal?: AbortSignal) =>

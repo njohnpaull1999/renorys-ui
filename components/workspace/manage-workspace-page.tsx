@@ -48,6 +48,7 @@ import type { ApiWorkspace, PermissionScanSummary } from '@/lib/api/types'
 import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { DataSourceBanner } from '@/components/shared/data-source'
+import { ReclassifyDialog } from '@/components/shared/renspace/reclassify-dialog'
 import { ReviewScopeList, type ReviewScope } from '@/components/shared/governance/review-scope-list'
 import { ReturnLink, WorkspaceViolationsBanner, useWorkspaceQuestions, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
 import { RETURN_LABELS } from '@/components/shared/workspace-navigation'
@@ -417,6 +418,7 @@ function WorkspaceDetail({
   const archiveConfigured = useArchiveConfigured()
   const archived = isArchived(workspace.archive)
   const owner = workspace.role === 'Owner' || workspace.role === 'Secondary Owner'
+  const [reclassifyOpen, setReclassifyOpen] = useState(false)
   // Document libraries, approval and records are a DMS workspace's (DMS Template).
   const isDms = workspace.type === 'DMS Workspace'
   const refresh = () => {
@@ -438,6 +440,7 @@ function WorkspaceDetail({
             <WorkspaceActions
               workspace={workspace}
               onReviewGaps={hasGaps ? () => setGapsOpen(true) : undefined}
+              onReclassify={() => setReclassifyOpen(true)}
               archive={{ configured: archiveConfigured, archived, owner, open: () => setArchiveOpen(true) }}
             />
             <SensitivityBadge sensitivity={workspace.sensitivity} />
@@ -511,6 +514,9 @@ function WorkspaceDetail({
           onArchive={() => setArchiveOpen(true)}
           onKept={refresh}
         />
+      )}
+      {reclassifyOpen && (
+        <ReclassifyDialog workspaceId={workspace.id} open={reclassifyOpen} onOpenChange={setReclassifyOpen} onRequested={refresh} />
       )}
       {archiveOpen && (
         <WorkspaceArchiveDialog
@@ -625,15 +631,17 @@ function WorkspaceDetail({
 
 /**
  * What can be done to this workspace from here. Only what the service
- * supports is enabled; lifecycle changes have no endpoint yet.
+ * supports is enabled. Changing the classification is a governed request (Business Owners).
  */
 function WorkspaceActions({
   workspace,
   onReviewGaps,
+  onReclassify,
   archive,
 }: {
   workspace: ApiWorkspace
   onReviewGaps?: () => void
+  onReclassify: () => void
   archive: { configured: boolean; archived: boolean; owner: boolean; open: () => void }
 }) {
   const [copied, setCopied] = useState(false)
@@ -672,11 +680,13 @@ function WorkspaceActions({
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled>
+        <DropdownMenuItem disabled={!archive.owner || archive.archived} onClick={onReclassify} data-testid="workspace-reclassify">
           <BadgeCheck aria-hidden />
           <span className="flex flex-col">
-            Reclassify, extend or retire
-            <span className="text-xs text-muted-foreground">No service endpoint yet</span>
+            Change classification…
+            <span className="text-xs text-muted-foreground">
+              {archive.owner ? 'Approved as a governed change' : 'Business Owners only'}
+            </span>
           </span>
         </DropdownMenuItem>
         <DropdownMenuItem disabled={!archive.configured || !archive.owner} onClick={archive.open}>

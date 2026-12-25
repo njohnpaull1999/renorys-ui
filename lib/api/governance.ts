@@ -584,6 +584,8 @@ export const updateFeatureSettings = (
 export type CertificationState =
   | 'Overdue'
   | 'Remediation outstanding'
+  /** A classification change made certification due at once (the workspace stays active meanwhile). */
+  | 'Certification required – Classification changed'
   | 'Due'
   /** Never certified, and its first date isn't near yet (set when the workspace was created). */
   | 'Awaiting first certification'

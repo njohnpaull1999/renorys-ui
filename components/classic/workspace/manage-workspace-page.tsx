@@ -20,6 +20,7 @@ import type { ApiWorkspace, PermissionScanSummary } from '@/lib/api/types'
 import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { SectionHeader } from '@/components/shared/section-header'
+import { ReclassifyDialog } from '@/components/shared/renspace/reclassify-dialog'
 import { ReturnLink, WorkspaceViolationsBanner, useWorkspaceQuestions, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
 import { RETURN_LABELS } from '@/components/shared/workspace-navigation'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
@@ -296,6 +297,7 @@ function WorkspaceDetail({
     } else document.getElementById(`people-${workspace.id}`)?.scrollIntoView({ block: 'start' })
   }
   const [archiveOpen, setArchiveOpen] = useState(false)
+  const [reclassifyOpen, setReclassifyOpen] = useState(false)
   const archiveConfigured = useArchiveConfigured()
   const archived = isArchived(workspace.archive)
   const owner = workspace.role === 'Owner' || workspace.role === 'Secondary Owner'
@@ -357,6 +359,9 @@ function WorkspaceDetail({
           onArchive={() => setArchiveOpen(true)}
           onKept={refresh}
         />
+      )}
+      {reclassifyOpen && (
+        <ReclassifyDialog workspaceId={workspace.id} open={reclassifyOpen} onOpenChange={setReclassifyOpen} onRequested={refresh} />
       )}
       {archiveOpen && (
         <WorkspaceArchiveDialog
@@ -472,11 +477,16 @@ function WorkspaceDetail({
           <span>
             {archiveConfigured
               ? owner
-                ? 'Archive the workspace to Microsoft 365 Archive when it is no longer used. Reclassify, extend and retire have no service endpoint yet.'
-                : "Only the workspace's owners can archive it. Reclassify, extend and retire have no service endpoint yet."
-              : "Archiving isn't enabled for this organisation. Reclassify, extend and retire have no service endpoint yet."}
+                ? 'Archive the workspace to Microsoft 365 Archive when it is no longer used, or ask for its classification to change (approved as a governed change).'
+                : "Only the workspace's owners can archive it or ask for its classification to change."
+              : "Archiving isn't enabled for this organisation. Business Owners can ask for its classification to change."}
           </span>
         </span>
+        {owner && !archived && (
+          <Button size="sm" variant="outline" onClick={() => setReclassifyOpen(true)} data-testid="workspace-reclassify">
+            Change classification…
+          </Button>
+        )}
         {archiveConfigured && owner && (
           <Button size="sm" variant="outline" onClick={() => setArchiveOpen(true)}>
             {archived ? 'Reactivate…' : 'Archive…'}
