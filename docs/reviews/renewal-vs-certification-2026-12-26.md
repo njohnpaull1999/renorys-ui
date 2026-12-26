@@ -1,6 +1,6 @@
 # Workspace Renewal vs Certification: review (26 Dec 2026)
 
-Investigation only. Nothing has been changed. The aim is one Workspace Renewal & Recertification process, as the product owner prefers.
+**Approved and implemented on 26 Dec 2026** (specification Part 10). The product owner decided there is no separate "Changes requested" outcome: outstanding issues are resolved within the renewal, which stays outstanding until then. The investigation below is kept as written.
 
 ## How they work today
 

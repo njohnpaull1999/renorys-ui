@@ -95,16 +95,17 @@ test.describe('workspace governance', () => {
       for (const t of shown) expect(t.trim().startsWith('Confidential')).toBeTruthy()
     })
 
-    test(`${theme}: a Business Owner certifies their own workspace`, async ({ page }) => {
+    test(`${theme}: a Business Owner's Review & Renew opens the full renewal (no sign-off here)`, async ({ page }) => {
       await openAs(page, OWNER, theme, 'certifications')
       const cert = page.getByTestId('certifications-page')
       await cert.getByRole('tab', { name: /^All/ }).click()
       const row = cert.getByTestId('certification-row').filter({ has: page.getByTestId('certify') }).first()
       await expect(row).toBeVisible()
       await expect(cert.getByTestId('oversight')).toHaveCount(0)
+      await expect(row.getByTestId('certify')).toHaveText(/Review & Renew/)
       await row.getByTestId('certify').click()
-      await expect(page.getByRole('dialog')).toContainText('Sign off access')
-      await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(page.getByTestId('workspace-renewal')).toBeVisible()
     })
 
     test(`${theme}: settings carry request expiry and certification intervals`, async ({ page }) => {

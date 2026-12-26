@@ -1,17 +1,21 @@
 'use client'
 
 /**
- * Certifications (both themes): every workspace the person is accountable for
- * (administrators: all), when its certification is due, and its history. A
- * certification is a clean access review: the owner, a named reviewer or a
- * governance administrator confirms who has access (including nested groups,
- * unique permissions and access granted through requests) and the next date
- * is set by the workspace's sensitivity. While remediation asked for at the
- * last review is outstanding, it isn't renewed.
+ * Certifications (both themes): governance oversight of the Workspace Renewal &
+ * Recertification. Every workspace the person is accountable for
+ * (administrators: all), when it is next due, its state and its history.
+ *
+ * Nothing is certified on this page (one process, 26 Dec 2026): Review & Renew
+ * opens the full workspace renewal, whose Business Owner, membership and
+ * classification checks can't be skipped. While a renewal is escalated it is
+ * a governance administrator's to complete there.
  */
 
 import { Fragment, useMemo, useState } from 'react'
 import { ClipboardCheck, ExternalLink } from 'lucide-react'
+
+import { useShellNavigation } from '@/components/app-shell/app-shell'
+import { openWithTarget } from '@/lib/lifecycle-target'
 
 import { cn } from '@/lib/utils'
 import type { Sensitivity } from '@/lib/api/types'
@@ -23,7 +27,6 @@ import { CountTabs, ExportButton, ListSearch } from '@/components/shared/list-pa
 import { StatusIndicator, type Tone } from '@/components/shared/status'
 import { SensitivityBadge } from '@/components/shared/status-badge'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
-import { SignOffDialog } from '@/components/shared/governance/access-reviews-page'
 import {
   EmptyNote,
   Figure,
@@ -132,11 +135,11 @@ function HistoryRows({ item }: { item: CertificationItem }) {
 
 export function CertificationsPage() {
   const openWorkspace = useOpenWorkspace()
+  const navigate = useShellNavigation()
   const { data, error, loading, reload } = useLoad(getCertifications)
   const [tab, setTab] = useState<Tab>('attention')
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
-  const [certifying, setCertifying] = useState<CertificationItem | null>(null)
   const [classification, setClassification] = useState<string>('')
   // No sort chosen: the service's order (what needs attention first, then by date).
   const [sort, setSort] = useState<SortKey | null>(null)
@@ -180,7 +183,7 @@ export function CertificationsPage() {
   return (
     <GovernancePage
       title="Certifications"
-      description="When each workspace’s access must next be confirmed, by whom, and what was decided before. Certifying is an access review signed off as clean."
+      description="Oversight of each workspace’s Renewal & Recertification: when it is next due, by whom, and what was decided before. A workspace is certified only by completing its renewal (Review & Renew)."
       actions={
         <>
           <ExportButton
@@ -216,14 +219,14 @@ export function CertificationsPage() {
         <Figure
           label="Remediation outstanding"
           value={data ? data.summary['Remediation outstanding'] : null}
-          tip="The last review asked for changes or was escalated. It isn’t certified until a clean review."
+          tip="The renewal was escalated to a governance administrator (or, before 26 Dec 2026, changes were requested). It isn’t certified until the renewal is completed."
         />
         <Figure
           label="Awaiting first certification"
           value={data ? (data.summary['Awaiting first certification'] ?? 0) : null}
           tip="Never certified yet. The first date was set when the workspace was created; it isn’t overdue before then."
         />
-        <Figure label="Certified" value={data ? data.summary.Certified : null} tip="Signed off by a clean review at least once." />
+        <Figure label="Certified" value={data ? data.summary.Certified : null} tip="Renewed in full at least once." />
       </div>
       {months && (
         <p className="text-xs text-muted-foreground" data-testid="certification-intervals">
@@ -342,14 +345,15 @@ export function CertificationsPage() {
                       </Button>
                       {!r.canCertify && r.oversight && (
                         <span className="text-muted-foreground text-xs" data-testid="oversight"
-                              title="Visible for oversight. The Business Owners or reviewers certify it.">
+                              title="Visible for oversight. The Business Owners or reviewers renew it.">
                           Oversight
                         </span>
                       )}
                       {r.canCertify && (
                         <Button size="sm" variant={r.needsCertification ? 'default' : 'outline'}
-                                onClick={() => setCertifying(r)} data-testid="certify">
-                          <ClipboardCheck className="size-4" /> Review
+                                onClick={() => openWithTarget(navigate, 'workspace-renewal', r.workspaceId)}
+                                data-testid="certify" title="Open the full workspace renewal">
+                          <ClipboardCheck className="size-4" /> Review &amp; Renew
                         </Button>
                       )}
                     </TableCell>
@@ -386,22 +390,6 @@ export function CertificationsPage() {
           </Table>
         </div>
       )}
-      <SignOffDialog
-        item={
-          certifying && {
-            workspaceId: certifying.workspaceId,
-            workspaceTitle: certifying.workspaceTitle || certifying.workspaceName,
-            reasons: scope(certifying),
-            signOffBlock: certifying.signOffBlock,
-          }
-        }
-        requireNotes={certifying?.lastOutcome === 'Changes requested'}
-        onClose={() => setCertifying(null)}
-        onDone={() => {
-          setCertifying(null)
-          reload()
-        }}
-      />
     </GovernancePage>
   )
 }

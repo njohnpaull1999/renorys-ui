@@ -4412,3 +4412,54 @@ rules are retained.
   is needed.
 - No new Graph permission: `GroupMember.Read.All`, `Group.ReadWrite.All` and `User.Read.All` are
   already held.
+
+### Part 10 — One Workspace Renewal & Recertification process (approved 26 December 2026)
+
+Approved after the review `docs/reviews/renewal-vs-certification-2026-12-26.md`. CloudAventa UAT only.
+It replaces the separate certification sign-off. Nothing else changes: lifecycle policies,
+certification intervals, classification changes, owner remediation, locking, temporary unlocking
+and the Service Desk instructions stay as they are.
+
+#### 1. One process
+- **Review & Renew** (the workspace renewal page) is the only place a workspace is certified.
+  Completing it signs off the access review and sets the next due date by the classification's
+  period, as before.
+- The standalone sign-off is removed. The certification sign-off loophole is closed in the API:
+  `POST /governance/access-reviews/{id}` refuses "No changes needed" and "Access removed"; only
+  the renewal may give them.
+- There is no separate **Changes requested** outcome. Outstanding governance issues are resolved
+  within the renewal. Completion is refused while any remain: an invalid owner, too few owners,
+  an invalid person not removed, a permission-scan block, or Microsoft 365 unreadable. Until then
+  the renewal stays outstanding, the due date isn't moved and the workspace isn't marked as
+  certified.
+  - A review recorded as Changes requested before this change still reads as *Remediation
+    outstanding*, until the renewal is completed.
+  - A classification change asked for during the renewal works as before: it is raised as a
+    governed request, and the renewal completes.
+
+#### 2. Certifications page (governance oversight)
+- Kept, both themes: states, due dates, intervals, history and filters, as before.
+- Its action is **Review & Renew**, which opens the full renewal. The page signs off nothing.
+- My Tasks → Access Reviews: **Sign off** becomes **Review & Renew**, which opens the same page.
+  Earlier reviews are still listed.
+
+#### 3. Escalation (retained)
+- On the renewal page, a Business Owner or reviewer can **Escalate** to a governance administrator,
+  with a reason of at least 10 characters. This is the existing "Escalated" review outcome. It
+  certifies nothing and moves no date. The lifecycle reminders, the escalation at the deadline and
+  the lock all carry on.
+- While a renewal is escalated, its owners see it read only, under an escalation notice. A
+  governance administrator completes it on the same page, with the same checks. An administrator
+  can't complete a renewal that hasn't been escalated to them.
+- The lifecycle escalation at the deadline (to the escalation contacts) is unchanged.
+
+#### 4. Emails
+- **Certification due** and **Certification overdue** are retired: the scheduled reminder that
+  sent them (tenant sync) is removed, and they no longer appear in the email template editor.
+- The renewal templates keep their kinds, customised content and branding. They are shown as
+  *Workspace renewal & recertification due / overdue / overdue: escalation*.
+- Any customisation saved for the retired templates is kept, unused. Earlier notifications of
+  those kinds still open Certifications.
+
+#### 5. Data
+- No migration. The review records, dates and lifecycle policy are unchanged.

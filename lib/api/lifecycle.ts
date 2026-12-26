@@ -436,7 +436,14 @@ export interface WorkspaceRenewal {
     live: boolean
     error: string | null
   }
+  /** Completing it is the only way the workspace is certified (one Renewal & Recertification process). */
   canRenew: boolean
+  /** A Business Owner or reviewer may hand it to a governance administrator (not once escalated). */
+  canEscalate: boolean
+  /** A governance administrator completing a renewal escalated to them. */
+  resolvesEscalation: boolean
+  /** While escalated: when, by whom and why. The renewal stays outstanding until it is completed. */
+  escalation: { at: string | null; by: string | null; notes: string | null } | null
   canManage: boolean
   lastCompleted: { at: string; by: string; nextDue: string | null } | null
 }
@@ -449,6 +456,9 @@ const wsPath = (id: string, rest = '') => v1(`/workspaces/${encodeURIComponent(i
 export const getWorkspaceRenewal = (id: string, signal?: AbortSignal) => request<WorkspaceRenewal>(wsPath(id), { signal })
 
 export const snoozeWorkspaceRenewal = (id: string) => request<WorkspaceRenewal>(wsPath(id, '/snooze'), { method: 'POST' })
+
+export const escalateWorkspaceRenewal = (id: string, notes: string) =>
+  request<WorkspaceRenewal>(wsPath(id, '/escalate'), { method: 'POST', body: { notes } })
 
 export const nominateOwner = (id: string, replaces: string, subject: string, reason: string) =>
   request<WorkspaceRenewal>(wsPath(id, '/owner'), { method: 'POST', body: { replaces, subject, reason } })

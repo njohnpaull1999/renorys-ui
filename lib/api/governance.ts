@@ -452,7 +452,8 @@ export function getAccessReviewsPage(
 export const getAccessReviewHistory = (signal?: AbortSignal) =>
   request<AccessReviewRecord[]>(v1('/governance/access-reviews/history?limit=50'), { signal })
 
-/** Owners, reviewers or a governance admin sign off a workspace's access. Audited. */
+/** Records an access review. Since 26 Dec 2026 only "Escalated" is accepted here: a workspace is certified
+ *  only through its renewal (`completeWorkspaceRenewal`). Kept for the API's escalation route. */
 export const completeAccessReview = (
   workspaceId: string,
   outcome: string,

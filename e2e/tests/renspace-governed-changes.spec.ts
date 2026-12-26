@@ -155,48 +155,17 @@ for (const theme of ['modern', 'classic'] as const) {
       await page.screenshot({ path: `${SHOTS}/${theme}-guest-access.png`, fullPage: true })
     })
 
-    test('an access review needs a decision on every kind of access, and names what it cannot review', async ({ page }) => {
+    test('an access review opens the full renewal: no standalone sign-off', async ({ page }) => {
+      // One Workspace Renewal & Recertification process (26 Dec 2026): the per-category sign-off dialog is
+      // gone; Review & Renew opens the renewal, whose owner, membership and classification checks apply.
       await openAs(page, ELEANOR, theme, 'access-reviews')
       const row = page.getByTestId('access-review-row').filter({ hasText: 'FA-ProjectCedar-CONF' }).first()
-      await row.getByRole('button', { name: 'Sign off' }).click()
-      const dialog = page.getByRole('dialog')
-      const scope = dialog.getByTestId('review-scope')
-      for (const label of [
-        'Direct workspace membership', 'Microsoft 365 group membership', 'Entra security group membership',
-        'Nested group membership', 'Unique SharePoint permissions', 'Guest access', 'Business ownership assignments',
-        'Technical ownership exceptions',
-      ]) {
-        await expect(scope.getByTestId('review-category').filter({ hasText: label })).toBeVisible()
-      }
-      // Not enforced here: said plainly, not shown as a control that passed.
-      await expect(scope.getByTestId('review-category').filter({ hasText: 'Technical ownership exceptions' })).toContainText('Not applicable')
-      // Nothing decided yet: it can't be signed off.
-      const signOff = dialog.getByRole('button', { name: 'Sign off' })
-      await expect(signOff).toBeDisabled()
-
-      // What couldn't be read is an exception with what to do: acknowledged, never confirmed.
-      const exceptions = scope.locator('[data-testid="review-category"][data-exception="true"]')
-      const n = await exceptions.count()
-      for (let i = 0; i < n; i++) {
-        await expect(exceptions.nth(i)).toContainText('What to do:')
-        await expect(exceptions.nth(i).getByText('Confirmed correct', { exact: true })).toHaveCount(0)
-        await exceptions.nth(i).getByText('Acknowledge exception', { exact: true }).click()
-      }
-      const plain = scope.locator('[data-testid="review-category"][data-exception="false"]').filter({ has: page.getByText('Confirmed correct', { exact: true }) })
-      const m = await plain.count()
-      expect(m).toBeGreaterThan(0)
-      for (let i = 0; i < m - 1; i++) await plain.nth(i).getByText('Confirmed correct', { exact: true }).click()
-      await expect(signOff).toBeDisabled() // one still undecided
-      // "Changes required" on a category can't be signed off as fine.
-      await plain.nth(m - 1).getByText('Changes required', { exact: true }).click()
-      await plain.nth(m - 1).getByRole('textbox').fill('Remove the two people who left the deal team.')
-      await expect(dialog.getByTestId('review-needs-changes')).toBeVisible()
-      await expect(signOff).toBeDisabled()
-      await plain.nth(m - 1).getByText('Confirmed correct', { exact: true }).click()
-      await expect(signOff).toBeEnabled()
-      await page.screenshot({ path: `${SHOTS}/${theme}-access-review-decisions.png` })
-      // Nothing is recorded by this test.
-      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      await expect(row.getByRole('button', { name: 'Sign off' })).toHaveCount(0)
+      await row.getByTestId('review-renew').click()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(page.getByTestId('workspace-renewal')).toBeVisible()
+      await expect(page.getByTestId('renewal-classification')).toBeVisible()
+      await page.screenshot({ path: `${SHOTS}/${theme}-access-review-renew.png` })
     })
 
     test('the administrator previews an ownership reconciliation; owners are not offered the page', async ({ page }) => {

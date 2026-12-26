@@ -36,7 +36,7 @@ _Last updated 26 December 2026 (Information Barrier Phase 1 added)._
 | # | Feature | Do (signed in) | Expect | Status |
 |---|---|---|---|---|
 | L1 | Real lock via Demo Controls | Settings → Certification Demo Controls: pick a UAT-created workspace, choose *Overdue* with "Lock in SharePoint (NoAccess)", run and confirm | The site is locked in SharePoint (NoAccess), the lock email is received, and the live state reads Locked | Not run |
-| L2 | Unlock on certification | Sign off the workspace's certification (Certifications) | The site is unlocked in SharePoint | Not run |
+| L2 | Unlock on renewal | Complete the workspace's renewal (Certifications → Review & Renew, during a temporary unlock) | The renewal lock is released; the site is unlocked in SharePoint | Not run |
 | L3 | Service Administrator unlock | Workspace oversight → Unlock with a ticket reference and justification | A temporary unlock (3 days); audited; email received | Not run |
 | L4 | Business Owner refused unlock | As a Business Owner, try to unlock | Refused, and the Service Desk instructions are shown | Not run |
 | L5 | Temporary unlock re-lock | After L3, let the unlock expire (or set a short period) | Locked again by the lifecycle job; re-lock email received | Not run |
@@ -79,6 +79,20 @@ FA-RBN-Compatible. All three configurations are saved in UAT (26 Dec, actor `uat
 | CR1 | Creation restriction | Settings → Workspace creation restrictions shows RENORYS-TEST-IB-GA-Bankers → External Collaboration. As ib.ga.banker (and ib.ga.banker.nested), open Create workspace; as ib.fa, check EXT is still offered | External Collaboration isn't offered; a request raised anyway is refused | Not run |
 | IA1 | Initial approval | Settings → Initial governance approval shows division WM → RENORYS-TEST-IA-WM-Approvers. As ib.wm, request a WM workspace; ib.wm.approver approves first, then the owners. Also check a non-member can't decide the first stage, and a GA workspace has no initial stage | The first stage is "Initial governance approval (…)", decided by a group member (not the requester or a nominee); then Primary, then Secondary | Not run |
 | IA2 | EXT initial approval | Add a rule for template External Collaboration and request an EXT workspace | The initial approval comes before the owners | Not run |
+
+## Workspace Renewal & Recertification (26 Dec, branch `feature/information-barriers`, Part 10)
+
+Run each in both Modern and Classic.
+
+| # | Feature | Do (signed in) | Expect | Status |
+|---|---|---|---|---|
+| RR1 | Certifications is oversight | As a Business Owner, open Certifications → Review & Renew on an owned workspace | The renewal page opens; no sign-off dialog anywhere | Not run |
+| RR2 | Access Reviews | My Tasks → Access Reviews | No Sign off button; Review & Renew opens the renewal | Not run |
+| RR3 | Loophole closed | Complete nothing; check Certifications and the workspace's due date | Nothing is certified outside the renewal; the date moves only when the renewal is completed | Not run |
+| RR4 | Outstanding issues | Renew a workspace with an invalid owner or person (test account), or with a scan block | Completion is refused; the renewal stays outstanding; due date unchanged; not "Certified" | Not run |
+| RR5 | Escalate | On the renewal page, Escalate with a reason | Escalation notice shown; Complete renewal gone for the owner; Certifications shows Remediation outstanding; date unchanged | Not run |
+| RR6 | Administrator completes | As a governance administrator, Certifications → Review & Renew on the escalated workspace → confirm classification → Complete renewal | Completed with the same checks; next date set; the escalation notice clears | Not run |
+| RR7 | Emails | Settings → Email templates; then wait for a lifecycle pass on a due workspace | No Certification due / overdue templates; the renewal templates keep their customised content and branding; owners receive only renewal notices | Not run |
 
 ## Earlier 24 December items still pending
 
