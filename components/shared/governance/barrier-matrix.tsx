@@ -63,7 +63,8 @@ export function BarrierMatrixView({ config }: { config: Pick<InformationBarriers
   if (rows.length === 1) return null // only "Other users": no segment saved yet
   return (
     <div className="flex flex-col gap-2" data-testid="barrier-matrix">
-      <h3 className="text-xs font-semibold text-foreground">Barrier matrix (saved configuration)</h3>
+      <h3 className="text-sm font-semibold text-foreground">Effective Information Barrier Matrix</h3>
+      <p className="text-xs text-muted-foreground">Read-only, from the saved configuration.</p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[32rem] border-collapse text-sm">
           <caption className="sr-only">Information barrier matrix: user groups against workspace divisions</caption>

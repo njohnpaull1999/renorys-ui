@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, Plus, Trash2 } from 'lucide-react'
 
 import { isApiConfigured } from '@/lib/api/client'
 import {
@@ -33,6 +33,7 @@ import {
 import type { DirectoryPrincipal } from '@/lib/api/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PrincipalPicker } from '@/components/workspace/principal-picker'
 import { errorText } from '@/components/shared/governance/kit-page'
@@ -115,6 +116,49 @@ function SaveBar({ changed, minReason, busy, onSave, label, error, message }: {
 
 /* ------------------------------------------------------------------ information barriers */
 
+const segmentGrid = 'grid grid-cols-[minmax(9rem,1fr)_minmax(14rem,1.4fr)_minmax(16rem,1.6fr)_2.5rem] items-center gap-3'
+const ruleGrid = 'grid grid-cols-[minmax(10rem,1fr)_1.5rem_minmax(10rem,1fr)_2.5rem] items-center gap-3'
+
+/** Divisions for one segment: the chosen ones as blue badges, chosen from a multi-select dropdown. */
+function DivisionSelect({ all, value, onChange, label }: {
+  all: { code: string; name: string }[]; value: string[]; onChange: (v: string[]) => void; label: string
+}) {
+  const chosen = all.filter((d) => value.includes(d.code))
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {chosen.map((d) => (
+        <span
+          key={d.code}
+          data-testid="division-badge"
+          title={d.name}
+          className="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+        >
+          {d.name === d.code ? d.code : `${d.code} · ${d.name}`}
+        </span>
+      ))}
+      {chosen.length === 0 && <span className="text-xs text-muted-foreground">No division</span>}
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs" aria-label={label} />}>
+          {chosen.length ? 'Change' : 'Choose'} <ChevronDown className="size-3.5" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="max-h-72 w-64 overflow-y-auto">
+          {all.map((d) => (
+            <DropdownMenuCheckboxItem
+              key={d.code}
+              checked={value.includes(d.code)}
+              onCheckedChange={(on) =>
+                onChange(on ? all.filter((x) => x.code === d.code || value.includes(x.code)).map((x) => x.code) : value.filter((c) => c !== d.code))
+              }
+            >
+              {d.name} ({d.code})
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  )
+}
+
 let seq = 0
 const newId = () => `segment-${Date.now().toString(36)}-${seq++}`
 
@@ -172,53 +216,64 @@ function InformationBarriersPanel() {
         'changes made directly in Microsoft 365.'
       }
     >
-      <BarrierMatrixView config={saved} />
-      <div className="flex flex-col gap-2">
-        <h3 className="text-xs font-semibold text-foreground">Segments</h3>
-        {segments.length === 0 && <p className="text-xs text-muted-foreground">No segments. No information barrier applies.</p>}
-        {segments.map((s, i) => (
-          <div key={s.id ?? i} className="flex flex-wrap items-start gap-3 rounded-md border border-border/60 p-2" data-testid="barrier-segment">
-            <Input
-              className="h-8 w-40 text-xs"
-              value={s.name}
-              onChange={(e) => patch(i, { name: e.target.value })}
-              placeholder="Segment name"
-              aria-label="Segment name"
-            />
-            <GroupChoice
-              id={s.groupId}
-              name={s.groupName}
-              label={`Entra group for ${s.name || 'the segment'}`}
-              onChange={(g) => patch(i, { groupId: g.id, groupName: g.displayName })}
-            />
-            <ToggleGroup
-              multiple
-              variant="outline"
-              size="sm"
-              value={s.divisions}
-              onValueChange={(v: string[]) => patch(i, { divisions: v })}
-              aria-label={`Divisions of ${s.name || 'the segment'}`}
-              className="flex-wrap"
-            >
-              {saved.divisions.map((d) => (
-                <ToggleGroupItem key={d.code} value={d.code} aria-label={d.name} title={d.name}>
-                  {d.code}
-                </ToggleGroupItem>
+      <div className="flex flex-col gap-2" data-testid="barrier-segments">
+        <h3 className="text-sm font-semibold text-foreground">Information Barrier Segments</h3>
+        {segments.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No segments. No information barrier applies.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <div className="min-w-[44rem]" role="table" aria-label="Information barrier segments">
+              <div role="row" className={`${segmentGrid} border-b border-border/70 pb-1.5 text-xs font-semibold text-muted-foreground`}>
+                <span role="columnheader">Segment Name</span>
+                <span role="columnheader">Entra Security Group</span>
+                <span role="columnheader">Associated Divisions</span>
+                <span role="columnheader" className="sr-only">Remove</span>
+              </div>
+              {segments.map((s, i) => (
+                <div key={s.id ?? i} role="row" className={`${segmentGrid} border-b border-border/50 py-2 last:border-0`} data-testid="barrier-segment">
+                  <span role="cell">
+                    <Input
+                      className="h-8 w-full text-xs"
+                      value={s.name}
+                      onChange={(e) => patch(i, { name: e.target.value })}
+                      placeholder="Segment name"
+                      aria-label="Segment name"
+                    />
+                  </span>
+                  <span role="cell">
+                    <GroupChoice
+                      id={s.groupId}
+                      name={s.groupName}
+                      label={`Entra group for ${s.name || 'the segment'}`}
+                      onChange={(g) => patch(i, { groupId: g.id, groupName: g.displayName })}
+                    />
+                  </span>
+                  <span role="cell">
+                    <DivisionSelect
+                      all={saved.divisions}
+                      value={s.divisions}
+                      onChange={(v) => patch(i, { divisions: v })}
+                      label={`Divisions of ${s.name || 'the segment'}`}
+                    />
+                  </span>
+                  <span role="cell" className="flex justify-end">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Remove segment ${s.name}`}
+                      onClick={() => {
+                        setSegments((all) => all.filter((_, j) => j !== i))
+                        setBarriers((all) => all.filter((b) => b.a !== s.id && b.b !== s.id))
+                      }}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </span>
+                </div>
               ))}
-            </ToggleGroup>
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={`Remove segment ${s.name}`}
-              onClick={() => {
-                setSegments((all) => all.filter((_, j) => j !== i))
-                setBarriers((all) => all.filter((b) => b.a !== s.id && b.b !== s.id))
-              }}
-            >
-              <Trash2 className="size-4" />
-            </Button>
+            </div>
           </div>
-        ))}
+        )}
         <Button
           size="sm"
           variant="outline"
@@ -228,37 +283,58 @@ function InformationBarriersPanel() {
           <Plus className="size-4" /> Add segment
         </Button>
       </div>
-      <div className="flex flex-col gap-2">
-        <h3 className="text-xs font-semibold text-foreground">Barriers (both ways)</h3>
-        {barriers.length === 0 && <p className="text-xs text-muted-foreground">No barriers.</p>}
-        {barriers.map((b, i) => (
-          <div key={i} className="flex flex-wrap items-center gap-2 text-xs" data-testid="barrier-pair">
-            {(['a', 'b'] as const).map((side, k) => (
-              <span key={side} className="flex items-center gap-2">
-                {k === 1 && <span aria-hidden>↔</span>}
-                <select
-                  className={select}
-                  value={b[side]}
-                  aria-label={k === 0 ? 'First segment' : 'Second segment'}
-                  onChange={(e) => setBarriers((all) => all.map((x, j) => (j === i ? { ...x, [side]: e.target.value } : x)))}
-                >
-                  <option value="">Choose a segment</option>
-                  {segments.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name || '(unnamed)'}</option>
-                  ))}
-                </select>
-              </span>
-            ))}
-            <Button size="sm" variant="ghost" aria-label="Remove barrier" onClick={() => setBarriers((all) => all.filter((_, j) => j !== i))}>
-              <Trash2 className="size-4" />
-            </Button>
+      <div className="flex flex-col gap-2" data-testid="barrier-rules">
+        <h3 className="text-sm font-semibold text-foreground">Information Barrier Rules</h3>
+        <p className="text-xs text-muted-foreground">
+          Each rule restricts access in both directions. Segments with no rule between them are compatible.
+        </p>
+        {barriers.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No rules.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <div className="min-w-[30rem]" role="table" aria-label="Information barrier rules">
+              <div role="row" className={`${ruleGrid} border-b border-border/70 pb-1.5 text-xs font-semibold text-muted-foreground`}>
+                <span role="columnheader">Segment</span>
+                <span role="columnheader" className="sr-only">Restricted both ways</span>
+                <span role="columnheader">Segment</span>
+                <span role="columnheader" className="sr-only">Remove</span>
+              </div>
+              {barriers.map((b, i) => (
+                <div key={i} role="row" className={`${ruleGrid} border-b border-border/50 py-2 text-xs last:border-0`} data-testid="barrier-pair">
+                  {(['a', 'b'] as const).map((side, k) => [
+                    k === 1 && (
+                      <span key="arrow" role="cell" className="text-center text-muted-foreground" title="Restricted in both directions">↔</span>
+                    ),
+                    <span key={side} role="cell">
+                      <select
+                        className={`${select} w-full`}
+                        value={b[side]}
+                        aria-label={k === 0 ? 'First segment' : 'Second segment'}
+                        onChange={(e) => setBarriers((all) => all.map((x, j) => (j === i ? { ...x, [side]: e.target.value } : x)))}
+                      >
+                        <option value="">Choose a segment</option>
+                        {segments.map((s) => (
+                          <option key={s.id} value={s.id}>{s.name || '(unnamed)'}</option>
+                        ))}
+                      </select>
+                    </span>,
+                  ])}
+                  <span role="cell" className="flex justify-end">
+                    <Button size="sm" variant="ghost" aria-label="Remove barrier" onClick={() => setBarriers((all) => all.filter((_, j) => j !== i))}>
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
-        ))}
+        )}
         <Button size="sm" variant="outline" className="self-start" disabled={segments.length < 2} onClick={() => setBarriers((all) => [...all, { a: '', b: '' }])}>
           <Plus className="size-4" /> Add barrier
         </Button>
       </div>
       <SaveBar changed={changed} minReason={saved.minReason} busy={busy} onSave={save} label="information barriers" error={error} message={message} />
+      <BarrierMatrixView config={saved} />
     </Shell>
   )
 }

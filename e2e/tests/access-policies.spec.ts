@@ -52,7 +52,16 @@ test.describe('access policies', () => {
         await page.getByRole('option', { name: new RegExp(group) }).first().click()
         await expect(seg).toContainText(group)
       }
-      await ib.getByTestId('barrier-segment').last().getByRole('button', { name: 'Global Advisory' }).click()
+      // Divisions: a multi-select dropdown; the chosen ones show as blue badges.
+      const gaLegal = ib.getByTestId('barrier-segment').last()
+      await gaLegal.getByRole('button', { name: 'Divisions of GA Legal' }).click()
+      await page.getByRole('menuitemcheckbox', { name: 'Global Advisory (GA)' }).click()
+      await page.keyboard.press('Escape')
+      await expect(gaLegal.getByTestId('division-badge')).toHaveText(['GA · Global Advisory'])
+      await expect(gaLegal.getByTestId('division-badge')).toHaveClass(/bg-blue-100/)
+      await expect(ib.getByTestId('barrier-segment').first().getByTestId('division-badge')).toHaveCount(0)
+      await expect(ib.getByRole('table', { name: 'Information barrier segments' }).getByRole('columnheader'))
+        .toHaveText(['Segment Name', 'Entra Security Group', 'Associated Divisions', 'Remove'])
       await ib.getByRole('button', { name: 'Add barrier' }).click()
       await ib.getByLabel('First segment').selectOption({ label: 'Paris' })
       await ib.getByLabel('Second segment').selectOption({ label: 'GA Legal' })
@@ -69,6 +78,9 @@ test.describe('access policies', () => {
       const again = page.getByTestId('information-barriers')
       await expect(again.getByTestId('barrier-segment')).toHaveCount(2)
       await expect(again.getByTestId('barrier-pair')).toHaveCount(1)
+      // Sections in the agreed order: segments, rules, then the effective matrix.
+      await expect(again.locator('h3')).toHaveText(
+        ['Information Barrier Segments', 'Information Barrier Rules', 'Effective Information Barrier Matrix'])
     })
 
     test(`${theme}: the barrier matrix is drawn from the saved configuration`, async ({ page, request }) => {
