@@ -93,8 +93,10 @@ Run each in both Modern and Classic.
 | RR2 | Access Reviews | My Tasks → Access Reviews | No Sign off button; Review & Renew opens the renewal | Not run |
 | RR3 | Loophole closed | Complete nothing; check Certifications and the workspace's due date | Nothing is certified outside the renewal; the date moves only when the renewal is completed | Not run |
 | RR4 | Outstanding issues | Renew a workspace with an invalid owner or person (test account), or with a scan block | Completion is refused; the renewal stays outstanding; due date unchanged; not "Certified" | Not run |
-| RR5 | Escalate | On the renewal page, Escalate with a reason | Escalation notice shown; Complete renewal gone for the owner; Certifications shows Remediation outstanding; date unchanged | Not run |
-| RR6 | Administrator completes | As a governance administrator, Certifications → Review & Renew on the escalated workspace → confirm classification → Complete renewal | Completed with the same checks; next date set; the escalation notice clears | Not run |
+| RR5 | No manual escalation | As a Business Owner, open the renewal page | No Escalate button; Complete renewal is the only way to finish | Not run |
+| RR6 | Administrator oversight only | As a governance administrator, open Certifications and a workspace's renewal | Certifications shows Oversight (no Review & Renew); the renewal page is read only, with no Complete renewal | Not run |
+| RR8 | Overdue → lock → temporary unlock → renew | Demo Controls → Overdue with a real lock on a UAT workspace; as Service Administrator unlock it temporarily with a ticket and justification; as the Business Owner complete the renewal | Escalation email to the escalation contacts and the site locked. The temporary unlock restores normal access with permissions unchanged (audited). After the renewal the site stays unlocked | Not run |
+| RR9 | Temporary unlock expires | As RR8, but don't renew before the unlock period ends | Locked again automatically by the lifecycle job; re-lock email | Not run |
 | RR7 | Emails | Settings → Email templates; then wait for a lifecycle pass on a due workspace | No Certification due / overdue templates; the renewal templates keep their customised content and branding; owners receive only renewal notices | Not run |
 
 ## Earlier 24 December items still pending

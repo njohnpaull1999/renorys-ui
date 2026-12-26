@@ -452,19 +452,6 @@ export function getAccessReviewsPage(
 export const getAccessReviewHistory = (signal?: AbortSignal) =>
   request<AccessReviewRecord[]>(v1('/governance/access-reviews/history?limit=50'), { signal })
 
-/** Records an access review. Since 26 Dec 2026 only "Escalated" is accepted here: a workspace is certified
- *  only through its renewal (`completeWorkspaceRenewal`). Kept for the API's escalation route. */
-export const completeAccessReview = (
-  workspaceId: string,
-  outcome: string,
-  notes?: string,
-  decisions: Record<string, { decision: ReviewDecision; note?: string | null }> = {},
-) =>
-  request<AccessReviewRecord>(v1(`/governance/access-reviews/${encodeURIComponent(workspaceId)}`), {
-    method: 'POST',
-    body: { outcome, notes: notes || null, decisions },
-  })
-
 /** What a review of this workspace covers, with native ownership read now where the model is enforced. */
 export const getAccessReviewScope = (workspaceId: string, signal?: AbortSignal) =>
   request<{ workspaceId: string; workspaceName: string; categories: ReviewCategory[] }>(

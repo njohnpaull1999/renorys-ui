@@ -7,8 +7,8 @@
  *
  * Nothing is certified on this page (one process, 26 Dec 2026): Review & Renew
  * opens the full workspace renewal, whose Business Owner, membership and
- * classification checks can't be skipped. While a renewal is escalated it is
- * a governance administrator's to complete there.
+ * classification checks can't be skipped. Business Owners (and named
+ * reviewers) complete it; administrators have oversight only.
  */
 
 import { Fragment, useMemo, useState } from 'react'
@@ -219,7 +219,7 @@ export function CertificationsPage() {
         <Figure
           label="Remediation outstanding"
           value={data ? data.summary['Remediation outstanding'] : null}
-          tip="The renewal was escalated to a governance administrator (or, before 26 Dec 2026, changes were requested). It isn’t certified until the renewal is completed."
+          tip="A review recorded before 26 Dec 2026 asked for changes or was escalated. It isn’t certified until its Business Owners complete the renewal."
         />
         <Figure
           label="Awaiting first certification"

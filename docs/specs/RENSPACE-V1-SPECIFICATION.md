@@ -4475,15 +4475,33 @@ and the Service Desk instructions stay as they are.
 - My Tasks → Access Reviews: **Sign off** becomes **Review & Renew**, which opens the same page.
   Earlier reviews are still listed.
 
-#### 3. Escalation (retained)
-- On the renewal page, a Business Owner or reviewer can **Escalate** to a governance administrator,
-  with a reason of at least 10 characters. This is the existing "Escalated" review outcome. It
-  certifies nothing and moves no date. The lifecycle reminders, the escalation at the deadline and
-  the lock all carry on.
-- While a renewal is escalated, its owners see it read only, under an escalation notice. A
-  governance administrator completes it on the same page, with the same checks. An administrator
-  can't complete a renewal that hasn't been escalated to them.
-- The lifecycle escalation at the deadline (to the escalation contacts) is unchanged.
+#### 3. No manual escalation; overdue renewals, locking and temporary unlocking (clarified 26 December 2026)
+- **Removed (product owner, 26 Dec):** the manual Escalate action on the renewal page, its API route,
+  the "Escalated" review outcome, and a governance administrator's ability to complete a renewal on
+  the Business Owners' behalf.
+  - The manual escalation was never a product-owner requirement. It came from the first build of
+    the Access Reviews dialog (7 Oct 2026) and was moved onto the renewal page in error.
+  - The standalone `POST /governance/access-reviews/{id}` route is removed with it, as it had no
+    remaining use.
+  - Business Owners (and named reviewers) always complete the renewal and recertification.
+    Administrators have oversight only.
+  - Reviews recorded earlier as "Changes requested" or "Escalated" (none in UAT) still read as
+    *Remediation outstanding* until the Business Owners complete the renewal.
+- **Retained as configured by the lifecycle policy:**
+  - automatic escalation of an overdue renewal at the deadline (escalation contacts notified);
+  - reminders and notifications;
+  - locking where the classification's action is "lock".
+- **Temporary unlocking:**
+  - a Service Administrator may temporarily unlock a locked workspace against a Service Desk
+    ticket, with an audited justification;
+  - all existing permissions stay unchanged, and normal authorised access returns for the
+    configured temporary period;
+  - temporary access isn't restricted to Business Owners;
+  - Business Owners remain responsible for completing the renewal;
+  - completed in time, the workspace stays unlocked, provided no other lock reason exists;
+  - not completed within the period, it is locked again automatically.
+- **Unchanged:** the existing audited administrative overrides for Business Owner remediation
+  (Workspace oversight).
 
 #### 4. Emails
 - **Certification due** and **Certification overdue** are retired: the scheduled reminder that

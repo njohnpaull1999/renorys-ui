@@ -344,7 +344,7 @@ export function AccessReviewsPage({ navigate }: { navigate: Navigate }) {
                           {r.canReview
                             ? 'Open the full Workspace Renewal & Recertification: owners, who has access and classification.'
                             : r.oversight
-                              ? 'Oversight only: the Business Owners or reviewers renew it. A governance administrator completes a renewal only once it is escalated.'
+                              ? 'Oversight only: the Business Owners or reviewers renew it.'
                               : "Only this workspace's Business Owners or its reviewers can renew it."}
                         </TooltipContent>
                       </Tooltip>

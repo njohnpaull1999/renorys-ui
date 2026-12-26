@@ -14,8 +14,9 @@
  *
  * One Workspace Renewal & Recertification process (26 Dec 2026): this page is the only place a workspace
  * is certified; Certifications and My Tasks → Access Reviews open it (Review & Renew). Anything outstanding
- * stops completion, so the renewal stays outstanding and the due date isn't moved. A Business Owner who
- * can't resolve something escalates it here to a governance administrator, who then completes it here.
+ * stops completion, so the renewal stays outstanding and the due date isn't moved. Business Owners always
+ * complete it themselves (no manual escalation); an overdue renewal is escalated and locked automatically,
+ * and a Service Administrator may unlock it temporarily so they can renew.
  *
  * No steps, nothing saved half-way: leaving the page and coming back reads it again.
  */
@@ -25,7 +26,6 @@ import { AlarmClock, ShieldAlert, User, UserX, Users } from 'lucide-react'
 
 import {
   completeWorkspaceRenewal,
-  escalateWorkspaceRenewal,
   getWorkspaceRenewal,
   nominateOwner,
   snoozeWorkspaceRenewal,
@@ -39,7 +39,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { StatusIndicator } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
@@ -66,9 +65,6 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
   const [klass, setKlass] = useState<{ decision?: 'confirmed' | 'change'; to?: string; reason?: string }>({})
   const [busy, setBusy] = useState(false)
   const [finished, setFinished] = useState<string | null>(null)
-  // Escalation to a governance administrator: the reason, while it is being written.
-  const [escalating, setEscalating] = useState(false)
-  const [why, setWhy] = useState('')
 
   const load = useCallback(
     (signal?: AbortSignal) => {
@@ -159,7 +155,7 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
       error={!data ? error : null}
       testId="workspace-renewal-page"
       actions={
-        data?.canRenew && !data.resolvesEscalation ? (
+        data?.canRenew ? (
           <Button
             variant="outline"
             size="sm"
@@ -175,23 +171,7 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
       {!data && !error && <LoadingRows rows={5} />}
       {data && (
         <div className="flex flex-col gap-4" data-testid="workspace-renewal">
-          {data.escalation && (
-            <Alert data-testid="renewal-escalated">
-              <ShieldAlert />
-              <AlertTitle>Escalated to a governance administrator</AlertTitle>
-              <AlertDescription>
-                <span className="block">
-                  {shortUpn(data.escalation.by)}
-                  {data.escalation.at ? `, ${formatWhen(data.escalation.at)}` : ''}: {data.escalation.notes}
-                </span>
-                <span className="block">
-                  The renewal stays outstanding and the workspace isn’t certified until it is completed
-                  {data.resolvesEscalation ? '. Complete it below: the same checks apply.' : ' by a governance administrator.'}
-                </span>
-              </AlertDescription>
-            </Alert>
-          )}
-          {!data.canRenew && !data.escalation && (
+          {!data.canRenew && (
             <Alert>
               <ShieldAlert />
               <AlertTitle>Read only</AlertTitle>
@@ -339,9 +319,9 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
             </p>
           )}
 
-          {(data.canRenew || data.canEscalate) && (
+          {data.canRenew && (
             <footer className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4">
-              {data.canRenew && blockers.length > 0 && (
+              {blockers.length > 0 && (
                 <ul className="list-disc pl-5 text-xs text-muted-foreground" data-testid="renewal-blockers">
                   {blockers.map((b) => (
                     <li key={b}>{b}</li>
@@ -350,7 +330,6 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
               )}
               <ActionError message={error} />
               <div className="flex flex-wrap items-center gap-2">
-                {data.canRenew && (
                 <Button
                   disabled={busy || blockers.length > 0}
                   onClick={() =>
@@ -368,53 +347,10 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
                 >
                   Complete renewal
                 </Button>
-                )}
-                {data.canEscalate && !escalating && (
-                  <Button variant="outline" disabled={busy} onClick={() => setEscalating(true)} data-testid="workspace-escalate">
-                    Escalate
-                  </Button>
-                )}
-                {data.canRenew && (
-                  <span className="text-xs text-muted-foreground">
-                    {removed.size ? `${removed.size} to be removed.` : 'Nobody to be removed.'}
-                  </span>
-                )}
+                <span className="text-xs text-muted-foreground">
+                  {removed.size ? `${removed.size} to be removed.` : 'Nobody to be removed.'}
+                </span>
               </div>
-              {escalating && (
-                <div className="flex flex-col gap-2" data-testid="workspace-escalate-form">
-                  <p className="text-xs text-muted-foreground">
-                    Something you can’t resolve here? A governance administrator takes the renewal over. It stays outstanding,
-                    and the workspace isn’t certified, until they complete it.
-                  </p>
-                  <Textarea
-                    value={why}
-                    onChange={(e) => setWhy(e.target.value)}
-                    placeholder="Why it needs a governance administrator (at least 10 characters)"
-                    aria-label="Why the renewal is escalated"
-                    rows={3}
-                    maxLength={2000}
-                    data-testid="workspace-escalate-notes"
-                  />
-                  <div className="flex gap-2">
-                    <Button
-                      disabled={busy || why.trim().length < 10}
-                      onClick={() =>
-                        run(async () => {
-                          setData(await escalateWorkspaceRenewal(data.workspaceId, why.trim()))
-                          setEscalating(false)
-                          setWhy('')
-                        })
-                      }
-                      data-testid="workspace-escalate-submit"
-                    >
-                      Escalate to a governance administrator
-                    </Button>
-                    <Button variant="ghost" disabled={busy} onClick={() => setEscalating(false)}>
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              )}
             </footer>
           )}
         </div>
