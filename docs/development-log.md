@@ -279,6 +279,39 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-26 · One Workspace Renewal & Recertification process (Part 10)
+
+**What (b841f55):**
+- **Only the renewal certifies.** `governance_service.complete_review` refuses a clean outcome ("No changes needed", "Access removed") unless called by the renewal (`renewal=True`). `POST /governance/access-reviews/{id}` now accepts only "Escalated". This closes the standalone sign-off loophole (Certifications and My Tasks → Access Reviews), which skipped the owner, membership and classification checks.
+- **"Changes requested" retired** (`REVIEW_OUTCOMES`). It is refused with a message pointing to the renewal.
+  - Older records still read as *Remediation outstanding* (`REMEDIATION_OUTCOMES`).
+  - The rule "say what changed after Changes requested" is dropped: the full renewal makes its own checks, and the rule would have blocked a clean renewal with nothing removed.
+- **Escalation kept, on the renewal page.** New `workspace_renewal_service.escalate` and `POST /workspaces/{id}/renewal/escalate`:
+  - accountable people only, a reason of at least 10 characters, not twice;
+  - every mandatory category is recorded as changes-required with the reason;
+  - it certifies nothing and moves no date.
+  - A governance administrator completes an escalated renewal (`_resolves_escalation`), with the same checks. Owners see it read only. The overview has `canEscalate`, `resolvesEscalation` and `escalation`.
+- **Emails:** `remind_certifications` and its tenant-sync call are removed. The Certification due / overdue kinds are dropped from the template catalogue, and the "Certification" family with them.
+  - The enum values and the notification link mapping are kept, so earlier notifications still load.
+  - Renewal template labels now read "Workspace renewal & recertification …". Templates are keyed by kind, so the three UAT customisations (due, overdue, escalation) are untouched.
+- **Front end (both themes):**
+  - Certifications: the action is **Review & Renew** (`openWithTarget` → `workspace-renewal`), and the description and tips are reworded.
+  - Access Reviews: **Sign off** becomes **Review & Renew**. The sign-off dialog, `useReviewScope`, `ReviewScopeFields` and `WhoHasAccess` are removed, as they were used only by the dialog.
+  - Renewal page: an escalation notice, an **Escalate** form, and administrator completion; "Remind me later" is hidden for the administrator.
+- **Tests:**
+  - API: the governance test helper now signs off as the renewal does. New tests cover the closed loophole, the retired outcome (including a legacy record), retired emails, escalation followed by administrator completion, administrator refusal without escalation, and a blocked renewal keeping its date.
+  - e2e: new `renewal-recertification.spec.ts` (both themes); updated `workspace-governance` and `renspace-governed-changes`.
+
+**Why:** product owner approval of the 26 Dec review: one process, no separate Changes requested outcome, escalation kept, Certifications kept for oversight.
+
+**Rejected:**
+- A "Changes requested" button on the renewal page: the product owner declined it.
+- Letting owners clear an escalation themselves: escalation hands the decision to a governance administrator.
+- Deleting the stored customisations of the retired templates: kept, unused, so nothing is lost.
+- Renaming the "Certification Due" workspace status and other wording estate-wide: not needed for one process, and wider than asked.
+
+**Follow-ups:** signed-in UAT rows RR1–RR7. The 10-minute cache of barred-group membership is unchanged and awaits a decision (see Audit).
+
 ### 2026-12-26 · Workspace template access restriction, evaluated with the information barriers; one refusal naming every restriction
 
 **What (231e0ce):**
@@ -10425,6 +10458,37 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-26 · Workspace Renewal & Recertification consolidation (approved); 10-minute cache question
+
+**Prompt (paste):**
+- Approved: one renewal and recertification process; retire the Certification Due / Overdue templates; keep the customised renewal templates, content and branding.
+- Keep the Certifications page for oversight, with Review & Renew opening the full renewal. Remove the standalone sign-off loophole. Keep escalation.
+- No separate "Changes requested" outcome: issues are resolved within the renewal, which stays outstanding (date not reset, not certified) until then.
+- Lifecycle policies, intervals, classification changes, owner remediation, locking, temporary unlocking and the Service Desk stay unchanged.
+- Confirm whether the 10-minute security group membership cache concern has been addressed.
+- Update the spec, the log and the register. Test both themes. UAT only.
+
+**Actions:**
+- **Reviewed:** `governance_service` (`complete_review`, `certifications`, `remind_certifications`), `workspace_renewal_service`, `email_template_service`, `tenant_sync`, the Certifications, Access Reviews and renewal pages, and `information_barrier_service` caching.
+- **UAT read-only queries** (database URL from the Container App secret, never printed):
+  - `access-review` records: none, so no legacy "Changes requested" to migrate.
+  - `email-template` customisations: 24. None for the certification kinds. Workspace renewal due, overdue and escalation are customised and keyed by kind, so they are left as they are.
+- **Code:** b841f55 (back end, front end, tests, spec, register, review status).
+- **Tests:**
+  - API suite: 1896 passed, 38 skipped, after updating the template-catalogue test.
+  - `tsc` clean.
+  - e2e: local API restarted on the new code (scratchpad `start-api-at.sh`); the local `next start` I had started earlier was stopped and restarted on a fresh build with the CI settings.
+    - `renewal-recertification` (new), `workspace-governance` and `renspace-governed-changes`, both themes: 23 of 24 passed.
+    - The one failure was the Modern ownership-change approval test (Approvals page, not touched here). It passed on re-run in both themes.
+  - Screenshots of the escalated renewal (owner, Modern; administrator, Classic) checked (scratchpad `shots-rr`).
+- **UAT deploy:** `C=$(git rev-parse HEAD)` then `deploy-uat-image.sh "$C"`. Image b841f55; API `--0000092`, web `--0000086`, lifecycle job updated. Health 200, signed-out 401 (including the new escalate route), web 200, image confirmed.
+- **10-minute cache: not addressed. Reported; no change made, as security enforcement needs approval.**
+  - `information_barrier_service._members` keeps a barred group's transitive members for 600 s per API instance (`CACHE_SECONDS`).
+  - Used only when a **group** is added or nominated: someone newly added to a barred group (or to the GA Bankers access-restricted group) could pass inside a group for up to 10 minutes after a previous read.
+  - Person checks (direct additions, access requests, owner nominations, final provisioning) read Entra live with `checkMemberGroups`. Saving the barrier configuration clears the cache.
+- **Docs:** spec Part 10; register section RR1–RR7 and L2 reworded; the review document marked approved and implemented.
+- No Production change, no migration, no Graph permission, no tenant change.
 
 ### 2026-12-26 · EXT access restriction for GA Bankers (configurable), combined refusal message, conflict review
 
