@@ -279,6 +279,35 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-26 · Barrier and template access enforcement read Entra membership live (cache correction)
+
+**What:**
+- **No cache between decisions.** `information_barrier_service`: the 600 s `_cache` and `CACHE_SECONDS` are removed.
+  - `live_users` reads a group's transitive users from Entra (every page; `effective_users`, limit 50,000).
+  - `group_member_keys` builds the comparison keys from that read.
+  - Both are used for the restricted groups and for the group being added.
+- **One read per group per decision.** `Reads`, a dict created in `access_policy_service.violations` for each decision and passed to `ib.refusal` and `_template`. GA Bankers on an FA External Collaboration workspace is read once, not twice; the next decision reads again.
+- **Unverifiable refuses** (as before; now covered for both checks): a failed read, persistent throttling (the Graph client retries a 429 three times, honouring `Retry-After` up to 30 s), a partial restricted group, or a group being added over 50,000 users.
+- `ib.forget()` kept as a no-op for callers and tests.
+- **Tests:** new `test_barrier_live_membership.py` (8).
+  - Someone added to a barred group is caught at once inside another group, for both the barrier and the template restriction. These two tests fail on the previous code.
+  - Reads are shared within one decision and repeated across decisions; unverifiable membership refuses.
+  - Graph provider at 1,000, 5,000 and 10,000 members (2, 6 and 11 pages); a throttled page retried; persistent throttling refused; over the limit reported incomplete.
+
+**Why:** product owner approval, 26 Dec. The 10-minute cache let a member newly added to a barred group through inside another group.
+
+**Rejected:**
+- A shorter cache: still a window.
+- Checking each member of the group being added with `checkMemberGroups`: one call per member, 10,000 calls for a 10,000-member group.
+- Caching for display: no non-enforcement view reads barrier membership. The matrix comes from saved configuration.
+
+**Performance (scratchpad `bench_ib.py`, the real provider code with mocked Graph pages):**
+- Processing: 0.01 s, 0.07 s and 0.18 s at 1,000, 5,000 and 10,000 members.
+- Sequential pages dominate. At an assumed 0.4 s a page: 0.83 s, 2.56 s and 4.65 s.
+- Real large-group latency wasn't measured: the CloudAventa test groups have 2–3 members, and creating thousands of test accounts isn't approved.
+
+**Remaining limits (in spec Part 9):** Graph eventual consistency (seconds); dynamic groups evaluated in the background (minutes or more); on-premises sync every 30 minutes by default; access already given isn't re-checked when membership changes later (Phase 2 detection); direct Microsoft 365 changes aren't seen.
+
 ### 2026-12-26 · One Workspace Renewal & Recertification process (Part 10)
 
 **What (b841f55):**
@@ -10458,6 +10487,29 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-26 · Information barrier membership cache correction (approved); escalation behaviour explained
+
+**Prompt (paste):**
+- Approved: validate current Entra membership (nested included) immediately before granting, for both the restricted groups and the group being added. Don't rely on the 10-minute cache for enforcement; refuse when membership can't be verified; keep caching for non-enforcement where appropriate.
+- Assess performance at 1,000, 5,000 and 10,000 members, including paging and throttling. Document the remaining Entra propagation limits.
+- Explain why Business Owners can't complete a renewal after escalating it, and whether the administrator who completes it takes over the certification responsibility. **No workflow change asked for.**
+- Update the spec, log and register; deploy to UAT only.
+
+**Actions:**
+- **Reviewed:** every use of the barrier cache (`ib._members`: barrier group checks and the template access restriction), the Graph provider's `effective_users` paging (999 a page) and its retry loop (`_send`: 429/5xx retried three times, `Retry-After` up to 30 s, then an error that refuses).
+- **Code:** d2f7028 (two services, a new test file, spec Part 9, register).
+- **Tests:**
+  - New tests: 8 passed. The two regression tests fail when run against the previous service code (checked by temporarily restoring it, then putting the new code back).
+  - Full API suite: 1905 passed, 38 skipped. It took 16 minutes instead of about 4: the machine was busy with the local API, the web server and the benchmark, not slow tests (the new file runs in under a second).
+- **Benchmark:** scratchpad `bench_ib.py`; results in Decisions.
+  - A live Graph read of the CloudAventa GA Bankers test group with `az rest` (read-only) took about 2 s, but that is mostly Azure CLI start-up, so it isn't used as a page latency.
+- **UAT deploy:** `C=$(git rev-parse HEAD)` → `deploy-uat-image.sh "$C"`. Image d2f7028; API `--0000093`, web `--0000087`, lifecycle job updated. Health 200, signed-out 401, web 200, image confirmed.
+- **Escalation behaviour:** explained in the reply. Nothing changed.
+  - The owner is held back by `complete_review`'s rule that a clean sign-off after "Escalated" is the governance administrator's to give. That is approved correction R5, kept when escalation moved to the renewal page.
+  - The administrator who completes it is recorded as the reviewer of that certification. The workspace's Business Owners don't change and remain responsible for the next cycle.
+- **Docs:** spec Part 9 section 1 (live membership, performance, propagation limits); register IB12–IB14.
+- No Production change, no migration, no Graph permission, no tenant change.
 
 ### 2026-12-26 · Workspace Renewal & Recertification consolidation (approved); 10-minute cache question
 
