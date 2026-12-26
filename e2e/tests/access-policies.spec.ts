@@ -59,11 +59,45 @@ test.describe('access policies', () => {
       await ib.getByLabel('Reason for changing information barriers').fill(WHY)
       await ib.getByRole('button', { name: 'Save' }).click()
       await expect(ib.getByRole('status')).toContainText('Saved')
+      // The matrix follows the save: Paris (no division) is blocked from GA; everyone else is allowed.
+      const matrix = ib.getByTestId('barrier-matrix')
+      await expect(matrix.getByRole('columnheader')).toHaveText(['User group', 'GA workspace', 'Other divisions'])
+      await expect(matrix.getByRole('row', { name: /Paris/ }).locator('[data-cell]')).toHaveText(['Blocked', 'Allowed'])
+      await expect(matrix.getByRole('row', { name: /GA Legal/ }).locator('[data-cell]')).toHaveText(['Allowed', 'Allowed'])
 
       await page.reload()
       const again = page.getByTestId('information-barriers')
       await expect(again.getByTestId('barrier-segment')).toHaveCount(2)
       await expect(again.getByTestId('barrier-pair')).toHaveCount(1)
+    })
+
+    test(`${theme}: the barrier matrix is drawn from the saved configuration`, async ({ page, request }) => {
+      // GA Bankers ↔ FA and GA Bankers ↔ RBN; FA and RBN compatible (local demo groups stand in).
+      const put = await request.put(`${API}/api/v1/governance/information-barriers`, {
+        headers: as(GOV),
+        data: {
+          segments: [
+            { id: 'ga', name: 'GA Bankers', groupId: 'grp-deal-team', groupName: 'Deal Team', divisions: ['GA'] },
+            { id: 'fa', name: 'FA', groupId: 'grp-finance-analysts', groupName: 'Finance Analysts', divisions: ['FA'] },
+            { id: 'rbn', name: 'RBN', groupId: 'grp-legal-reviewers', groupName: 'Legal Reviewers', divisions: ['RBN'] },
+          ],
+          barriers: [{ a: 'ga', b: 'fa' }, { a: 'ga', b: 'rbn' }],
+          reason: WHY,
+        },
+      })
+      expect(put.status()).toBe(200)
+      await openAs(page, GOV, theme)
+      const matrix = page.getByTestId('barrier-matrix')
+      await expect(matrix.getByRole('columnheader')).toHaveText(
+        ['User group', 'GA workspace', 'FA workspace', 'RBN workspace', 'Other divisions'])
+      const cells = (row: RegExp) => matrix.getByRole('row', { name: row }).locator('[data-cell]')
+      await expect(cells(/GA Bankers/)).toHaveText(['Allowed', 'Blocked', 'Blocked', 'Allowed'])
+      await expect(cells(/^FA/)).toHaveText(['Blocked', 'Allowed', 'Allowed', 'Allowed'])
+      await expect(cells(/^RBN/)).toHaveText(['Blocked', 'Allowed', 'Allowed', 'Allowed'])
+      await expect(cells(/Other users/)).toHaveText(['Allowed', 'Allowed', 'Allowed', 'Allowed'])
+      await expect(matrix).toContainText('Allowed means subject to normal access and approval policies.')
+      await expect(matrix.locator('[data-cell="blocked"]').first()).toHaveClass(/bg-red-100/)
+      await expect(matrix.locator('[data-cell="allowed"]').first()).toHaveClass(/bg-emerald-100/)
     })
 
     test(`${theme}: someone who isn't a Service Administrator doesn't see the access policies`, async ({ page }) => {

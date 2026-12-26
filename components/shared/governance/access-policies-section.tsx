@@ -36,6 +36,7 @@ import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PrincipalPicker } from '@/components/workspace/principal-picker'
 import { errorText } from '@/components/shared/governance/kit-page'
+import { BarrierMatrixView } from '@/components/shared/governance/barrier-matrix'
 
 const select = 'h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground'
 
@@ -171,6 +172,7 @@ function InformationBarriersPanel() {
         'changes made directly in Microsoft 365.'
       }
     >
+      <BarrierMatrixView config={saved} />
       <div className="flex flex-col gap-2">
         <h3 className="text-xs font-semibold text-foreground">Segments</h3>
         {segments.length === 0 && <p className="text-xs text-muted-foreground">No segments. No information barrier applies.</p>}

@@ -18,6 +18,7 @@ export const divisions: Division[] = [
   { name: 'Finance', code: 'FIN' },
   { name: 'Human Resources', code: 'HR' },
   { name: 'Compliance', code: 'COMP' },
+  { name: 'RBN', code: 'RBN' },
   // …many more to follow, fed from the SharePoint list.
 ]
 
