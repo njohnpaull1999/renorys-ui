@@ -279,6 +279,47 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-26 · Information Barrier Phase 1: information barriers, workspace creation restrictions, initial governance approval (three independent configurations)
+
+**What (branch `feature/information-barriers`: 4ea580a, 824f9f9, 3bb021a, d7d1fce, a1f37bb):**
+- **Information barriers** (`information_barrier_service.py`).
+  - A *segment* is one Entra security group (dynamic groups included), optionally mapped to workspace divisions.
+  - A *barrier* is a two-way pair of segments.
+  - A person or group in one segment is refused on a workspace whose division belongs to a segment barred from it.
+  - Checked on:
+    - direct grants (`access_service.grant`, `group_service.add`);
+    - access requests (`submit` and re-validation at approval);
+    - Business Owner add, replace and transfer, and guest add (`workspace_change_service._validate`);
+    - the owners nominated at workspace creation (`workspace_service.submit`).
+  - A person is checked with transitive `checkMemberGroups`.
+  - A group is refused when it is a barred group itself, or when any of its transitive users is a member of a barred group. Barred-group membership is cached for 10 minutes; groups over 50,000 users are refused.
+  - Every refusal is audited.
+- **Workspace creation restrictions** (`creation_restriction_service.py`): rules map an Entra group to the workspace types its members may not create. `workspace_service.submit` refuses with 403 and an audit entry. `/me/creation-restrictions` lets the create flow leave those types out (both themes).
+- **Initial governance approval** (`initial_approval_service.py`):
+  - Rules match a division prefix, a workspace template or both, and name an Entra group that decides.
+  - Matching rules add `initial` stages *before* the existing Primary and Secondary Business Owner stages. Any member of the group may decide, except the requester and the nominated owners.
+  - The existing governance stage (by template) still comes last.
+- Settings → three Service Administrator panels (`access-policies-section.tsx`, both themes). Each save needs a reason of at least 10 characters and is audited. API: GET/PUT `/governance/information-barriers`, `/governance/creation-restrictions` and `/governance/initial-approvals`.
+- Nothing is configured by default, so existing behaviour is unchanged until a Service Administrator saves a rule.
+
+**Why:** the product owner agreed the three requirements on 26 Dec:
+- GA Bankers separated both ways from FA and RBN; FA and RBN compatible with each other;
+- GA Bankers may not create EXT;
+- an initial approval for WM (and optionally EXT) before the Business Owners;
+- all three configurable, not hard-coded, and independent of each other.
+
+**Design choices / rejected:**
+- **Storage.** Stored as `governance-config` records in the existing records store, so **no database migration** was needed. A new table was rejected because migrations need approval.
+- **Approval model.** The initial stage reuses the existing `ApprovalStage` (new key `initial`, resolve `group`, group id in `approver_id`), with **no new dataclass fields**. An older image can still load requests if UAT is rolled back. A separate approval pipeline was rejected because it would duplicate the sequential-approval logic.
+- **Segments.** A segment can have no division, because RBN is not a RENORYS division. A segment then still bars its members from the other segment's divisions. Hard-coded GA/RBN/FA rules were rejected, as the product owner asked.
+- **Fail closed.** When the directory can't be read, access is refused with "couldn't be checked" rather than allowed. For creation restrictions, an unreadable directory blocks creation with a clear message. For initial approvals, unreadable membership means "not a member".
+- **Purview Information Barriers.** Rejected: it is a tenant-wide policy change and needs Purview licensing. See the feasibility review.
+
+**Limits / follow-ups:**
+- Access granted outside RENORYS (directly in SharePoint, or by changing group membership later) is not detected; ongoing detection is Phase 2.
+- Technical identities and agents are not checked.
+- CloudAventa has no GA Bankers, RBN or FA security groups. Creating test groups is a directory change and needs approval. Until then, signed-in UAT validation (register rows IB1–IB6, CR1, IA1, IA2) is pending.
+
 ### 2026-12-26 · Baseline before Information Barrier Phase 1: branch pushed, UAT tag, Vercel builds off for development branches
 
 **What:**
@@ -10259,6 +10300,24 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-26 · Information Barrier Phase 1 (information barriers, creation restrictions, initial approval)
+
+**Prompt (two pastes):** configure information barriers with Entra groups (dynamic and nested included) mapped against divisions, and apply them to access requests, direct grants and Business Owner nominations. Service Administrators configure which groups may not create which workspace types (GA Bankers: no EXT). They also configure an initial governance approval by division prefix, template or both, decided by an AD group, before the Primary and Secondary approvals. GA Bankers are separated both ways from FA and RBN; FA and RBN are compatible. Everything is configurable and the three configurations are independent. Review existing functionality first; feature branch and UAT only; no Production change.
+- Reviewed: approval model (`domain/approval.py`), `workspace_service` submit/approvers, `access_service`, `group_service`, `access_request_service`, `workspace_change_service`, provider group reads, divisions, Settings sections, both create flows.
+- Read-only `az ad group list` on CloudAventa: no GA Bankers, RBN or FA security groups exist. No group was created.
+- Code: commits 4ea580a (barriers), 824f9f9 (creation restrictions), 3bb021a (initial approval), d7d1fce (Settings UI, create flow, e2e), a1f37bb (spec Part 9, register rows IB1–IB6, CR1, IA1, IA2, classic e2e fix). New tests: 21 API tests and 6 e2e tests.
+- Checks:
+  - API suite: 1880 passed, 38 skipped;
+  - `tsc` clean;
+  - `access-policies.spec.ts`: 6 passed.
+- Regression e2e:
+  - The first run gave 8 failures. Cause: my local web build lacked `NEXT_PUBLIC_POLARIS_DEV_USER`, which the CI e2e workflow sets. Rebuilt with the CI values, then the create-workspace, create-edit-answers and approval-rules specs passed: 24 passed in that run.
+  - Remaining failure: `auto-approval.spec.ts:40` (modern), an ambiguous "Save" locator clashing with the Service Desk lock settings Save (9445f19, already in the UAT baseline). Pre-existing; not changed.
+  - My classic non-administrator test waited for a Settings heading that Classic doesn't show. Fixed to wait for the page.
+- UAT deploy: `deploy/uat/deploy-uat-image.sh a1f37bb`. API `ca-renorys-uat-api--0000088`, web `ca-renorys-uat-web--0000082`, lifecycle job image `a1f37bb`. Smoke: health 200, signed-out governance read 401, web 200, `GUEST_DOMAIN_POLICY_DEFAULT` still `tenant`. All three configurations are empty in UAT.
+- Branch `feature/information-barriers` pushed (Vercel builds off for it; no workflow runs for feature branches).
+- No Production setting read or changed; no merge; no migration; no Graph permission; no Entra group created; no configuration saved in UAT.
 
 ### 2026-12-26 · Baseline before Information Barrier Phase 1 (spec, register, commit, tag, push, branch)
 
