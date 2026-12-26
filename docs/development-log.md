@@ -10488,6 +10488,24 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
 
+### 2026-12-26 · Manual renewal escalation questioned: origin explained, removal proposed (no change made)
+
+**Prompt:**
+- The product owner doesn't recall asking for a manual escalation that hands certification to a governance administrator, and doesn't need it.
+- The intended flow: not renewed → locked → the owner raises a service request → temporary unlock → the owner renews → fully unlocked.
+- Explain when the manual escalation was introduced and why. No new escalation workflows or email templates until clarified.
+
+**Actions (investigation only, no code change):**
+- `git log -S'"Escalated"'`: the outcome first appears in 83e01b5 (7 Oct 2026, the first build of the governance pages), as one of four sign-off outcomes in the Access Reviews dialog. It was a design choice in that build, not a specific request.
+- c47e939 (13 Dec, Part 6 addendum E, correction R5) restated it: administrators "sign off only escalated reviews, as today".
+- b841f55 (26 Dec) moved it to the renewal page. I read "Retain the existing escalation capability" as this manual outcome; the product owner meant the automatic escalation of an overdue renewal. That was my misreading.
+- Checked `workspace_lock_service`:
+  - a temporary unlock restores the site's normal access (SharePoint lock state Unlock) for a set number of days;
+  - completing the renewal keeps it unlocked; otherwise the scheduled pass locks it again;
+  - SharePoint locks are site-wide (NoAccess or ReadOnly) and never remove permissions.
+- UAT has no access-review records, so no escalated reviews exist to handle.
+- **Proposed, awaiting approval:** remove the manual escalation (the renewal page's Escalate, `POST …/renewal/escalate`, administrator completion, and the "Escalated" outcome). Keep the automatic deadline escalation and the lock, temporary unlock and renewal flow unchanged. Clarify what "access limited until review" means.
+
 ### 2026-12-26 · Information barrier membership cache correction (approved); escalation behaviour explained
 
 **Prompt (paste):**
