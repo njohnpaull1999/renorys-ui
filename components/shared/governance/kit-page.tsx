@@ -12,6 +12,7 @@ import { CircleAlert, Info, RefreshCw } from 'lucide-react'
 
 import { ApiError, isApiConfigured } from '@/lib/api/client'
 import { cn } from '@/lib/utils'
+import { PolicyError, isPolicyMessage } from '@/components/shared/governance/policy-message'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -185,6 +186,7 @@ export function RefreshButton({ onClick, loading }: { onClick: () => void; loadi
 /** An inline failure for an action (approve, sign off…), not a page load. */
 export function ActionError({ message }: { message: string | null }) {
   if (!message) return null
+  if (isPolicyMessage(message)) return <PolicyError text={message} />
   return (
     <p role="alert" className="flex gap-2 rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
       <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />

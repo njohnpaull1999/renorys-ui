@@ -48,6 +48,7 @@ import { PrincipalIcon, PrincipalPicker } from '@/components/classic/workspace/p
 import { OwnershipSummary } from '@/components/shared/renspace/ownership-summary'
 import { WorkspaceGuestAccess } from '@/components/shared/renspace/workspace-guest-access'
 import { displayText } from '@/lib/branding'
+import { PolicyError, isPolicyMessage } from '@/components/shared/governance/policy-message'
 
 const ROLE_HINT: Record<AccessRole, string> = {
   Owner: 'Business Owner: accountable for the workspace; manages access',
@@ -219,12 +220,15 @@ export function WorkspaceAccessPanel({
           Only the workspace’s owners can add or revoke access.
         </p>
       )}
-      {error && (
-        <Alert variant="destructive">
-          <ShieldAlert aria-hidden />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      {error &&
+        (isPolicyMessage(error) ? (
+          <PolicyError text={error} />
+        ) : (
+          <Alert variant="destructive">
+            <ShieldAlert aria-hidden />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ))}
 
       {access.canManage && (
         <AddAccess

@@ -677,7 +677,10 @@ export const setInformationBarriers = (segments: BarrierSegment[], barriers: { a
 export interface CreationRestriction {
   groupId: string
   groupName: string
+  /** Workspace types the group's members may not create. */
   workspaceTypes: string[]
+  /** Workspace types the group's members may not be given access to, whatever the division. */
+  accessTypes?: string[]
 }
 
 export interface CreationRestrictions {

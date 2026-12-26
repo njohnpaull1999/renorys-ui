@@ -141,7 +141,7 @@ test.describe('access policies', () => {
       data: { principalId: FRANCE, kind: 'group', role: 'Read' },
     })
     expect(refused.status()).toBe(409)
-    expect((await refused.json()).detail).toContain('Information barrier: IT-FranceUsers contains 2 members of Paris')
+    expect((await refused.json()).detail).toContain('• Information Barrier: IT-FranceUsers contains 2 members of Paris')
     const owner = await request.post(`${API}/api/v1/workspaces/ws-atlas/changes`, {
       headers: as(ELEANOR),
       data: { kind: 'owner-add', subject: 'amara.okafor@cloudaventa.onmicrosoft.com', justification: 'Joining the engagement next month.' },
@@ -149,6 +149,86 @@ test.describe('access policies', () => {
     expect(owner.status()).toBe(409)
     expect((await owner.json()).detail).toContain('Business Owner responsibility')
   })
+
+  test('both restrictions are named when both apply (FA External Collaboration workspace)', async ({ request }) => {
+    // Paris is barred from FA, and may not access External Collaboration workspaces whatever the division.
+    await request.put(`${API}/api/v1/governance/information-barriers`, {
+      headers: as(GOV),
+      data: {
+        segments: [
+          { id: 'paris', name: 'Paris', groupId: PARIS, groupName: 'IT-Paris-Team', divisions: [] },
+          { id: 'fa', name: 'FA', groupId: 'grp-finance-analysts', groupName: 'Finance Analysts', divisions: ['FA'] },
+        ],
+        barriers: [{ a: 'paris', b: 'fa' }],
+        reason: WHY,
+      },
+    })
+    const r = await request.put(`${API}/api/v1/governance/creation-restrictions`, {
+      headers: as(GOV),
+      data: { rules: [{ groupId: PARIS, groupName: 'IT-Paris-Team', workspaceTypes: [], accessTypes: ['External Collaboration'] }], reason: WHY },
+    })
+    expect((await r.json()).rules[0].accessTypes).toEqual(['External Collaboration'])
+    const owner = await request.post(`${API}/api/v1/workspaces/ws-meridian/changes`, {   // FA, External Collaboration
+      headers: as(JAMES),
+      data: { kind: 'owner-add', subject: 'amara.okafor@cloudaventa.onmicrosoft.com', justification: 'Joining the engagement next month.' },
+    })
+    expect(owner.status()).toBe(409)
+    const detail: string = (await owner.json()).detail
+    expect(detail).toContain('Access blocked — Governance policy violation')
+    expect(detail).toContain('• Information Barrier:')
+    expect(detail).toContain('• Workspace template restriction: IT-Paris-Team members are restricted from accessing External Collaboration workspaces.')
+    expect(detail).toContain('Business Owner responsibility cannot be given.')
+  })
+
+  for (const theme of ['modern', 'classic'] as const) {
+    test(`${theme}: a refusal naming both restrictions is laid out in the workspace access panel`, async ({ page, request }) => {
+      await request.put(`${API}/api/v1/governance/information-barriers`, {
+        headers: as(GOV),
+        data: {
+          segments: [
+            { id: 'paris', name: 'Paris', groupId: PARIS, groupName: 'IT-Paris-Team', divisions: [] },
+            { id: 'ga', name: 'GA Legal', groupId: 'grp-legal-reviewers', groupName: 'Legal Reviewers', divisions: ['GA'] },
+          ],
+          barriers: [{ a: 'paris', b: 'ga' }],
+          reason: WHY,
+        },
+      })
+      await request.put(`${API}/api/v1/governance/creation-restrictions`, {
+        headers: as(GOV),
+        data: { rules: [{ groupId: PARIS, groupName: 'IT-Paris-Team', workspaceTypes: [], accessTypes: ['GADD Deal Site'] }], reason: WHY },
+      })
+      await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
+      await page.route('**/api/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), ...as(ELEANOR) } }))
+      await page.goto('/?view=manage-workspace')
+      await page.getByRole('button', { name: /GA-ProjectAtlas-CONF/ }).first().click()
+      const add = page.getByTestId('add-internal-access')
+      await add.getByRole('combobox', { name: 'Person or group to add' }).fill('France')
+      await page.getByRole('option', { name: /IT-FranceUsers/ }).click()
+      await add.getByRole('button', { name: 'Read', exact: true }).click()
+      await add.getByRole('button', { name: 'Add', exact: true }).click()
+      const box = page.getByTestId('policy-violation')
+      await expect(box).toContainText('Access blocked — Governance policy violation')
+      await expect(box).toContainText('Group: IT-FranceUsers')
+      await expect(box).toContainText('Workspace: GA-ProjectAtlas-CONF')
+      await expect(box.getByTestId('policy-violation-item')).toHaveCount(2)
+      await expect(box.getByTestId('policy-violation-item').first()).toContainText('Information Barrier:')
+      await expect(box.getByTestId('policy-violation-item').last()).toContainText('Workspace template restriction:')
+      await expect(box).toContainText('Access cannot be granted.')
+    })
+
+    test(`${theme}: creation and access restrictions are shown side by side in Settings`, async ({ page, request }) => {
+      await request.put(`${API}/api/v1/governance/creation-restrictions`, {
+        headers: as(GOV),
+        data: { rules: [{ groupId: PARIS, groupName: 'IT-Paris-Team', workspaceTypes: ['External Collaboration'], accessTypes: ['External Collaboration'] }], reason: WHY },
+      })
+      await openAs(page, GOV, theme)
+      const panel = page.getByTestId('creation-restrictions')
+      await expect(panel.getByRole('heading', { name: 'Workspace creation and access restrictions' })).toBeVisible()
+      await expect(panel.getByRole('columnheader')).toHaveText(['Entra Security Group', 'Can’t create', 'Can’t access', 'Remove'])
+      await expect(panel.getByTestId('create-type-badge')).toHaveText(['External Collaboration'])
+      await expect(panel.getByTestId('access-type-badge')).toHaveText(['External Collaboration'])
+    })
+  }
 
   test('creation restrictions and initial approvals are saved and read back', async ({ request }) => {
     const r = await request.put(`${API}/api/v1/governance/creation-restrictions`, {

@@ -117,11 +117,13 @@ function SaveBar({ changed, minReason, busy, onSave, label, error, message }: {
 /* ------------------------------------------------------------------ information barriers */
 
 const segmentGrid = 'grid grid-cols-[minmax(9rem,1fr)_minmax(14rem,1.4fr)_minmax(16rem,1.6fr)_2.5rem] items-center gap-3'
+const restrictionGrid = 'grid grid-cols-[minmax(14rem,1.2fr)_minmax(14rem,1.4fr)_minmax(14rem,1.4fr)_2.5rem] items-center gap-3'
 const ruleGrid = 'grid grid-cols-[minmax(10rem,1fr)_1.5rem_minmax(10rem,1fr)_2.5rem] items-center gap-3'
 
 /** Divisions for one segment: the chosen ones as blue badges, chosen from a multi-select dropdown. */
-function DivisionSelect({ all, value, onChange, label }: {
+function DivisionSelect({ all, value, onChange, label, empty = 'No division', badgeTestId = 'division-badge' }: {
   all: { code: string; name: string }[]; value: string[]; onChange: (v: string[]) => void; label: string
+  empty?: string; badgeTestId?: string
 }) {
   const chosen = all.filter((d) => value.includes(d.code))
   return (
@@ -129,14 +131,14 @@ function DivisionSelect({ all, value, onChange, label }: {
       {chosen.map((d) => (
         <span
           key={d.code}
-          data-testid="division-badge"
+          data-testid={badgeTestId}
           title={d.name}
           className="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
         >
           {d.name === d.code ? d.code : `${d.code} · ${d.name}`}
         </span>
       ))}
-      {chosen.length === 0 && <span className="text-xs text-muted-foreground">No division</span>}
+      {chosen.length === 0 && <span className="text-xs text-muted-foreground">{empty}</span>}
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs" aria-label={label} />}>
           {chosen.length ? 'Change' : 'Choose'} <ChevronDown className="size-3.5" aria-hidden />
@@ -150,7 +152,7 @@ function DivisionSelect({ all, value, onChange, label }: {
                 onChange(on ? all.filter((x) => x.code === d.code || value.includes(x.code)).map((x) => x.code) : value.filter((c) => c !== d.code))
               }
             >
-              {d.name} ({d.code})
+              {d.name === d.code ? d.name : `${d.name} (${d.code})`}
             </DropdownMenuCheckboxItem>
           ))}
         </DropdownMenuContent>
@@ -361,6 +363,7 @@ function CreationRestrictionsPanel() {
 
   if (!saved?.canChange) return null
   const changed = JSON.stringify(rules) !== JSON.stringify(saved.rules)
+  const types = saved.workspaceTypes.map((t) => ({ code: t, name: t }))
   const patch = (i: number, p: Partial<CreationRestriction>) => setRules((all) => all.map((r, j) => (j === i ? { ...r, ...p } : r)))
 
   const save = async (reason: string) => {
@@ -383,36 +386,62 @@ function CreationRestrictionsPanel() {
 
   return (
     <Shell
-      title="Workspace creation restrictions"
+      title="Workspace creation and access restrictions"
       testId="creation-restrictions"
       description={
-        'Members of these Entra groups (nested and dynamic membership included) can’t create the chosen workspace types. The types are ' +
-        'left out of their create conversation, and a request is refused if raised anyway. Everyone else creates as before.'
+        'Members of these Entra groups (nested and dynamic membership included) can’t create the workspace types chosen under ' +
+        '“Can’t create”, and can’t be given access to, or Business Owner responsibility for, the types chosen under “Can’t access”, ' +
+        'whatever the division. Groups holding a restricted member are refused too. This is checked separately from the information ' +
+        'barriers; when both apply, the message names both. Everyone else follows the normal processes.'
       }
     >
-      {rules.length === 0 && <p className="text-xs text-muted-foreground">No restrictions.</p>}
-      {rules.map((r, i) => (
-        <div key={i} className="flex flex-wrap items-start gap-3 rounded-md border border-border/60 p-2" data-testid="creation-restriction">
-          <GroupChoice id={r.groupId} name={r.groupName} label="Entra group to restrict" onChange={(g) => patch(i, { groupId: g.id, groupName: g.displayName })} />
-          <ToggleGroup
-            multiple
-            variant="outline"
-            size="sm"
-            value={r.workspaceTypes}
-            onValueChange={(v: string[]) => patch(i, { workspaceTypes: v })}
-            aria-label={`Workspace types ${r.groupName || 'the group'} can't create`}
-            className="flex-wrap"
-          >
-            {saved.workspaceTypes.map((t) => (
-              <ToggleGroupItem key={t} value={t} aria-label={t}>{t}</ToggleGroupItem>
+      {rules.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No restrictions.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <div className="min-w-[44rem]" role="table" aria-label="Workspace creation and access restrictions">
+            <div role="row" className={`${restrictionGrid} border-b border-border/70 pb-1.5 text-xs font-semibold text-muted-foreground`}>
+              <span role="columnheader">Entra Security Group</span>
+              <span role="columnheader">Can’t create</span>
+              <span role="columnheader">Can’t access</span>
+              <span role="columnheader" className="sr-only">Remove</span>
+            </div>
+            {rules.map((r, i) => (
+              <div key={i} role="row" className={`${restrictionGrid} border-b border-border/50 py-2 last:border-0`} data-testid="creation-restriction">
+                <span role="cell">
+                  <GroupChoice id={r.groupId} name={r.groupName} label="Entra group to restrict" onChange={(g) => patch(i, { groupId: g.id, groupName: g.displayName })} />
+                </span>
+                <span role="cell">
+                  <DivisionSelect
+                    all={types}
+                    value={r.workspaceTypes}
+                    onChange={(v) => patch(i, { workspaceTypes: v })}
+                    label={`Workspace types ${r.groupName || 'the group'} can't create`}
+                    empty="None"
+                    badgeTestId="create-type-badge"
+                  />
+                </span>
+                <span role="cell">
+                  <DivisionSelect
+                    all={types}
+                    value={r.accessTypes ?? []}
+                    onChange={(v) => patch(i, { accessTypes: v })}
+                    label={`Workspace types ${r.groupName || 'the group'} can't access`}
+                    empty="None"
+                    badgeTestId="access-type-badge"
+                  />
+                </span>
+                <span role="cell" className="flex justify-end">
+                  <Button size="sm" variant="ghost" aria-label="Remove restriction" onClick={() => setRules((all) => all.filter((_, j) => j !== i))}>
+                    <Trash2 className="size-4" />
+                  </Button>
+                </span>
+              </div>
             ))}
-          </ToggleGroup>
-          <Button size="sm" variant="ghost" aria-label="Remove restriction" onClick={() => setRules((all) => all.filter((_, j) => j !== i))}>
-            <Trash2 className="size-4" />
-          </Button>
+          </div>
         </div>
-      ))}
-      <Button size="sm" variant="outline" className="self-start" onClick={() => setRules((all) => [...all, { groupId: '', groupName: '', workspaceTypes: [] }])}>
+      )}
+      <Button size="sm" variant="outline" className="self-start" onClick={() => setRules((all) => [...all, { groupId: '', groupName: '', workspaceTypes: [], accessTypes: [] }])}>
         <Plus className="size-4" /> Add restriction
       </Button>
       <SaveBar changed={changed} minReason={saved.minReason} busy={busy} onSave={save} label="creation restrictions" error={error} message={message} />

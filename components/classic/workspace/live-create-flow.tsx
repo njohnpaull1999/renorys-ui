@@ -66,7 +66,8 @@ import {
   changeNote,
   replayAnswers,
   type Answers,
-} from '@/lib/create-answers'
+} from '@/lib/create-answers'
+import { PolicyError, isPolicyMessage } from '@/components/shared/governance/policy-message'
 
 /**
  * The create-workspace conversation, driven by the governance service.
@@ -904,11 +905,14 @@ export function LiveCreateFlow({
 
           <div className="shrink-0 border-t border-border bg-card/60 px-4 py-4 md:px-6">
             <div className="mx-auto flex max-w-2xl flex-col gap-3">
-              {actionError && (
-                <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                  {actionError}
-                </p>
-              )}
+              {actionError &&
+                (isPolicyMessage(actionError) ? (
+                  <PolicyError text={actionError} />
+                ) : (
+                  <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                    {actionError}
+                  </p>
+                ))}
 
               {editingStep && (
                 <div className="flex flex-col gap-2" data-testid="edit-answer">
