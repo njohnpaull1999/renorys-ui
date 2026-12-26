@@ -279,6 +279,38 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-26 · Workspace template access restriction, evaluated with the information barriers; one refusal naming every restriction
+
+**What (231e0ce):**
+- **Access restriction** (`creation_restriction_service`). Each rule now has `accessTypes` (workspace types its group's members may not be given access to, whatever the division) beside `workspaceTypes` (creation).
+  - Configured by Service Administrators in Settings → "Workspace creation and access restrictions", with "Can't create" and "Can't access" multi-select columns.
+  - Older rules without `accessTypes` read as creation-only.
+- **New `access_policy_service`:**
+  - evaluates the information barriers (`ib.refusal`, unchanged) and the template access restriction **independently**;
+  - formats one message naming every restriction that applies (title, User/Group, Workspace, a list, an ending);
+  - audits the refusal under an action that names which restrictions applied;
+  - fails closed (`PolicyUnavailable`) when Entra can't be read.
+  - Groups are refused when they are a restricted group or hold a restricted member transitively. This reuses the barrier service's cached group read (`group_member_keys`).
+- **Call sites switched to the combined check:**
+  - `access_service.barrier_check`, used by direct grants and `group_service.add`;
+  - `access_request_service._barrier`, at submission and in `_revalidate` before provisioning;
+  - `workspace_change_service._validate`, when raised and again when applied;
+  - `workspace_service._barrier_problems`, at submission.
+- **New final check for workspace creation:** `_barrier_problems` also runs in `workspace_service._execute`, immediately before provisioning. A nominated owner who became restricted while the request waited fails the request: audited, owners told, nothing created. This closes the gap reported earlier today, for both restrictions.
+- **Front end:**
+  - `PolicyMessage`/`PolicyError` (`policy-message.tsx`) lay out the refusal like the product owner's mock-up;
+  - used by `ActionError` (Find & Request Access, Business Owner and guest changes, approvals), both workspace access panels and both create flows.
+
+**Why:** the product owner clarified that GA Bankers must be restricted from both creating and accessing External Collaboration workspaces, whatever the division. The two restrictions must be evaluated independently and both named when both apply. The access restriction must be configurable by Entra group, not hard-coded, and enforced on every access path, including final provisioning.
+
+**Design choices / rejected:**
+- **Extend the existing restriction rule** with `accessTypes`, rather than a separate "access restrictions" configuration. The product owner asked for it alongside the creation restrictions, and one rule per group avoids two lists drifting. A new record or table was rejected: no migration either way.
+- **A combined service** rather than adding a second check at each call site: one place decides, so every path reports both restrictions the same way. The barrier logic itself is untouched.
+- **A plain-text message the UI lays out**, rather than a structured error body. Existing clients and every current error display keep working, and the API contract (`detail` string) is unchanged.
+- **No automatic removal** of conflicting existing access, as instructed. A read-only review found none.
+
+**Limits:** access granted directly in SharePoint, or by later group-membership changes, is not detected. That remains Phase 2, as for the barriers.
+
 ### 2026-12-26 · Information barriers panel: clearer segment layout and section order (UI only)
 
 **What (1105a4a):** `access-policies-section.tsx` and `barrier-matrix.tsx`, shared by both themes.
@@ -10393,6 +10425,35 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-26 · EXT access restriction for GA Bankers (configurable), combined refusal message, conflict review
+
+**Prompt (paste and mock-up):**
+- GA Bankers are restricted from creating **and accessing** EXT workspaces, whatever the division.
+- Barriers and template restrictions are evaluated independently; the message names both when both apply.
+- The restriction is configurable by Entra group beside the creation restrictions.
+- Enforce it on direct additions, groups (nested), access requests, owner nominations and final provisioning.
+- Review conflicting existing access and report it without removing anything. Update the spec and register. UAT only.
+
+**Actions:**
+- **Reviewed:** `information_barrier_service.refusal`, `creation_restriction_service`, and every barrier call site (`access_service`, `group_service`, `access_request_service`, `workspace_change_service`, `workspace_service` submit and `_execute`).
+- **Code:** 231e0ce (back end, front end, tests).
+- **Tests:**
+  - API suite: 1893 passed, 38 skipped. New `test_access_policies.py` (9), plus an access-request template test; five assertions updated for the new message format.
+  - `tsc` clean.
+  - e2e, after rebuilding the web with the CI settings: `access-policies`, `create-workspace`, `find-access-guest` and `approval-rules`, 38 passed.
+  - Screenshots of the laid-out message in both themes checked against the mock-up (scratchpad).
+- **Deploy mistake:** my first deploy command named a non-existent commit (`43ebe5f`), for the second time today. The script stopped at `git rev-parse` before building. I redeployed with the id taken from `git rev-parse HEAD`.
+- **UAT deploy:** image 231e0ce; API `--0000091`, web `--0000085`. Health 200, signed-out 401, web 200.
+- **UAT configuration:** scratchpad `uat_cr_access.py`, using the service's validation and audit; database URL from the Container App secret, never printed. It proceeded only because the saved rule matched the agreed creation-only rule exactly.
+  - Saved RENORYS-TEST-IB-GA-Bankers: may not create and may not access External Collaboration.
+  - Verified the record and the `uat-configuration` audit entry.
+- **Existing-access review (read-only):**
+  - restricted users from Graph `transitiveMembers`: GA Bankers (ib.ga.banker, ib.ga.banker.nested), FA (ib.fa, ib.fa.rbn), RBN (ib.rbn, ib.fa.rbn);
+  - the 7 relevant workspaces (GA, FA and RBN divisions and every External Collaboration workspace, including RBN-SIVAMANBE-EXT): Business Owners, 37 scanned site grants, and live Microsoft 365 group members and owners;
+  - result: no conflicting access. Nothing removed.
+- **Docs:** spec Part 9 section 2 (creation and access restrictions, combined message); register rows CR2–CR8.
+- No Production change, no migration, no Graph permission, no tenant change.
 
 ### 2026-12-26 · Information barriers panel UI simplification
 

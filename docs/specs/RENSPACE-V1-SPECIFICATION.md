@@ -4344,6 +4344,8 @@ rules are retained.
     and GA, FA and RBN are not hard-coded. It uses the same rule as enforcement: a member of a
     segment is blocked on the divisions of every segment barred from it.
 - **People:** checked live with transitive membership, so nested and dynamic groups count.
+- **Evaluated with the workspace template access restrictions** (section 2): each is checked separately,
+  and a refusal names every one that applies.
 - **Groups:** a group's effective users, nested groups included, are compared with the barred
   groups' effective users. One barred member refuses the whole group. A group too large to read in
   full is refused.
@@ -4361,12 +4363,39 @@ rules are retained.
     needed for that, configured separately and with separate approval.
   - Ongoing detection of breaches made outside RENORYS is Phase 2.
 
-#### 2. Workspace creation restrictions (Settings → Workspace creation restrictions)
-- An Entra group and the workspace types its members may not create. Initial setting: GA Bankers →
-  External Collaboration.
-- Checked live when a request is submitted: refused with the reason and audited. If Microsoft
-  Entra can't be read, the restricted types are refused.
-- The create conversation leaves out the restricted types for that person.
+#### 2. Workspace creation and access restrictions (Settings → Workspace creation and access restrictions)
+- **Rules:** each rule names an Entra security group and two lists of workspace types:
+  - **Can't create:** types its members may not create;
+  - **Can't access:** types its members may not be given access to, or Business Owner responsibility
+    for, *whatever the division*.
+
+  Nothing is hard-coded. In the Settings panel, both lists are multi-select dropdowns shown as blue badges.
+- **UAT setting:** RENORYS-TEST-IB-GA-Bankers can't create and can't access External Collaboration.
+  The access part was added on 26 Dec, extending the earlier creation-only rule.
+- **Creation:** checked live when a request is submitted, refused with the reason and audited. The create
+  conversation leaves out the restricted types for that person.
+- **Access** (`access_policy_service`): evaluated *independently* of the information barriers (division)
+  and enforced on:
+  - direct user additions;
+  - security group assignments, where a group is refused if it is a restricted group or holds a
+    restricted member through nesting;
+  - access requests, when raised and again just before provisioning;
+  - Business Owner and guest changes, when raised and again when applied;
+  - workspace creation's nominated owners, at submission and again just before provisioning.
+- **Combined refusal:** when both restrictions apply, for example a GA Banker on an RBN or FA External
+  Collaboration workspace, one message names both:
+
+  > **Access blocked — Governance policy violation**
+  > User (or Group): … · Workspace: …
+  > The following restrictions apply:
+  > • Information Barrier: …
+  > • Workspace template restriction: … members are restricted from accessing External Collaboration workspaces.
+  > Access cannot be granted. (For owners: Business Owner responsibility cannot be given.)
+
+  Both themes lay it out as above. The audit action names the restrictions that applied.
+- **Failure handling:** if Microsoft Entra can't be read, the change is refused, never assumed allowed.
+- **Existing access** is not changed automatically. A review on 26 Dec found no conflicting access in UAT
+  (see the development log).
 
 #### 3. Initial governance approval (Settings → Initial governance approval)
 - **Rules:** a division prefix, a workspace template, or both, and the Entra group whose members
