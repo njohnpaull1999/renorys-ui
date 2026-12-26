@@ -1,0 +1,126 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+
+/**
+ * Access policies (26 Dec 2026): information barriers, workspace creation restrictions and initial
+ * governance approvals, configured by a Service Administrator in Settings (both themes), and the
+ * barrier refusing a nested group. Every configuration is put back to empty afterwards.
+ * Local demo groups: IT-UniquePermission-DemoGroup > IT-FranceUsers > IT-Paris-Team (Amara, James).
+ */
+
+const API = process.env.API_URL ?? 'http://localhost:8000'
+const GOV = 'gov.admin@cloudaventa.onmicrosoft.com'
+const TOM = 'tom.beckett@cloudaventa.onmicrosoft.com'
+const ELEANOR = 'eleanor.vance@cloudaventa.onmicrosoft.com' // owns GA-ProjectAtlas-CONF
+const JAMES = 'james.whitfield@cloudaventa.onmicrosoft.com' // in IT-Paris-Team
+const PARIS = '0d3e0000-0000-4000-8000-000000000003'
+const FRANCE = '0d3e0000-0000-4000-8000-000000000002'
+const WHY = 'End-to-end test of the access policies.'
+
+const as = (upn: string) => ({ 'x-polaris-user': upn })
+
+async function openAs(page: Page, upn: string, theme: 'modern' | 'classic') {
+  await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
+  await page.route('**/api/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), ...as(upn) } }))
+  await page.goto('/?view=settings')
+}
+
+async function clear(request: APIRequestContext) {
+  const headers = as(GOV)
+  await request.put(`${API}/api/v1/governance/information-barriers`, { headers, data: { segments: [], barriers: [], reason: WHY } })
+  await request.put(`${API}/api/v1/governance/creation-restrictions`, { headers, data: { rules: [], reason: WHY } })
+  await request.put(`${API}/api/v1/governance/initial-approvals`, { headers, data: { rules: [], reason: WHY } })
+}
+
+test.describe('access policies', () => {
+  test.skip(!!process.env.PRODUCTION, 'local demo identities only')
+  test.beforeEach(async ({ request }) => clear(request))
+  test.afterEach(async ({ request }) => clear(request))
+
+  for (const theme of ['modern', 'classic'] as const) {
+    test(`${theme}: a Service Administrator sets up an information barrier in Settings`, async ({ page }) => {
+      await openAs(page, GOV, theme)
+      const ib = page.getByTestId('information-barriers')
+      await expect(ib).toContainText('No segments')
+      await expect(page.getByTestId('creation-restrictions')).toBeVisible()
+      await expect(page.getByTestId('initial-approvals')).toBeVisible()
+
+      for (const [name, search, group] of [['Paris', 'Paris', 'IT-Paris-Team'], ['GA Legal', 'Legal', 'Legal Reviewers']]) {
+        await ib.getByRole('button', { name: 'Add segment' }).click()
+        const seg = ib.getByTestId('barrier-segment').last()
+        await seg.getByLabel('Segment name').fill(name)
+        await seg.getByRole('combobox').fill(search)
+        await page.getByRole('option', { name: new RegExp(group) }).first().click()
+        await expect(seg).toContainText(group)
+      }
+      await ib.getByTestId('barrier-segment').last().getByRole('button', { name: 'Global Advisory' }).click()
+      await ib.getByRole('button', { name: 'Add barrier' }).click()
+      await ib.getByLabel('First segment').selectOption({ label: 'Paris' })
+      await ib.getByLabel('Second segment').selectOption({ label: 'GA Legal' })
+      await ib.getByLabel('Reason for changing information barriers').fill(WHY)
+      await ib.getByRole('button', { name: 'Save' }).click()
+      await expect(ib.getByRole('status')).toContainText('Saved')
+
+      await page.reload()
+      const again = page.getByTestId('information-barriers')
+      await expect(again.getByTestId('barrier-segment')).toHaveCount(2)
+      await expect(again.getByTestId('barrier-pair')).toHaveCount(1)
+    })
+
+    test(`${theme}: someone who isn't a Service Administrator doesn't see the access policies`, async ({ page }) => {
+      await openAs(page, TOM, theme)
+      await expect(page.getByRole('heading', { name: 'Settings' }).first()).toBeVisible()
+      await expect(page.getByTestId('information-barriers')).toHaveCount(0)
+      await expect(page.getByTestId('creation-restrictions')).toHaveCount(0)
+      await expect(page.getByTestId('initial-approvals')).toHaveCount(0)
+    })
+  }
+
+  test('a group holding a barred member through nesting is refused on a GA workspace', async ({ request }) => {
+    const put = await request.put(`${API}/api/v1/governance/information-barriers`, {
+      headers: as(GOV),
+      data: {
+        segments: [
+          { id: 'paris', name: 'Paris', groupId: PARIS, groupName: 'IT-Paris-Team', divisions: [] },
+          { id: 'ga', name: 'GA Legal', groupId: 'grp-legal-reviewers', groupName: 'Legal Reviewers', divisions: ['GA'] },
+        ],
+        barriers: [{ a: 'paris', b: 'ga' }],
+        reason: WHY,
+      },
+    })
+    expect(put.status()).toBe(200)
+    const refused = await request.post(`${API}/api/v1/workspaces/ws-atlas/access`, {
+      headers: as(ELEANOR),
+      data: { principalId: FRANCE, kind: 'group', role: 'Read' },
+    })
+    expect(refused.status()).toBe(409)
+    expect((await refused.json()).detail).toContain('Information barrier: IT-FranceUsers contains 2 members of Paris')
+    const owner = await request.post(`${API}/api/v1/workspaces/ws-atlas/changes`, {
+      headers: as(ELEANOR),
+      data: { kind: 'owner-add', subject: 'amara.okafor@cloudaventa.onmicrosoft.com', justification: 'Joining the engagement next month.' },
+    })
+    expect(owner.status()).toBe(409)
+    expect((await owner.json()).detail).toContain('Business Owner responsibility')
+  })
+
+  test('creation restrictions and initial approvals are saved and read back', async ({ request }) => {
+    const r = await request.put(`${API}/api/v1/governance/creation-restrictions`, {
+      headers: as(GOV),
+      data: { rules: [{ groupId: PARIS, groupName: 'IT-Paris-Team', workspaceTypes: ['External Collaboration'] }], reason: WHY },
+    })
+    expect(r.status()).toBe(200)
+    const mine = await (await request.get(`${API}/api/v1/me/creation-restrictions`, { headers: as(JAMES) })).json()
+    expect(Object.keys(mine.blocked)).toEqual(['External Collaboration'])
+    const tom = await (await request.get(`${API}/api/v1/me/creation-restrictions`, { headers: as(TOM) })).json()
+    expect(tom.blocked).toEqual({})
+    expect((await request.put(`${API}/api/v1/governance/creation-restrictions`, {
+      headers: as(TOM), data: { rules: [], reason: WHY },
+    })).status()).toBe(403)
+
+    const i = await request.put(`${API}/api/v1/governance/initial-approvals`, {
+      headers: as(GOV),
+      data: { rules: [{ division: 'WM', workspaceType: null, groupId: PARIS, groupName: 'IT-Paris-Team' }], reason: WHY },
+    })
+    expect(i.status()).toBe(200)
+    expect((await i.json()).rules).toEqual([{ division: 'WM', workspaceType: null, groupId: PARIS, groupName: 'IT-Paris-Team' }])
+  })
+})

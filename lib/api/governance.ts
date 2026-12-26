@@ -644,3 +644,76 @@ export interface Certifications {
 
 export const getCertifications = (signal?: AbortSignal) =>
   request<Certifications>(v1('/governance/certifications'), { signal })
+
+/* ---------------------------------------------- access policies (26 Dec 2026) */
+
+export interface DivisionOption {
+  code: string
+  name: string
+}
+
+export interface BarrierSegment {
+  id?: string
+  name: string
+  groupId: string
+  groupName: string
+  divisions: string[]
+}
+
+export interface InformationBarriers {
+  segments: BarrierSegment[]
+  barriers: { a: string; b: string }[]
+  divisions: DivisionOption[]
+  canChange: boolean
+  minReason: number
+}
+
+export const getInformationBarriers = (signal?: AbortSignal) =>
+  request<InformationBarriers>(v1('/governance/information-barriers'), { signal })
+
+export const setInformationBarriers = (segments: BarrierSegment[], barriers: { a: string; b: string }[], reason: string) =>
+  request<InformationBarriers>(v1('/governance/information-barriers'), { method: 'PUT', body: { segments, barriers, reason } })
+
+export interface CreationRestriction {
+  groupId: string
+  groupName: string
+  workspaceTypes: string[]
+}
+
+export interface CreationRestrictions {
+  rules: CreationRestriction[]
+  workspaceTypes: string[]
+  canChange: boolean
+  minReason: number
+}
+
+export const getCreationRestrictions = (signal?: AbortSignal) =>
+  request<CreationRestrictions>(v1('/governance/creation-restrictions'), { signal })
+
+export const setCreationRestrictions = (rules: CreationRestriction[], reason: string) =>
+  request<CreationRestrictions>(v1('/governance/creation-restrictions'), { method: 'PUT', body: { rules, reason } })
+
+/** The workspace types the signed-in person may not create, each with the reason. */
+export const getMyCreationRestrictions = (signal?: AbortSignal) =>
+  request<{ blocked: Record<string, string> }>(v1('/me/creation-restrictions'), { signal })
+
+export interface InitialApprovalRule {
+  division: string | null
+  workspaceType: string | null
+  groupId: string
+  groupName: string
+}
+
+export interface InitialApprovals {
+  rules: InitialApprovalRule[]
+  workspaceTypes: string[]
+  divisions: DivisionOption[]
+  canChange: boolean
+  minReason: number
+}
+
+export const getInitialApprovals = (signal?: AbortSignal) =>
+  request<InitialApprovals>(v1('/governance/initial-approvals'), { signal })
+
+export const setInitialApprovals = (rules: InitialApprovalRule[], reason: string) =>
+  request<InitialApprovals>(v1('/governance/initial-approvals'), { method: 'PUT', body: { rules, reason } })

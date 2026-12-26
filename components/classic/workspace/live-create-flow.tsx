@@ -57,7 +57,7 @@ import {
   sensitivityChoices,
   typeRulesPatch,
 } from '@/lib/workspace-rules'
-import { AUTO_APPROVED, getFeatureSettings } from '@/lib/api/governance'
+import { AUTO_APPROVED, getFeatureSettings, getMyCreationRestrictions } from '@/lib/api/governance'
 import { useLiveSummary } from '@/hooks/use-live-summary'
 import { featureFlags } from '@/lib/config'
 import {
@@ -534,9 +534,13 @@ export function LiveCreateFlow({
       ACTING_USER ? getUsers(ACTING_USER, controller.signal).catch(() => []) : [],
       // A settings outage shouldn't stop a request: the question stays hidden.
       getFeatureSettings(controller.signal).catch(() => null),
+      // Types this person's groups may not create (Settings → Workspace creation restrictions) are left
+      // out; the service refuses them anyway, so an outage here only shows them.
+      getMyCreationRestrictions(controller.signal).catch(() => ({ blocked: {} as Record<string, string> })),
     ])
-      .then(([typeSpecs, divs, users, self, features]) => {
+      .then(([allTypes, divs, users, self, features, restricted]) => {
         if (controller.signal.aborted) return
+        const typeSpecs = allTypes.filter((s) => !restricted.blocked[s.type])
         setSpecs(typeSpecs)
         setDivisions(divs)
         setPeople(withPeople([], [...users, ...self]))

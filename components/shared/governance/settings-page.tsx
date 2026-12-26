@@ -65,6 +65,7 @@ import { GovernancePage, InfoTip, LoadingRows, RefreshButton, errorText } from '
 import { LifecyclePolicySection } from '@/components/shared/lifecycle/lifecycle-policy-section'
 import { CertificationDemoSection } from '@/components/shared/governance/certification-demo-section'
 import { LockSettingsSection } from '@/components/shared/governance/lock-settings-section'
+import { AccessPoliciesSection } from '@/components/shared/governance/access-policies-section'
 
 interface Loaded {
   health: Health | null
@@ -270,6 +271,7 @@ export function SettingsPage(_: { navigate: Navigate }) {
         </Section>
       </div>
       {isApiConfigured && <LockSettingsSection />}
+      {isApiConfigured && <AccessPoliciesSection />}
       {isApiConfigured && <CertificationDemoSection />}
       {isApiConfigured && <LifecyclePolicySection />}
     </GovernancePage>
