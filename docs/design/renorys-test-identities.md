@@ -71,3 +71,37 @@ az ad user delete --id <user-object-id>          # for each user above
 ```
 
 Also remove any RENORYS group assignments that point at these groups, under Administration → Licensing & Entitlements → Group Assignments.
+
+## Information barrier test identities (added 2026-12-26)
+
+These were created on 2026-12-26 in CloudAventa to test Information Barrier Phase 1: information barriers, workspace creation restrictions and initial governance approval. The product owner approved creating them.
+- They were created by `CloudAventa@CloudAventa.onmicrosoft.com` with the Azure CLI.
+- **Users:**
+  - cloud-only, enabled, with no Microsoft 365 licence;
+  - usage location GB; job title "Information barrier test user";
+  - the department is set to the user's division, so their role is clear.
+- **Passwords:** random, never printed or stored; each user must change it at first sign-in. To sign in as one, an administrator resets the password in the Entra admin centre (Users → user → Reset password).
+- **Groups:** cloud-only security groups, not mail-enabled, with no owners; each description starts "RENORYS information barrier test identity".
+- No existing user, group, policy, role or tenant setting was changed.
+
+| User | Object id | Department | Groups (direct) | Expected behaviour |
+|---|---|---|---|---|
+| ib.ga.banker@CloudAventa.onmicrosoft.com | `61f6d53a-760a-4e4f-a6f2-2499d902352e` | GA Bankers | GA-Bankers | Barred from FA (and RBN-segment) workspaces; can't create EXT |
+| ib.ga.banker.nested@CloudAventa.onmicrosoft.com | `27163d4e-8c3b-4af4-95c0-cb68baf3b87f` | GA Bankers | GA-Bankers-Desk (nested in GA-Bankers) | Same as above, through nesting only |
+| ib.rbn@CloudAventa.onmicrosoft.com | `6c1903ad-21c1-468e-9ed3-787288549012` | RBN | RBN | Barred from GA workspaces; FA allowed |
+| ib.fa@CloudAventa.onmicrosoft.com | `ecdadcec-32e8-4719-9d50-c696bd7d3b9d` | FA | FA | Barred from GA workspaces; RBN compatible |
+| ib.fa.rbn@CloudAventa.onmicrosoft.com | `951b0d83-3daf-4fbf-aebf-5b25f5fe0ab3` | FA / RBN | FA, RBN | Barred from GA; FA workspaces allowed |
+| ib.wm@CloudAventa.onmicrosoft.com | `720d17bb-81e1-4baa-b2b4-4a62441d57d0` | WM | none | Normal user (no barrier); requester for WM initial approval |
+| ib.wm.approver@CloudAventa.onmicrosoft.com | `c2dc63e8-727d-4716-8fda-99df4eb7d3f7` | WM Governance | WM-Approvers | Decides the WM initial governance approval |
+
+| Group | Object id | Members |
+|---|---|---|
+| RENORYS-TEST-IB-GA-Bankers | `4d78fd4d-0ec8-4a52-8519-c7aa76c07739` | ib.ga.banker, **group** GA-Bankers-Desk |
+| RENORYS-TEST-IB-GA-Bankers-Desk | `d84de934-19d7-4b3e-aa76-0e6279209c35` | ib.ga.banker.nested |
+| RENORYS-TEST-IB-RBN | `1caac311-4646-4123-aceb-59da98c32f34` | ib.rbn, ib.fa.rbn |
+| RENORYS-TEST-IB-FA | `9c1461ff-c013-4c04-bd64-4f74d405ba29` | ib.fa, ib.fa.rbn |
+| RENORYS-TEST-IA-WM-Approvers | `56cfc42a-50cd-465a-b576-6b9c550aaa8c` | ib.wm.approver |
+
+- **Check on 2026-12-26.** Graph `checkMemberGroups` (transitive) returned the expected groups for every user. ib.ga.banker.nested resolves to GA-Bankers through the Desk group only. ib.fa.rbn's RBN membership took about 30 s to replicate.
+- **Removal.** Delete the seven users, then the five groups (`az ad user delete --id <id>`, `az ad group delete --group <id>`). First clear the three Settings configurations in UAT.
+

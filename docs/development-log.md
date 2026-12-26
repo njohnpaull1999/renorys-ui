@@ -279,6 +279,24 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-26 · Information barrier test identities in CloudAventa (seven users, five security groups)
+
+**What:** created dedicated test users and security groups for signed-in UAT testing of Information Barrier Phase 1. The listing is in `docs/design/renorys-test-identities.md`.
+- **Groups:**
+  - GA-Bankers, with a nested GA-Bankers-Desk group;
+  - RBN and FA;
+  - WM-Approvers, the deciding group for the WM initial approval.
+- **Users:** one per division, with the department set and named so the division is clear. The set includes a nested GA Banker, a user in both FA and RBN, a WM requester with no barrier, and a WM approver.
+
+**Why:** the product owner approved creating the groups and asked for "users with clear DIV so we can test this".
+
+**Design choices / rejected:**
+- New "RENORYS Test –" identities, following the 3 Dec precedent. Reusing or relabelling the existing demo users (aisha.rahman and others) was rejected, because existing CloudAventa users and assignments must not change.
+- No Microsoft 365 licence: UAT runs RENORYS licence mode `development`, so they can sign in to RENORYS without one. SharePoint access itself is not needed to test the RENORYS checks.
+- Random passwords, never seen or stored. An administrator resets one in Entra when signing in as that user. Writing passwords to a file was rejected.
+- The WM-Approvers group was added beyond the four groups named in the approval, because the agreed WM initial approval needs a deciding group.
+- The Settings configuration was not entered by script. The Azure CLI isn't consented for the RENORYS API, and granting consent is a permission change. Writing to the UAT database directly was rejected, because it would bypass validation and the audit trail.
+
 ### 2026-12-26 · Information Barrier Phase 1: information barriers, workspace creation restrictions, initial governance approval (three independent configurations)
 
 **What (branch `feature/information-barriers`: 4ea580a, 824f9f9, 3bb021a, d7d1fce, a1f37bb):**
@@ -10300,6 +10318,21 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-26 · Information barrier test identities created in CloudAventa
+
+**Prompt:** "yes and add users with clear DIV so we can test this". This approves creating the GA Bankers, RBN, FA and nested test groups and entering the UAT configuration.
+- Read-only: `az ad user list` (existing users; no departments set); UAT API plain settings (licence mode `development`); UAT workspaces by division (read-only query): GA 5, FA 4, no WM.
+- **Tenant changes (CloudAventa, as `CloudAventa@…`):**
+  - created 5 cloud-only security groups and 7 users;
+  - set department, job title and usage location on the new users only;
+  - added the memberships, including the Desk group nested in GA-Bankers;
+  - no licence assigned; no existing object changed; passwords random, not printed or stored, change forced at first sign-in.
+- **Verified:** transitive `checkMemberGroups` for all 7 users gave the expected results.
+- **Not done:**
+  - Configuration entry by API: `az account get-access-token` for the RENORYS API failed with AADSTS65001 (no consent). I did not grant consent. The product owner enters the configuration in UAT Settings (steps in the report).
+- Docs: `docs/design/renorys-test-identities.md` (new section).
+- No Production change, no code change, no deployment.
 
 ### 2026-12-26 · Information Barrier Phase 1 (information barriers, creation restrictions, initial approval)
 
