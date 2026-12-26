@@ -279,6 +279,24 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-26 · Information barriers panel: clearer segment layout and section order (UI only)
+
+**What (1105a4a):** `access-policies-section.tsx` and `barrier-matrix.tsx`, shared by both themes.
+- **Segments** shown as an aligned grid with headings Segment Name, Entra Security Group and Associated Divisions.
+- **Divisions** are chosen from a multi-select dropdown (the existing `DropdownMenuCheckboxItem`, as in the report column pickers) and shown as blue badges. A division whose name equals its code shows once ("RBN").
+- **Rules** shown as an aligned Segment ↔ Segment grid.
+- **Sections** in this order: Information Barrier Segments, Information Barrier Rules, then Effective Information Barrier Matrix.
+- The Save bar sits after the rules (it saves segments and rules); the read-only matrix comes last.
+- The Allowed/Blocked badges are unchanged.
+
+**Why:** the product owner found the row of division buttons confusing, with a selected state that was hard to see.
+
+**Rejected:**
+- A native `<select multiple>`: it is hard to use and looks different in each browser.
+- Keeping the toggle buttons with stronger styling: the product owner asked for a dropdown.
+
+**Unchanged:** API, stored configuration, enforcement and the e2e test identifiers (`barrier-segment`, `barrier-pair`, `barrier-matrix`).
+
 ### 2026-12-26 · UAT creation restriction and initial approval saved; barrier re-check before granting proven by test; Renewal vs Certification review
 
 **What:**
@@ -10375,6 +10393,24 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-26 · Information barriers panel UI simplification
+
+**Prompt (two pastes):**
+- Add column headings; replace the division buttons with a multi-select dropdown and blue badges; align the columns.
+- Order the sections Segments, Rules, Effective Matrix; keep the matrix read-only and the green/red badges.
+- UI only, both themes, UAT only. Keep all agreed requirements, tested and documented.
+
+**Actions:**
+- **Code:** 1105a4a. `tsc` clean.
+- **e2e:** `access-policies.spec.ts` updated to choose divisions from the dropdown; it also checks the blue badges, the column headings and the section order. 8 passed (both themes).
+- **Screenshots:** both themes checked (scratchpad, not committed).
+- **Deploy mistake:** my first deploy command named a non-existent commit (`0eae1b3`). The script stopped at `git rev-parse` before building anything; UAT was confirmed still on 186df8e.
+- **UAT deploy:** `deploy-uat-image.sh 1105a4a`. API `--0000090`, web `--0000084`. Health 200, signed-out 401, web 200.
+- **Configuration check:** the three governance-config records are unchanged (`updated_at` as saved earlier today).
+- **Docs:** spec Part 9 panel layout; register row IB0a.
+- **Not done:** the creation-nominee re-check and the Renewal & Recertification consolidation. Their approval is still to be confirmed explicitly.
+- No Production change; no configuration, mapping or enforcement change.
 
 ### 2026-12-26 · Creation restriction and initial approval in UAT; barrier timing; Renewal vs Certification review
 

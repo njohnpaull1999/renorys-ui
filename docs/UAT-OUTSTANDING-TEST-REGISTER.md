@@ -57,6 +57,7 @@ FA-RBN-Compatible. All three configurations are saved in UAT (26 Dec, actor `uat
 | # | Feature | Do (signed in) | Expect | Status |
 |---|---|---|---|---|
 | IB1 | Configured barriers | As a Service Administrator: Settings → Information barriers | Segments GA Bankers (GA), FA (FA), RBN (RBN); barriers GA Bankers ↔ FA and GA Bankers ↔ RBN. Audit shows "changed the information barriers" by `uat-configuration` | Not run |
+| IB0a | Panel layout | Settings → Information barriers, Modern and Classic | Sections in order: Information Barrier Segments, Information Barrier Rules, Effective Information Barrier Matrix. Segment columns Segment Name, Entra Security Group, Associated Divisions, aligned. Divisions shown as blue badges and changed from a multi-select dropdown. The saved GA/FA/RBN mapping appears unchanged | Not run |
 | IB0 | Barrier matrix | Same panel, both themes | GA Bankers: GA Allowed, FA Blocked, RBN Blocked, Other Allowed. FA and RBN: GA Blocked, rest Allowed. Other users: all Allowed. Green and red badges and the note shown. Change and save a barrier: the matrix updates | Not run |
 | IB7 | RBN division | Create workspace: choose division RBN | RBN is offered; the name starts `RBN-` | Not run |
 | IB8 | Direct mixed group | Add RENORYS-TEST-IB-Mixed-Direct to a GA workspace, then to an FA workspace | Both refused (it holds ib.fa and ib.ga.banker) | Not run |

@@ -4328,7 +4328,14 @@ rules are retained.
   - barriers GA Bankers ↔ FA and GA Bankers ↔ RBN, both restricted both ways;
   - no barrier between FA and RBN. Everyone else follows normal access and approval policies.
   - Creation restrictions and initial approvals are configured separately and were left unchanged.
-- **Barrier matrix:** a read-only table on the Information barriers panel (both themes):
+- **Panel layout (UI only, 26 Dec):** three sections in this order:
+  1. **Information Barrier Segments**: aligned columns Segment Name, Entra Security Group and
+     Associated Divisions. Divisions are chosen from a multi-select dropdown and shown as blue badges.
+  2. **Information Barrier Rules**: segment ↔ segment, each rule restricted in both directions.
+  3. **Effective Information Barrier Matrix**.
+
+  The layout changed only the presentation. Mappings, stored data and enforcement are unchanged.
+- **Effective Information Barrier Matrix:** a read-only table on the Information barriers panel (both themes):
   - rows are the configured segments plus *Other users*; columns are the divisions mapped to a
     segment plus *Other divisions*;
   - cells show **Allowed** (green badge on light green) or **Blocked** (red badge on light red),
