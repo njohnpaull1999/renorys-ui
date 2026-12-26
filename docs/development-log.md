@@ -279,6 +279,29 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-26 · Manual renewal escalation removed
+
+**What:**
+- **`governance_service`:**
+  - `REVIEW_OUTCOMES` is now only "No changes needed" and "Access removed". "Escalated" is refused, saying overdue renewals escalate automatically.
+  - `_can_review` no longer lets a governance administrator sign off; administrators have oversight only.
+  - The "escalated: an administrator resolves it" block is gone. A legacy "Changes requested" or "Escalated" record (none in UAT) still reads as *Remediation outstanding* until the owners renew, and doesn't stop them.
+  - The sign-off block message no longer mentions escalation.
+- **`workspace_renewal_service`:** removed `escalate`, `_last_review`, `_escalated` and `_resolves_escalation`, and the overview's `canEscalate`, `resolvesEscalation` and `escalation`. `canRenew` and `complete` are for Business Owners and named reviewers only.
+- **Routes:** removed `POST /workspaces/{id}/renewal/escalate`, and also `POST /governance/access-reviews/{id}`: escalation was that route's last use, as clean sign-offs had already been closed. Their permission entries and request models are removed too.
+- **Front end:** the renewal page's escalation notice, form and administrator mode are removed; tips no longer mention escalation; `completeAccessReview` and `escalateWorkspaceRenewal` are removed.
+- **Unchanged:**
+  - the automatic overdue escalation, notices and lock (`tick`);
+  - the temporary unlock (Service Administrator, Service Desk ticket, audited justification, permissions kept, re-lock on expiry, stays unlocked after renewal when no other reason is held);
+  - Workspace oversight's audited ownership-remediation overrides, and its "action needed" message to owners.
+- **Tests:** API tests rewritten (no escalation; administrator never signs off, even after a legacy escalated record; the routes are gone; the renewal page has no escalation keys). e2e `renewal-recertification.spec.ts` rewritten (owner renews, no Escalate, administrator read only, both themes).
+
+**Why:** the product owner never asked for a manual escalation that hands certification to an administrator. It came from the first Access Reviews build (7 Oct) and was moved onto the renewal page in error (b841f55).
+
+**Rejected:**
+- Keeping the access-review POST route to refuse everything: an endpoint with no valid use is surface for nothing.
+- Restricting temporary access to Business Owners: the product owner confirmed it isn't required.
+
 ### 2026-12-26 · Barrier and template access enforcement read Entra membership live (cache correction)
 
 **What:**
@@ -10487,6 +10510,32 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-26 · Manual renewal escalation removed (approved); temporary unlock clarified
+
+**Prompt (paste):**
+- Approved: remove the manual Escalate button, its API route and the Escalated outcome, and the administrator's ability to complete a renewal for the Business Owners.
+- Keep automatic overdue escalation, notifications and locking by the lifecycle policies.
+- Temporary unlock clarified:
+  - a Service Administrator, against a Service Desk ticket, with an audited justification;
+  - permissions unchanged; normal authorised access for the configured period, not restricted to Business Owners;
+  - owners remain responsible for the renewal;
+  - stays unlocked after renewal when no other lock reason exists; locked again if not renewed in time.
+- Keep the audited ownership-remediation overrides. Update the spec, log and register; test both themes; UAT only.
+
+**Actions:**
+- **Code:** 65a9d86 (back end, front end, tests, spec Part 10 section 3, register).
+- **Checked against the clarification:** `workspace_lock_service` already behaves exactly as described (unlock by a Service Administrator with a ticket and justification, audited; temporary while a reason is outstanding; permissions kept; re-lock on expiry; renewal resolves the reason, and the site stays unlocked only when no other reason is held). No change needed.
+- **Tests:**
+  - API suite: 1904 passed, 38 skipped.
+  - `tsc` clean.
+  - e2e, after restarting the local API and web server (both mine) on the new code: `renewal-recertification`, `workspace-governance`, `renspace-governed-changes` and the workspace-locking specs, both themes: 30 passed.
+  - Screenshots checked (scratchpad `shots-rr2`).
+- **UAT deploy:** `C=$(git rev-parse HEAD)` → `deploy-uat-image.sh "$C"`. Image 65a9d86; API `--0000094`, web `--0000088`, lifecycle job updated.
+  - Health 200, signed-out 401, web 200, image confirmed.
+  - The escalate route now returns 404 (route removed).
+- **Docs:** spec Part 10 section 3 rewritten; register RR5 and RR6 replaced, RR8 and RR9 added (overdue → lock → temporary unlock → renew, and expiry).
+- No Production change, no migration, no Graph permission, no tenant change.
 
 ### 2026-12-26 · Manual renewal escalation questioned: origin explained, removal proposed (no change made)
 
