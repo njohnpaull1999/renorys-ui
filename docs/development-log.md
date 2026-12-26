@@ -10240,6 +10240,14 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
 
+### 2026-12-26 · Information barriers between divisions (GA / RBN): feasibility review (no change)
+
+**Prompt (paste):** bar one division's workspaces from another division's Entra group (thousands of members, dynamic), and refuse a security group that contains barred members, nested groups included. Practical? The paste recommends a feasibility review before implementing anything.
+- Read: `config.py` (`INFORMATION_BARRIERS_ENABLED`), `providers/graph.py`, `domain/readiness.py`, the sample Policies screen (`policy-builder.tsx`, `sample-policies.ts`), the membership reads in `providers/workspace_access.py`, the workspace `division_code`, and every access-granting path.
+- Finding: no barrier enforcement exists. The Policies screen is sample data; the flag only records a control gap. The membership reads and held Graph permissions are enough, so no new permission is needed.
+- Wrote `docs/reviews/information-barriers-feasibility-2026-12-26.md`. It covers the checks and their Graph cost, the grant paths to cover, what can't be prevented outside RENORYS, Purview Information Barriers, the decisions needed and the phases.
+- No code, configuration, UAT, Production, Entra, Purview or permission change.
+
 ### 2026-12-25 · Business Owner adds a guest without approval (UAT)
 
 **Prompt:** "if i am the site owner and i want to add Guest user i should be able to add straight away no need for any approval".
