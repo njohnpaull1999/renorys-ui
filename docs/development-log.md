@@ -279,6 +279,32 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-26 · UAT creation restriction and initial approval saved; barrier re-check before granting proven by test; Renewal vs Certification review
+
+**What:**
+- **UAT configuration.** Saved, with the services' own validation, records store and audit (actor `uat-configuration`), refusing to overwrite:
+  - RENORYS-TEST-IB-GA-Bankers may not create External Collaboration;
+  - division WM needs initial governance approval from RENORYS-TEST-IA-WM-Approvers, before the Primary and Secondary Business Owners.
+- **Tests** (`tests/test_access_requests.py`):
+  - an access request is refused by an information barrier when it is raised;
+  - a request allowed when raised fails at provisioning when the requester joins a barred group during approval, and nothing is added.
+  - No product code changed.
+- **Review document:** `docs/reviews/renewal-vs-certification-2026-12-26.md`.
+
+**Findings:**
+- **Access requests** are checked against the barriers at submission (`submit`) and again immediately before the change (`provision` → `_revalidate`, before `_add`). The person check reads Entra live with `checkMemberGroups`; only group-vs-group comparisons use the 10-minute cache.
+- **Business Owner changes** are re-validated when applied (`workspace_change_service._apply`).
+- **Gap (not fixed; needs approval):** workspace creation checks nominated owners only at submission. A nominee who joins a barred group while the request is awaiting approval is not re-checked before provisioning.
+- **Renewal vs Certification:**
+  - renewal already runs the certification sign-off, on the same date and lifecycle policy;
+  - a clean certification skips the renewal's owner, membership and classification checks;
+  - the certification due/overdue emails go only to workspace reviewers, which aren't stored or assigned outside the demo data, so they aren't sent in UAT or Production.
+  - Recommended: a single "Workspace Renewal & Recertification" process (details in the review). Not implemented.
+
+**Rejected:**
+- Fixing the creation re-check gap now: "no additional functionality" was authorised.
+- Implementing the consolidation before the recommendation is approved.
+
 ### 2026-12-26 · RBN division, information barrier matrix, UAT barrier configuration, mixed-membership test groups
 
 **What (186df8e and the docs commit after it):**
@@ -10349,6 +10375,25 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-26 · Creation restriction and initial approval in UAT; barrier timing; Renewal vs Certification review
+
+**Prompt (paste plus text):**
+- Save the GA Bankers EXT restriction and the WM initial approval in UAT.
+- Confirm the barriers are enforced at submission and immediately before access is granted.
+- Update the register.
+- Review Workspace Renewal vs Certification (five questions) and recommend, without implementing.
+- No new functionality; no Production change.
+
+**Actions:**
+- **UAT configuration:** scratchpad script `uat_cr_ia_config.py`; database URL from the Container App secret, never printed. Both saved first time. Verified three governance-config records and three `uat-configuration` audit entries; the barriers are unchanged.
+- **Read:** `access_request_service` (`submit`, `_revalidate`, `provision`, `_add`), `information_barrier_service` caching, `workspace_change_service._apply`, `workspace_service.submit`/`approve`, `workspace_renewal_service`, `governance_service` (`complete_review`, `remind_certifications`, `next_certification_due`), notification kinds, email template catalogue, workspace repository (no reviewer column).
+- **Tests:** two added to `test_access_requests.py`. `test_access_requests.py` and `test_information_barriers.py`: 50 passed.
+- **Read-only UAT query:** count of certification and renewal notifications (0 and 0).
+- **Docs:**
+  - register: CR1 and IA1 now name the saved configuration; new row IB11 (membership change during approval); intro updated;
+  - new review `docs/reviews/renewal-vs-certification-2026-12-26.md`.
+- No Production change, no deployment (UAT runs 186df8e; the new tests and docs don't change the image), no tenant change.
 
 ### 2026-12-26 · RBN division, barrier matrix, UAT barrier configuration, mixed groups
 

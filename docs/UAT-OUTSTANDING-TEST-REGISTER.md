@@ -52,7 +52,7 @@ _Last updated 26 December 2026 (Information Barrier Phase 1 added)._
 The test identities exist in CloudAventa (see `docs/design/renorys-test-identities.md`): users
 ib.ga.banker, ib.ga.banker.nested, ib.rbn, ib.fa, ib.fa.rbn, ib.wm and ib.wm.approver, and groups
 GA-Bankers (holding GA-Bankers-Desk), RBN, FA, WM-Approvers, Mixed-Direct, Mixed-Nested and
-FA-RBN-Compatible. The barriers are saved in UAT; creation restrictions and initial approvals are not.
+FA-RBN-Compatible. All three configurations are saved in UAT (26 Dec, actor `uat-configuration`): the barriers, RENORYS-TEST-IB-GA-Bankers → no External Collaboration, and division WM → initial approval by RENORYS-TEST-IA-WM-Approvers.
 
 | # | Feature | Do (signed in) | Expect | Status |
 |---|---|---|---|---|
@@ -67,8 +67,9 @@ FA-RBN-Compatible. The barriers are saved in UAT; creation restrictions and init
 | IB4 | Nested person | Add ib.ga.banker.nested to an FA workspace | Refused (GA Bankers through GA-Bankers-Desk) | Not run |
 | IB5 | Access request | As ib.rbn, request access to a GA site (Find & Request Access) | Refused when raised | Not run |
 | IB6 | Business Owner | Nominate ib.ga.banker as Business Owner of an FA workspace (ownership change or new workspace) | Refused | Not run |
-| CR1 | Creation restriction | Settings → Workspace creation restrictions: GA Bankers → External Collaboration. Then, as a GA Banker, open Create workspace | External Collaboration isn't offered; a request raised anyway is refused | Not run |
-| IA1 | Initial approval | Settings → Initial governance approval: division WM → a WM approvers group. Then request a WM workspace | The first stage is "Initial governance approval (…)", decided by a group member (not the requester or a nominee); then Primary, then Secondary | Not run |
+| IB11 | Re-check before granting | As ib.wm, request Member access to an FA site (allowed). Before approving, add ib.wm to RENORYS-TEST-IB-GA-Bankers; then the Business Owner approves | Provisioning fails with "Information barrier…"; no access added; audited. Remove ib.wm from the group afterwards | Not run |
+| CR1 | Creation restriction | Settings → Workspace creation restrictions shows RENORYS-TEST-IB-GA-Bankers → External Collaboration. As ib.ga.banker (and ib.ga.banker.nested), open Create workspace; as ib.fa, check EXT is still offered | External Collaboration isn't offered; a request raised anyway is refused | Not run |
+| IA1 | Initial approval | Settings → Initial governance approval shows division WM → RENORYS-TEST-IA-WM-Approvers. As ib.wm, request a WM workspace; ib.wm.approver approves first, then the owners. Also check a non-member can't decide the first stage, and a GA workspace has no initial stage | The first stage is "Initial governance approval (…)", decided by a group member (not the requester or a nominee); then Primary, then Secondary | Not run |
 | IA2 | EXT initial approval | Add a rule for template External Collaboration and request an EXT workspace | The initial approval comes before the owners | Not run |
 
 ## Earlier 24 December items still pending
