@@ -12,7 +12,7 @@ after a signed-in run. Automated local results alone never make a feature ready.
 - **Related registers:** session checks S1–S9 are in `DEMONSTRATION-ACCEPTANCE-CHECKLIST.md`.
   Report checks are in `reports/governance-reports-acceptance-tests.md`.
 
-_Last updated 26 December 2026._
+_Last updated 26 December 2026 (Information Barrier Phase 1 added)._
 
 ## Guest access and Find & Request Access
 
@@ -46,6 +46,23 @@ _Last updated 26 December 2026._
 | C2 | EXT not reclassifiable | Open Change classification on an EXT workspace | Not offered | Not run |
 | J1 | Lifecycle job run audit | Settings → Workspace locking → runs | Runs every 30 minutes, with no overlapping or duplicate runs and no duplicate emails | Not run |
 | E1 | Email layout | Open any new lifecycle email received above | Customer logo and footer, "Create. Govern. Protect.", "Sent by RENORYS \| Powered by REN-IT" | Not run |
+
+## Information barriers, creation restrictions, initial approval (26 Dec, branch `feature/information-barriers`)
+
+These need test security groups in CloudAventa: GA Bankers, RBN and FA, plus a nested group holding an
+RBN member. Their creation needs the product owner's approval.
+
+| # | Feature | Do (signed in) | Expect | Status |
+|---|---|---|---|---|
+| IB1 | Configure barriers | As a Service Administrator: Settings → Information barriers. Add segments GA Bankers (GA), FA (FA) and RBN (no division); add barriers GA Bankers ↔ FA and GA Bankers ↔ RBN; save with a reason | Saved and audited; still there after reload | Not run |
+| IB2 | Person blocked | Add an RBN member to a GA workspace (Add internal users and groups) | Refused with "Information barrier…"; audited | Not run |
+| IB3 | Compatible | Add an RBN member to an FA workspace | Allowed (normal process) | Not run |
+| IB4 | Nested group | Add a security group that contains an RBN member through a nested group to a GA workspace | Refused: "contains N members of RBN" | Not run |
+| IB5 | Access request | As an RBN member, request access to a GA site (Find & Request Access) | Refused when raised | Not run |
+| IB6 | Business Owner | Nominate a GA Banker as Business Owner of an FA workspace (ownership change or new workspace) | Refused | Not run |
+| CR1 | Creation restriction | Settings → Workspace creation restrictions: GA Bankers → External Collaboration. Then, as a GA Banker, open Create workspace | External Collaboration isn't offered; a request raised anyway is refused | Not run |
+| IA1 | Initial approval | Settings → Initial governance approval: division WM → a WM approvers group. Then request a WM workspace | The first stage is "Initial governance approval (…)", decided by a group member (not the requester or a nominee); then Primary, then Secondary | Not run |
+| IA2 | EXT initial approval | Add a rule for template External Collaboration and request an EXT workspace | The initial approval comes before the owners | Not run |
 
 ## Earlier 24 December items still pending
 

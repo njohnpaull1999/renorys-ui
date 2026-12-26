@@ -4309,3 +4309,58 @@ The detail of each item is in `docs/development-log.md` (Decisions, same date).
 - No Microsoft 365 tenant policy, Conditional Access or sharing-setting change.
 - Guest auto-disable and deletion stay off. The overnight report refresh stays off.
 - The live Archive & Restore and its Syntex billing linkage are preserved.
+
+### Part 9 — Information barriers, workspace creation restrictions and initial governance approval (agreed 26 December 2026)
+
+Branch `feature/information-barriers`, CloudAventa UAT only. **Production is untouched.** The three
+configurations are independent of each other. The existing approval, classification and sharing
+rules are retained.
+
+#### 1. Information barrier configuration (Settings → Information barriers)
+- **Segments:** an Entra security group (static or dynamic) and the workspace divisions that belong
+  to it. A segment may have no division; RBN has no workspaces of its own.
+- **Barriers:** two-way, between two segments, all configured (nothing hard-coded).
+- **Initial configuration to enter in UAT:**
+  - segments GA Bankers (division GA), FA (division FA) and RBN (no division);
+  - barriers GA Bankers ↔ FA and GA Bankers ↔ RBN;
+  - FA and RBN are compatible, so no barrier between them. Everyone else follows normal processes.
+- **People:** checked live with transitive membership, so nested and dynamic groups count.
+- **Groups:** a group's effective users, nested groups included, are compared with the barred
+  groups' effective users. One barred member refuses the whole group. A group too large to read in
+  full is refused.
+- **Applies to:**
+  - direct permission changes;
+  - workspace group membership changes;
+  - access requests, when raised and again before provisioning;
+  - Business Owner nominations and changes;
+  - guest additions;
+  - workspace creation's nominated owners.
+- **Failure handling:** if Microsoft Entra can't be read while a barrier could apply, the change is
+  refused, never assumed allowed. Refusals are audited.
+- **Limits:**
+  - RENORYS can't stop changes made directly in Microsoft 365. Purview Information Barriers would be
+    needed for that, configured separately and with separate approval.
+  - Ongoing detection of breaches made outside RENORYS is Phase 2.
+
+#### 2. Workspace creation restrictions (Settings → Workspace creation restrictions)
+- An Entra group and the workspace types its members may not create. Initial setting: GA Bankers →
+  External Collaboration.
+- Checked live when a request is submitted: refused with the reason and audited. If Microsoft
+  Entra can't be read, the restricted types are refused.
+- The create conversation leaves out the restricted types for that person.
+
+#### 3. Initial governance approval (Settings → Initial governance approval)
+- **Rules:** a division prefix, a workspace template, or both, and the Entra group whose members
+  decide. Examples: WM requests are approved first by the designated WM group; External
+  Collaboration requests may need one too, where configured.
+- **Order:** initial approval first, then the existing sequential Primary and Secondary Business
+  Owner approvals, then any governance approval by template (unchanged).
+- **Who decides:** any member of the group (transitive membership), never the requester or a
+  nominated Business Owner. Override by a Service Administrator is unchanged.
+- **Scope:** requests submitted after the change; a request already waiting keeps its stages.
+
+#### Storage and permissions
+- The records store (`governance-config`) holds all three configurations, so no database migration
+  is needed.
+- No new Graph permission: `GroupMember.Read.All`, `Group.ReadWrite.All` and `User.Read.All` are
+  already held.

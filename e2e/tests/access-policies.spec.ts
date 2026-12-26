@@ -68,7 +68,9 @@ test.describe('access policies', () => {
 
     test(`${theme}: someone who isn't a Service Administrator doesn't see the access policies`, async ({ page }) => {
       await openAs(page, TOM, theme)
-      await expect(page.getByRole('heading', { name: 'Settings' }).first()).toBeVisible()
+      // Classic doesn't offer Settings to them at all, so wait for the page rather than a heading.
+      await expect(page.getByRole('button', { name: 'Home' }).first()).toBeVisible()
+      await page.waitForLoadState('networkidle')
       await expect(page.getByTestId('information-barriers')).toHaveCount(0)
       await expect(page.getByTestId('creation-restrictions')).toHaveCount(0)
       await expect(page.getByTestId('initial-approvals')).toHaveCount(0)
