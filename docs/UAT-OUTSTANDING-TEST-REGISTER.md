@@ -49,17 +49,24 @@ _Last updated 26 December 2026 (Information Barrier Phase 1 added)._
 
 ## Information barriers, creation restrictions, initial approval (26 Dec, branch `feature/information-barriers`)
 
-These need test security groups in CloudAventa: GA Bankers, RBN and FA, plus a nested group holding an
-RBN member. Their creation needs the product owner's approval.
+The test identities exist in CloudAventa (see `docs/design/renorys-test-identities.md`): users
+ib.ga.banker, ib.ga.banker.nested, ib.rbn, ib.fa, ib.fa.rbn, ib.wm and ib.wm.approver, and groups
+GA-Bankers (holding GA-Bankers-Desk), RBN, FA, WM-Approvers, Mixed-Direct, Mixed-Nested and
+FA-RBN-Compatible. The barriers are saved in UAT; creation restrictions and initial approvals are not.
 
 | # | Feature | Do (signed in) | Expect | Status |
 |---|---|---|---|---|
-| IB1 | Configure barriers | As a Service Administrator: Settings → Information barriers. Add segments GA Bankers (GA), FA (FA) and RBN (no division); add barriers GA Bankers ↔ FA and GA Bankers ↔ RBN; save with a reason | Saved and audited; still there after reload | Not run |
-| IB2 | Person blocked | Add an RBN member to a GA workspace (Add internal users and groups) | Refused with "Information barrier…"; audited | Not run |
-| IB3 | Compatible | Add an RBN member to an FA workspace | Allowed (normal process) | Not run |
-| IB4 | Nested group | Add a security group that contains an RBN member through a nested group to a GA workspace | Refused: "contains N members of RBN" | Not run |
-| IB5 | Access request | As an RBN member, request access to a GA site (Find & Request Access) | Refused when raised | Not run |
-| IB6 | Business Owner | Nominate a GA Banker as Business Owner of an FA workspace (ownership change or new workspace) | Refused | Not run |
+| IB1 | Configured barriers | As a Service Administrator: Settings → Information barriers | Segments GA Bankers (GA), FA (FA), RBN (RBN); barriers GA Bankers ↔ FA and GA Bankers ↔ RBN. Audit shows "changed the information barriers" by `uat-configuration` | Not run |
+| IB0 | Barrier matrix | Same panel, both themes | GA Bankers: GA Allowed, FA Blocked, RBN Blocked, Other Allowed. FA and RBN: GA Blocked, rest Allowed. Other users: all Allowed. Green and red badges and the note shown. Change and save a barrier: the matrix updates | Not run |
+| IB7 | RBN division | Create workspace: choose division RBN | RBN is offered; the name starts `RBN-` | Not run |
+| IB8 | Direct mixed group | Add RENORYS-TEST-IB-Mixed-Direct to a GA workspace, then to an FA workspace | Both refused (it holds ib.fa and ib.ga.banker) | Not run |
+| IB9 | Nested mixed group | Add RENORYS-TEST-IB-Mixed-Nested to an FA workspace, then to a GA workspace | FA refused (ib.ga.banker.nested through GA-Bankers-Desk); GA allowed | Not run |
+| IB10 | Compatible group | Add RENORYS-TEST-IB-FA-RBN-Compatible to an FA workspace, then to a GA workspace | FA allowed; GA refused | Not run |
+| IB2 | Person blocked | Add ib.rbn to a GA workspace (Add internal users and groups) | Refused with "Information barrier…"; audited | Not run |
+| IB3 | Compatible | Add ib.rbn and ib.fa.rbn to an FA workspace | Allowed (normal process) | Not run |
+| IB4 | Nested person | Add ib.ga.banker.nested to an FA workspace | Refused (GA Bankers through GA-Bankers-Desk) | Not run |
+| IB5 | Access request | As ib.rbn, request access to a GA site (Find & Request Access) | Refused when raised | Not run |
+| IB6 | Business Owner | Nominate ib.ga.banker as Business Owner of an FA workspace (ownership change or new workspace) | Refused | Not run |
 | CR1 | Creation restriction | Settings → Workspace creation restrictions: GA Bankers → External Collaboration. Then, as a GA Banker, open Create workspace | External Collaboration isn't offered; a request raised anyway is refused | Not run |
 | IA1 | Initial approval | Settings → Initial governance approval: division WM → a WM approvers group. Then request a WM workspace | The first stage is "Initial governance approval (…)", decided by a group member (not the requester or a nominee); then Primary, then Secondary | Not run |
 | IA2 | EXT initial approval | Add a rule for template External Collaboration and request an EXT workspace | The initial approval comes before the owners | Not run |

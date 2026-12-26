@@ -103,5 +103,15 @@ These were created on 2026-12-26 in CloudAventa to test Information Barrier Phas
 | RENORYS-TEST-IA-WM-Approvers | `56cfc42a-50cd-465a-b576-6b9c550aaa8c` | ib.wm.approver |
 
 - **Check on 2026-12-26.** Graph `checkMemberGroups` (transitive) returned the expected groups for every user. ib.ga.banker.nested resolves to GA-Bankers through the Desk group only. ib.fa.rbn's RBN membership took about 30 s to replicate.
-- **Removal.** Delete the seven users, then the five groups (`az ad user delete --id <id>`, `az ad group delete --group <id>`). First clear the three Settings configurations in UAT.
+### Mixed-membership groups (added 2026-12-26, later the same day)
+
+These demonstrate direct and nested breaches. Membership was checked with Graph `transitiveMembers`.
+
+| Group | Object id | Members | Expected |
+|---|---|---|---|
+| RENORYS-TEST-IB-Mixed-Direct | `5f2eded7-9869-47d5-a0ea-3557e213478f` | ib.ga.banker, ib.fa, ib.wm (direct) | Refused on GA (FA member) and on FA and RBN (GA Banker) |
+| RENORYS-TEST-IB-Mixed-Nested | `e10b1396-be2d-47b3-9602-4e9145c64e8d` | **group** GA-Bankers-Desk (→ ib.ga.banker.nested), ib.wm | Refused on FA and RBN through nesting; allowed on GA |
+| RENORYS-TEST-IB-FA-RBN-Compatible | `f389117e-8213-41a5-86e3-e7d25b45f52a` | ib.fa, ib.rbn, ib.wm | Allowed on FA and RBN; refused on GA |
+
+- **Removal.** Delete the seven users, then the eight groups (`az ad user delete --id <id>`, `az ad group delete --group <id>`). First clear the three Settings configurations in UAT.
 

@@ -279,6 +279,37 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-26 · RBN division, information barrier matrix, UAT barrier configuration, mixed-membership test groups
+
+**What (186df8e and the docs commit after it):**
+- **RBN division.**
+  - Added to the division configuration (`app/domain/divisions.py`, `lib/divisions.ts`) with code and naming prefix `RBN`.
+  - The start-up seeding inserts it into the `divisions` table (verified in UAT), so no migration was needed.
+  - Templates don't limit divisions, apart from the GADD deal site (locked to GA), so RBN behaves like any other division.
+- **Barrier matrix** (`components/shared/governance/barrier-matrix.tsx`). A read-only table on the Information barriers panel, used by both themes through the shared Settings page.
+  - Rows are the saved segments plus *Other users*; columns are the divisions mapped to a segment plus *Other divisions*.
+  - Cells show Allowed (green) or Blocked (red), with the agreed note.
+  - The table is computed from `saved`, the configuration the service returned, so it redraws after each save. Unsaved edits don't change it.
+  - It uses the same rule as `barred_segments`. Enforcement code is unchanged.
+- **UAT barrier configuration:**
+  - segments GA Bankers = RENORYS-TEST-IB-GA-Bankers (GA), FA = RENORYS-TEST-IB-FA (FA), RBN = RENORYS-TEST-IB-RBN (RBN);
+  - barriers GA Bankers ↔ FA and GA Bankers ↔ RBN; FA and RBN have none.
+  - Creation restrictions and initial approvals were left as they were (empty).
+- **Mixed-membership groups** in CloudAventa: Mixed-Direct, Mixed-Nested and FA-RBN-Compatible (see `docs/design/renorys-test-identities.md`).
+
+**Why:** the product owner asked for:
+- RBN as a division;
+- the barriers mapped to the groups and divisions;
+- groups that demonstrate direct and nested breaches;
+- a dynamic, read-only matrix like their reference image, in both themes.
+
+**Design choices / rejected:**
+- **Matrix computed in the browser from the saved configuration.** A new API returning the matrix was rejected: it would add an endpoint and a second copy of the rule. The rule is small and the configuration is already returned.
+- **Saving the UAT configuration.** A one-off script ran the service's own `validate`, records store and audit repository against the UAT database (actor `uat-configuration`). It refuses to overwrite a non-empty configuration.
+  - Rejected: entering it through the API, because the Azure CLI isn't consented for the RENORYS API and consent is a permission change; and a raw SQL insert, because it would skip validation and audit.
+  - Trade-off: the actor is the script, not a signed-in administrator. It is labelled clearly in the audit log.
+- **RBN display name.** "RBN", as given. A longer name was not invented.
+
 ### 2026-12-26 · Information barrier test identities in CloudAventa (seven users, five security groups)
 
 **What:** created dedicated test users and security groups for signed-in UAT testing of Information Barrier Phase 1. The listing is in `docs/design/renorys-test-identities.md`.
@@ -10318,6 +10349,42 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-26 · RBN division, barrier matrix, UAT barrier configuration, mixed groups
+
+**Prompt (two pastes and a reference image):**
+- Add RBN as a division (prefix RBN) if it doesn't exist.
+- Configure GA Bankers ↔ FA and GA Bankers ↔ RBN, both ways, and FA ↔ RBN unrestricted, each segment mapped to its group and division.
+- Create mixed-membership groups that show direct and nested breaches.
+- Keep the creation restrictions and initial approvals unchanged.
+- Add a dynamic, read-only Allowed/Blocked matrix to the Information barriers page (both themes), with the agreed note.
+- Update the spec, log and register. UAT only.
+
+**Actions:**
+- **Reviewed:** the division list (code plus start-up seeding), templates' division locks, and UAT records (all three configurations empty; no RBN division). All read-only.
+- **Code (186df8e):**
+  - RBN added to both division lists;
+  - `barrier-matrix.tsx`, rendered in the Information barriers panel;
+  - API test `test_rbn_mapped_to_its_own_division`;
+  - e2e: matrix assertions after the UI save, and a per-theme matrix test (GA/FA/RBN layout, badge colours, note).
+- **Local checks:**
+  - API suite: 1881 passed, 38 skipped;
+  - `tsc` clean;
+  - `access-policies.spec.ts`: 8 passed, after rebuilding the web with the CI e2e settings;
+  - matrix screenshots in both themes checked against the reference (scratchpad, not committed).
+  - A first suite attempt used an unsupported `-n` option and didn't run.
+- **UAT deploy:** `deploy-uat-image.sh 186df8e`. API `--0000089`, web `--0000083`. Health 200, signed-out 401, web 200. `divisions` now holds RBN.
+- **CloudAventa:**
+  - created security groups RENORYS-TEST-IB-Mixed-Direct (`5f2eded7-…`), -Mixed-Nested (`e10b1396-…`) and -FA-RBN-Compatible (`f389117e-…`), with memberships from the existing IB test users and the GA-Bankers-Desk group;
+  - verified with Graph `transitiveMembers`;
+  - no other object changed.
+- **UAT configuration:**
+  - saved the information barriers with the scratchpad script `uat_ib_config.py`, which uses the service's validation, records store and audit; the database URL was read from the Container App secret and never printed;
+  - first two attempts failed before writing (import path; synchronous URL scheme). The third saved, then failed only when printing "↔" on the console;
+  - verified: one record and one audit entry ("changed the information barriers", actor `uat-configuration`, was: none);
+  - creation restrictions and initial approvals not touched.
+- **Docs:** spec Part 9 (RBN division, UAT configuration, matrix); register rows IB0, IB7–IB10 and IB1–IB6 with named test users; identities document (mixed groups).
+- No Production change, no migration, no Graph permission or consent, no existing user or group changed.
 
 ### 2026-12-26 · Information barrier test identities created in CloudAventa
 

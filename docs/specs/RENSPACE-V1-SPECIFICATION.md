@@ -4318,12 +4318,24 @@ rules are retained.
 
 #### 1. Information barrier configuration (Settings → Information barriers)
 - **Segments:** an Entra security group (static or dynamic) and the workspace divisions that belong
-  to it. A segment may have no division; RBN has no workspaces of its own.
+  to it. A segment may have no division.
+- **RBN division (added 26 Dec):** RBN is now a division in the division configuration, with naming
+  prefix `RBN`, so RBN workspaces can be created and the RBN segment mapped to them.
 - **Barriers:** two-way, between two segments, all configured (nothing hard-coded).
-- **Initial configuration to enter in UAT:**
-  - segments GA Bankers (division GA), FA (division FA) and RBN (no division);
-  - barriers GA Bankers ↔ FA and GA Bankers ↔ RBN;
-  - FA and RBN are compatible, so no barrier between them. Everyone else follows normal processes.
+- **UAT configuration (saved 26 Dec):**
+  - segments GA Bankers = `RENORYS-TEST-IB-GA-Bankers` (division GA), FA = `RENORYS-TEST-IB-FA`
+    (division FA), RBN = `RENORYS-TEST-IB-RBN` (division RBN);
+  - barriers GA Bankers ↔ FA and GA Bankers ↔ RBN, both restricted both ways;
+  - no barrier between FA and RBN. Everyone else follows normal access and approval policies.
+  - Creation restrictions and initial approvals are configured separately and were left unchanged.
+- **Barrier matrix:** a read-only table on the Information barriers panel (both themes):
+  - rows are the configured segments plus *Other users*; columns are the divisions mapped to a
+    segment plus *Other divisions*;
+  - cells show **Allowed** (green badge on light green) or **Blocked** (red badge on light red),
+    with the note "Allowed means subject to normal access and approval policies.";
+  - it is drawn from the saved configuration and redrawn after each save. It configures nothing,
+    and GA, FA and RBN are not hard-coded. It uses the same rule as enforcement: a member of a
+    segment is blocked on the divisions of every segment barred from it.
 - **People:** checked live with transitive membership, so nested and dynamic groups count.
 - **Groups:** a group's effective users, nested groups included, are compared with the barred
   groups' effective users. One barred member refuses the whole group. A group too large to read in
