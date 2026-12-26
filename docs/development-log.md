@@ -279,6 +279,26 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-26 · Baseline before Information Barrier Phase 1: branch pushed, UAT tag, Vercel builds off for development branches
+
+**What:**
+- `vercel.json` (0aa1057): `git.deploymentEnabled` is false for `feature/governance-reports` and `feature/information-barriers`, as for `feature/licensing-entitlements`. Pushing these branches starts no Vercel build.
+- Annotated tag `uat-baseline-2026-12-26` at 4fdc2d8. Its application code is identical to `248e43e`, the image UAT runs.
+- `feature/governance-reports` pushed to `origin`. New branch `feature/information-barriers` created from it and pushed.
+- Specification Part 8 and the new `docs/UAT-OUTSTANDING-TEST-REGISTER.md` record everything delivered 24–26 Dec and every signed-in UAT check still owed.
+
+**Why:** the product owner asked for a tagged UAT baseline, the work pushed to a development branch with no Production deployment, and a separate Information Barrier branch.
+
+**Deployment facts checked:**
+- **GitHub Actions** deploy Production only from `master` (API: `deploy-service-container-api.yaml`, job condition `refs/heads/master`) or `main` (`build-deploy-docker.yaml`). Other workflows run on `master`/`claude/**` or by schedule. **None runs for a feature branch.**
+- **Vercel** builds Production from `master`. Preview builds of other branches are switched off by `vercel.json`.
+- **UAT** is deployed only by `deploy/uat/deploy-uat-image.sh`, run by hand.
+
+**Rejected:**
+- Pushing to `master` or `dev/rjp`. `master` deploys Production; `dev/rjp` is an older personal branch, 36 commits behind its remote.
+- Allowing Vercel preview builds. Preview deployments could use Production settings.
+- Committing `services/api/app/store/demo_rename.py`, which was removed on purpose in 7e27c6d. Also not committed: `Inputfile/` (sample input documents), `prof.out` and `test-results/` (local artefacts).
+
 ### 2026-12-25 · A Business Owner adds an existing guest straight away, without approval
 
 **What** (248e43e):
@@ -10239,6 +10259,23 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-26 · Baseline before Information Barrier Phase 1 (spec, register, commit, tag, push, branch)
+
+**Prompt (paste):** update the specification, development log and outstanding UAT test register. Commit everything. Confirm the branches and the UAT and Production deployment configuration. Verify that a push won't deploy Production. Tag the UAT baseline, push to the development branch, and create an Information Barrier feature branch. Keep the two environments; no merge to Production; confirm before starting Phase 1.
+- Docs (4fdc2d8): specification Part 8; new `docs/UAT-OUTSTANDING-TEST-REGISTER.md` (rows G1–G7, F1–F5, L1–L7, C1–C2, J1, E1, plus the earlier pending items).
+- Commits: f6a4c35, untracked tooling scripts (`e2e/perf/*`, `services/api/scripts/bench/site_inventory_*`; demo identities only); 0aa1057, `vercel.json`. `next-env.d.ts` and `tsconfig.tsbuildinfo` were restored, since they are build-generated.
+- Read-only UAT check:
+  - API `ca-renorys-uat-api--0000087`, web `ca-renorys-uat-web--0000081`, job `caj-renorys-uat-lifecycle`, all on image `248e43e`.
+  - `git diff 248e43e` shows only docs, tooling and `vercel.json`.
+- Secret scan of the 194 unpushed commits: only local development database defaults (`localhost`) found. No credential.
+- Tag `uat-baseline-2026-12-26` (annotated) at 4fdc2d8.
+- Pushed `feature/governance-reports` (new remote branch, tracking set) and the tag to `origin`.
+- After the push:
+  - `gh run list`: no workflow started; only the daily scheduled Production check, before the push.
+  - Vercel (read-only): no deployment for the branch. The latest is the existing Production build of `master` (`addaf62`).
+- Branch `feature/information-barriers` created from `feature/governance-reports` and pushed. No Information Barrier work started.
+- No merge to `master`; no Production setting read or changed; no deployment.
 
 ### 2026-12-26 · Information barriers between divisions (GA / RBN): feasibility review (no change)
 
