@@ -4349,6 +4349,38 @@ rules are retained.
 - **Groups:** a group's effective users, nested groups included, are compared with the barred
   groups' effective users. One barred member refuses the whole group. A group too large to read in
   full is refused.
+- **Live membership for every enforcement decision (cache correction, approved 26 Dec):**
+  - Both the restricted groups (barrier segments and template access rules) and the security group
+    being added are read live from Microsoft Entra, nested membership included. Graph
+    `transitiveMembers` is read across every page, immediately before the change is made.
+  - Nothing is kept between decisions. The earlier 10-minute cache of a barred group's members is
+    removed: someone added to a barred group was otherwise allowed through inside another group for
+    up to 10 minutes.
+  - Within one decision, each group is read once, so the barrier and the template restriction
+    share a read of GA Bankers.
+  - A person is checked live with `checkMemberGroups` (transitive), as before.
+  - Any membership that can't be verified in full refuses the change. That covers a failed read,
+    throttling that persists after the Graph client's retries (three, honouring `Retry-After`, up to
+    30 s each), and a group over 50,000 users.
+  - Non-enforcement views don't read barrier membership. The matrix is drawn from the saved
+    configuration, so no cache was needed there. The 30-second group display cache used for
+    showing group members is unchanged and plays no part in these decisions.
+  - **Performance:** a page holds up to 999 users, read one after another: 2 pages for 1,000
+    members, 6 for 5,000 and 11 for 10,000. Local processing is under 0.2 s at 10,000 (measured).
+    Time is dominated by Graph: at an assumed 0.4 s a page (not measured here; the CloudAventa test
+    groups hold 2–3 people), about 0.8 s, 2.6 s and 4.7 s for the group being added. Each restricted
+    group that applies to the workspace adds its own pages (small groups: one page). Throttled pages
+    are retried; persistent throttling refuses.
+  - **Microsoft Entra propagation limits (remaining):**
+    - Graph is eventually consistent. A membership change made moments before a decision may not
+      yet be visible (usually seconds, occasionally longer).
+    - Dynamic group membership is evaluated by Entra in the background and can take minutes, or
+      longer in large tenants.
+    - Groups synchronised from on-premises Active Directory change only when Entra Connect runs
+      (every 30 minutes by default).
+    - RENORYS checks at the moment access is given. A person who joins a barred group afterwards,
+      while a group of theirs already has access, isn't detected until Phase 2 detection, and
+      changes made directly in Microsoft 365 aren't seen.
 - **Applies to:**
   - direct permission changes;
   - workspace group membership changes;
