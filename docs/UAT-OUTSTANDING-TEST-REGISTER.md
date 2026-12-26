@@ -1,0 +1,64 @@
+# Outstanding signed-in UAT test register
+
+CloudAventa UAT only. This lists every delivered change that has passed automated local tests but
+has **not** yet been validated by the product owner signed in to UAT. A row moves to *Passed* only
+after a signed-in run. Automated local results alone never make a feature ready.
+
+- **Environment:** UAT web `ca-renorys-uat-web`, API `ca-renorys-uat-api`, job
+  `caj-renorys-uat-lifecycle` (resource group `rg-polaris-api`).
+- **Baseline:** tag `uat-baseline-2026-12-26`. The UAT image is built from commit `248e43e`; API
+  revision `--0000087`, web `--0000081`.
+- **Status values:** Not run · Passed · Failed (with a note) · Blocked (with the reason).
+- **Related registers:** session checks S1–S9 are in `DEMONSTRATION-ACCEPTANCE-CHECKLIST.md`.
+  Report checks are in `reports/governance-reports-acceptance-tests.md`.
+
+_Last updated 26 December 2026._
+
+## Guest access and Find & Request Access
+
+| # | Feature | Do (signed in) | Expect | Status |
+|---|---|---|---|---|
+| G1 | Owner adds a guest without approval | As a Business Owner of FA-ProjectBlackstoneRidgeEXT-EXT: Manage Workspaces → the workspace → Guest access → **Add guest**. Pick Dhanush Priyan, set 30 days and a reason, then press **Add guest** | The dialog says no approval is needed. The guest is a member at once; the guest list shows Completed with you as sponsor; an audit entry reads "added guest access (Business Owner)" | Not run |
+| G2 | Guest lookup with `#EXT#` | Part of G1 | No "No person … in the directory" error | Not run |
+| G3 | Guest domains: tenant policies | Settings → Workspace requests → Guest access domains | Shows *Use Microsoft 365 tenant policies*. The EXT workspace's Guest access card says guest domains are decided by Microsoft 365 tenant policies | Not run |
+| G4 | Guest domains: switch and restore | As a Service Administrator, switch to *Restrict to approved domains* and reload; then switch back | The choice is kept after reload. Both changes appear in the audit. A non-administrator can't change it | Not run |
+| G5 | Guest rules still enforced | Try Add guest on a non-EXT workspace and on a Strictly Confidential workspace | No Add guest button, and the reason is shown. Sharing settings unchanged | Not run |
+| G6 | Guest end date | After G1, check the guest's end date | Removed at the end date by the lifecycle job (check later, or with a 1-day grant) | Not run |
+| G7 | Add control: internal only | On any workspace, use "Add internal users and groups" and search for a guest | No guests are offered; internal people and groups are | Not run |
+| F1 | Request for another internal user | Find & Request Access → a site → Requested for: Another internal user → pick a colleague → submit | Goes to the site owners' approval. Approvals show "for <name>" and "Requested by". On approval the colleague gets the access and is notified | Not run |
+| F2 | Recipient without a RENORYS licence | As F1, for an unlicensed colleague | Allowed. The completion notice says workspace access doesn't need a RENORYS licence. No licence is assigned (check Licensing) | Not run |
+| F3 | Unlicensed requester | Sign in as an unlicensed user and try to request | Refused | Not run |
+| F4 | Request for an existing guest | Find & Request Access → an EXT site → Requested for: Existing guest user → pick a guest → choose a duration → submit | The picker offers guests only. The request goes to approval; access is given to the guest with an end date | Not run |
+| F5 | Guest option off non-EXT | Find & Request Access → a non-EXT site | No guest option offered | Not run |
+
+## Locking, remediation, Service Desk, classification
+
+| # | Feature | Do (signed in) | Expect | Status |
+|---|---|---|---|---|
+| L1 | Real lock via Demo Controls | Settings → Certification Demo Controls: pick a UAT-created workspace, choose *Overdue* with "Lock in SharePoint (NoAccess)", run and confirm | The site is locked in SharePoint (NoAccess), the lock email is received, and the live state reads Locked | Not run |
+| L2 | Unlock on certification | Sign off the workspace's certification (Certifications) | The site is unlocked in SharePoint | Not run |
+| L3 | Service Administrator unlock | Workspace oversight → Unlock with a ticket reference and justification | A temporary unlock (3 days); audited; email received | Not run |
+| L4 | Business Owner refused unlock | As a Business Owner, try to unlock | Refused, and the Service Desk instructions are shown | Not run |
+| L5 | Temporary unlock re-lock | After L3, let the unlock expire (or set a short period) | Locked again by the lifecycle job; re-lock email received | Not run |
+| L6 | Owner remediation | Make a Business Owner invalid (test account), then wait for the lifecycle pass | POL-003 raised, a 7-day remediation opens, and the reminder and expiry notices arrive | Not run |
+| L7 | Restore | Demo Controls → Restore | Dates restored and any demonstration lock released | Not run |
+| C1 | Classification change | Manage workspace → Change classification… on a UAT-created workspace → approve | Label and name suffix applied and read back. **Sharing unchanged.** Certification date recalculated; Business Owners emailed | Not run |
+| C2 | EXT not reclassifiable | Open Change classification on an EXT workspace | Not offered | Not run |
+| J1 | Lifecycle job run audit | Settings → Workspace locking → runs | Runs every 30 minutes, with no overlapping or duplicate runs and no duplicate emails | Not run |
+| E1 | Email layout | Open any new lifecycle email received above | Customer logo and footer, "Create. Govern. Protect.", "Sent by RENORYS \| Powered by REN-IT" | Not run |
+
+## Earlier 24 December items still pending
+
+| # | Feature | Where | Status |
+|---|---|---|---|
+| S1–S9 | Session stability and identity isolation | `DEMONSTRATION-ACCEPTANCE-CHECKLIST.md` | Not run |
+| R1 | Workspace and Guest User Governance Reports | `reports/governance-reports-acceptance-tests.md` | Not run |
+| A1 | RBAC correction: AI & Platform for Service Administrators only | Sign in as a Workspaces Administrator; AI & Platform not shown | Not run |
+| CT1 | Certifications classification column; "Awaiting first certification" | Certifications page | Not run |
+
+## Known issues (not blocking)
+
+- e2e `manage-workspace.spec.ts:144` expects a "Reclassify" menu item, which is now a button. The
+  test is stale; the product is not affected.
+- Classic at 390 px: the Manage Workspace guest access section is wider than the screen
+  (pre-existing).

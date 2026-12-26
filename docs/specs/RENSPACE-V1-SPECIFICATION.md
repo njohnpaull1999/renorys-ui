@@ -4215,3 +4215,97 @@ migration safety, rollback compatibility, tenant isolation and performance (see
 8. **Deployment:** reporting changes go to CloudAventa UAT only, and only after the migration is
    approved. Production remains untouched.
 
+### Part 8 — Requirements received and delivered 24–26 December 2026 (CloudAventa UAT only)
+
+Recorded on 26 December 2026, before Information Barrier Phase 1. Everything here is on branch
+`feature/governance-reports` and deployed to CloudAventa UAT only. **Production is untouched.**
+"Signed-in UAT: pending" means it has been validated by automated local tests only. Readiness
+waits for the product owner's signed-in UAT run (see `docs/UAT-OUTSTANDING-TEST-REGISTER.md`).
+The detail of each item is in `docs/development-log.md` (Decisions, same date).
+
+#### 1. Governance Reports (Part 7) — delivered
+- Phases 1–4: the report store, sources and refresh, and the report API (Service
+  Administrators only). Workspace Governance dashboard and Guest User Governance dashboard.
+  Migrations 0026–0028 applied to UAT after approval.
+- Instant report rows after RENORYS changes. A full refresh never replaces a newer instant update.
+  Report and Microsoft 365 times are shown apart.
+- Owner and sponsor validity reported per person.
+- The overnight refresh stays **off**. `AuditLog.Read.All` is **not** requested; sign-in figures
+  show as *not available*.
+
+#### 2. Session stability and access (24 December)
+- Identity isolation per browser window, enforced by the API. Place kept across sign-in.
+  Duplicate archive jobs refused. *View archived files*. "Simulated" labels in Demonstration Mode.
+- Background sign-in renewal no longer reloads the app at an old approval link.
+- Role-based access correction: AI & Platform for Service Administrators only. Access Governance
+  scoped by Workspaces Administrator scope.
+- Certifications: Classification column, filter and sorting. "Awaiting first certification"
+  instead of "Certified" for workspaces never certified.
+
+#### 3. Certification Demo Controls (UAT only)
+- Administration → Settings, Service Administrators only. Move up to 25 workspaces' next
+  certification date (Upcoming, Due, Overdue or a specific date), run the existing renewal pass
+  for them alone, and restore the dates.
+- An optional real SharePoint NoAccess lock, only for workspaces this UAT created. It is unlocked
+  on certification or restore. No global enforcement switch is changed.
+
+#### 4. Workspace locking, Business Owner remediation, Service Desk, classification change
+- Several lock reasons at once. Unlock by Service Administrators only, with a ticket reference and
+  justification. A temporary unlock (3 days by default, at most 14) while a renewal or owner
+  reason is outstanding. External SharePoint locks and unlocks are reconciled.
+- An invalid or missing Business Owner raises POL-003 and opens a 7-day remediation, with a
+  reminder and an expiry notice.
+- Service Desk instructions (Settings → Workspace locking) are shown on the renewal page and in
+  emails.
+- 16 new email templates. Every template keeps the common branded layout and the footer
+  "Create. Govern. Protect.".
+- Classification change through governed approval. Sensitivity label and name suffix applied and
+  read back. The certification date is recalculated, never restarted. **A classification change
+  never changes sharing.**
+
+#### 5. Scheduled lifecycle job (approved)
+- `caj-renorys-uat-lifecycle` runs every 30 minutes in UAT.
+- One pass at a time, with no queueing. Decisions are re-checked under the workspace lock at the
+  point of action. No duplicate notifications.
+- Run audit in Settings. A failed step is reported to Service Administrators.
+
+#### 6. External sharing only through External Collaboration (EXT)
+- Every type except External Collaboration allows `Disabled` sharing only, in the type definitions
+  and in backend validation.
+- A guest is given access only on an EXT workspace. No existing workspace's sharing is changed.
+
+#### 7. Find & Request Access: Requested for
+- **Myself** (the default), **Another internal user**, or **Existing guest user** (EXT only). All
+  three use the existing approval routing, and the recipient never decides their own request.
+- The requester must be internal and hold a RENORYS licence.
+- **The recipient needs no RENORYS licence** (25 Dec). Microsoft 365 workspace access is
+  independent of RENORYS and is granted subject to the site owners' approval. No licence is
+  allocated; the recipient needs one only to use RENORYS itself.
+- The dedicated guest picker offers existing Entra guests only.
+
+#### 8. Workspace access and guest access
+- The workspace's direct add control offers internal users and groups only. Guests are added
+  under Guest access.
+- **Guest access domains** (Settings, Service Administrators): either *Use Microsoft 365 tenant
+  policies* (no RENORYS domain restriction) or *Restrict to approved domains*. The default is set
+  per deployment by `GUEST_DOMAIN_POLICY_DEFAULT`; **UAT uses tenant policies**, while other
+  deployments keep approved domains. No Microsoft 365, Conditional Access or sharing setting is
+  changed.
+- A guest's sign-in name (`…#EXT#@…`) is URL-encoded in the directory lookup. Before this fix an
+  existing guest was reported as not in the directory.
+- **A Business Owner adds an existing guest straight away, without approval** (product owner
+  decision, 25 Dec). Every guest rule still applies, and is checked again as the guest is added:
+  existing Entra guest only, EXT only, POL-001, the domain setting, an end date of at most 365
+  days, and the sponsor. A guest asked for through Find & Request Access by someone who isn't an
+  owner still needs the owners' approval.
+
+#### 9. Information barriers — feasibility review only
+- `docs/reviews/information-barriers-feasibility-2026-12-26.md`. No code yet. Phase 1 waits for
+  the decisions listed there and the product owner's go-ahead.
+
+#### Restrictions carried forward
+- CloudAventa UAT only; no Production change or deployment; no merge into `master`.
+- No new Graph permission. `AuditLog.Read.All` is not requested.
+- No Microsoft 365 tenant policy, Conditional Access or sharing-setting change.
+- Guest auto-disable and deletion stay off. The overnight report refresh stays off.
+- The live Archive & Restore and its Syntex billing linkage are preserved.
