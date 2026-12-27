@@ -279,6 +279,17 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Unique permissions sheet: a security group's owners shown open
+
+**What:** `GroupTree` gains `ownersOpen`. The unique-permissions sheet (both themes) passes it, so a security
+group's owners show at once instead of behind the collapsed "Group owners" toggle. The toggle still hides them.
+Checked by an e2e assertion in `manage-workspace.spec.ts`.
+
+**Why:** UAT feedback. In the normal view, owners show on the group dialog's Owners tab. The sheet has no dialog,
+so the owners looked missing.
+
+**Rejected:** opening the group dialog from the sheet. That is a bigger change in a read-only view.
+
 ### 2026-12-27 · Controlled ownership G1 to G3: pilots secured during provisioning, before release (UAT)
 
 **What:**
@@ -10695,6 +10706,40 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Owners in the unique-permissions sheet; IT-ProjectOrion-INT provisioning failure investigated
+
+**Owners in the sheet:**
+- Edited `group-tree.tsx`, `unique-permissions.tsx` and `manage-workspace.spec.ts`.
+- TypeScript clean.
+- Local e2e "unique permissions" passed 2/2 (Modern, Classic). A screenshot confirmed the owners section opens.
+- Commit 2d5a210, pushed. Deployed: API `--0000100`, web `--0000093`; health 200.
+
+**Investigation (read only: UAT DB and Graph via Azure CLI; nothing changed):**
+- Request req-897bde327168, IT-ProjectOrion-INT, Failed at 16:08:57.
+  - Steps 0 to 7 succeeded, including group and site creation, label, template and "only people in the
+    organisation" sharing.
+  - Step 8, `secure_controlled_workspace`, failed.
+- Audit for 16:08:52 to 16:08:56:
+  - members' sharing, access requests, default link (existing access) and organisation links were set;
+  - all five controls were then confirmed by reading them back.
+  - So the admin route accepted `DefaultLinkToExistingAccess` and `DisableCompanyWideSharingLinks` app-only,
+    under the existing permission.
+- The membership check failed 0.7 s after the adds. The `POST .../members/$ref` calls raised no error.
+- Graph now:
+  - owners are RenSpace-TechnicalOwner-UAT only (sign-in disabled);
+  - members are CloudAventa and aisha.rahman;
+  - the group is Private, created 16:08:10.
+- **Root cause:** the adds succeeded. The single, immediate `GET /groups/{id}/members` read didn't yet reflect
+  them, because Microsoft Graph is eventually consistent. This is a defect in the new step: it verifies once
+  with no bounded retry. It is not a security failure.
+- **Retry is safe.** It resumes at step 8, finds the controls in place (nothing re-applied), treats "already
+  exist" on the adds as success, then reads the members, which are now present. Earlier steps are not re-run.
+  The group is reused, so no duplicate is created.
+- Also found: req-f0aaa19ca828 completed at 16:01 as **IT-ProjectAtlas-INT** (classification Internal, not
+  Confidential). That name isn't in the pilot list, so it was provisioned with native ownership: owners are
+  CloudAventa and aisha.rahman, and there was no securing step. Nothing was changed on it.
+- No code change for the failure yet: the user asked for the root cause first.
 
 ### 2026-12-27 · Controlled ownership G1 to G3 built, tested and deployed to UAT (three pilots only)
 
