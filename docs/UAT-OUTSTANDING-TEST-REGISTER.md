@@ -194,8 +194,8 @@ Done by an Entra administrator in this order. RENORYS has no Conditional Access 
 | TOI2 | Policy in Report-only | "RENORYS – Block Technical Owner (UAT)": only that user, All resources, Block. No existing policy edited | Pass (admin, manual; config read back 2026-12-27). It is the only policy in the tenant |
 | TOI3 | What If | Technical Owner: policy applies, result Block. An ordinary user and a break-glass account: policy doesn't apply | Pass. The admin's portal What If (Technical Owner Block; admin not affected), and Graph evaluate: applies and Block for Graph, SharePoint and Teams |
 | TOI4 | Policy On, then account enabled | What If still Block; account enabled; no password revealed, no methods registered | Pass. Policy On (modified 23:06Z), account enabled, 0 sign-ins |
-| TOI5 | Sign-in blocked | Test attempt refused (AADSTS53003); sign-in log names the policy | Blocked: needs a temporary password, which isn't authorised |
-| TOI6 | Alert | The attempt raises the configured alert | Gap: no Entra diagnostic settings in the tenant, so no alert exists. Needs approval |
+| TOI5 | Sign-in blocked | Test attempt refused (AADSTS53003); sign-in log names the policy | Approved 2026-12-27; for the administrator to run (temporary random password, used once, then reset and discarded) |
+| TOI6 | Alert | The attempt raises the configured alert | Ready: sign-in export and alert rule created 2026-12-27 (approved). The TOI5 attempt will test it end to end; expect the email within about 5–20 minutes |
 | TOI7 | Phoenix retried | Retry from the failed step: Teams enabled, controls confirmed, Business Owners added as members; no Technical Owner sign-in in the logs | Ready to run (req-2aac6d0ea6a1, Retry from the failed step) |
 | TOI8 | Mercury created | IT-ProjectMercury-EXT completes with the securing step; then CTL and NPG rows | Not run |
 

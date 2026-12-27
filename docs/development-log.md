@@ -279,6 +279,36 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Technical Owner sign-in alert: dedicated workspace, Entra export and alert rule
+
+**What.** I set up the TO6 alerting in CloudAventa UAT:
+- a dedicated resource group and Log Analytics workspace;
+- an Entra diagnostic setting exporting SignInLogs and NonInteractiveUserSignInLogs;
+- an email action group;
+- a severity-1 log alert on any sign-in row for the Technical Owner's object ID.
+
+The details are in `technical-owner-identity.md` §7.
+
+**Why.** The user approved the export and the alert after the read-only check found no diagnostic settings.
+
+**Choices.**
+- **A new workspace, not the API's `log-polapi-…`:** security sign-in data is kept apart from application logs,
+  with its own access and retention (90 days), and can be removed in one step.
+- **Matching on the object ID, not the UPN:** a rename can't evade it.
+- **A 15-minute window, checked every 5 minutes:** the overlap allows for Entra's export delay. A duplicate email is
+  acceptable; a missed attempt is not.
+- **`skipQueryValidation`:** the tables don't exist until the first export arrives.
+
+**Rejected.**
+- Sentinel: extra cost, and not needed for one identity.
+- RENORYS polling sign-ins itself: that needs `AuditLog.Read.All`, which is not requested.
+- Also exporting AuditLogs: not covered by the approval. It would add detection of password resets and method
+  changes; that is a follow-up.
+
+**Follow-ups:**
+- the administrator buys the P1 seat; then I set usage location GB and assign it;
+- the administrator runs the live blocked sign-in test, which also tests the alert end to end.
+
 ### 2026-12-27 · Technical Owner configuration verified; onboarding prerequisites P1–P8
 
 **What.** I recorded the administrator's manual configuration and the read-only verification in
@@ -10967,6 +10997,34 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Approved: sign-in log export, alert, P1 seat, live sign-in test (CloudAventa UAT)
+
+**Prompt:** "yes approved". This approved three things:
+- export the Entra sign-in logs and alert on any Technical Owner sign-in;
+- a P1 seat for the Technical Owner;
+- the administrator's live blocked sign-in test.
+
+**Actions:**
+- Read the CLI identity's roles (CloudAventa; the token is not printed). It is a Global Administrator. Read the
+  workspaces, action groups and alert rules: no alert rules existed.
+- The `az monitor` commands failed: an Azure CLI extension metadata file wasn't readable (permission denied). I used
+  the ARM REST API instead.
+- Created resource group `rg-renorys-security-uat` (UK South, tagged).
+- Created Log Analytics workspace `log-renorys-signin-uat` (PerGB2018, 90-day retention).
+- Created Entra diagnostic setting `renorys-signin-to-law-uat` (SignInLogs, NonInteractiveUserSignInLogs). Read it
+  back: the workspace ID is correct, and it is the only setting.
+- Created action group `ag-renorys-technical-owner-uat`, which emails the signed-in administrator's address (not
+  recorded here).
+- Alert rule:
+  - first attempt rejected (`LinkedInvalidPropertyId`): Git Bash had rewritten the resource path;
+  - recreated with path conversion off: `sqr-renorys-technical-owner-signin-uat` is enabled, severity 1, every 5
+    minutes over a 15-minute window.
+- Licence: no free P1 seat exists, and buying one isn't possible through the API. The Technical Owner's usage
+  location is empty (the tenant's country is GB). Not changed yet; it will be set when the seat is assigned.
+- The live sign-in test is left to the administrator, as approved. No password was set by me.
+- Docs §7 and register TOI5 and TOI6 updated; this log. Committed and pushed.
+- No Conditional Access, user, permission, RENORYS app, database or Production change.
 
 ### 2026-12-27 · Technical Owner configuration verified (read-only); Phoenix retry ready (CloudAventa UAT)
 

@@ -168,9 +168,22 @@ calls (Azure CLI, CloudAventa tenant). No tenant change was made by RENORYS.
 | Eligible roles, authentication methods | **Not verifiable** with the CLI token (it lacks the RoleManagement and UserAuthenticationMethod read scopes). The administrator reports none were added; confirm in the portal (Roles, Authentication methods) |
 | Sign-ins by the Technical Owner | 0 in the Entra sign-in log |
 | Live blocked sign-in (step 6) | **Not done.** It needs a temporary password to be set, which is a tenant change and isn't authorised. Enforcement rests on the policy definition plus What If |
-| Sign-in monitoring (TO6) | **Gap.** The tenant has no Entra diagnostic settings, so sign-in logs go nowhere and no alert can fire. Until approved, the only monitoring is a manual review of Entra sign-in logs (kept 30 days with P1) |
-| Licence (section 3) | **Gap.** There is no spare P1 seat (Business Premium has 1 seat, in use) |
+| Sign-in monitoring (TO6) | **In place since 2026-12-27 about 23:30Z (approved).** See "Monitoring configuration" below. The end-to-end alert test is still to come, with the live sign-in test |
+| Licence (section 3) | **Approved; waiting for a purchase.** No P1 seat is free (Business Premium has 1 seat, used by the administrator). The administrator must buy one Microsoft Entra ID P1 licence in the Microsoft 365 admin centre. Then set usage location GB (currently empty; Microsoft requires it before assignment) and assign the licence |
 | RENORYS directory index | Last scheduled sync 22:37:23Z (before the account was enabled) still shows the account disabled. The next scheduled sync is about 04:37Z, or an administrator can use **Refresh directory** (Administration → Identity). Provisioning doesn't use this index: the Teams checks read Graph live |
+
+**Monitoring configuration (CloudAventa UAT, subscription `4c7e4347-…`):**
+
+| Resource | Setting |
+|---|---|
+| Resource group `rg-renorys-security-uat` (UK South) | Dedicated to this alert. Tagged `purpose = RENORYS Technical Owner sign-in alert (TO6)` |
+| Log Analytics workspace `log-renorys-signin-uat` | PerGB2018 pricing tier; 90-day retention. Kept apart from the application workspaces |
+| Entra diagnostic setting `renorys-signin-to-law-uat` | Exports SignInLogs and NonInteractiveUserSignInLogs to the workspace. It is the tenant's only diagnostic setting |
+| Action group `ag-renorys-technical-owner-uat` (short name RENORYS-TO) | Emails the CloudAventa administrator, using the common alert schema |
+| Alert rule `sqr-renorys-technical-owner-signin-uat` | "RENORYS – Technical Owner sign-in attempt (UAT)": severity 1, checked every 5 minutes over a 15-minute window, fires on any row where `UserId` is the account's object ID, in either table, whether the sign-in succeeded or not. No auto-resolve |
+
+Expect about 5–20 minutes from an attempt to the email, because of Entra's export delay. For customers, use the
+same design, or the equivalent Microsoft Sentinel rule (section 5, step 7).
 
 **Phoenix retry:** ready now. Request `req-2aac6d0ea6a1` stopped at `enable_team` (step 3), with the group kept.
 Use **Retry from the failed step**. The fail-fast check will find an enabled owner and continue. Mercury can then
