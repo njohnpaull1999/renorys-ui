@@ -4,8 +4,11 @@
 
 **Status:**
 - Built, with automated tests passing locally.
-- **Not validated against Microsoft 365.** The pilot is Phase 2, and it needs the product owner signed in
-  with ordinary Business Owner accounts.
+- **Phase 2 approved on 27 December 2026.** Controlled ownership is configured on the UAT API for exactly three
+  new test workspaces (section 8). The existing workspaces are unaffected; this was verified in Graph after the
+  change.
+- **Not yet validated against Microsoft 365.** The three workspaces must first be requested and approved signed in,
+  and each preview reviewed before Reconcile.
 
 Follows the feasibility review, `controlled-ownership-feasibility.md`. The Phase 1 approval of 27 December
 2026 covered these points:
@@ -49,11 +52,11 @@ membership or guests.
 The settings are unchanged (`renspace-ownership.md`, Configuration). **What changed is that the business model
 now applies only to workspaces named in `RENORYS_OWNERSHIP_PILOT_WORKSPACES`.**
 
-| Setting | UAT today | During the pilot (Phase 2, needs approval) |
+| Setting | UAT (Phase 2 pilot) | Note |
 |---|---|---|
-| `RENORYS_OWNERSHIP_MODEL` | not set (`native`) | `business` |
-| `RENORYS_TECHNICAL_OWNERS` | not set | `RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com` |
-| `RENORYS_OWNERSHIP_PILOT_WORKSPACES` | not set | The three pilot names, and afterwards their workspace ids. Never `*` |
+| `RENORYS_OWNERSHIP_MODEL` | `business` (set 27 Dec 2026, revision `--0000097`) | |
+| `RENORYS_TECHNICAL_OWNERS` | `RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com` | |
+| `RENORYS_OWNERSHIP_PILOT_WORKSPACES` | `IT-ProjectOrion-INT,IT-ProjectAtlas-CONF,IT-ProjectHorizon-EXT` | Never `*` |
 
 **Pilot entries.** An entry names a workspace by its **id**. A new workspace, which has no id until it's
 requested, is named by its **requested name, display name or mail nickname**. Matching is exact and ignores
@@ -199,7 +202,7 @@ Until consent is approved, channels stay a stated limitation: "detected only" is
 | Licences | None |
 | Directory roles, groups | None (Graph `memberOf` is empty) |
 | Azure roles | None |
-| RENORYS configuration | Not yet named in `RENORYS_TECHNICAL_OWNERS` (Phase 2) |
+| RENORYS configuration | Named in `RENORYS_TECHNICAL_OWNERS` on the UAT API (Phase 2, 27 Dec 2026) |
 
 **To verify in the pilot:**
 - that Teams shows a Team correctly when its only owner is unlicensed and blocked from sign-in;
@@ -208,24 +211,43 @@ Until consent is approved, channels stay a stated limitation: "detected only" is
 If a blocked owner causes a problem, the remedy is to enable sign-in on the account and restrict it through
 Conditional Access instead. That needs a separate approval.
 
-## 8. Pilot (Phase 2): what is needed and how it runs
+## 8. Pilot (Phase 2, approved 27 December 2026)
 
-**Approvals needed before it starts:**
-- Set the three settings on the UAT API, with the pilot names below.
-- Run Reconcile on each pilot workspace once its preview has been reviewed.
+The word "Copilot" and look-alikes are avoided, so the pilot isn't confused with Microsoft Copilot. The pilot
+workspaces are three new test workspaces, and controlled ownership is configured **exclusively** for them:
 
-**Pilot workspaces** (new, disposable; suggested names):
+| Workspace (display name, as the pilot list names it) | Template | Request it as (division IT) |
+|---|---|---|
+| `IT-ProjectOrion-INT` | SharePoint Site | Name "Project Orion", Internal |
+| `IT-ProjectAtlas-CONF` | Microsoft Team | Name "Project Atlas", Confidential |
+| `IT-ProjectHorizon-EXT` | External Collaboration | Name "Project Horizon", External Limited |
 
-| Template | Suggested requested name |
-|---|---|
-| SharePoint Site | `CO-Pilot-SP` |
-| Microsoft Team | `CO-Pilot-Team` |
-| External Collaboration | `CO-Pilot-EXT` |
+The naming policy gives exactly these names (checked against `derive_identity`). Pilot matching is exact, so the
+older workspaces GA-ProjectOrion-SCONF, GA-ProjectAtlas-CONF and GA-ProjectHorizon-CONF (the last still active) are
+**not** matched; a test pins this. Before the change, no UAT workspace or Microsoft 365 group had any of the three
+names.
+
+**How each one runs:**
+1. A Business Owner requests it with its name as above; it is approved and provisioned. The group is created with
+   the technical identity as its only owner, and the two Business Owners as members. RENORYS records them as
+   Primary and Secondary Business Owners.
+2. A Workspaces administrator opens Administration → Ownership reconciliation → the workspace → **Preview**. It
+   should show:
+   - ownership already as the model requires;
+   - native controls **Not in place**;
+   - steps that set each control;
+   - "Restore the previous value" rollback lines.
+3. **Only after the preview has been reviewed**, Reconcile. Then confirm the controls read **In place**.
+4. Roll back stays available on the run: it restores the recorded values, then native ownership.
+
+**Not authorised and not done:**
+- additional Graph permissions (channels stay unread);
+- any change to the existing 24 workspaces, tenant-wide policies or Production.
 
 **Accounts:** ordinary licensed users with no Entra, SharePoint or Teams administrator role. There are two
 Business Owners (A and B), a member, an outsider, an existing guest for EXT, and a BAU SharePoint administrator
 for the unique-permission test only. The tests are T1 to T18 in `controlled-ownership-feasibility.md` §11, plus:
-- **T8a:** as Owner A and as a member, try to create a private channel in `CO-Pilot-Team`. The Team-level setting
+- **T8a:** as Owner A and as a member, try to create a private channel in `IT-ProjectAtlas-CONF`. The Team-level setting
   blocks it. Record the tenant policy as it shows in the Teams client, without changing it.
 - **T8b:** temporarily leave the Team-level setting in place, and confirm the tenant policy alone already blocks
   it, by reading the policy assigned to the test accounts (read only).

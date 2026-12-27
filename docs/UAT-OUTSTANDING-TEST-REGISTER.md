@@ -101,22 +101,22 @@ Run each in both Modern and Classic.
 
 ## Controlled ownership and permission management, Phase 1 (27 Dec, branch `feature/information-barriers`)
 
-Specification: `docs/design/controlled-ownership.md`. The model stays **off** on UAT until the Phase 2 settings
-are approved. CO1 to CO4 can be run now; CO5 onwards need the pilot settings and the three pilot workspaces.
+Specification: `docs/design/controlled-ownership.md`. Phase 2 approved 27 Dec: controlled ownership is configured on
+the UAT API for the three test workspaces only (revision `--0000097`); every other workspace keeps native ownership. CTL1 to CTL4 can be run now; CTL5 onwards need the three pilot workspaces (Phase 2: IT-ProjectOrion-INT, IT-ProjectAtlas-CONF, IT-ProjectHorizon-EXT).
 Run renewal rows in both Modern and Classic.
 
 | # | Feature | Do (signed in) | Expect | Status |
 |---|---|---|---|---|
-| CO1 | Existing workspaces unaffected | Open Administration → Ownership reconciliation, and Manage Workspace → Ownership on any existing workspace | Model native, not enforced; nothing proposed; no native controls listed | Not run |
-| CO2 | Lists scanned | Manage Workspace → Unique permissions → Scan, on a workspace with a non-library list that has unique permissions | Lists and list items listed, with the Lists / List items filters; wording "lists and libraries" | Not run |
-| CO3 | Renewal: item-by-item recertification | As a Business Owner, open the renewal of a workspace with unique permissions (e.g. NonRenSpaceTeams, 2 items) | Each item listed with who and how it differs; completion blocked until each is marked; Needs remediation shows the Service Desk instructions; after completion the items are still there (rescan) and the audit has the decisions | Not run |
-| CO4 | Renewal: scan freshness | Open a renewal whose scan is older than 24 hours, or never scanned | Page opens at once; "A fresh scan is running"; Check again shows the new results | Not run |
-| CO5 | Pilot creation | With the Phase 2 settings, request CO-Pilot-SP, CO-Pilot-Team, CO-Pilot-EXT | Group owner is the technical identity only; Business Owners are members; any other new workspace still native | Blocked (Phase 2 approval) |
-| CO6 | Preview and reconcile | Ownership reconciliation → Preview, then Reconcile, on each pilot | Native controls Not in place, then In place; run records previous values | Blocked (Phase 2 approval) |
-| CO7 | Ordinary owner can't bypass | T1 to T9 and T8a/T8b of the feasibility review, as Owner A | As specified; private channels blocked by the Team setting and the tenant policy | Blocked (Phase 2 approval) |
-| CO8 | RENORYS still works, incl. EXT guests | T10 to T12 | Access granted through RENORYS; guest added to CO-Pilot-EXT | Blocked (Phase 2 approval) |
-| CO9 | BAU exception recertified | T13 to T15 | Folder permission listed; marked Needs remediation; nothing removed | Blocked (Phase 2 approval) |
-| CO10 | Rollback | Roll back one pilot | Controls restored to the recorded values; Business Owners native owners again | Blocked (Phase 2 approval) |
+| CTL1 | Existing workspaces unaffected | Open Administration → Ownership reconciliation, and Manage Workspace → Ownership on any existing workspace | Model native, not enforced; nothing proposed; no native controls listed | Not run |
+| CTL2 | Lists scanned | Manage Workspace → Unique permissions → Scan, on a workspace with a non-library list that has unique permissions | Lists and list items listed, with the Lists / List items filters; wording "lists and libraries" | Not run |
+| CTL3 | Renewal: item-by-item recertification | As a Business Owner, open the renewal of a workspace with unique permissions (e.g. NonRenSpaceTeams, 2 items) | Each item listed with who and how it differs; completion blocked until each is marked; Needs remediation shows the Service Desk instructions; after completion the items are still there (rescan) and the audit has the decisions | Not run |
+| CTL4 | Renewal: scan freshness | Open a renewal whose scan is older than 24 hours, or never scanned | Page opens at once; "A fresh scan is running"; Check again shows the new results | Not run |
+| CTL5 | Pilot creation | With the Phase 2 settings, request, in division IT: Project Orion (SharePoint Site, Internal), Project Atlas (Microsoft Team, Confidential), Project Horizon (External Collaboration, External Limited), giving IT-ProjectOrion-INT, IT-ProjectAtlas-CONF, IT-ProjectHorizon-EXT | Group owner is the technical identity only; Business Owners are members; any other new workspace still native | Not run (request the three workspaces first) |
+| CTL6 | Preview and reconcile | Ownership reconciliation → Preview, then Reconcile, on each pilot | Native controls Not in place, then In place; run records previous values | Not run (request the three workspaces first) |
+| CTL7 | Ordinary owner can't bypass | T1 to T9 and T8a/T8b of the feasibility review, as Owner A | As specified; private channels blocked by the Team setting and the tenant policy | Not run (request the three workspaces first) |
+| CTL8 | RENORYS still works, incl. EXT guests | T10 to T12 | Access granted through RENORYS; guest added to IT-ProjectHorizon-EXT | Not run (request the three workspaces first) |
+| CTL9 | BAU exception recertified | T13 to T15 | Folder permission listed; marked Needs remediation; nothing removed | Not run (request the three workspaces first) |
+| CTL10 | Rollback | Roll back one pilot | Controls restored to the recorded values; Business Owners native owners again | Not run (request the three workspaces first) |
 
 ## Earlier 24 December items still pending
 
