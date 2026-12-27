@@ -10942,6 +10942,18 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
 
+### 2026-12-27 · Deployed Home consistency and Signature changes to UAT
+
+**Actions:**
+- Deployed b688422 (contains f19a46f) to UAT, image only: API `--0000106`, web `--0000098`.
+- The pilot list setting was kept.
+- Checks:
+  - health 200;
+  - web 200;
+  - `/brand/renorys/mark-gold.webp` 200;
+  - `/me/counters` signed out 401.
+- Signed-in UAT validation not done (register rows H1–H9, UP1–UP2).
+
 ### 2026-12-27 · Technical Owner hardening approved: research, requirement and runbook (UAT only)
 
 **Prompt:**
