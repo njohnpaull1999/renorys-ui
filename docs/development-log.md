@@ -10942,6 +10942,19 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
 
+### 2026-12-27 · Phoenix retried at 22:22: the new fail-fast message confirmed (read-only check)
+
+**Prompt:** screenshot of the 22:22 Phoenix retry failing with the new explanation.
+
+**Actions:**
+- Read-only UAT queries:
+  - `audit_events`: retried 22:21:58, failed 22:22:01;
+  - the `enable_team` step ran 22:21:59–22:22:00: one attempt, about 1 s, against about 75 s of retries before;
+  - the technical owner is still `account_enabled` false (last sync 16:32).
+- Phoenix's group is unchanged.
+- No change made. Waiting for the Entra administrator to complete `technical-owner-identity.md` §5 (TOI1–TOI6)
+  before the next retry.
+
 ### 2026-12-27 · Deployed Home consistency and Signature changes to UAT
 
 **Actions:**
