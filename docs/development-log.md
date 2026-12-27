@@ -279,6 +279,38 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Project name unique within a division; Phoenix and Mercury pilots; Apollo root cause
+
+**What.**
+- `naming.project_key` gives a governed name's (division, project), ignoring the classification suffix.
+  `workspace_service.naming_conflicts` refuses a new request whose project name is already used in the same
+  division by a live workspace or an open request. The message names the existing one. The request form's live
+  name preview already shows `conflicts`, so the person sees it while typing.
+- UAT pilot list changed (`RENORYS_OWNERSHIP_PILOT_WORKSPACES`):
+  - IT-ProjectMercury-EXT replaces IT-ProjectHorizon-EXT, which was never created;
+  - IT-ProjectPhoenix-CONF added;
+  - IT-ProjectOrion-INT and IT-ProjectAtlas-CONF kept.
+- Tests updated to the rule: `test_template_classifications` now uses its own project name.
+
+**Why.** The product owner asked for project names to be unique within a division whatever the
+classification or template. They also asked for two new pilots, secured at provisioning with no manual
+reconciliation.
+
+**Rejected.**
+- Comparing whole names, or the URL only: these differ when only the suffix differs.
+- Checking across divisions: the requirement is per division (GA-ProjectHorizon-CONF doesn't block an IT
+  Horizon).
+- Renaming or flagging existing similar names: explicitly not wanted.
+- Names outside the `DIVISION-Project-SUFFIX` pattern have no key and keep the old full-name rule.
+
+**Apollo.** IT-ProjectApollo-CONF was never in the pilot list, so it was provisioned with native ownership: no
+secure step. That is working as designed; see `docs/design/apollo-controlled-ownership-rca.md`. Nothing was
+changed on it.
+
+**Follow-ups.**
+- IT-ProjectAtlas-CONF stays in the pilot list but can't be requested: IT-ProjectAtlas-INT exists.
+- Phoenix is the first Team provisioned under controlled ownership in UAT.
+
 ### 2026-12-27 · Home dashboard indicators: root causes (no code change)
 
 - **What:** `docs/design/home-indicators-consistency.md`.
@@ -10838,6 +10870,45 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Apollo investigation; division project-name rule; Phoenix and Mercury pilot set-up (UAT only)
+
+**Prompts:**
+1. Investigate why IT-ProjectApollo-CONF doesn't show Controlled Ownership behaviour; report the root cause
+   before modifying it.
+2. Make project names unique within a division regardless of suffix or template; replace IT-ProjectHorizon-EXT
+   with IT-ProjectMercury-EXT.
+3. Check that IT-ProjectPhoenix-CONF and IT-ProjectMercury-EXT are available, add them to the UAT pilot list,
+   and confirm readiness.
+
+**Actions:**
+- Read-only:
+  - UAT API settings `RENORYS_OWNERSHIP_MODEL`, `RENORYS_TECHNICAL_OWNERS` (identity masked in output) and
+    `RENORYS_OWNERSHIP_PILOT_WORKSPACES`;
+  - UAT database: `workspaces`, `provisioning_requests`, `request_steps`, `audit_events` and `app_records` for
+    Apollo; Orion's steps for comparison;
+  - Phoenix and Mercury looked up in `workspaces`, `provisioning_requests`, `inventory_sites` and
+    `entra_groups`: no matches.
+- No live Graph read: blocked by Conditional Access for the CLI; the app credentials weren't used.
+- Code (commits 8ef677f, 0066238):
+  - project-name rule;
+  - tests for the rule and for Phoenix and Mercury secured at provisioning (mock);
+  - a template-classifications test given its own project name;
+  - Apollo root-cause document;
+  - UAT register (pilot list note, CTL5, CTL8, NPG columns, NR1–NR5).
+- Tests: the full suite on a clean worktree of the commit, 1,952 passed and 1 failed. The failure was that test,
+  fixed in 0066238 and re-run passing.
+- Pushed to origin `feature/information-barriers`.
+- Deployed 0066238 to UAT, image only: API `--0000103`, web `--0000096`.
+- Changed one UAT API setting, `RENORYS_OWNERSHIP_PILOT_WORKSPACES`, to IT-ProjectOrion-INT,
+  IT-ProjectAtlas-CONF, IT-ProjectPhoenix-CONF, IT-ProjectMercury-EXT. This created revision `--0000104`
+  (Healthy, 100% traffic, image 0066238).
+- Checks: health 200, web 200; `RENORYS_OWNERSHIP_MODEL` still `business`.
+- Signed-in UAT validation of the naming rule not done from this session (user to run NR1–NR5).
+- Not changed:
+  - IT-ProjectApollo-CONF, or any other existing workspace;
+  - permissions, tenant policies, Conditional Access, Graph consent or Production.
+- The Home consistency work stays uncommitted and isn't deployed.
 
 ### 2026-12-27 · Home indicators investigation (read-only)
 
