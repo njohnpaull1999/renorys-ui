@@ -279,6 +279,27 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Home dashboard indicators: root causes (no code change)
+
+- **What:** `docs/design/home-indicators-consistency.md`.
+- **Six versus zero:** Modern Home counts `getViolations()` in the browser, including AI agent findings (live agent
+  registry, not demonstration data). The Policy Violations page and the server counter `m-violations` exclude them.
+  "2 workspaces with violations" is two agents.
+- **Other indicators:**
+  - unique permissions: wrong population and destination;
+  - approvals: all pending rather than the person's decidable ones, so it can disagree with My Tasks;
+  - certifications: personal count against an estate destination, and the labels differ;
+  - access reviews: `?? 0` shows zero when unknown.
+- **Classic** uses the server counters and isn't affected. Modern and both Signature themes share the affected
+  panels.
+- **Proposed:**
+  - every Home number from the server counters;
+  - violations and workspaces shown separately, with agent findings on their own line;
+  - filtered destinations;
+  - "—" for unknown;
+  - reconciliation tests.
+- **Signed-in UAT test:** not possible from this session. A checklist (H1 to H8) is provided.
+
 ### 2026-12-27 · Unique permissions: dashboard and consistency root causes (no code change)
 
 - **Root causes** (`unique-permissions-reliability.md` Part 2):
@@ -10817,6 +10838,15 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Home indicators investigation (read-only)
+
+- **Read:** the Modern and Classic Home code, the Policy Violations page, `home_service.counters`, the dashboard
+  metrics, `page_cache` and the approvals flow.
+- **UAT, read-only:**
+  - container settings (names and values of non-secret flags only);
+  - the workspaces table: 34 records, 5 seeded ones Deleted.
+- **Unchanged:** nothing.
 
 ### 2026-12-27 · Unique permissions: code investigation of dashboard, views and scan refresh (read-only)
 
