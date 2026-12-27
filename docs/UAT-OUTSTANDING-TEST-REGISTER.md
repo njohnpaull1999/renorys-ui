@@ -184,6 +184,21 @@ completes provisioning, before anyone is told about it.
 | A1 | RBAC correction: AI & Platform for Service Administrators only | Sign in as a Workspaces Administrator; AI & Platform not shown | Not run |
 | CT1 | Certifications classification column; "Awaiting first certification" | Certifications page | Not run |
 
+## Technical Owner identity hardening (27 Dec; `docs/design/technical-owner-identity.md` §5)
+
+Done by an Entra administrator in this order. RENORYS has no Conditional Access or user-management permission.
+
+| # | Step | Expect | Status |
+|---|---|---|---|
+| TOI1 | Account check | No roles, no eligible roles, no groups, no authentication methods; still disabled | Not run |
+| TOI2 | Policy in Report-only | "RENORYS – Block Technical Owner (UAT)": only that user, All resources, Block. No existing policy edited | Not run |
+| TOI3 | What If | Technical Owner: policy applies, result Block. An ordinary user and a break-glass account: policy doesn't apply | Not run |
+| TOI4 | Policy On, then account enabled | What If still Block; account enabled; no password revealed, no methods registered | Not run |
+| TOI5 | Sign-in blocked | Test attempt refused (AADSTS53003); sign-in log names the policy | Not run |
+| TOI6 | Alert | The attempt raises the configured alert | Not run |
+| TOI7 | Phoenix retried | Retry from the failed step: Teams enabled, controls confirmed, Business Owners added as members; no Technical Owner sign-in in the logs | Not run |
+| TOI8 | Mercury created | IT-ProjectMercury-EXT completes with the securing step; then CTL and NPG rows | Not run |
+
 ## Home dashboard consistency and unique permissions (27 Dec, evening)
 
 Specification: `docs/design/home-indicators-consistency.md` §6 and `docs/design/unique-permissions-reliability.md`.

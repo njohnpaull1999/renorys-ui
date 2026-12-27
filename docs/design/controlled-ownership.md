@@ -196,6 +196,11 @@ Until consent is approved, channels stay a stated limitation: "detected only" is
 
 ## 7. The technical ownership identity (created 27 December 2026)
 
+> **Mandatory security requirement:** `docs/design/technical-owner-identity.md` (TO1–TO8). The identity is strictly
+> non-interactive: nobody signs in as it, and RENORYS never authenticates as it. It is blocked by a dedicated
+> Conditional Access policy before it is enabled, every sign-in attempt raises an alert, and it holds no roles
+> and no credentials. Break-glass accounts stay separate. One identity supports at most 1,000 controlled Teams.
+
 | | |
 |---|---|
 | Account | `RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com`, display name "RenSpace Technical Owner (UAT)", object ID `bc8f6a21-a55f-490e-bfbf-e9661b7dc139` |
@@ -213,6 +218,11 @@ Until consent is approved, channels stay a stated limitation: "detected only" is
 
 If a blocked owner causes a problem, the remedy is to enable sign-in on the account and restrict it through
 Conditional Access instead. That needs a separate approval.
+
+**Outcome, 27 Dec 2026.** It did cause a problem: IT-ProjectPhoenix-CONF failed, because Microsoft Teams requires
+an enabled owner. The user approved preparing a dedicated blocking policy, validated in Report-only and What If.
+The account stays disabled until the policy is On and its scope is verified. Runbook:
+`technical-owner-identity.md` §5.
 
 ## 8. Pilot (Phase 2, approved 27 December 2026)
 

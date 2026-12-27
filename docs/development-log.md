@@ -279,6 +279,36 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Technical Owner identity: mandatory non-interactive requirement, limits, onboarding
+
+**What.** New `docs/design/technical-owner-identity.md`:
+- requirements TO1–TO8:
+  - nobody signs in, and RENORYS never authenticates as it;
+  - no credentials and no roles;
+  - independent of break-glass;
+  - every sign-in attempt alerts;
+  - emergency changes made by administrators under their own accounts;
+  - enabled only behind an active block;
+- why Teams needs an enabled owner;
+- licensing: Entra ID P1, per protected user;
+- Microsoft limits (1,000 teams per user; 7,000 groups owned);
+- the administrator runbook (Report-only → What If → On → enable → verify block → alert → RENORYS provisioning);
+- customer onboarding requirements.
+
+`controlled-ownership.md` §7 points to it as mandatory.
+
+**Findings.**
+- One identity supports at most 1,000 controlled Teams. Today every configured identity is added to every
+  controlled group, so a pool with per-workspace assignment is needed before about 900 controlled Teams. That is
+  a planned change, not built.
+- Code check: no password or delegated sign-in path exists for the technical owner. The setting holds identities
+  only.
+
+**Rejected.**
+- RENORYS creating the policy or enabling the account itself: it would need Conditional Access and
+  user-management Graph permissions, which are not approved and not wanted.
+- Reusing a break-glass account: the requirements conflict (see the earlier advice entry).
+
 ### 2026-12-27 · Controlled Teams need an enabled technical owner (IT-ProjectPhoenix-CONF failure)
 
 **What.** IT-ProjectPhoenix-CONF failed at "Enabling Microsoft Teams" with Graph 400 "must have one or more owners with
@@ -10911,6 +10941,34 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Technical Owner hardening approved: research, requirement and runbook (UAT only)
+
+**Prompt:**
+- Confirm the Teams enabled-owner requirement, the Conditional Access licensing, and the scale limits.
+- Document the onboarding requirements.
+- Prepare a dedicated blocking policy, validated in Report-only and What If; keep the account disabled until it is
+  active and verified.
+- Make the non-interactive rule mandatory in the architecture and onboarding documents.
+- Then run the Phoenix and Mercury tests.
+
+**Actions:**
+- Microsoft Learn searches:
+  - Teams limits;
+  - Microsoft 365 Groups and Entra limits;
+  - Conditional Access licensing;
+  - Graph create-team requirement.
+- Code check for credential use: none found.
+- Docs: `technical-owner-identity.md` written; `controlled-ownership.md` §7 updated; register rows TOI1–TOI8.
+- Not done, and not possible from here:
+  - creating the policy, What If, enabling the account, reading sign-in logs. This session has no Conditional
+    Access or user-management permission, and Graph is blocked from this machine by device compliance. An Entra
+    administrator does these steps, following §5.
+- Nothing changed:
+  - existing Conditional Access policies;
+  - break-glass accounts;
+  - other users;
+  - Production.
 
 ### 2026-12-27 · Advice: technical owner versus break-glass account (no change)
 
