@@ -279,6 +279,32 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Controlled ownership Phase 2: configured for three named test workspaces only (UAT)
+
+**What changed**
+- The UAT API now has `RENORYS_OWNERSHIP_MODEL=business`, `RENORYS_TECHNICAL_OWNERS` set to the technical
+  identity, and `RENORYS_OWNERSHIP_PILOT_WORKSPACES` naming exactly IT-ProjectOrion-INT (SharePoint Site),
+  IT-ProjectAtlas-CONF (Microsoft Team) and IT-ProjectHorizon-EXT (External Collaboration).
+- The API's startup log line names the pilot workspaces. Before, it said "enforced for new workspaces and Owner
+  grants", which stopped being true once the model was scoped to the pilot list.
+- A test pins that the three names match only the new workspaces. The older GA-ProjectOrion-SCONF,
+  GA-ProjectAtlas-CONF and the active GA-ProjectHorizon-CONF don't match, and neither does a different division.
+- Terminology: no "CO-Pilot" names anywhere. Register rows are now CTL1–CTL10.
+
+**Why:** the product owner approved Phase 2 for these three workspaces only, with the reconciliation preview shown
+before any change and rollback kept. They asked to avoid wording that could be confused with Microsoft Copilot.
+
+**Rejected alternatives**
+- Naming the pilots by workspace id: they don't exist yet. Display names are exact, and checked against the naming
+  policy, so the ids can be added later.
+- Reconciling on the owner's behalf: reconcile needs a signed-in Workspaces administrator, and the preview must be
+  reviewed first. Nothing was run.
+
+**Follow-ups**
+- The three workspaces are requested and approved signed in.
+- Preview, then Reconcile, each one.
+- CTL5–CTL10.
+
 ### 2026-12-27 · Controlled ownership and permission management, Phase 1 (UAT, off by default)
 
 **What changed**
@@ -10588,6 +10614,56 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Controlled ownership Phase 2 configured on UAT for three test workspaces
+
+**Prompt:** the product owner approved Phase 2 in UAT only:
+- avoid the "CO-Pilot" wording;
+- use three new test workspaces: IT-ProjectOrion-INT (SharePoint Site), IT-ProjectAtlas-CONF (Microsoft Teams) and
+  IT-ProjectHorizon-EXT (External Collaboration);
+- configure controlled ownership exclusively for them, with Business Owners keeping their RENORYS responsibilities
+  but holding native Edit or Member;
+- show the preview before changes and keep rollback;
+- no change to the existing 24, tenant-wide policies or Production, and no additional Graph permissions;
+- update the specification, log and register.
+
+**Actions**
+- **Checks before the change (read only):**
+  - The UAT database has no workspace with these names. It has older GA-ProjectOrion-SCONF (Deleted),
+    GA-ProjectAtlas-CONF (Deleted) and GA-ProjectHorizon-CONF (Active).
+  - Graph has no group with any of the three display names.
+  - `derive_identity` gives exactly these names for division IT with "Project Orion" (Internal), "Project Atlas"
+    (Confidential) and "Project Horizon" (External Limited).
+- **Code and tests:**
+  - New test `test_the_uat_pilot_names_match_only_the_three_new_workspaces`.
+  - "CO-Pilot" example names in `test_ownership.py` renamed.
+  - The startup log wording in `api/deps.py`.
+  - Ownership and standalone suites: 64 passed.
+- **UAT API settings** (`az containerapp update --set-env-vars`), giving revision `ca-renorys-uat-api--0000097`
+  on the same image `1594b99`:
+  - `RENORYS_OWNERSHIP_MODEL=business`;
+  - `RENORYS_TECHNICAL_OWNERS=RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com`;
+  - `RENORYS_OWNERSHIP_PILOT_WORKSPACES=IT-ProjectOrion-INT,IT-ProjectAtlas-CONF,IT-ProjectHorizon-EXT`.
+
+  Health 200. The startup log shows the business model.
+- **The existing 24 workspaces, verified after the change (read-only Graph):** native owners re-read for all 24
+  and compared with the 27 December read. No change. The technical identity owns none of them.
+- **Commit** `4a0dd16`, pushed.
+- **UAT deployment:**
+  - API `ca-renorys-uat-api--0000098`, web `ca-renorys-uat-web--0000091`, lifecycle job `4a0dd16`;
+  - the image update kept the three settings;
+  - health 200, preview route 401 signed out, web 200;
+  - the startup log reads "enforced only for the pilot workspaces: IT-ProjectOrion-INT, IT-ProjectAtlas-CONF,
+    IT-ProjectHorizon-EXT".
+- **Docs:**
+  - `controlled-ownership.md`: status, the settings table, section 8 rewritten with the three workspaces and how
+    each runs, and the identity row.
+  - Register: rows renamed CTL1–CTL10; CTL5–CTL10 now "Not run (request the three workspaces first)".
+- **Not done:**
+  - creating the three workspaces (needs a signed-in Business Owner and approver);
+  - any preview or reconcile (needs a signed-in Workspaces administrator);
+  - any Graph permission;
+  - any tenant, Production or existing-workspace change.
 
 ### 2026-12-27 · Controlled ownership and permission management, Phase 1 built and deployed to UAT (off by default)
 
