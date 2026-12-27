@@ -85,7 +85,7 @@ interface TreeNode {
   name: string
   /** `library\u0000path`, unique across libraries. */
   id: string
-  kind: 'library' | 'folder' | 'file'
+  kind: 'library' | 'folder' | 'file' | 'list' | 'list item'
   library: string
   path: string
   unique: boolean
@@ -424,6 +424,8 @@ const KIND_OPTIONS: [ScopeFilters['kind'] | '', string][] = [
   ['library', 'Libraries'],
   ['folder', 'Folders'],
   ['file', 'Files'],
+  ['list', 'Lists'],
+  ['list item', 'List items'],
 ]
 const CHANGE_OPTIONS: [ScopeFilters['change'] | '', string][] = [
   ['', 'Any change'],
@@ -751,8 +753,8 @@ export function UniquePermissions({
       {scan?.status === 'failed' && (overview?.lastCompleteAt ? 'The last scan failed; showing the results of the one before.' : 'The last scan failed.')}
       {scan?.status === 'complete' &&
         (scan.uniqueCount === 0
-          ? `Everything inherits. ${scan.itemsScanned} items in ${scan.librariesScanned} ${scan.librariesScanned === 1 ? 'library' : 'libraries'} checked.`
-          : `${scan.uniqueCount} ${scan.uniqueCount === 1 ? 'item has' : 'items have'} their own permissions, out of ${scan.itemsScanned} in ${scan.librariesScanned} ${scan.librariesScanned === 1 ? 'library' : 'libraries'}.`)}
+          ? `Everything inherits. ${scan.itemsScanned} items in ${scan.librariesScanned} ${scan.librariesScanned === 1 ? 'list or library' : 'lists and libraries'} checked.`
+          : `${scan.uniqueCount} ${scan.uniqueCount === 1 ? 'item has' : 'items have'} their own permissions, out of ${scan.itemsScanned} in ${scan.librariesScanned} ${scan.librariesScanned === 1 ? 'list or library' : 'lists and libraries'}.`)}
       {scan?.finishedAt && !running && ` Scanned ${formatScanTime(scan.finishedAt)}.`}
     </p>
   )

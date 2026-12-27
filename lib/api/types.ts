@@ -705,7 +705,7 @@ export interface UniqueScope {
   library: string
   /** Library-relative; "" for the library itself. */
   path: string
-  kind: 'library' | 'folder' | 'file'
+  kind: 'library' | 'folder' | 'file' | 'list' | 'list item'
   url: string
   grants: PermissionGrant[]
   /** What it would otherwise inherit from: "the site", a library, or a folder. */
@@ -777,7 +777,7 @@ export interface PermissionTreeNode {
   library: string
   path: string
   name: string
-  kind: 'library' | 'folder' | 'file'
+  kind: 'library' | 'folder' | 'file' | 'list' | 'list item'
   unique: boolean
   /** Items with unique permissions at or below it. */
   count: number
@@ -796,7 +796,7 @@ export interface PermissionTreeLevel {
 
 export interface ScopeFilters {
   q?: string
-  kind?: 'library' | 'folder' | 'file'
+  kind?: 'library' | 'folder' | 'file' | 'list' | 'list item'
   change?: 'added' | 'removed' | 'changed' | 'none'
   principal?: 'user' | 'security group' | 'Microsoft 365 group' | 'SharePoint group' | 'sharing link' | 'everyone' | 'guest'
 }
