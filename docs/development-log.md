@@ -279,7 +279,25 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
-### 2026-12-26 · Manual renewal escalation removed
+### 2026-12-27 · A completed enrolment request reads Completed, not "Approved / Being set up"
+
+**What:** in `my_work_service._ENROLMENT`, an enrolment record's "Approved" status now maps to the request status **Completed** (it was "Approved").
+- All Requests reuses the same map, and the request details summary reuses the list row's status and next action.
+- So My Requests, All Requests and the details dialog now say Completed (green) with next action "None: applied", and the request is closed (`open: false`). Before, it was counted as an open request.
+
+**Why:** this was a status mapping fault, not an unfinished transition in the back end.
+- `enrolment_service.decide` onboards the workspace (`_onboard`) *before* it saves the record as "Approved", in the same call. If onboarding can't be done, the request stays Pending.
+- So an "Approved" enrolment is already enrolled and managed. The enrolment card was right ("Enrolled", "None: the workspace is managed.").
+- The request lists treated "Approved" like an asynchronous workspace request that was still being provisioned.
+
+**Rejected alternatives:**
+- Writing a new "Completed" status onto enrolment records with a data migration. That would mean a data change, and the enrolment card, the inventory and the audit trail all already read "Approved" correctly.
+- Changing the front end's "Approved → Being set up" wording. That wording is right for workspace requests, which really are provisioned after approval.
+- A special-case "None" next action only for enrolments. Every other completed request says "None: applied"; one vocabulary was kept.
+
+**Scope:** no record, workspace, governance or permission change, and nothing re-enrolled.
+- The only approved enrolment in UAT is NonRenSpaceTeams; it is read correctly without being touched.
+
 
 **What:**
 - **`governance_service`:**
@@ -10510,6 +10528,34 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · NonRenSpaceTeams enrolment request: "Approved / Being set up" corrected to Completed
+
+**Prompt (paste with screenshot):** the request summary showed "Approved" and "Being set up" while the enrolment card showed Enrolled / Managed. Asked: is this a status mapping issue or an incomplete state transition? Which other completed enrolments are affected? Make My Requests, All Requests and the details consistent in both themes. Don't re-enrol or change governance or permissions. UAT only.
+
+**Investigation:**
+- `enrolment_service.decide` runs `_onboard` before it saves "Approved", in the same call. If onboarding fails, the request stays Pending. So the back-end transition is complete.
+- `my_work_service._ENROLMENT` mapped "Approved" to "Approved", which the list shows as "Being set up" and counts as open.
+- All Requests reuses that map, and the details summary reuses the list row. **Conclusion: a status mapping fault.**
+- Read-only UAT query (`app_records`, kind `enrolment-request`): one approved enrolment, NonRenSpaceTeams (decided 9 December, linked to its workspace). It is the only record affected and was left untouched.
+
+**Actions:**
+- **Code:** 45293e6 (map "Approved" → "Completed"; regression assertions in `test_my_workspaces.py`; new e2e `enrolment-request-status.spec.ts`).
+- **Tests:**
+  - The regression test fails on the old mapping and passes on the new.
+  - API suite: 1904 passed, 38 skipped.
+  - e2e:
+    - `renspace-refinement` and `all-requests`: 15 passed.
+    - New spec, both themes (My Requests, request details, All Requests): 5 passed.
+    - Screenshots checked.
+- **Local environment problem:**
+  - The first e2e run failed because the restarted local API couldn't reach the local Docker Postgres over IPv6 (`::1`, WinError 64). It silently fell back to empty in-memory storage.
+  - I restarted it from a scratchpad copy of the start script that uses `127.0.0.1`.
+  - The local e2e database now holds SiteFromAdminPanel as managed. This is the local test database only.
+- **UAT deploy:** `C=$(git rev-parse HEAD)` → `deploy-uat-image.sh "$C"`. Image 45293e6; API `--0000095`, web `--0000089`, lifecycle job updated.
+  - Health 200, `/me/requests` and `/administration/requests` 401 signed out, web 200, image confirmed.
+- No record, workspace, governance or permission change, and nothing re-enrolled. No Production change.
+- **Pending:** signed-in UAT check that NonRenSpaceTeams shows Completed in My Requests, All Requests and the details, in both themes.
 
 ### 2026-12-26 · Manual renewal escalation removed (approved); temporary unlock clarified
 
