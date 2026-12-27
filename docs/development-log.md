@@ -10529,6 +10529,34 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
 
+### 2026-12-27 · Controlled ownership and permission management: feasibility review (no change made)
+
+**Prompt (two pastes):**
+- Business Owners must not bypass RENORYS through native Microsoft 365 interfaces: Edit and Member, not Full Control and Owner; a technical identity holds native ownership.
+- Investigate the SharePoint, Teams and Microsoft 365 routes and the seven questions.
+- Clarification: preserve unique permissions; BAU may make approved changes outside RENORYS; RENORYS discovers them down to document level; Business Owners recertify them at renewal and remediate through the Service Desk; nothing is removed automatically.
+- Findings and plan before any change.
+
+**Actions (all read only):**
+- **Code and design:** read `renspace-ownership.md`, `ownership-and-recovery.md`, `full-control-investigation-and-break-glass.md`, `uat-live-ownership-tests.md`, `config.py`, `providers/graph.py`, `providers/sharepoint_permissions.py`, `review_scope_service.py`, `governance_service.sign_off_block`.
+- **UAT API settings** (`az containerapp show`, plain values only): no ownership setting is set, so the model is `native`.
+- **UAT database** (read-only helper):
+  - 24 active governed workspaces, all group-connected;
+  - Business Owners per workspace;
+  - latest permission scans: 6 of 24 scanned, 1 with unique permissions.
+- **Microsoft Graph** (Azure CLI's existing sign-in, GET only):
+  - group owners of the 24 groups: both Business Owners are native owners in all 24, no other owners;
+  - tenant `Group.Unified` settings: `AllowToAddGuests` true;
+  - `memberSettings` of the 11 Teams: private channel creation allowed;
+  - RENORYS app's application permissions: `Group.ReadWrite.All`, `Sites.FullControl.All` (Graph and SharePoint), among others.
+- **Refused reads, reported as such; no consent requested:**
+  - channel lists (`ChannelSettings.Read…` scope not held);
+  - SharePoint tenant settings (`accessDenied`).
+- **Microsoft Learn**, via a fetch agent, to check: members' sharing options, access requests, the per-group guest block, private and shared channels, and the permissions for `PATCH /teams`.
+  - Correction it found: only team owners can create shared channels.
+- **Document:** wrote `docs/design/controlled-ownership-feasibility.md` (findings, the control for each route, the plan, the UAT test plan T1–T18, the approvals needed).
+- **No change** to code, Microsoft 365, UAT settings, permissions, sharing or Production.
+
 ### 2026-12-27 · NonRenSpaceTeams enrolment request: "Approved / Being set up" corrected to Completed
 
 **Prompt (paste with screenshot):** the request summary showed "Approved" and "Being set up" while the enrolment card showed Enrolled / Managed. Asked: is this a status mapping issue or an incomplete state transition? Which other completed enrolments are affected? Make My Requests, All Requests and the details consistent in both themes. Don't re-enrol or change governance or permissions. UAT only.
