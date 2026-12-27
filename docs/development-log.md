@@ -10973,6 +10973,11 @@ Not to touch existing policies, device compliance, application permissions or em
   window handle, even with `DisableLoginByWAM`. That setting was saved for this Windows user.
 - Switched to Microsoft's device code sign-in, for the user to complete in the browser on this computer. Device
   compliance still applies.
+- The device code sign-in timed out: Graph PowerShell allows 120 seconds, and the code can only reach the user
+  after the turn ends.
+- Graph option `DisableLoginByWAM` restored to False.
+- Wrote a sign-in script, `sign-in-renorys-admin.ps1` in the session scratchpad, for the user to run in a visible
+  PowerShell window. The cached session (CurrentUser) then lets the configuration run from here.
 - Nothing in the tenant has been changed yet.
 
 ### 2026-12-27 · Phoenix retried at 22:22: the new fail-fast message confirmed (read-only check)
