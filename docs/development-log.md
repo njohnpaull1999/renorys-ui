@@ -10969,6 +10969,10 @@ Not to touch existing policies, device compliance, application permissions or em
   UserAuthenticationMethod.Read.All, RoleManagement.Read.Directory. They are consented to Microsoft's first-party
   "Microsoft Graph Command Line Tools", not to the RENORYS app. The user is advised to leave "Consent on behalf of
   your organisation" unticked.
+- Browser sign-in failed three times: Graph PowerShell 2.39 forces the Web Account Manager window, which needs a
+  window handle, even with `DisableLoginByWAM`. That setting was saved for this Windows user.
+- Switched to Microsoft's device code sign-in, for the user to complete in the browser on this computer. Device
+  compliance still applies.
 - Nothing in the tenant has been changed yet.
 
 ### 2026-12-27 · Phoenix retried at 22:22: the new fail-fast message confirmed (read-only check)
