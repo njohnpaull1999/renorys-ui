@@ -10942,6 +10942,35 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
 
+### 2026-12-27 · Technical Owner configuration: feasibility and interactive Graph sign-in started (CloudAventa test tenant)
+
+**Prompt:** the user authorised, in the CloudAventa test tenant only:
+- creating a dedicated Conditional Access policy targeting only RenSpace-TechnicalOwner-UAT and blocking all
+  resources;
+- validating its scope before activation;
+- enabling the account only after the policy is active;
+- verifying that access stays blocked.
+
+Not to touch existing policies, device compliance, application permissions or emergency access accounts.
+
+**Actions:**
+- Read-only probes:
+  - The Azure CLI holds a CloudAventa Graph token for the Polaris account, which has Global Administrator. The
+    earlier device-compliance refusal didn't recur.
+  - The token's scopes have no `Policy.ReadWrite.ConditionalAccess`: the Azure CLI app can't be given it. So the
+    policy can't be created with the CLI.
+  - Microsoft Graph PowerShell 2.39 is installed.
+- Technical Owner read through the CLI token:
+  - `accountEnabled` false, Member, cloud-only, no licences;
+  - `memberOf` empty, 0 active role assignments.
+  - Eligible roles not readable with that token.
+- Started `Connect-MgGraph` (official Microsoft interactive sign-in), asking for these delegated scopes for the
+  administrator's own session: Policy.Read.All, Policy.ReadWrite.ConditionalAccess, User.ReadWrite.All,
+  UserAuthenticationMethod.Read.All, RoleManagement.Read.Directory. They are consented to Microsoft's first-party
+  "Microsoft Graph Command Line Tools", not to the RENORYS app. The user is advised to leave "Consent on behalf of
+  your organisation" unticked.
+- Nothing in the tenant has been changed yet.
+
 ### 2026-12-27 · Phoenix retried at 22:22: the new fail-fast message confirmed (read-only check)
 
 **Prompt:** screenshot of the 22:22 Phoenix retry failing with the new explanation.
