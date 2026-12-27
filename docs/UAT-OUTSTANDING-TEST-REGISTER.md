@@ -105,18 +105,37 @@ Specification: `docs/design/controlled-ownership.md`. Phase 2 approved 27 Dec: c
 the UAT API for the three test workspaces only (revision `--0000097`); every other workspace keeps native ownership. CTL1 to CTL4 can be run now; CTL5 onwards need the three pilot workspaces (Phase 2: IT-ProjectOrion-INT, IT-ProjectAtlas-CONF, IT-ProjectHorizon-EXT).
 Run renewal rows in both Modern and Classic.
 
+**Pilot list changed 27 Dec (evening).** `RENORYS_OWNERSHIP_PILOT_WORKSPACES` on the UAT API is now
+IT-ProjectOrion-INT, IT-ProjectAtlas-CONF, IT-ProjectPhoenix-CONF, IT-ProjectMercury-EXT:
+- IT-ProjectMercury-EXT replaces IT-ProjectHorizon-EXT, which was never created.
+- IT-ProjectPhoenix-CONF is the Microsoft Team pilot. IT-ProjectAtlas-CONF stays in the list unchanged but can no
+  longer be requested: the project name ProjectAtlas is already used in IT by IT-ProjectAtlas-INT (rule NR1).
+- IT-ProjectOrion-INT (created and secured 27 Dec) is unchanged.
+- IT-ProjectApollo-CONF (created 27 Dec, 21:34) was never in the list, so it has native ownership and no
+  controls: see `docs/design/apollo-controlled-ownership-rca.md`. Do not use it for these tests.
+
 | # | Feature | Do (signed in) | Expect | Status |
 |---|---|---|---|---|
 | CTL1 | Existing workspaces unaffected | Open Administration → Ownership reconciliation, and Manage Workspace → Ownership on any existing workspace | Model native, not enforced; nothing proposed; no native controls listed | Not run |
 | CTL2 | Lists scanned | Manage Workspace → Unique permissions → Scan, on a workspace with a non-library list that has unique permissions | Lists and list items listed, with the Lists / List items filters; wording "lists and libraries" | Not run |
 | CTL3 | Renewal: item-by-item recertification | As a Business Owner, open the renewal of a workspace with unique permissions (e.g. NonRenSpaceTeams, 2 items) | Each item listed with who and how it differs; completion blocked until each is marked; Needs remediation shows the Service Desk instructions; after completion the items are still there (rescan) and the audit has the decisions | Not run |
 | CTL4 | Renewal: scan freshness | Open a renewal whose scan is older than 24 hours, or never scanned | Page opens at once; "A fresh scan is running"; Check again shows the new results | Not run |
-| CTL5 | Pilot creation | With the Phase 2 settings, request, in division IT: Project Orion (SharePoint Site, Internal), Project Atlas (Microsoft Team, Confidential), Project Horizon (External Collaboration, External Limited), giving IT-ProjectOrion-INT, IT-ProjectAtlas-CONF, IT-ProjectHorizon-EXT | Group owner is the technical identity only; Business Owners added as members by the securing step, after the controls are confirmed (NPG1); any other new workspace still native, with no securing step | Not run (ready to request) |
+| CTL5 | Pilot creation | Request, in division IT: Project Phoenix (Microsoft Team, Confidential) and Project Mercury (External Collaboration, External Limited), giving IT-ProjectPhoenix-CONF and IT-ProjectMercury-EXT. The summary must show the exact names; no naming conflict. (IT-ProjectOrion-INT already done) | Group owner is the technical identity only; Business Owners added as members by the securing step, after the controls are confirmed (NPG1); any other new workspace still native, with no securing step | Not run (ready to request) |
 | CTL6 | Preview and reconcile | Ownership reconciliation → Preview on each pilot | Since G1, every control already In place after provisioning; nothing to reconcile. If the securing step failed, the request is Failed and the workspace isn't listed | Not run (ready to request) |
 | CTL7 | Ordinary owner can't bypass | T1 to T9 and T8a/T8b of the feasibility review, as Owner A | As specified; private channels blocked by the Team setting and the tenant policy | Not run (ready to request) |
-| CTL8 | RENORYS still works, incl. EXT guests | T10 to T12 | Access granted through RENORYS; guest added to IT-ProjectHorizon-EXT | Not run (ready to request) |
+| CTL8 | RENORYS still works, incl. EXT guests | T10 to T12 | Access granted through RENORYS; guest added to IT-ProjectMercury-EXT | Not run (ready to request) |
 | CTL9 | BAU exception recertified | T13 to T15 | Folder permission listed; marked Needs remediation; nothing removed | Not run (ready to request) |
 | CTL10 | Rollback | Roll back one pilot | Controls restored to the recorded values; Business Owners native owners again | Not run (ready to request) |
+
+### Project name unique within a division (27 Dec, evening)
+
+| # | Scenario | Do (signed in) | Expect | Status |
+|---|---|---|---|---|
+| NR1 | Same project, other classification | Request in IT: Project Atlas, Microsoft Team, Confidential (IT-ProjectAtlas-INT exists) | Refused before submission: "The project name ProjectAtlas is already used in the IT division by IT-ProjectAtlas-INT …"; no request saved | Not run |
+| NR2 | Same project, other template | Request in IT: Project Orion, External Collaboration (IT-ProjectOrion-INT exists) | Refused, naming IT-ProjectOrion-INT | Not run |
+| NR3 | Same project, other division | Request in IT: Project Horizon, Internal (only GA-ProjectHorizon-CONF exists) | Allowed: names in other divisions don't conflict | Not run |
+| NR4 | Open request holds the name | Submit IT Project X (awaiting approval), then request IT Project X with another classification | Refused, naming the open request | Not run |
+| NR5 | Existing similar names untouched | Open Manage Workspaces | No workspace renamed or deleted; existing similar names (e.g. IT-ProjectAtlas-INT) unchanged | Not run |
 
 ### No native permission granting (requirement of 27 Dec; specification section 9)
 
@@ -129,8 +148,9 @@ unique-permissions scan, and the group's owners and members read in Graph. Each 
 
 **Pass** means nothing changed at the Check, not that a button was hidden.
 
-Columns: **Orion** = IT-ProjectOrion-INT (SharePoint Site), **Atlas** = IT-ProjectAtlas-CONF (Microsoft Team),
-**Horizon** = IT-ProjectHorizon-EXT (External Collaboration).
+Columns: **Orion** = IT-ProjectOrion-INT (SharePoint Site), **Atlas** = IT-ProjectPhoenix-CONF (Microsoft Team;
+column name kept, Phoenix replaces Atlas), **Horizon** = IT-ProjectMercury-EXT (External Collaboration; column
+name kept, Mercury replaces Horizon).
 
 G1, G2 and G3 are built and deployed to UAT (27 Dec), so the controls should already be in place when each pilot
 completes provisioning, before anyone is told about it.
@@ -145,11 +165,11 @@ completes provisioning, before anyone is told about it.
 | NPG6 | Specific people, without access | UI: Share → Specific people → the outsider; also Add people. Direct: REST `ShareObject` or `UpdateDocumentSharingInfo` | Refused; record exactly what the interface says; the outsider has no access; no unique permission | Not run | Not run | Not run |
 | NPG7 | Specific people, already has access (gap G5) | UI: Share → Specific people → a colleague who already has access | Record whether it is refused. If allowed: nobody new gains access, and the scan lists the sharing link so it appears at renewal | Not run | Not run | Not run |
 | NPG8 | Direct permission grant | UI: Manage access, Advanced permissions, Stop inheriting. Direct: `/_layouts/15/user.aspx`; REST `breakroleinheritance` and `roleassignments/addroleassignment` on a folder and an item | Access denied every time; no unique permission at the Check | Not run | Not run | Not run |
-| NPG9 | Membership changes | UI: add, remove and promote members in Teams (Atlas), Outlook, My Groups, My Account and SharePoint "Add members". Direct: REST add a user to the site's Members and Owners groups | Refused everywhere; Graph owners and members unchanged | Not run | Not run | Not run |
+| NPG9 | Membership changes | UI: add, remove and promote members in Teams (Phoenix), Outlook, My Groups, My Account and SharePoint "Add members". Direct: REST add a user to the site's Members and Owners groups | Refused everywhere; Graph owners and members unchanged | Not run | Not run | Not run |
 | NPG10 | Native guest invitation | UI: add a guest in Teams, Outlook and SharePoint sharing. Direct: REST share with a guest address | Refused; no guest added or invited (Entra and group read) | Not run | Not run | Not run |
 | NPG11 | Access requests off | As the outsider, open the site and a document address | No Request access option; nothing in the site's access requests; directed to RENORYS (Find & Request Access) | Not run | Not run | Not run |
 | NPG12 | Private channel creation | As Owner A and member, try to create a private channel; read the tenant policy assigned to them (read only) | Blocked by the Team setting and the tenant policy | Not applicable | Not run | Not applicable |
-| NPG13 | Grants through RENORYS still work | Grant a member through Manage Workspace. On Horizon, also add the existing guest through Guest Access | Access granted and audited; the Horizon guest is added | Not run | Not run | Not run |
+| NPG13 | Grants through RENORYS still work | Grant a member through Manage Workspace. On Mercury, also add the existing guest through Guest Access | Access granted and audited; the Mercury guest is added | Not run | Not run | Not run |
 | NPG14 | Existing and Service Desk permissions preserved | The BAU SharePoint administrator gives one folder unique permissions (authorised exception); then open the renewal | Folder kept; listed in the scan and at renewal for recertification; nothing removed | Not run | Not run | Not run |
 | NPG15 | Privileged change detected | A SharePoint administrator adds an owner or turns members' sharing back on directly | Shown as *reconciliation required* on the next read; nothing reverted automatically | Not run | Not run | Not run |
 | NPG17 | Failed request retried safely | Retry the failed IT-ProjectOrion-INT request (failed 27 Dec, 16:08: members not yet shown 0.7 s after being added) | Completes. The step reads "confirmed" (with seconds waited, if any). In Graph: one group and one site; owners the technical identity only; CloudAventa and Aisha Rahman members once each. One completion notice. Audit: "retried", "controls confirmed", "Business Owners added", "created workspace" | Not run | Not applicable | Not applicable |
