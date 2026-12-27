@@ -279,6 +279,66 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Controlled ownership and permission management, Phase 1 (UAT, off by default)
+
+**What changed**
+- **The business ownership model is scoped to the pilot list.** `RENORYS_OWNERSHIP_PILOT_WORKSPACES` now decides
+  which workspaces the model applies to. Entries are workspace ids or, for a new workspace, its requested, display
+  or mail name; `*` means all. Before this change, setting `RENORYS_OWNERSHIP_MODEL=business` applied to every new
+  workspace and every owner grant, and the list governed only reconciliation of existing workspaces.
+  - Outside the list, a workspace keeps the native model: provisioning, owner grants, the ownership panel, the
+    review scope and the access panel all treat it that way.
+  - Code: `OwnershipPolicy.applies_to`, `for_workspace` and `outside_pilot`; `owner_is_native`;
+    `_new_workspace_scope`.
+- **Native controls** (`domain/native_controls.py`, `providers/native_controls.py`):
+  - members' sharing set to owners only (`MembersCanShare`, `AllowMembersEditMembership`);
+  - access requests off;
+  - Team `allowCreatePrivateChannels` off.
+
+  They are read in the ownership assessment of a pilot workspace, shown in the preview, set by Reconcile after the
+  ownership steps with each previous value recorded on the run, and restored first by Roll back. A workspace with
+  the right owners but missing controls reads *reconciliation required*. All writes are app-only under the
+  existing `Sites.FullControl.All` (SharePoint) and `Group.ReadWrite.All` (Graph).
+- **The permission scan covers every non-hidden list** (`ScopeKind.LIST` and `ITEM`), not only
+  `BaseTemplate 101` libraries. List items are named by title and id. The kind filter, statistics, icons and
+  wording are updated in both themes.
+- **Renewal recertifies unique permissions item by item** (`permission_recertification_service`):
+  - each item is marked still appropriate or needs remediation, optionally with a note and a ticket; a decision on
+    every listed item (up to 200) is needed to complete;
+  - remediation shows the existing Service Desk instructions;
+  - the decisions and the date of the scan they were made against are recorded on the renewal and audited;
+  - nothing is removed, and the renewal isn't blocked by remediation;
+  - a scan older than 24 hours, or a missing one, is started in the background when a renewal opens.
+- **Wording:** "Remove them in SharePoint…" is replaced in the review scope by the Service Desk route
+  (`SERVICE_DESK`). On a controlled workspace, a Business Owner's direct Full Control on the site or an item is
+  reported as a technical ownership exception for the Service Desk.
+
+**Why:** the product owner approved Phase 1 on 27 December 2026: "switched off by default until pilot
+validation", with the existing 24 workspaces not to be converted. Scoping to the pilot list is what makes "off by
+default" hold even while the pilot settings are set. The private channel clarification (tenant Teams policy
+already blocks it; keep the Team-level restriction as an extra safeguard; don't change the tenant policy) is
+followed.
+
+**Rejected alternatives**
+- A separate setting for new pilot workspaces: one list is simpler, and naming by requested name covers
+  workspaces that don't yet have an id.
+- Applying the controls inside provisioning: it would change the stable provisioning pipeline. The previewed,
+  reversible reconcile step is used instead; automatic application is a possible later step.
+- The per-group guest block: never used, because it would stop EXT guests being added.
+- `DisableCompanyWideSharingLinks`: it is a tenant admin per-site setting, and owners-only sharing covers members.
+  To be verified in the pilot.
+- Making unique-permission decisions optional: it would give no accountability. "Mark the rest as still
+  appropriate" keeps the burden low.
+- Scanning synchronously when a renewal opens: it would hold up the page; a background scan is used instead.
+- Requesting `Channel.ReadBasic.All` and `ChannelMember.Read.All`: documented only, not requested.
+
+**Follow-ups**
+- Phase 2 pilot: needs approval to set the three settings with the pilot names, and to reconcile each pilot.
+- Verify live: the Team with an unlicensed owner blocked from sign-in; where members' sharing attempts and join
+  requests go; whether company-wide links are covered.
+- Local e2e: `renspace-refinement` expects SiteFromAdminPanel to be registered only, but yesterday's enrolment test
+  made it managed in the local database. It needs a freshly seeded local database; this is not a product fault.
+
 ### 2026-12-27 · A completed enrolment request reads Completed, not "Approved / Being set up"
 
 **What:** in `my_work_service._ENROLMENT`, an enrolment record's "Approved" status now maps to the request status **Completed** (it was "Approved").
@@ -10528,6 +10588,92 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Controlled ownership and permission management, Phase 1 built and deployed to UAT (off by default)
+
+**Prompt:** the product owner approved Phase 1 of controlled ownership and permission management, in UAT only and
+switched off by default until pilot validation:
+- a dedicated, secured technical ownership identity;
+- owners-only sharing, access requests off, and members unable to create private channels on controlled pilot
+  workspaces;
+- unique permissions discovered at list, library, folder and item level, recertified at renewal, remediated
+  through the existing Service Desk instructions, and never removed automatically;
+- three new disposable pilot workspaces, with the existing 24 not converted;
+- the Graph permissions for channels documented, without consent;
+- no tenant-wide, Production or unrelated change.
+
+Two clarifications followed. First, private channel creation is already restricted by the tenant Teams policy,
+which isn't to be changed. Second, the Team-level restriction is kept as an extra safeguard, and both controls are
+to be validated in the pilot.
+
+**Actions**
+- **Code:**
+  - Pilot scoping of the business model: `domain/ownership.py`, `api/deps.py`, `providers/workspace_access.py`,
+    `providers/graph.py`, `providers/mock.py`, `services/ownership_service.py`,
+    `services/standalone_ownership_service.py`, `services/access_service.py`,
+    `services/workspace_change_service.py`, `services/review_scope_service.py`, `services/governance_service.py`.
+  - Native controls: `domain/native_controls.py`, `providers/native_controls.py`, ownership read, preview,
+    reconcile and rollback, and the schema field `nativeControls`.
+  - List scanning: `providers/sharepoint_permissions.py`, `domain/permission_scan.py`, `db/repositories.py`
+    (statistics query only; no schema change), the kind filter in `routes/permissions.py`.
+  - Renewal recertification: `services/permission_recertification_service.py`,
+    `services/workspace_renewal_service.py`, `routes/renewals.py`.
+  - Service Desk wording: `services/review_scope_service.py`.
+  - Front end, both themes: `components/shared/lifecycle/workspace-renewal-page.tsx`,
+    `components/workspace/unique-permissions.tsx`,
+    `components/shared/administration/ownership-reconciliation-page.tsx`, `lib/api/*.ts`, `lib/icons.ts`.
+- **Tests:**
+  - New: `PilotScopeTests` and `NativeControlsTests` (`test_ownership.py`), list scanning (`test_permissions.py`),
+    Service Desk wording and the direct Full Control exception (`test_review_scope.py`),
+    `test_permission_recertification.py` (6), and `e2e/tests/renewal-unique-permissions.spec.ts`.
+  - Updated for the intended change to "outside the pilot": two tests in `test_ownership.py` and one in
+    `test_standalone_ownership.py`.
+  - Full API suite: 1923 passed, 38 skipped. TypeScript: clean.
+  - Local e2e: the renewal recertification spec and the new spec pass in both themes (4/4); screenshots checked.
+    The selected "Still appropriate" button was too faint and was restyled. `renspace-refinement` fails 4 tests
+    because the local database still holds yesterday's enrolment of SiteFromAdminPanel; this is data state, not a
+    product fault.
+- **Microsoft 365 (CloudAventa UAT tenant), through the Azure CLI's existing Global Administrator sign-in, as
+  approved:**
+  - Read the tenant domains.
+  - Confirmed `RenSpace-TechnicalOwner-UAT` didn't exist.
+  - Created the cloud-only member user `RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com` ("RenSpace
+    Technical Owner (UAT)", object ID `bc8f6a21-a55f-490e-bfbf-e9661b7dc139`).
+  - Then set `accountEnabled=false`, so sign-in is blocked.
+  - Verified: member account, sign-in blocked, no licences, no group or role membership.
+  - The password was random, generated in memory, never displayed, logged or stored. Nobody holds it.
+  - The first attempt was refused by the CLI (`--account-enabled` isn't a create option) and created nothing.
+  - Not changed: Conditional Access, any tenant policy, any workspace, any permission or sharing setting.
+- **Read only:** Microsoft Learn Graph API pages for the channel and team permissions, through a web-fetch agent.
+  No consent was requested.
+- **Commits:**
+  - `cf01b5f` (pilot scoping, native controls);
+  - `18bc7ea` (list scanning);
+  - `27044ff` (renewal recertification back end);
+  - `1594b99` (renewal page, preview, specification, register).
+
+  Pushed to `origin/feature/information-barriers`.
+- **UAT deployment** (`deploy/uat/deploy-uat-image.sh` with `git rev-parse HEAD`):
+  - API `ca-renorys-uat-api--0000096`, web `ca-renorys-uat-web--0000090`, lifecycle job image `1594b99`;
+  - signed-out checks: health 200, renewal and technical-identities routes 401, web 200;
+  - API image confirmed as `renorys-uat-api:1594b99`;
+  - `RENORYS_OWNERSHIP_MODEL`, `RENORYS_TECHNICAL_OWNERS` and `RENORYS_OWNERSHIP_PILOT_WORKSPACES` confirmed not
+    set, so the model is off on UAT.
+- **Docs:**
+  - New `docs/design/controlled-ownership.md`.
+  - Status note added to `controlled-ownership-feasibility.md`.
+  - The pilot setting row updated in `renspace-ownership.md`.
+  - Register rows CO1–CO10 in `UAT-OUTSTANDING-TEST-REGISTER.md`.
+- **Local only:**
+  - Restarted my local API (task `b212oj76t`) and web (task `b3fqeogf3`) on the new code.
+  - Stopped the previous ones (`bwbfyr3h6`, `b1ik71qbf`, `by3z85j4w`).
+- **Not done (needs approval or the signed-in owner):**
+  - The pilot settings on UAT.
+  - Naming the identity in `RENORYS_TECHNICAL_OWNERS`.
+  - Creating the three pilot workspaces.
+  - Any reconciliation.
+  - Channel consent.
+  - Signed-in validation. Nothing is reported as ready on local tests alone.
 
 ### 2026-12-27 · Controlled ownership and permission management: feasibility review (no change made)
 
