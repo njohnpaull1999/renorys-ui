@@ -342,6 +342,14 @@ for (const theme of ['modern', 'classic']) {
     // A security group opens in place, as on the site.
     await sheet.getByRole('button', { name: /Show who is in Legal Reviewers/ }).first().click()
     await expect(sheet.locator('[data-testid^="group-tree"]').first()).toBeVisible()
+    // Its owners show at once, as on the group dialog's Owners tab (UAT, 27 Dec); the toggle still hides them.
+    const toggle = sheet.getByTestId('group-tree-owners-toggle').first()
+    if (await toggle.count()) {
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      await expect(sheet.getByTestId('group-tree-owners').first()).toBeVisible()
+      await toggle.click()
+      await expect(sheet.getByTestId('group-tree-owners')).toHaveCount(0)
+    }
     await page.keyboard.press('Escape')
 
     // Search and filters page on the server.

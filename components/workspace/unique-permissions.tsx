@@ -372,7 +372,7 @@ function ScopeSheet({
                           </div>
                           {c.grant.groupRef && openGroups.has(k) && (
                             <div className="border-t border-border bg-muted/20">
-                              <GroupTree workspaceId={workspaceId} groupRef={c.grant.groupRef} />
+                              <GroupTree workspaceId={workspaceId} groupRef={c.grant.groupRef} ownersOpen />
                             </div>
                           )}
                         </li>
@@ -398,7 +398,7 @@ function ScopeSheet({
                         </div>
                         {g.groupRef && openGroups.has(k) && (
                           <div className="border-t border-border bg-muted/20">
-                            <GroupTree workspaceId={workspaceId} groupRef={g.groupRef} />
+                            <GroupTree workspaceId={workspaceId} groupRef={g.groupRef} ownersOpen />
                           </div>
                         )}
                       </li>

@@ -69,9 +69,13 @@ export function GroupTree({
   onOpenGroup,
   claimActions,
   level,
+  ownersOpen = false,
 }: {
   /** The permission level the group grants (its SharePoint group's), shown on AD groups inside it. */
   level?: string
+  /** Show a security group's owners open, not behind the toggle: the unique-permissions sheet, which has no
+   *  group dialog with an Owners tab (UAT, 27 Dec). */
+  ownersOpen?: boolean
   workspaceId: string
   /** `sitegroup:<id>` or an Entra object ID. */
   groupRef: string
@@ -91,7 +95,7 @@ export function GroupTree({
   const [q, setQ] = useState('')
   const [offset, setOffset] = useState(0)
   const [paging, setPaging] = useState(false)
-  const [showOwners, setShowOwners] = useState(false)
+  const [showOwners, setShowOwners] = useState(ownersOpen)
 
   // Another group in the same place: start again.
   useEffect(() => {
