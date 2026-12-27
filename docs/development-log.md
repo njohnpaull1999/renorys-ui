@@ -279,6 +279,26 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Controlled ownership: membership verified with a bounded retry (up to 90 seconds)
+
+**What:**
+- `GraphProvisioner.add_business_members` adds each Business Owner once, as before. It then reads the group's
+  members up to eight times: at once, then after 3, 5, 7, 10, 15, 20 and 30 seconds (`MEMBER_VERIFY_DELAYS`,
+  90 seconds in all).
+- Still missing after that: a retryable `ProvisioningError` saying how long it checked.
+- Then it reads the owners. Any native owner other than the technical identity fails the step, without retry.
+- `secure_new_workspace` audits either failure as "not released" and closes the run.
+- 6 new tests in `tests/test_controlled_provisioning.py`. Full suite 1946 passed, 38 skipped.
+
+**Why:** IT-ProjectOrion-INT failed because Graph didn't yet show members added 0.7 s earlier (read-after-write).
+The product owner approved a bounded retry of up to 90 seconds.
+
+**Rejected:**
+- Trusting the successful add without reading back: membership must be verified before Completed.
+- Re-sending the adds on each read: unnecessary, and they would only produce "already exists" replies.
+- An unbounded wait: a genuine failure must be reported.
+- Making the Business Owners native owners: not allowed.
+
 ### 2026-12-27 · Unique permissions sheet: a security group's owners shown open
 
 **What:** `GroupTree` gains `ownersOpen`. The unique-permissions sheet (both themes) passes it, so a security
@@ -10706,6 +10726,25 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Bounded membership verification built and deployed to UAT
+
+- Edited:
+  - `providers/graph.py` (bounded member re-check, then the owner check);
+  - `services/ownership_service.py` ("not released" audit for membership and owner failures);
+  - `tests/test_controlled_provisioning.py` (6 tests).
+- Tests: controlled provisioning 22 passed; full API suite **1946 passed, 38 skipped**.
+- Confirmed `retry` resumes only the steps that didn't succeed and sends no notification itself.
+- Docs:
+  - `docs/design/controlled-ownership.md` 9.7: membership verification, the owner check, retry without
+    duplicates;
+  - register row NPG17 (retry IT-ProjectOrion-INT).
+- Commit cfd162d, pushed.
+- First deploy attempt failed early: an Azure CLI connection reset. Nothing changed; UAT stayed on 2d5a210.
+- Re-ran it: API `--0000101` (image cfd162d), web `--0000094`; health 200; ownership settings unchanged.
+- IT-ProjectOrion-INT request (req-897bde327168) left Failed, for the user to retry.
+- IT-ProjectAtlas-INT left unchanged, as instructed.
+- No Production, tenant-wide, permission or consent change.
 
 ### 2026-12-27 · Owners in the unique-permissions sheet; IT-ProjectOrion-INT provisioning failure investigated
 
