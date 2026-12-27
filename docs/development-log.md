@@ -10998,6 +10998,18 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
 
+### 2026-12-27 · Question: classification for IT-ProjectMercury-EXT (no change)
+
+**Prompt:** "is there a clasification for ProjectMercury-".
+
+**Actions (read-only):**
+- Read `domain/specs.py`, `domain/enums.py` and `domain/provisioning.py`. The External Collaboration type sets its
+  classification automatically: `auto_sensitivity`, with External Limited as the default and guest label. The
+  request form doesn't ask for it, and the name suffix EXT comes from it.
+- UAT database: the three existing EXT workspaces (RBN, FIN, FA) are all External Collaboration and External
+  Limited, and Active.
+- No code, tenant, database or Production change.
+
 ### 2026-12-27 · Approved: sign-in log export, alert, P1 seat, live sign-in test (CloudAventa UAT)
 
 **Prompt:** "yes approved". This approved three things:
