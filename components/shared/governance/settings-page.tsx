@@ -58,7 +58,7 @@ import { Switch } from '@/components/ui/switch'
 import { PrincipalPicker } from '@/components/workspace/principal-picker'
 import type { DirectoryPrincipal } from '@/lib/api/types'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { UI_THEMES, setUiTheme, useUiTheme, type UiTheme } from '@/components/ui-theme'
+import { UI_THEMES, setUiTheme, useThemeChoice, type ThemeChoice } from '@/components/ui-theme'
 import { ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { GovernancePage, InfoTip, LoadingRows, RefreshButton, errorText } from '@/components/shared/governance/kit-page'
@@ -112,7 +112,7 @@ function Section({ title, description, children }: { title: string; description:
 }
 
 export function SettingsPage(_: { navigate: Navigate }) {
-  const theme = useUiTheme()
+  const theme = useThemeChoice()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(isApiConfigured)
@@ -258,7 +258,7 @@ export function SettingsPage(_: { navigate: Navigate }) {
               size="sm"
               spacing={0}
               value={theme ? [theme] : []}
-              onValueChange={(v: string[]) => v[0] && setUiTheme(v[0] as UiTheme)}
+              onValueChange={(v: string[]) => v[0] && setUiTheme(v[0] as ThemeChoice)}
               aria-label="Theme"
             >
               {UI_THEMES.map((t) => (

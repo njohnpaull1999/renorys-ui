@@ -4,7 +4,8 @@ import { Fragment, useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, UserCog } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { ThemeMenuGroup } from '@/components/ui-theme'
+import { ThemeMenuGroup, signatureOf, useThemeChoice } from '@/components/ui-theme'
+import { SignatureBrand } from '@/components/shared/signature-brand'
 import { useMyCounters } from '@/hooks/use-counters'
 import { useEntitlements } from '@/hooks/use-entitlements'
 import { useRenSpace } from '@/hooks/use-renspace'
@@ -54,6 +55,9 @@ export function AppSidebar({
   onNavigate: (id: string) => void
 }) {
   const { state } = useSidebar()
+  // Signature Light and Dark: the Signature lettering beside the shield; otherwise the Modern logo.
+  const choice = useThemeChoice()
+  const signature = choice ? signatureOf(choice) : null
   // The person's own counts (`/me/counters`), never the tenant's totals. Nothing
   // when the service doesn't answer.
   const counters = useMyCounters()
@@ -80,6 +84,9 @@ export function AppSidebar({
         {/* The agreed RENORYS logo, in its own proportions: the shield 2.3x the
             capitals' height and about a third of a capital from the R, level with
             the capitals; collapsed, the shield alone, centred. */}
+        {signature ? (
+          <SignatureBrand className="pt-1" />
+        ) : (
         <div className="flex items-center gap-0.5 group-data-[collapsible=icon]:justify-center">
           <RenorysMark className="size-[33px] -translate-y-[10px] group-data-[collapsible=icon]:size-9 group-data-[collapsible=icon]:translate-y-0" />
           <div className="grid min-w-0 flex-1 gap-0.5 leading-tight group-data-[collapsible=icon]:hidden">
@@ -91,6 +98,7 @@ export function AppSidebar({
             </span>
           </div>
         </div>
+        )}
       </SidebarHeader>
 
       <SidebarContent className="gap-0 px-2 pb-2">

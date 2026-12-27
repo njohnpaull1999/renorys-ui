@@ -378,3 +378,166 @@ tr[data-linked='true'] > td:not(:first-child) {
     animation-timing-function: step-end;
   }
 }
+
+/*
+ * Signature Light and Signature Dark (components/ui-theme.tsx, docs/design/signature-themes.md):
+ * optional looks on the Modern screens, after the supplied Signature mock-ups. Everything here is
+ * scoped to <html data-signature>, which is only present while a Signature theme is chosen, so the
+ * Classic and Modern values above are untouched. RenSpace pages are included (the second selector of
+ * each list), so a RenSpace page matches the theme around it rather than its light-only palette.
+ *
+ * Contrast (WCAG AA), against the surface each is used on:
+ * - Light: text #12233D on white 15.8:1, on #F6F5F1 14.6:1; secondary #566176 6.2:1 on white,
+ *   5.7:1 on #F6F5F1. Navy primary #12233D with white text 15.8:1. Golden accent #E8B53A is used
+ *   for fills, bars and edges only (not text) in Light; its text shade is #8A5F00 (5.6:1 on white).
+ * - Dark: text #EEF2F7 on card #162440 14.2:1; secondary #A7B2C4 7.4:1; golden primary #E8B53A
+ *   8.6:1 on the card, with navy #0F1A2B text on it 9.6:1. Risk #EF6B70 5.3:1, success #3FB37C
+ *   6.0:1, amber #E8B53A 8.6:1 on the card; fills of those carry navy text.
+ */
+:root[data-signature] {
+  --sig-gold: #e8b53a;
+  --font-sans: var(--font-signature), 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --radius: 0.625rem;
+}
+:root[data-signature] body {
+  font-family: var(--font-signature), 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+:root[data-signature='light'],
+:root[data-signature='light'][data-service='renspace'] {
+  color-scheme: light;
+  --sig-gold-text: #8a5f00;
+  --background: #f6f5f1;
+  --canvas: #f6f5f1;
+  --foreground: #12233d;
+  --card: #ffffff;
+  --card-foreground: #12233d;
+  --popover: #ffffff;
+  --popover-foreground: #12233d;
+
+  --primary: #12233d;
+  --primary-foreground: #ffffff;
+  --brand: #12233d;
+  --brand-foreground: #ffffff;
+  --brand-muted: #fbf1d8;
+  --ring: #c9961f;
+
+  --secondary: #efede8;
+  --secondary-foreground: #12233d;
+  --muted: #efede8;
+  --muted-foreground: #566176;
+  --accent: #f1efe9;
+  --accent-foreground: #12233d;
+  --border: #e3e0d9;
+  --input: #dcd8cf;
+
+  --success: #1f7a4d;
+  --success-foreground: #ffffff;
+  --success-muted: #e4f3ea;
+  --warning: #d9a227;
+  --warning-foreground: #5c3d00;
+  --warning-muted: #fcf1d4;
+  --destructive: #c0303a;
+  --destructive-foreground: #ffffff;
+  --destructive-muted: #fce8e8;
+
+  --chart-1: #12233d;
+  --chart-2: #2f7d6b;
+  --chart-3: #e8b53a;
+  --chart-4: #c0303a;
+  --chart-5: #1f7a4d;
+
+  --sidebar: #0b1a30;
+  --sidebar-foreground: #c3ccda;
+  --sidebar-primary: #e8b53a;
+  --sidebar-primary-foreground: #0b1a30;
+  --sidebar-accent: #1d2c46;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #22324d;
+  --sidebar-ring: #e8b53a;
+}
+
+:root[data-signature='dark'],
+:root[data-signature='dark'][data-service='renspace'] {
+  color-scheme: dark;
+  --sig-gold-text: #e8b53a;
+  --background: #0f1a2b;
+  --canvas: #0f1a2b;
+  --foreground: #eef2f7;
+  --card: #162440;
+  --card-foreground: #eef2f7;
+  --popover: #1a2a47;
+  --popover-foreground: #eef2f7;
+
+  --primary: #e8b53a;
+  --primary-foreground: #0f1a2b;
+  --brand: #e8b53a;
+  --brand-foreground: #0f1a2b;
+  --brand-muted: #3a3220;
+  --ring: #e8b53a;
+
+  --secondary: #1f2f4b;
+  --secondary-foreground: #e6ebf2;
+  --muted: #1f2f4b;
+  --muted-foreground: #a7b2c4;
+  --accent: #213252;
+  --accent-foreground: #f1f4f8;
+  --border: #2a3a57;
+  --input: #33445f;
+
+  --teal: #4fb3c0;
+  --teal-foreground: #0f1a2b;
+  --teal-muted: #173a42;
+  --governance: #b89cf0;
+  --governance-muted: #2f2748;
+
+  --success: #3fb37c;
+  --success-foreground: #0f1a2b;
+  --success-muted: #163a30;
+  --warning: #e8b53a;
+  --warning-foreground: #f4dfae;
+  --warning-muted: #3d3220;
+  --destructive: #ef6b70;
+  --destructive-foreground: #1a0e10;
+  --destructive-muted: #43232c;
+  --migration-source: #f0a15a;
+
+  --chart-1: #7fb0ee;
+  --chart-2: #4fb3c0;
+  --chart-3: #e8b53a;
+  --chart-4: #ef6b70;
+  --chart-5: #3fb37c;
+
+  --sidebar: #0b1626;
+  --sidebar-foreground: #c3ccda;
+  --sidebar-primary: #e8b53a;
+  --sidebar-primary-foreground: #0b1626;
+  --sidebar-accent: #1d2c46;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #22324d;
+  --sidebar-ring: #e8b53a;
+
+  /* RenSpace's darker text shades are for its light tints; on dark surfaces the tokens read well. */
+  --rs-muted-text: #a7b2c4;
+}
+:root[data-signature='dark'][data-service='renspace'] .bg-destructive-muted.text-destructive,
+:root[data-signature='dark'][data-service='renspace'] .text-success,
+:root[data-signature='dark'][data-service='renspace'] .text-warning {
+  color: revert-layer;
+}
+:root[data-signature][data-service='renspace'] [data-slot='button'].bg-primary:hover:not(:disabled) {
+  background-color: color-mix(in oklab, var(--primary) 88%, var(--foreground));
+}
+
+/* The current page in the navigation: the Signature golden edge and lettering on the rail's own
+   surface, as in the mock-ups, in place of a filled primary button. */
+:root[data-signature] [data-sidebar='menu-button'][data-active],
+:root[data-signature] [data-sidebar='menu-sub-button'][data-active] {
+  background-color: var(--sidebar-accent);
+  color: var(--sig-gold);
+  box-shadow: inset 3px 0 0 var(--sig-gold);
+}
+:root[data-signature] [data-sidebar='menu-button'][data-active] svg,
+:root[data-signature] [data-sidebar='menu-sub-button'][data-active] svg {
+  color: var(--sig-gold);
+}

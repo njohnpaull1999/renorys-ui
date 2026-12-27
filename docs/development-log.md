@@ -279,6 +279,55 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Controlled ownership design review (clarified requirements), for approval
+
+- **What:** `docs/design/controlled-ownership-review.md`. It assesses standalone sites, group-connected sites and
+  Teams, dynamic membership, hiding the technical identity, prevention of unique permissions, channels, every native
+  route, and an exception model. It includes a feasibility matrix, the recommended architecture, limitations and the
+  UAT test plan (COR-*).
+- **Recommendation:**
+  - standalone SharePoint sites: a dedicated Business Owners SharePoint group with a custom "RENORYS Controlled
+    Owner" level (Edit without permission management);
+  - group-connected sites and Teams: keep Business Owners as native Members (Edit);
+  - the technical identity stays the only native owner, hidden in normal RENORYS views;
+  - unique permissions are classified against a baseline;
+  - exceptions are time-limited and granted and withdrawn by RENORYS.
+- **Why:** group owners are site collection administrators on group-connected sites, so native ownership can't be
+  combined with blocked permission changes there.
+- **Rejected:**
+  - dynamic membership: owners keep Full Control, and it needs a new permission and attribute writes;
+  - lowering the native Owners group to Edit: non-default and confusing; Option A protects equally;
+  - Entra PIM for Groups as the exception route: a new permission; deferred.
+- **Follow-ups:** eight decisions (section 10 of the review). Nothing is built until approved.
+
+### 2026-12-27 · Signature Light and Signature Dark themes (optional, on the Modern screens)
+
+- **What:** two optional themes after the supplied mock-ups:
+  - the official RENORYS shield beside the new Signature lettering, golden accents and the "Create. Govern.
+    Protect." tagline;
+  - the Inter typeface, and light and dark token sets scoped to `data-signature`;
+  - a top-bar Light/Dark switch shown only in Signature themes;
+  - the Signature lettering in the Home banner and on the sign-in card.
+
+  Files: `components/ui-theme.tsx`, `components/shared/signature-brand.tsx`, `app/globals.css`, `app/layout.tsx`,
+  the Modern sidebar and top bar, `renorisx-home.tsx`, `sign-in-gate.tsx`, the Settings theme row, and the new
+  `docs/design/signature-themes.md`.
+- **Why:** the user asked for two additional themes, with Classic and Modern untouched.
+- **How Classic and Modern stay unchanged:**
+  - `useUiTheme()` still returns `classic` or `modern` (a Signature theme counts as `modern`), so no screen logic
+    changed;
+  - every new style is scoped to `data-signature`;
+  - the same storage key is used, so saved choices and the default are kept;
+  - Inter isn't preloaded.
+- **Rejected:**
+  - a separate set of Signature screens: duplication, and the requirement is shared components;
+  - using the `.dark` class alone: no scope for the light variant;
+  - repurposing Modern's tokens: that would change Modern.
+- **Note:** the request named "Modern Light and Modern Dark". The code has RENORYS Classic and RENORYS Modern (no
+  dark Modern), so those two are what was kept. With the two Signature themes, that makes the four themes.
+- **Follow-up:** UAT deployment, held until the controlled ownership review is approved (the user's instruction
+  not to deploy anything yet).
+
 ### 2026-12-27 · Controlled ownership: membership verified with a bounded retry (up to 90 seconds)
 
 **What:**
@@ -10726,6 +10775,24 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Signature themes built; controlled ownership review written (nothing deployed)
+
+- **Signature themes:**
+  - Code edits as in Decisions.
+  - Stopped my local web server (task br2g4oaek), rebuilt the web app twice (exit 0) and restarted it locally
+    (now task byf9bq5c7).
+  - Took Playwright screenshots in all four themes. Modern and Classic were unchanged; Signature Light and Dark
+    were checked on Home, Manage Workspaces and the account menu.
+  - TypeScript was clean. ESLint couldn't run: the repo has no `eslint.config.*`.
+- **Local e2e:**
+  - `manage-workspace` and `create-edit-answers` in both existing themes: 15 passed, 1 failed.
+  - The failure: "tabs, actions menu and key information" expects a "Reclassify" menu item that isn't in the
+    actions menu. The theme change doesn't touch that menu; it wasn't re-run on the previous build.
+- **Controlled ownership review:** wrote `docs/design/controlled-ownership-review.md` (documentation only).
+- **Changed nothing in:** Microsoft 365, Azure, the UAT database, settings or Graph consent.
+- **No deployment**, per the user's instruction.
+- **Commit:** see the git log for this entry.
 
 ### 2026-12-27 · Guidance: which pilot workspaces to create next
 
