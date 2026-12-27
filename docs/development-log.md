@@ -279,6 +279,32 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Technical Owner configuration verified; onboarding prerequisites P1–P8
+
+**What.** I recorded the administrator's manual configuration and the read-only verification in
+`docs/design/technical-owner-identity.md`:
+- §3: corrected the licensing. CloudAventa has one Business Premium seat (it includes P1), and it is in use. It
+  has no E5.
+- §6: rewritten as mandatory onboarding prerequisites P1–P8, with the evidence to keep and the owner of each.
+- §7 (new): CloudAventa UAT status.
+
+I also updated register rows TOI1–TOI7. No code change.
+
+**Why.** The user asked for verification of enforcement, licensing and monitoring, and for this to become a
+customer onboarding prerequisite.
+
+**Rejected.**
+- A live blocked sign-in test: it needs a temporary password, which is a tenant change and isn't authorised.
+- Triggering the directory sync with deployment credentials: the route needs a signed-in administrator, and
+  using the RENORYS app's credentials outside the approved command isn't authorised.
+- Proposing that RENORYS poll sign-in logs itself: that needs `AuditLog.Read.All`, which is deliberately not
+  requested.
+
+**Follow-ups (each needs approval):**
+- export Entra sign-in logs and add an alert rule on the Technical Owner (TO6);
+- count or buy a P1 seat;
+- the administrator confirms in the portal that the account has no eligible roles and no authentication methods.
+
 ### 2026-12-27 · Technical Owner identity: mandatory non-interactive requirement, limits, onboarding
 
 **What.** New `docs/design/technical-owner-identity.md`:
@@ -10941,6 +10967,39 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Technical Owner configuration verified (read-only); Phoenix retry ready (CloudAventa UAT)
+
+**Prompt:** the administrator completed the configuration manually: policy On, targeting only the Technical
+Owner, all resources, Block; What If confirmed; account Enabled; no roles or methods added. They asked me to:
+- verify enforcement, licensing and sign-in monitoring;
+- refresh the RENORYS directory data;
+- confirm when Phoenix can be retried;
+- document this as an onboarding prerequisite.
+
+No further tenant changes are authorised.
+
+**Actions (all read-only; tokens explicitly for subscription 4c7e4347-…, tenant d28b88dd-…):**
+- Graph: read the Technical Owner account. Enabled; no memberships; no active roles; no licence; password
+  unchanged since creation; owns 2 objects.
+- Graph: read Conditional Access policies. One policy, `f24a8da2-…`, enabled, scope as described, grant Block.
+- Graph: read sign-ins for the account: 0.
+- Graph beta `conditionalAccess/evaluate` (What If, read-only) for Graph, SharePoint and Teams Services: applies,
+  Block. A fourth attempt with a non-GUID application value was rejected as BadRequest.
+- Graph: read subscribed SKUs. Business Premium has 1 seat, 1 consumed. There is no spare P1.
+- ARM: read Entra diagnostic settings: 0. An earlier read had used the default subscription's account (another
+  tenant) and returned that tenant's settings; that output was disregarded and not recorded.
+- Could not read eligible roles or authentication methods (the CLI token lacks the scopes).
+- UAT database (read-only):
+  - the last directory sync was the scheduled one at 22:37:23Z, which still shows the account disabled; the next
+    is about 04:37Z;
+  - Phoenix `req-2aac6d0ea6a1` failed at `enable_team`, with steps 4–11 pending;
+  - Mercury has not been requested.
+- The directory refresh was not triggered. `POST /directory/sync` needs a signed-in administrator, and
+  provisioning reads Graph live, so the retry doesn't depend on it.
+- Docs: `technical-owner-identity.md` (§3, §6, §7) and the register TOI rows. Log entries written. Committed and
+  pushed.
+- No tenant, Conditional Access, user, licence, permission, Azure, database or Production change.
 
 ### 2026-12-27 · Technical Owner configuration: feasibility and interactive Graph sign-in started (CloudAventa test tenant)
 

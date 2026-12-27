@@ -39,8 +39,11 @@ Sources:
 - Conditional Access needs **Microsoft Entra ID P1** in the tenant. Microsoft licenses it **per user** who is
   protected by, or benefits from, a policy. A policy that targets the Technical Owner therefore means the account
   should be counted. A standalone Microsoft Entra ID P1 licence is enough; it needs no Microsoft 365, Teams or
-  Exchange licence. (CloudAventa has E5, which includes P1, for its users. The Technical Owner currently has no
-  licence.)
+  Exchange licence.
+- **CloudAventa UAT, checked 2026-12-27:** the tenant's only P1-bearing subscription is Microsoft 365 Business
+  Premium, with **1 seat, and it is in use**. It has no E5. The Technical Owner has no licence, and there is no spare
+  P1 seat to count against it. Enforcement is not affected (next point). Licence compliance needs a P1 seat to be
+  bought and assigned or counted. That is a tenant purchase and change, and it isn't approved.
 - Technically, policies are enforced whether or not the targeted account holds a licence. The licence is a
   licensing-terms obligation, not a switch. Confirm the counting rule with the customer's Microsoft licensing
   contact.
@@ -123,9 +126,10 @@ requested. They are done by an authorised Entra administrator in the Entra admin
 9. **Record it.** Keep the policy ID, What If screenshots, the blocked sign-in event and the alert test as audit
    evidence.
 
-## 6. Customer onboarding requirements (Controlled Ownership)
+## 6. Customer onboarding prerequisites (Controlled Ownership)
 
-A customer may switch on Controlled Ownership only when all of these hold:
+These are **mandatory RENORYS onboarding prerequisites**. A customer may switch on Controlled Ownership only when
+all of these hold, and each needs evidence on file:
 1. A dedicated cloud-only Technical Owner identity, or a pool for large estates (section 4), named for RENORYS and
    meeting TO3–TO5.
 2. Microsoft Entra ID P1 or higher available, and counted for the identities (section 3).
@@ -138,3 +142,36 @@ A customer may switch on Controlled Ownership only when all of these hold:
    reviewed against section 4.
 7. The emergency procedure (TO7) written into the customer's runbook. Break-glass accounts stay separate,
    unchanged and monitored.
+
+| # | Prerequisite | Evidence to keep | Who |
+|---|---|---|---|
+| P1 | Dedicated cloud-only identity (or pool) | Object ID; no roles, no eligible roles, no groups, no methods | Customer Entra admin |
+| P2 | Entra ID P1 seat counted per identity | Licence report | Customer licensing |
+| P3 | Dedicated blocking policy, On, scope proven | Policy ID; JSON export; What If for the identity (Block) and for an admin and a break-glass account (not applied) | Customer Entra admin |
+| P4 | Account enabled only after P3 | Audit log: policy On time is before the account-enabled time | Customer Entra admin |
+| P5 | Sign-in logs exported, and an alert rule on the identity | Diagnostic setting name; alert rule; one test alert received | Customer security operations |
+| P6 | Blocked sign-in proven | AADSTS53003 sign-in event naming the policy (an optional live test by the admin) | Customer Entra admin |
+| P7 | RENORYS provisions a controlled Team | Request completed; no sign-in by the identity during provisioning | RENORYS + customer |
+| P8 | Capacity plan and pilot list | `RENORYS_OWNERSHIP_PILOT_WORKSPACES`; projected Teams per identity is below 900 | RENORYS |
+
+## 7. CloudAventa UAT status (verified read-only, 2026-12-27 23:15 UTC)
+
+The administrator completed steps 1–5 of section 5 manually. RENORYS's operators verified them with read-only Graph
+calls (Azure CLI, CloudAventa tenant). No tenant change was made by RENORYS.
+
+| Check | Result |
+|---|---|
+| Policy "RENORYS – Block Technical Owner (UAT)" (`f24a8da2-2452-4b7c-b1df-d5f5eb8390c1`) | **On** (enabled). Include: the Technical Owner only; no exclusions. Resources: All, no exclusions. Client apps: all. No conditions. Grant: **Block**. Created 22:47:23Z, last modified 23:06:25Z |
+| Other policies | None. It is the only Conditional Access policy in the tenant, so no existing policy was changed |
+| What If (Graph `conditionalAccess/evaluate`) | For the Technical Owner, the policy **applies, Block**, for Microsoft Graph, SharePoint Online and app `cc15fd57-2c6c-4117-a88c-83b1d56b4bbe` (Microsoft Teams Services). Matches the administrator's portal What If, which also showed the administrator is not affected |
+| Account "RenSpace Technical Owner (UAT)" (`bc8f6a21-…`) | Enabled. No group memberships, no active roles. Password last changed at creation (14:28:18Z), so no one has reset it since. No licence. Owns 2 objects (the Phoenix and pilot groups) |
+| Eligible roles, authentication methods | **Not verifiable** with the CLI token (it lacks the RoleManagement and UserAuthenticationMethod read scopes). The administrator reports none were added; confirm in the portal (Roles, Authentication methods) |
+| Sign-ins by the Technical Owner | 0 in the Entra sign-in log |
+| Live blocked sign-in (step 6) | **Not done.** It needs a temporary password to be set, which is a tenant change and isn't authorised. Enforcement rests on the policy definition plus What If |
+| Sign-in monitoring (TO6) | **Gap.** The tenant has no Entra diagnostic settings, so sign-in logs go nowhere and no alert can fire. Until approved, the only monitoring is a manual review of Entra sign-in logs (kept 30 days with P1) |
+| Licence (section 3) | **Gap.** There is no spare P1 seat (Business Premium has 1 seat, in use) |
+| RENORYS directory index | Last scheduled sync 22:37:23Z (before the account was enabled) still shows the account disabled. The next scheduled sync is about 04:37Z, or an administrator can use **Refresh directory** (Administration → Identity). Provisioning doesn't use this index: the Teams checks read Graph live |
+
+**Phoenix retry:** ready now. Request `req-2aac6d0ea6a1` stopped at `enable_team` (step 3), with the group kept.
+Use **Retry from the failed step**. The fail-fast check will find an enabled owner and continue. Mercury can then
+be created.
