@@ -295,8 +295,11 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - state coverage and add a Partial status;
   - add site-level grants, subsites and hidden-list counts under the held permission;
   - **remove the central tab and Scan all**.
-- **Open:** a live read-only comparison of PermCheck's SharePoint permissions with the scan. It was blocked by the
-  session's permission check, pending the user's approval.
+- **Live comparison** (user-approved, read-only): SharePoint and RENORYS agree exactly.
+  - Site: only the default groups, no subsites, no sharing links, one unique folder
+    (`10_Closed_Deal_Records`, with IT-UniquePermission-DemoGroup Contribute).
+  - The extra permissions the user set aren't stored as unique permissions on this site. Most likely they were
+    group membership changes or happened on another site.
 - **Rejected:** keeping the central tab with an in-process estate scan, because it is misleading at scale.
 
 ### 2026-12-27 · Controlled ownership design review (clarified requirements), for approval
@@ -10795,6 +10798,17 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · PermCheck live permission comparison (read-only, user-approved)
+
+- **Script:** wrote scratchpad `diag/perm_diag.py`. GET requests only.
+- **Run:** with the user's approval for the exact command, using the API's app-only identity. The certificate was
+  loaded from the UAT container secrets into the process environment and never printed or written to disk.
+- **Read on PermCheck:** site grants, subsites, all lists including hidden ones, unique items, sharing-link groups,
+  and the RENORYS scanner. The result matches the stored scan.
+- **Database:** read-only UAT query of `permission_scan_scopes` for PermCheck. A follow-up audit query failed: wrong
+  column name, nothing read.
+- **No permissions were changed.**
 
 ### 2026-12-27 · Signature themes deployed to UAT; Reclassify test; unique permissions investigation
 

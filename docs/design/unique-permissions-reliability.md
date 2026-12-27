@@ -11,8 +11,8 @@ on UAT, workspace **PermCheck** (`/sites/itpermcheckint`), from the user's scree
   7 failed. The failures are seeded demonstration workspaces with no real site.
 - The central Unique Permissions view and the workspace view read **the same stored scan**: the
   `permission_scans` row and the `permission_scan_scopes` detail. They can't disagree about a workspace.
-- **Still to confirm:** the live comparison of PermCheck's actual SharePoint permissions with the scan (section 4).
-  The read-only check couldn't run in this session. Until it does, the exact missing item is not proven.
+- **Live comparison, done at about 21:10 with the user's approval:** a read-only read of PermCheck through the API's
+  own app identity (section 4). **SharePoint and RENORYS agree exactly.**
 
 ## 2. How the scan works, and what it doesn't cover
 
@@ -74,18 +74,34 @@ That is new scanning functionality, which isn't approved.
 **Native alternative for estate-wide oversight:** SharePoint Advanced Management's data access governance reports
 (sharing links and oversharing). These depend on licensing. They are not assessed further here.
 
-## 4. Still to do (read-only)
+## 4. Live comparison: PermCheck, SharePoint against RENORYS (read-only)
 
-Run the comparison script (scratchpad `diag/perm_diag.py`). It reads PermCheck through the API's own app-only
-identity and makes no changes:
-- site-level grants;
-- subsites;
-- every list, hidden lists included, with its unique items;
-- sharing-link groups;
-- RENORYS's scanner on the same site, side by side.
+| Checked in SharePoint | Found |
+|---|---|
+| Direct grants on the site | Only the three default groups: Members (Edit), Owners (Full Control), Visitors (Read). **No person or group added directly** |
+| Subsites | **None** |
+| Visible lists | 7 (Documents 45 items, Site Assets 1, Site Pages 1, Form Templates, Policies and Procedures, Style Library: all inheriting) |
+| Unique items in any visible list | **One:** `Shared Documents/10_Closed_Deal_Records` |
+| Hidden lists with their own permissions | Converted Forms, TaxonomyHiddenList and User Information List. These are SharePoint system lists that are always unique; there is no content to govern |
+| Sharing-link groups | **None**: there are no sharing links on the site |
+| RENORYS scanner, same moment | Complete, 47 items, 1 unique: the same folder |
 
-The session's permission check blocked it, because it loads the app certificate from the UAT settings. It needs the
-user's approval to run.
+**The folder's permissions** as RENORYS stored them: the site's three groups, plus the security group
+**IT-UniquePermission-DemoGroup** with Contribute (the "1 added").
+
+**Conclusion:** for PermCheck, the scan **did not miss anything SharePoint holds as a unique permission**. The
+additional permissions set in SharePoint aren't stored as unique permissions on this site. The likely explanations
+are:
+- **people added to the security group IT-UniquePermission-DemoGroup**, or to the site's Members or Visitors group.
+  That is a membership change: SharePoint records no new permission, so no unique item appears. The people show
+  when the group is opened;
+- a **sharing invitation that wasn't completed**, or one that granted nothing new;
+- a change made on **another site**.
+
+Knowing exactly what was done in SharePoint would settle which.
+
+**The coverage gaps in section 2 are still real** (subsites, channel sites, hidden lists, direct site grants), even
+though none of them applied to PermCheck.
 
 ## 5. Proposed solution (for approval; nothing built)
 
