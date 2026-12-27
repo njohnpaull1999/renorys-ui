@@ -128,3 +128,114 @@ though none of them applied to PermCheck.
    - a failure part-way through (the status must be Partial or Failed, never Complete).
 
 **No permission is removed, modified or reset by any of this.**
+
+---
+
+# Part 2 (27 December 2026): controlled test design, dashboard navigation and consistency
+
+Status: **findings and proposed corrections, for review. Nothing changed.**
+
+## 6. Root causes found in the code
+
+**R1. Site-level permissions are read but never shown.**
+- Each scan stores the site's direct role assignments (`site_grants`), and the workspace API returns them
+  (`PermissionOverview.siteGrants`). The Unique permissions panel never displays them.
+- A person or group added directly in Site permissions → Advanced therefore changes nothing on screen, even though
+  the next scan records it.
+- **This matches "adding permissions at site level isn't visible".**
+
+**R2. Security group membership changes are not permission changes.**
+- Adding someone to a security group or to a site SharePoint group (Members, Visitors) creates no new role
+  assignment. The scan correctly reports no change, and no view explains this.
+- The people appear only when the group is opened.
+
+**R3. Manage Workspaces' "Unique perms" and "Not scanned" filters use a different source.**
+- They read the site inventory's own `unique_permissions` column and its permission-verification date, not the
+  permission scans.
+- With live Microsoft 365, the inventory read never fills `unique_permissions`. The filter therefore treats every
+  workspace as `coalesce(null, 0)`, **unknown shown as zero**: it lists nothing or a stale value, whatever the scans
+  found.
+- "Not scanned" means "membership not verified recently", not "no unique-permission scan".
+
+**R4. The Home count and its arrow.**
+- The Home "Workspaces with unique permissions" count is `uniqueCount > 0` over **every stored scan row**. That
+  includes failed scans that kept an earlier count, and workspaces that aren't Managed (seeded or registered-only).
+- Its arrow opens a fixed address (`access-reviews`, the My Tasks review list) with **no filter**. It opens neither
+  the central tab nor the contributing workspaces.
+
+**R5. Four views, three definitions.**
+
+| View | Source | "Has unique permissions" | Unscanned shown as |
+|---|---|---|---|
+| Home count | every `permission_scans` row | `uniqueCount > 0` (failed scans and non-Managed included) | not counted (hidden) |
+| Central tab (Administration → Access Governance → Unique permissions) | `permission_scans`, Managed workspaces only | `uniquePermissions > 0` | "—" and a "Not scanned" filter (correct) |
+| Governance Report | `report_workspaces` snapshot, refreshed on demand | `unique_items` with scan state | "Not scanned" (correct), but **can lag** until the report is refreshed |
+| Manage Workspaces filter | `inventory_sites.unique_permissions` | `coalesce(…, 0) > 0` | **zero** (R3) |
+| Workspace panel | that workspace's scan | the scan itself | "No scan yet" (correct) |
+
+**Checked and not at fault:**
+- **Caching:** permission scan reads aren't cached server-side.
+- **Persistence:** each complete scan replaces the stored scopes.
+- **UI refresh:** the panel reloads its tree when `lastCompleteAt` changes, and polls while a scan runs.
+- **Pagination:** sections 2 and 4.
+
+The PermCheck comparison (section 4) also showed no missed unique item.
+
+## 7. Proposed corrections (for approval)
+
+1. **Show site-level permissions.** The workspace panel gets a section "Granted directly on the site": every direct
+   role assignment, with the site's default groups marked as such. Anything else added directly is flagged
+   **Direct site permission**, and counted in a new figure "Direct site grants". A rescan reflects additions and
+   removals. The data is already stored, so this is display only.
+2. **Explain group membership.** Each group row says "Membership changes don't change permissions; open the group
+   to see its members". Group member counts are shown where already read. No new scanning.
+3. **One definition, one source.**
+   - "Has unique permissions" means **the latest scan for a Managed workspace is Complete or Capped, and its unique
+     count is above 0**.
+   - Failed, Scanning and never-scanned workspaces are **Unknown, never 0**, each with its own count.
+   - Home, the central tab, Manage Workspaces' filters and the workspace panel all read `permission_scans` through
+     one service function.
+   - The Governance Report keeps its snapshot but shows the snapshot's time, and the date of each workspace's scan
+     beside it.
+   - Manage Workspaces' "Unique perms" and "Not scanned" filters move to `permission_scans`. The inventory's
+     `unique_permissions` column is no longer used for these filters.
+4. **Home navigation.** The arrow opens **Administration → Access Governance → Unique permissions**, filtered to
+   exactly the workspaces in the count, through an address such as `?view=access-governance&filter=unique&ids=…`.
+   Home also shows "Unknown: n" when some workspaces have no usable scan. People without the Administration page
+   are sent to My Workspaces filtered the same way.
+5. **Keep the central tab.** No automatic estate-wide scanning. "Scan all" stays a manual action. (Removing it is
+   not proposed now, given your instruction to retain the tab.)
+6. **Coverage statement** (from section 5): subsites and hidden lists, and a Partial status. Kept separate, for a
+   later approval.
+
+## 8. Controlled end-to-end test (real Microsoft 365)
+
+**Target:** a new disposable UAT workspace only, for example `IT-PermTest-INT`, created through RENORYS. **No
+existing workspace is touched.**
+
+**Test principals:** a test user T1, a test user T2, and an existing UAT security group G with T2 removable from it.
+
+**Each scenario has five steps:**
+1. read and record the original SharePoint permissions (read-only);
+2. apply one controlled test permission;
+3. press **Scan again** in RENORYS;
+4. compare SharePoint's actual role assignments with RENORYS: the workspace panel, the central tab, Home and the
+   report after it is refreshed;
+5. remove the test permission (the approved removal of what the test added, nothing else), rescan and compare again.
+
+| # | Scenario | Applied in SharePoint | Expected in RENORYS after the scan | After removal |
+|---|---|---|---|---|
+| E1 | Direct site permission | T1 given Read directly on the site | Today: **nothing shown** (R1). After correction 1: "Direct site permission: T1, Read" | Gone |
+| E2 | Library permission | Break inheritance on a test library and add T1 (Contribute) | 1 unique library, T1 added | Inheritance restored on the test library; 0 unique |
+| E3 | Nested folder | `A/B/C` with C unique, plus T1 | Folder C unique, compared with its parent | Gone |
+| E4 | File | A file in `A/B` unique, plus T1 (Read) | File unique, T1 added | Gone |
+| E5 | List item | A test list, one item unique, plus T1 | List item unique | Gone |
+| E6 | Sharing link, Specific people | Share a file with T1 | File unique, "Sharing link: Specific people · 1 recipient" | Link deleted; 0 unique |
+| E7 | Sharing link, People with existing access | Copy a link of that kind | **No unique item** (correct: grants nothing) | n/a |
+| E8 | Security group membership | Add T2 to group G, which already has access to folder C | Scan unchanged (correct, R2). The group dialog lists T2 | T2 removed from G |
+| E9 | Pagination | 5,100 small files in a test library, one unique at the end | Found (over 5,000 items, second page) | Library deleted (disposable) |
+
+**How the changes are applied:** either by you in the SharePoint interface, which is the most realistic, or by me
+through RENORYS's app identity, limited to the disposable site and group G membership. The second needs your
+explicit approval for writes on that site, and the session's permission check will ask for each command.
+**Record:** each step's SharePoint read-back and RENORYS screenshot go into the register (new rows UP-E1 to UP-E9).

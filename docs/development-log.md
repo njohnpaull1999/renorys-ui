@@ -279,6 +279,25 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Unique permissions: dashboard and consistency root causes (no code change)
+
+- **Root causes** (`unique-permissions-reliability.md` Part 2):
+  - R1: site-level direct grants are stored and returned by the API but never displayed.
+  - R2: group membership changes aren't permission changes, and no view says so.
+  - R3: the Manage Workspaces Unique and Not scanned filters read the inventory's `unique_permissions`. Live Microsoft
+    365 never fills it, so unknown is treated as 0.
+  - R4: the Home count includes failed and non-Managed scan rows, and its arrow opens My Tasks reviews unfiltered.
+  - R5: views use three different definitions.
+- **Proposed** (not built):
+  - show direct site grants;
+  - explain group membership;
+  - one definition from `permission_scans`, with unknown shown as Unknown, never 0;
+  - move the Manage Workspaces filters to that definition;
+  - the Home arrow opens Access Governance → Unique permissions, filtered to the contributing workspaces;
+  - keep the central tab and add no automatic scans.
+- **Controlled real-Microsoft 365 test** designed (E1 to E9) on a new disposable workspace. It waits for the user to
+  create the workspace and to choose who applies the test permissions.
+
 ### 2026-12-27 · Unique permissions reporting: reliability findings (no code change)
 
 - **What:** `docs/design/unique-permissions-reliability.md`.
@@ -10798,6 +10817,19 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Unique permissions: code investigation of dashboard, views and scan refresh (read-only)
+
+- **Read:** front-end and API code for:
+  - Home Needs attention;
+  - the Access Governance central tab;
+  - Manage Workspaces filters;
+  - the Governance Report snapshot;
+  - the workspace Unique permissions panel;
+  - `permission_scan_service`;
+  - the inventory store.
+- **Unchanged:** Microsoft 365, permissions, settings and the database.
+- **Docs:** updated the findings document and this log.
 
 ### 2026-12-27 · PermCheck live permission comparison (read-only, user-approved)
 
