@@ -279,6 +279,26 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Unique permissions reporting: reliability findings (no code change)
+
+- **What:** `docs/design/unique-permissions-reliability.md`.
+- **Workspace:** PermCheck (`/sites/itpermcheckint`).
+- **Findings:**
+  - Scan again was a genuine fresh read (20:52:30, 47 items, 6 lists, 1 unique folder).
+  - The central and workspace views read the same stored scan.
+  - The scan covers every visible list, folder, file and item on the **top-level site** only. Not covered:
+    subsites, Teams channel sites, hidden lists, and direct site-level grants (these are baseline, not unique).
+  - "Complete" therefore claims more than was inspected.
+  - At scale, Scan all runs in-process with no queue or resume, so central figures mix ages and are incomplete.
+- **Proposed** (not built):
+  - keep on-demand per-workspace scans and renewal scans;
+  - state coverage and add a Partial status;
+  - add site-level grants, subsites and hidden-list counts under the held permission;
+  - **remove the central tab and Scan all**.
+- **Open:** a live read-only comparison of PermCheck's SharePoint permissions with the scan. It was blocked by the
+  session's permission check, pending the user's approval.
+- **Rejected:** keeping the central tab with an in-process estate scan, because it is misleading at scale.
+
 ### 2026-12-27 · Controlled ownership design review (clarified requirements), for approval
 
 - **What:** `docs/design/controlled-ownership-review.md`. It assesses standalone sites, group-connected sites and
@@ -10775,6 +10795,35 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Signature themes deployed to UAT; Reclassify test; unique permissions investigation
+
+- **Approval:** the user approved deploying Signature Light and Signature Dark to UAT only, separately from
+  controlled ownership.
+- **Deployment contents:** since the last UAT deployment (cfd162d), the only code is the theme change. The other
+  commits are documentation.
+- **Azure CLI subscription:** the default had been switched to another tenant's subscription ("Infrastructure
+  Services Subscription"). I did not change the default. The deploy ran through a PATH wrapper that adds
+  `--subscription` for Subscription Polaris (CloudAventa).
+- **Deployment:** `deploy/uat/deploy-uat-image.sh` with HEAD 3f2c766 succeeded:
+  - API `ca-renorys-uat-api--0000102`;
+  - web `ca-renorys-uat-web--0000095`;
+  - lifecycle job image 3f2c766.
+
+  API health 200 and web 200. The served page contains the Signature theme script. The ownership settings and
+  `M365_ARCHIVE_ENABLED=false` are unchanged. Production was not touched.
+- **Reclassify test:** an existing defect in the test, not in the product. Commit cba1508 (25 December) renamed the
+  actions menu item "Reclassify" to "Change classification…" and enabled it for Business Owners. The test
+  `manage-workspace.spec.ts:144` still expects a disabled "Reclassify". It has failed since 25 December and is
+  unrelated to the themes. The test was not changed.
+- **Unique permissions investigation:**
+  - Read-only UAT database queries (permission_scans) through a helper pinned to the Polaris subscription.
+  - An az CLI SharePoint token got 401, and an az CLI Graph read was refused by Conditional Access (device
+    compliance), so neither could read the site.
+  - A read-only comparison script using the API's app identity was **blocked by the session's permission check**
+    and was not run.
+  - Findings were written up; there was no code change.
+- **Not done, as instructed:** no controlled ownership changes, no new scans, permissions or Graph consent.
 
 ### 2026-12-27 · Signature themes built; controlled ownership review written (nothing deployed)
 
