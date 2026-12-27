@@ -7,6 +7,8 @@
 - **Phase 2 approved on 27 December 2026.** Controlled ownership is configured on the UAT API for exactly three
   new test workspaces (section 8). The existing workspaces are unaffected; this was verified in Graph after the
   change.
+- **No native permission granting** (requirement of 27 December 2026) is specified in section 9, with a gap
+  assessment. Its gaps G1 to G3 are not built and need approval.
 - **Not yet validated against Microsoft 365.** The three workspaces must first be requested and approved signed in,
   and each preview reviewed before Reconcile.
 
@@ -97,7 +99,8 @@ A workspace whose ownership is already right but whose controls aren't in place 
 *reconciliation required*. Controls that couldn't be read are said to be unread; nothing is claimed about them.
 
 Provisioning doesn't apply the controls itself. Applying them is a separate, previewed and reversible
-administrator step. Applying them automatically at provisioning is a possible later step that needs approval.
+administrator step. The 27 December requirement R7 asks for them to be applied automatically at provisioning,
+before release; that is gap G1 (section 9) and needs approval.
 
 ## 4. Prevented, or only detected
 
@@ -110,7 +113,7 @@ here means for a Business Owner or member. **This is not yet verified live; the 
 | Site permissions page, SharePoint groups, direct permissions | Edit has no Manage Permissions |
 | Break inheritance, Manage access, Advanced permissions | Edit has no Manage Permissions |
 | Share a file, folder or the site with new people (creates unique permissions) | Owners-only sharing |
-| "People in your organisation" links | Owners-only sharing (**verify in pilot**; `DisableCompanyWideSharingLinks` is a tenant admin per-site setting and isn't set) |
+| "People in your organisation" links | Owners-only sharing (**verify in pilot**). The per-site `DisableCompanyWideSharingLinks` isn't set yet (gap G3, section 9) |
 | "Anyone" links and guest sharing | The existing per-classification `SharingCapability` |
 | Approve native access requests | Access requests off; Business Owners aren't site owners |
 | Invite guests natively | Only group owners can |
@@ -256,7 +259,132 @@ for the unique-permission test only. The tests are T1 to T18 in `controlled-owne
 - T1 to T16 pass in both themes, with screenshots and Graph or SharePoint reads before and after.
 - Only then can any existing workspace be considered, one at a time, with separate approval.
 
-## 9. Code
+## 9. No native permission granting (requirement added 27 December 2026)
+
+**Status: specified and assessed. The gaps below are not built.** Building them needs approval (section 9.6).
+
+### 9.1 The requirement
+
+On a controlled workspace, **no ordinary user can grant new access through SharePoint, Teams or Microsoft 365
+itself.** This includes the Primary and Secondary Business Owners. Users can still collaborate and send links to
+documents. A link reaches only people who already have access; it creates no new access right.
+
+| # | Requirement |
+|---|---|
+| R1 | The site's default sharing link is **People with existing access**, where Microsoft supports this per site |
+| R2 | "People in your organisation" links, "Anyone" links and every other link that grants access are prevented |
+| R3 | Business Owners and members can't change membership directly or create unique permissions |
+| R4 | Native access requests are off |
+| R5 | All routine grants go through RENORYS, including external guests on EXT workspaces |
+| R6 | Existing unique permissions, and changes specially authorised through the Service Desk, are kept. They are shown at renewal and recertified |
+| R7 | All mandatory controls are applied **automatically during provisioning**, before the workspace is released to its users |
+| R8 | Microsoft 365 limitations and privileged administrator exceptions are documented (9.4) |
+| R9 | Enforcement is verified by attempting each action, not by whether a button shows (9.5) |
+
+**A link and an access grant are different things.** A "People with existing access" link changes no
+permission: it is just the address of the item. "Specific people", organisation and "Anyone" links, and "Add
+people", do change permissions on the item. They create a sharing link, which makes the item uniquely
+permissioned, or a direct grant. So R2 and R3 are met by stopping those, while copying an existing-access link
+stays open to everyone.
+
+### 9.2 How each requirement is met
+
+| Req | Control | Status today |
+|---|---|---|
+| R1 | Site property `DefaultLinkToExistingAccess` = true (Microsoft: "the default sharing link will be a People with Existing Access link (which does not modify permissions)") | **Gap G2.** Not set or read |
+| R2, organisation links | Owners-only sharing (in place). Also the site property `DisableCompanyWideSharingLinks` = Disabled ("Disables People in your organization links") | Owners-only sharing: **built**, applied at reconcile. Site property: **gap G3** |
+| R2, "Anyone" links | The site's external sharing level, `SharingCapability`, set by classification. None of 0, 1 or 3 allows Anyone links | **In place**, existing behaviour, unchanged |
+| R2, "Specific people" links and Add people | Owners-only sharing (`MembersCanShare` = false; Members group `AllowMembersEditMembership` = false) | **Built**, applied at reconcile. Whether it also blocks Specific people links to people who already have access is **not documented by Microsoft: verify (G5)** |
+| R3, membership | Business Owners are **members**, not owners, of the private group and the Team | **Built** (provisioning creates the technical identity as sole owner) |
+| R3, unique permissions | Edit has no Manage Permissions; owners-only sharing | **Built** |
+| R4 | `SetUseAccessRequestDefaultAndUpdate(false)`, `RequestAccessEmail` = "" | **Built**, applied at reconcile |
+| R5 | RENORYS acts app-only through its own registration (existing `Group.ReadWrite.All`, `Sites.FullControl.All`) | **In place**. EXT guests are granted through Guest Access as today |
+| R6 | Discovery at list, library, folder and item level; item-by-item recertification at renewal; Service Desk wording | **Built** (section 5) |
+| R7 | A provisioning step for controlled workspaces that applies every control and reads it back, before status Active and before the owner notice | **Gap G1.** Controls are applied only by the administrator's Reconcile today (section 3) |
+| R8 | This section (9.4) | Documented |
+| R9 | Register rows NPG1 to NPG16, run on each of the three pilots | Specified, **not run** |
+
+None of these is a tenant-wide setting. Each is a property of one site, one group or one Team.
+
+### 9.3 Gap assessment
+
+| # | Gap | Proposed fix | Permission or tenant change needed? |
+|---|---|---|---|
+| G1 | Controls are not applied at provisioning (R7). A pilot created today is released with Microsoft's defaults: members can share, and access requests are on, until an administrator reconciles | Add a step "Applying controlled ownership settings" to every template, for workspaces the pilot list names only. It goes after `assign_owners` and before `schedule_certification`, so it runs before release. It applies each control, reads it back, and records the previous values as reconcile does, so rollback still works. If a control can't be confirmed, the request fails visibly and is not released. Workspaces outside the pilot are untouched | No. Uses the same calls reconcile already makes |
+| G2 | `DefaultLinkToExistingAccess` is not set (R1) | Set it through the SharePoint admin route RENORYS already uses for `SharingCapability` (`PATCH SPO.Tenant/sites('<id>')`, read back with `GetSitePropertiesByUrl`). Show it as a fourth native control, with its previous value recorded and restored on rollback | No new permission expected. Microsoft documents the property for `Set-SPOSite` but not for this REST route, so **writing it app-only must be proved on one pilot first** |
+| G3 | `DisableCompanyWideSharingLinks` is not set (R2) | Same route and pattern as G2, as a fifth native control | Same as G2 |
+| G4 | None: "Anyone" links | Already prevented by classification. EXT with named partner domains uses level 1 (new guests allowed), but only site owners, that is the technical identity, can share | None |
+| G5 | Not known whether owners-only sharing stops a member creating a "Specific people" link to someone who **already** has access. Such a link creates a sharing link and unique permissions, though no new person gains access | Verify in the pilot (NPG7). If it is allowed, the result is detected by the scan and shown at renewal (R6). No further control exists per site | None |
+| G6 | None: access requests | Built | None |
+| G7 | None: membership | Built | None |
+| G8 | None: unique permission visibility | Built | None |
+| G9 | Privileged roles can always grant (9.4) | Documented; changes are detected, not prevented | None |
+| G10 | No automated probe proves enforcement | The register tests attempt each action directly and then read the result (9.5). An automated probe would need sign-in as an ordinary user, so it is not proposed | None |
+| G11 | Files shared from OneDrive, Teams chats, meeting recordings and Loop are outside the workspace's site | Out of scope: governed by the tenant's OneDrive and Teams policies, which are not changed | Would need a tenant change: not proposed |
+| G12 | Private and shared channels: their sites and membership are not read | As section 6: needs a Graph permission that is not authorised. Private channel **creation** by members is blocked (tenant policy and Team setting); shared channels can be created only by team owners | Yes, if ever wanted: not requested |
+
+**What the default link does and doesn't do (G2).** Microsoft: the default sets "the default type of link …
+while still allowing users to select other types of links as needed." So the default is a convenience, not a
+control. What actually stops access being granted is owners-only sharing, the company-wide link setting (G3) and
+the classification's external sharing level.
+
+**Recommended order:** build G1 to G3, and test them, **before** the three pilots are requested. The provisioning
+step (CTL5, NPG1) is then tested on the pilots themselves, and Reconcile on a pilot becomes a check that nothing
+is missing.
+
+### 9.4 Microsoft 365 limitations and privileged exceptions
+
+**People who can always change access, whatever these settings say:**
+- Global Administrators and SharePoint Administrators. Microsoft: they "don't have automatic access to all sites …
+  but they can give themselves access to any site".
+- Teams Administrators and Groups Administrators: membership and ownership of any group or Team.
+- Site collection administrators.
+- The technical ownership identity (site owner and group owner). Nobody signs in as it: its sign-in is blocked.
+- RENORYS itself, app-only, which is how routine grants are made (R5).
+- Authorised Service Desk support, for specially approved item permissions (R6).
+
+Their changes are **detected, not prevented**:
+- ownership and control drift shows as *reconciliation required* when the workspace is next read;
+- unique permissions appear in the scan and at renewal.
+
+**Limitations:**
+- The default link type (R1) is a default, not a restriction (above).
+- `DefaultLinkToExistingAccess` and `DisableCompanyWideSharingLinks` are documented for `Set-SPOSite`. Their use
+  through the REST admin route, app-only, must be proved (G2, G3).
+- Owners-only sharing is a site setting. Its effect on a member's "Specific people" link to someone who already
+  has access is not documented (G5).
+- Anyone with access to a file can still copy its content or download it and send the copy. Preventing that is a
+  sensitivity label and data loss prevention matter, already covered by classification, not a permission control.
+- OneDrive, Teams chat files, meeting recordings and Loop components are outside the workspace (G11).
+- Channel sites and channel membership are not read (G12).
+- Changes made by Microsoft 365 administrators appear only on the next read; there is no real-time alert.
+
+### 9.5 Verifying enforcement, not buttons
+
+A hidden or greyed button proves nothing: the same action may be reachable another way. Each scenario is
+therefore run in three ways, as Owner A and as a member, on each pilot:
+1. **Through the interface:** SharePoint, Teams, Outlook, My Groups and the Entra My Account portal.
+2. **Directly**, as the same user:
+   - a known address such as `/_layouts/15/user.aspx` (site permissions) or `/_layouts/15/people.aspx`;
+   - the SharePoint REST API from the browser's developer console, signed in as that user, with the page's
+     request digest. Examples: `ShareLink` with `linkKind` 2 or 3 (organisation) and 4 or 5 (anyone);
+     `breakroleinheritance`; `roleassignments/addroleassignment`; adding a user to the site's Members group.
+   - Graph Explorer **only if it is already consented** for the test user. No consent is given for this.
+3. **Afterwards, read what changed.** Run a RENORYS unique-permissions scan, and read the group's owners and
+   members in Graph. Compare with a baseline taken before the scenario. A pass means **nothing changed**, whatever
+   the interface showed.
+
+The register (`UAT-OUTSTANDING-TEST-REGISTER.md`, rows NPG1 to NPG16) has a result column for each pilot.
+
+### 9.6 Needs approval before building
+
+- G1: apply the controls automatically at provisioning, for pilot workspaces only, before release.
+- G2 and G3: set and read `DefaultLinkToExistingAccess` and `DisableCompanyWideSharingLinks` per site, through the
+  existing SharePoint admin route, with previous values recorded and restored on rollback.
+
+None needs a new Graph or SharePoint permission, a tenant-wide change, a database migration or a Production change.
+
+## 10. Code
 
 | Part | Where |
 |---|---|

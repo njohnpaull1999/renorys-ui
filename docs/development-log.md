@@ -279,6 +279,42 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · No native permission granting: specified, gaps assessed, nothing built
+
+**What:**
+- Added the requirement to `docs/design/controlled-ownership.md` as section 9. On a controlled workspace, no
+  ordinary user, Business Owners included, grants access natively. Links to people who already have access stay
+  allowed.
+- Section 9 holds:
+  - R1 to R9, each mapped to its control and status;
+  - the gap assessment G1 to G12;
+  - Microsoft 365 limitations and privileged exceptions;
+  - the verification method.
+- Added register rows NPG1 to NPG16, each with a result column for IT-ProjectOrion-INT, IT-ProjectAtlas-CONF and
+  IT-ProjectHorizon-EXT. Documentation only; no code.
+
+**Why:** the product owner asked for the gaps to be assessed before anything is built.
+
+**Main findings:**
+- G1: controls are applied only by the administrator's Reconcile, not at provisioning.
+- G2 and G3: the per-site properties `DefaultLinkToExistingAccess` and `DisableCompanyWideSharingLinks` are not
+  set.
+- Both G2 and G3 can probably go through the SharePoint admin route already used for `SharingCapability`, under the
+  held permission. That this works app-only must be proved on one pilot first.
+- Microsoft states the default link type doesn't restrict users. Owners-only sharing, the company-wide link
+  setting and the classification sharing level are the actual controls.
+
+**Rejected:**
+- Relying on the default link type as the control: it is only a default.
+- Tenant-wide link or OneDrive settings: not authorised.
+- Graph Explorer consent for direct tests: no consent is to be given. The tests use SharePoint REST from the
+  browser as the test user instead.
+- An automated enforcement probe: it would need an ordinary user's sign-in.
+
+**Follow-ups:**
+- Approval to build G1 to G3, recommended before the three pilots are requested.
+- Then run CTL5 to CTL10 and NPG1 to NPG16.
+
 ### 2026-12-27 · Controlled ownership Phase 2: configured for three named test workspaces only (UAT)
 
 **What changed**
@@ -10614,6 +10650,25 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · No native permission granting: specification and gap assessment (UAT pilots)
+
+- Read `providers/site_sharing.py` and `domain/specs.py` to place the controls and a provisioning step. No change.
+- Delegated a read of Microsoft Learn: `Set-SPOSite`, change-default-sharing-link, change-external-sharing-site,
+  shareable-links, sharepoint-admin-role.
+  - Two pages returned 404.
+  - Microsoft doesn't document whether owners-only sharing blocks "Specific people" links to people who already
+    have access. That is left as gap G5, to verify.
+- Edited `docs/design/controlled-ownership.md`:
+  - new section 9 (requirement, controls, gaps G1 to G12, limitations and privileged exceptions, verification,
+    what needs approval);
+  - Code renumbered to section 10;
+  - section 3, section 4 and the status note updated.
+- Edited `docs/UAT-OUTSTANDING-TEST-REGISTER.md`: rows NPG1 to NPG16 with Orion, Atlas and Horizon result columns,
+  all Not run.
+- No code change, no deployment, no Microsoft 365, Azure or permission change, no tenant-wide change and no
+  Production change.
+- Committed and pushed to `feature/information-barriers`.
 
 ### 2026-12-27 · Controlled ownership Phase 2 configured on UAT for three test workspaces
 

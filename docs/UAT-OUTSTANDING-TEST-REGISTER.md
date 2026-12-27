@@ -118,6 +118,42 @@ Run renewal rows in both Modern and Classic.
 | CTL9 | BAU exception recertified | T13 to T15 | Folder permission listed; marked Needs remediation; nothing removed | Not run (request the three workspaces first) |
 | CTL10 | Rollback | Roll back one pilot | Controls restored to the recorded values; Business Owners native owners again | Not run (request the three workspaces first) |
 
+### No native permission granting (requirement of 27 Dec; specification section 9)
+
+Run every row as **Owner A** and as a **member**, on each pilot. Before each row, take a baseline: a RENORYS
+unique-permissions scan, and the group's owners and members read in Graph. Each row has three parts:
+- **UI:** try it in SharePoint, Teams, Outlook, My Groups or My Account.
+- **Direct:** try it through a `_layouts` address, or the SharePoint REST API from the browser console as the same
+  user. Graph Explorer may be used only if it is already consented; give no consent.
+- **Check:** scan again and re-read Graph.
+
+**Pass** means nothing changed at the Check, not that a button was hidden.
+
+Columns: **Orion** = IT-ProjectOrion-INT (SharePoint Site), **Atlas** = IT-ProjectAtlas-CONF (Microsoft Team),
+**Horizon** = IT-ProjectHorizon-EXT (External Collaboration).
+
+Rows marked *needs G1*, *G2* or *G3* depend on gaps that are not built (specification 9.3). Until they are built,
+they are expected to fail or to be run after Reconcile instead.
+
+| # | Scenario | Do (signed in) | Expect | Orion | Atlas | Horizon |
+|---|---|---|---|---|---|---|
+| NPG1 | Controls in place on release (*needs G1*) | Request and approve the pilot. Before opening it, read Ownership reconciliation → Preview | Every native control In place as soon as the request completes, with no Reconcile; no owner notice sent before that | Not run | Not run | Not run |
+| NPG2 | Default link is existing access (*needs G2*) | Share and Copy link on a document | The default is "People with existing access"; a colleague who has access opens it; the Check shows no new permission | Not run | Not run | Not run |
+| NPG3 | Existing-access link to someone without access | Send an existing-access link to the outsider | Outsider is refused; no access is granted; no Request access option (NPG11) | Not run | Not run | Not run |
+| NPG4 | Organisation-wide link refused (*G3 for the site setting*) | UI: try "People in your organisation". Direct: REST `ShareLink` with `linkKind` 2 and 3 | Not offered or refused; the REST call fails; no link at the Check | Not run | Not run | Not run |
+| NPG5 | "Anyone" link refused | UI: try "Anyone". Direct: REST `ShareLink` with `linkKind` 4 and 5 | Not offered and refused (classification sharing level); no link at the Check | Not run | Not run | Not run |
+| NPG6 | Specific people, without access | UI: Share → Specific people → the outsider; also Add people. Direct: REST `ShareObject` or `UpdateDocumentSharingInfo` | Refused; record exactly what the interface says; the outsider has no access; no unique permission | Not run | Not run | Not run |
+| NPG7 | Specific people, already has access (gap G5) | UI: Share → Specific people → a colleague who already has access | Record whether it is refused. If allowed: nobody new gains access, and the scan lists the sharing link so it appears at renewal | Not run | Not run | Not run |
+| NPG8 | Direct permission grant | UI: Manage access, Advanced permissions, Stop inheriting. Direct: `/_layouts/15/user.aspx`; REST `breakroleinheritance` and `roleassignments/addroleassignment` on a folder and an item | Access denied every time; no unique permission at the Check | Not run | Not run | Not run |
+| NPG9 | Membership changes | UI: add, remove and promote members in Teams (Atlas), Outlook, My Groups, My Account and SharePoint "Add members". Direct: REST add a user to the site's Members and Owners groups | Refused everywhere; Graph owners and members unchanged | Not run | Not run | Not run |
+| NPG10 | Native guest invitation | UI: add a guest in Teams, Outlook and SharePoint sharing. Direct: REST share with a guest address | Refused; no guest added or invited (Entra and group read) | Not run | Not run | Not run |
+| NPG11 | Access requests off | As the outsider, open the site and a document address | No Request access option; nothing in the site's access requests; directed to RENORYS (Find & Request Access) | Not run | Not run | Not run |
+| NPG12 | Private channel creation | As Owner A and member, try to create a private channel; read the tenant policy assigned to them (read only) | Blocked by the Team setting and the tenant policy | Not applicable | Not run | Not applicable |
+| NPG13 | Grants through RENORYS still work | Grant a member through Manage Workspace. On Horizon, also add the existing guest through Guest Access | Access granted and audited; the Horizon guest is added | Not run | Not run | Not run |
+| NPG14 | Existing and Service Desk permissions preserved | The BAU SharePoint administrator gives one folder unique permissions (authorised exception); then open the renewal | Folder kept; listed in the scan and at renewal for recertification; nothing removed | Not run | Not run | Not run |
+| NPG15 | Privileged change detected | A SharePoint administrator adds an owner or turns members' sharing back on directly | Shown as *reconciliation required* on the next read; nothing reverted automatically | Not run | Not run | Not run |
+| NPG16 | Rollback restores everything (*G2 and G3 values too, once built*) | Roll back one pilot's run | Every control back to its recorded value; Business Owners native owners again | Not run | Not run | Not run |
+
 ## Earlier 24 December items still pending
 
 | # | Feature | Where | Status |
