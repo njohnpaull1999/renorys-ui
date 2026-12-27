@@ -10912,6 +10912,17 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
 
+### 2026-12-27 · Advice: technical owner versus break-glass account (no change)
+
+**Prompt:** could "RenSpace Technical Owner (UAT)" be a break-glass account, with a Conditional Access policy on its
+sign-in, and how would it then work as break-glass?
+
+**Actions:** advice only. Recommended keeping the two identities separate: a break-glass account must be able to
+sign in and is excluded from Conditional Access, while the technical owner should never sign in (blocked). Emergency
+changes to a controlled workspace are made by an administrator through the admin centres.
+- No Entra, Conditional Access or UAT change.
+- Awaiting the user's decision.
+
 ### 2026-12-27 · Phoenix failure; Signature shield and banner; Home consistency local tests (UAT only)
 
 **Prompts:**
