@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ExternalLink, Info, Loader2, RotateCw, Search, TriangleAlert, Wrench } from 'lucide-react'
 
 import { useSectionData } from '@/hooks/use-section-data'
+import { takeViewFilter } from '@/lib/view-filter'
 import { useCurrentUser } from '@/hooks/use-current-user'
 import {
   ApiError,
@@ -107,7 +108,8 @@ export function ManageWorkspacePage({
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
-  const [filter, setFilter] = useState<Filter>('all')
+  // Opened from a Home indicator: start on the filter its number was counted with.
+  const [filter, setFilter] = useState<Filter>(() => takeViewFilter('manage-workspace', ['all', 'unique', 'unscanned'], 'all'))
   const { scans, setScan, scanAll, scanningAll, scanError } = usePermissionScans()
   // One list: the registered-workspace inventory, in the same seven views as My Workspaces.
   const manage = useManageInventory({
@@ -186,7 +188,7 @@ export function ManageWorkspacePage({
             <ToggleGroupItem value="unique" className="flex-1" title="Libraries, folders or files that break inheritance">
               Unique perms
             </ToggleGroupItem>
-            <ToggleGroupItem value="unscanned" className="flex-1">Not scanned</ToggleGroupItem>
+            <ToggleGroupItem value="unscanned" className="flex-1" title="No completed permission scan: unique permissions unknown, not none">Unknown</ToggleGroupItem>
           </ToggleGroup>
           <div className="flex flex-col gap-1 px-1">
             <WorkspacesRefresh discoveredAt={manage.discoveredAt} className="-ml-2" />

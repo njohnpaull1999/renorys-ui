@@ -1,6 +1,7 @@
 # Home dashboard indicators: consistency investigation
 
-Status: **root causes and proposed corrections, for review. Nothing changed.** Investigated 27 December 2026 from the
+Status: **corrections approved and implemented 27 December 2026 (section 6); not yet deployed or signed-in tested.**
+Originally investigated 27 December 2026 from the
 user's screenshots: Home shows "6 Policy violations" and "2 workspaces with violations"; the Policy Violations page
 shows 0. This extends `unique-permissions-reliability.md` (Part 2).
 
@@ -79,6 +80,42 @@ are affected identically.
    - an API test asserting each counter equals the length of its destination's list for the same person
      (administrator, owner, member);
    - a browser test clicking each Home indicator, in Modern and Classic, asserting the destination's total matches.
+
+## 6. Implemented (27 December 2026, after approval)
+
+- **One source for every figure.** Home's Needs attention reads only `/me/counters`: the server's rules and the
+  person's role-based scope. A figure the server didn't give shows "—".
+  - `m-violations`: workspace policy violations, AI agent findings excluded.
+  - `m-violation-workspaces`: the workspaces those violations are on, shown as "in N workspaces".
+  - `m-agent-findings`: AI agent findings, their own line. Given only to someone licensed for Agents, whether or not
+    they have Workspace Governance.
+  - `m-unique`, `m-unique-unknown` and `m-unique-central`: see the unique permissions bullet below.
+  - `m-reviews`.
+  - `m-cert`: Workspace Renewal & Recertification due.
+  - `m-approvals`.
+- **Platform overview:** "N workspaces with violations" comes from `m-violation-workspaces`, so it counts no agents.
+  The Active agents tile shows only when the Agents module is visible to the person (`canSeePage`).
+- **Unique permissions:** one rule, `permission_scan.unique_state`. A workspace counts only when its latest scan
+  completed. A failed, running or missing scan is unknown, never zero.
+  - Population, for someone who may open Access Governance: the workspaces it shows them, by the same check
+    (`admin_scope.access_governance_scope`, now shared with the route).
+  - Population, for anyone else: the workspaces they own or co-own.
+- **Filtered destinations** (`lib/view-filter.ts`, a one-time filter the destination takes when it opens):
+
+  | Figure | Opens |
+  |---|---|
+  | Unique permissions, someone who may open Access Governance | Access Governance, filter "Unique permissions" |
+  | Unique permissions, anyone else | Manage Workspaces, filter "Unique perms" |
+  | Workspace Renewal & Recertification | the certifications page, new tab "Due for me" (rows flagged `dueForMe` by the server, the same rule as `m-cert`) |
+  | Access reviews | My Tasks → Access reviews (opens on Due) |
+  | Approvals | My Tasks → Approvals |
+  | Policy violations | Policy Violations |
+  | AI agent findings | Agents → Agent findings |
+- **Manage Workspaces** "Unique perms" and "Unknown" (formerly "Not scanned") now come from the permission scans,
+  not the inventory column that live discovery never fills (`inventory_service.scan_filters`).
+- **Labels:** "Workspace Renewal & Recertification due". "Unknown" replaces "Not scanned" on Access Governance and
+  Manage Workspaces.
+- **Unchanged:** governance enforcement, access-review triggers and the Classic Home, which already used the counters.
 
 ## 5. Signed-in UAT checklist (each theme: Classic, Modern, Signature Light, Signature Dark)
 

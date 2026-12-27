@@ -184,7 +184,34 @@ completes provisioning, before anyone is told about it.
 | A1 | RBAC correction: AI & Platform for Service Administrators only | Sign in as a Workspaces Administrator; AI & Platform not shown | Not run |
 | CT1 | Certifications classification column; "Awaiting first certification" | Certifications page | Not run |
 
+## Home dashboard consistency and unique permissions (27 Dec, evening)
+
+Specification: `docs/design/home-indicators-consistency.md` §6 and `docs/design/unique-permissions-reliability.md`.
+Run each H row as an administrator, in Modern, Signature Light and Signature Dark (Classic Home already used the
+server counters). An ordinary Business Owner's Home is the personal Home; check H9 for them.
+
+| # | Check (signed in) | Expect | Status |
+|---|---|---|---|
+| H1 | Needs attention → Policy violations | Number = Policy Violations "All"; "in N workspaces" = workspaces affected; AI agent findings on their own line (only if licensed for Agents), opening Agent Findings | Not run |
+| H2 | Platform overview "N workspaces with violations" | Workspaces only, no agents; Active agents tile hidden without the Agents module | Not run |
+| H3 | Unique permissions | Number = Access Governance, filter "Unique permissions", opened already filtered; "n unknown (no completed scan)" shown apart, never as 0 | Not run |
+| H4 | Access reviews due | Number = My Tasks → Access reviews, Due | Not run |
+| H5 | Workspace Renewal & Recertification due | Opens Certifications on "Due for me"; the tab count = the number | Not run |
+| H6 | Approvals pending | Number = My Tasks → Approvals | Not run |
+| H7 | Resolve one violation, wait 30 s, refresh | Both numbers fall by one | Not run |
+| H8 | A figure the server doesn't give | "—", never 0 | Not run |
+| H9 | Business Owner | Manage Workspaces → "Unique perms" and "Unknown" come from permission scans; a workspace with a failed scan is Unknown | Not run |
+| UP1 | Workspace → Unique permissions after a fresh scan | "Granted directly on the site" lists only principals other than the site's Owners, Members and Visitors groups; "Not determined" before a rescan; the note on group membership | Not run |
+| UP2 | Excel export | Site permissions sheet has "Granted"; summary has "Direct site permissions" and "Group membership changes" | Not run |
+| UP-E1–E9 | Real Microsoft 365 test on a disposable workspace | As `unique-permissions-reliability.md` §8 (needs a disposable workspace and approval for the permission changes) | Not run |
+
 ## Known issues (not blocking)
+
+- **Controlled Teams need an enabled technical owner (27 Dec).** IT-ProjectPhoenix-CONF failed at "Enabling
+  Microsoft Teams": Microsoft requires an enabled group owner, and the account "RenSpace Technical Owner (UAT)" is
+  disabled. Commit e7fa222 makes RENORYS stop before creating anything (and never retry it). Phoenix stays Failed,
+  with its group (technical owner only, no members) kept, until the account is enabled; then "Retry from the
+  failed step". IT-ProjectMercury-EXT (no Team) is not affected.
 
 - e2e `manage-workspace.spec.ts:144` expects a "Reclassify" menu item, which is now a button. The
   test is stale; the product is not affected.

@@ -26,10 +26,13 @@ export function CloudFlowBackground() {
         height={641}
         fetchPriority="high"
         className="pointer-events-none absolute inset-0 size-full object-cover object-center"
+        data-welcome-art
       />
+      {/* Signature themes restyle these two through `data-welcome-*` (app/globals.css); Classic and Modern don't. */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-gradient-to-r from-card/85 via-card/40 via-45% to-transparent to-75%"
+        data-welcome-fade
       />
     </>
   )

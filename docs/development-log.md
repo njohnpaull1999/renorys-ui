@@ -279,6 +279,47 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Controlled Teams need an enabled technical owner (IT-ProjectPhoenix-CONF failure)
+
+**What.** IT-ProjectPhoenix-CONF failed at "Enabling Microsoft Teams" with Graph 400 "must have one or more owners with
+an enabled account". Root cause: the technical ownership identity ("RenSpace Technical Owner (UAT)", the only native
+owner of a controlled workspace) is a disabled Entra account (`principals.account_enabled = false`, synced 16:32).
+Microsoft Teams creates a team only on a group with an enabled owner. Orion is a SharePoint Site, with no team, so
+this hadn't come up before.
+
+Fix (commit e7fa222):
+- `GraphProvisioner.create_container` reads `accountEnabled` for the technical owners before creating the group of
+  a Team. If none is enabled, it stops, not retryable, with an explanation; nothing is created.
+- `enable_team` treats that Teams error as final: one attempt, not six.
+
+**Rejected.**
+- Making a Business Owner a temporary owner: forbidden, and it defeats controlled ownership.
+- Making the app's service principal the owner: Teams needs an enabled *user* owner.
+- Enabling the account only for the moment of team creation: needs a new Graph permission (enable or disable
+  accounts) and a temporary-state workflow, neither approved.
+
+**Resolution needs approval.** A Microsoft 365 administrator enables the account. Its password stays random and
+undisclosed; optionally, with approval, a Conditional Access policy blocks its sign-in. Then Phoenix is retried
+from the failed step.
+
+### 2026-12-27 · Signature themes: golden shield, golden banner lines, banner artwork no longer faded
+
+**What.**
+- `public/brand/renorys/mark-gold.webp` is the official dark-background shield recoloured gold: same shape, only its
+  blue pixels mapped to a gold ramp, isolated faint source pixels faded. It was made with the existing Playwright
+  Chromium (canvas), with no new dependency.
+- `RenorysMark tone="gold"` is used in the Signature brand block and the Signature sign-in.
+- The Home banner's two lines use `--sig-gold-text`: gold in Dark, a darker amber in Light for contrast.
+- Signature Dark deepens the banner artwork (filter) and fades from solid navy to clear. The old half-transparent
+  navy over the bright artwork mixed to a flat grey, which looked washed out.
+
+Classic and Modern are unchanged: they don't get the `data-welcome-*` styling or the gold shield. Screenshots in all
+four themes, as administrator and owner (local build).
+
+**Rejected.**
+- A CSS filter on the blue shield: not a true gold, and it shifts with the background.
+- Editing `mark-dark.webp`: used by Modern.
+
 ### 2026-12-27 · Project name unique within a division; Phoenix and Mercury pilots; Apollo root cause
 
 **What.**
@@ -10870,6 +10911,36 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Phoenix failure; Signature shield and banner; Home consistency local tests (UAT only)
+
+**Prompts:**
+1. The Signature shield and the banner's two lines in golden yellow; fix the faded banner image.
+2. IT-ProjectPhoenix-CONF failed ("must have one or more owners with an enabled account"): find the cause and fix it,
+   or find a way.
+
+**Actions:**
+- Read-only:
+  - UAT database: Phoenix's `request_steps`, `provisioning_requests` and `audit_events`. Failed at 22:03; retried by
+    the user at 22:06; failed again at 22:07.
+  - `principals` for the technical identity: `account_enabled` false, display name "RenSpace Technical Owner (UAT)".
+  - UAT API setting `RENORYS_TECHNICAL_OWNERS` (value not printed).
+- Code:
+  - golden shield asset and `RenorysMark` gold tone; Signature brand and sign-in;
+  - banner gold lines and Signature fade styling (`app/globals.css`);
+  - Graph fail-fast for controlled Teams (commit e7fa222, pushed) and its tests.
+- Tests:
+  - `test_controlled_provisioning` 28 passed;
+  - local build;
+  - screenshots in Classic, Modern, Signature Light and Signature Dark, as administrator and owner;
+  - new e2e `home-indicators.spec.ts`: 6 passed (administrator and Business Owner × Modern, Signature Light,
+    Signature Dark) after correcting two of the test's own assumptions (owner Home is the personal Home; navigation
+    doesn't change the address).
+- Deployed e7fa222 to UAT, image only; the pilot list was kept.
+- Not done:
+  - no Entra, Conditional Access, permission or Production change;
+  - Phoenix's group left as it is;
+  - nothing retried or discarded.
 
 ### 2026-12-27 · Apollo investigation; division project-name rule; Phoenix and Mercury pilot set-up (UAT only)
 

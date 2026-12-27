@@ -53,9 +53,9 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="flex w-full max-w-sm flex-col items-center gap-6 rounded-xl border border-border bg-card p-8 text-center shadow-sm">
         {signature ? (
-          // Signature themes: the shield beside the Signature lettering (dark-background shield in Dark).
+          // Signature themes: the golden shield beside the Signature lettering, as in the navigation.
           <div className="flex items-center gap-2 text-[28px] text-foreground" aria-hidden>
-            <RenorysMark tone={signature === 'dark' ? 'dark' : 'light'} className="size-[46px]" />
+            <RenorysMark tone="gold" className="size-[46px]" />
             <SignatureWordmark />
           </div>
         ) : (

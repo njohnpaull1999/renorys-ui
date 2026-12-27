@@ -726,7 +726,13 @@ export interface PermissionScanSummary {
   /** More unique items than the scan details; the count is still exact. */
   truncated: boolean
   error: string | null
+  /** The one rule for "has unique permissions": yes or no only after a completed scan, otherwise unknown. */
+  uniqueState?: UniqueState
+  /** Principals granted directly on the site (not its Owners, Members or Visitors groups); null when not determined. */
+  directSiteCount?: number | null
 }
+
+export type UniqueState = 'yes' | 'no' | 'unknown'
 
 export interface PermissionScan extends PermissionScanSummary {
   scopes: UniqueScope[]
@@ -757,6 +763,8 @@ export type InventoryCompleteness = 'complete' | 'partial' | 'running' | 'failed
 export interface PermissionOverview {
   scan: PermissionScanSummary | null
   siteGrants: PermissionGrant[]
+  /** Site grants other than the site's own Owners, Members and Visitors groups; null when the scan didn't read them (rescan). */
+  directSiteGrants?: PermissionGrant[] | null
   stats: PermissionStats
   completeness: InventoryCompleteness
   lastCompleteAt: string | null

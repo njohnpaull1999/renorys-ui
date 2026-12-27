@@ -7,8 +7,9 @@ import { RenorysMark } from '@/components/shared/polaris-mark'
  * chevron) and the tagline. Only shown while Signature Light or Signature Dark is chosen; the
  * Classic and Modern logos are untouched.
  *
- * The navigation rail is deep navy in both Signature themes, so the shield is the dark-background
- * artwork (`mark-dark`), clearly visible in either. Collapsed to icons, the shield alone, centred.
+ * The navigation rail is deep navy in both Signature themes. The shield is the official artwork in gold
+ * (`mark-gold`, the dark-background shield recoloured, shape unchanged; requested 27 Dec 2026), matching
+ * the golden chevron and tagline. Collapsed to icons, the shield alone, centred.
  */
 export function SignatureBrand({ className }: { className?: string }) {
   return (
@@ -16,7 +17,7 @@ export function SignatureBrand({ className }: { className?: string }) {
       className={cn('flex items-center gap-2 group-data-[collapsible=icon]:justify-center', className)}
       data-testid="signature-brand"
     >
-      <RenorysMark className="size-10 group-data-[collapsible=icon]:size-9" />
+      <RenorysMark tone="gold" className="size-10 group-data-[collapsible=icon]:size-9" />
       <div className="grid min-w-0 flex-1 gap-1 leading-none group-data-[collapsible=icon]:hidden">
         <span className="flex items-center gap-1.5 text-[22px] font-extrabold tracking-[-0.01em] text-white">
           RENORYS

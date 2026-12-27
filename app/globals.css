@@ -541,3 +541,29 @@ tr[data-linked='true'] > td:not(:first-child) {
 :root[data-signature] [data-sidebar='menu-sub-button'][data-active] svg {
   color: var(--sig-gold);
 }
+
+/* Home welcome banner, Signature Dark (27 Dec 2026): a translucent navy over the bright artwork mixed to a
+   flat grey-blue, so the picture looked faded. The artwork itself is deepened instead, and the fade runs
+   from solid navy behind the text to fully clear, with no half-transparent grey band in between. */
+:root[data-signature='dark'] [data-welcome-art] {
+  filter: brightness(0.72) saturate(1.3) contrast(1.08);
+}
+:root[data-signature='dark'] [data-welcome-fade] {
+  background-image: linear-gradient(
+    90deg,
+    var(--card) 0%,
+    color-mix(in oklab, var(--card) 88%, transparent) 30%,
+    color-mix(in oklab, var(--card) 45%, transparent) 50%,
+    transparent 68%
+  );
+}
+/* Signature Light: the same clean fade, from the light card. */
+:root[data-signature='light'] [data-welcome-fade] {
+  background-image: linear-gradient(
+    90deg,
+    var(--card) 0%,
+    color-mix(in oklab, var(--card) 90%, transparent) 30%,
+    color-mix(in oklab, var(--card) 40%, transparent) 50%,
+    transparent 68%
+  );
+}

@@ -383,8 +383,9 @@ export interface AccessRow extends WorkspaceRef {
   reviewerCount: number
   externalSharing: string
   externalGuestAccess: boolean | null
-  /** Null until the workspace has been scanned. */
+  /** Null unless the latest scan completed (unknown, never zero). */
   uniquePermissions: number | null
+  uniqueState?: import('./types').UniqueState
   guests: number | null
   scannedAt: string | null
   lastReviewAt: string | null
@@ -598,6 +599,8 @@ export interface CertificationItem extends WorkspaceRef {
   certificationDue: string | null
   certificationDays: number | null
   needsCertification: boolean
+  /** Due by the one rule on a workspace this person owns, co-owns or reviews: what Home's figure counts. */
+  dueForMe?: boolean
   state: CertificationState
   /** A clean review has signed it off at least once. */
   everCertified?: boolean

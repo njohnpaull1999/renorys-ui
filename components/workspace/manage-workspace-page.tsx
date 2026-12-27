@@ -32,6 +32,7 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { takeViewFilter } from '@/lib/view-filter'
 import { useSectionData } from '@/hooks/use-section-data'
 import { useCurrentUser } from '@/hooks/use-current-user'
 import {
@@ -141,7 +142,8 @@ export function ManageWorkspacePage({
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
-  const [filter, setFilter] = useState<Filter>('all')
+  // Opened from a Home indicator: start on the filter its number was counted with.
+  const [filter, setFilter] = useState<Filter>(() => takeViewFilter('manage-workspace', ['all', 'unique', 'unscanned'], 'all'))
   // Picking a workspace folds the list into a rail, so its tabs get the full width.
   const [listCollapsed, setListCollapsed] = useState(false)
   const { scans, setScan, scanAll, scanningAll, scanError } = usePermissionScans()
@@ -357,7 +359,7 @@ export function ManageWorkspacePage({
 const FILTERS: { id: Filter; label: string; title?: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'unique', label: 'Unique perms', title: 'Libraries, folders or files that break inheritance' },
-  { id: 'unscanned', label: 'Not scanned' },
+  { id: 'unscanned', label: 'Unknown', title: 'No completed permission scan: unique permissions unknown, not none' },
 ]
 
 type Tab = 'overview' | 'members' | 'access' | 'documents'

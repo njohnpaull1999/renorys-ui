@@ -414,6 +414,51 @@ function ScopeSheet({
   )
 }
 
+// --- granted directly on the site -------------------------------------------------
+
+/**
+ * Three different things, kept apart (Unique permissions reliability, 27 Dec 2026):
+ * - permissions granted directly on the site, other than its own Owners, Members and Visitors groups (here);
+ * - unique permissions on libraries, folders, files and list items (the list below);
+ * - group membership changes, which change who is in a group, not any permission (open a group to see them).
+ */
+function DirectSiteGrants({ overview }: { overview: PermissionOverview }) {
+  const grants = overview.directSiteGrants
+  if (grants === undefined) return null // an older service that doesn't report it
+  return (
+    <section className="flex flex-col gap-2" data-testid="direct-site-grants">
+      <h4 className="text-sm font-medium text-foreground">
+        Granted directly on the site{grants ? ` · ${grants.length}` : ''}
+      </h4>
+      {grants === null ? (
+        <p className="text-xs text-muted-foreground">
+          Not determined by this scan. Scan again to see who is granted directly on the site.
+        </p>
+      ) : grants.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          None: access to the site comes only through its Owners, Members and Visitors groups.
+        </p>
+      ) : (
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {grants.map((g) => (
+            <li key={g.key} className="flex items-center gap-3 px-3 py-2 text-sm">
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-foreground">{g.displayName}</span>
+                <span className="truncate text-xs text-muted-foreground">{kindText(g)}</span>
+              </div>
+              <Badge variant="secondary">{g.roles.join(', ')}</Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Adding or removing people in a Microsoft 365 or SharePoint group changes who is in that group, not the site&rsquo;s
+        permissions, so it isn&rsquo;t listed here or as a unique permission. Open a group to see its members.
+      </p>
+    </section>
+  )
+}
+
 // --- panel --------------------------------------------------------------------
 
 export type Theme = 'modern' | 'classic'
@@ -819,6 +864,8 @@ export function UniquePermissions({
       )}
 
       {stats && stats.uniqueTotal > 0 && <StatsStrip stats={stats} />}
+
+      {overview && overview.completeness !== 'not scanned' && <DirectSiteGrants overview={overview} />}
 
       {error && (
         <Alert variant="destructive">

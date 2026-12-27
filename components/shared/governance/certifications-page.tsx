@@ -16,6 +16,7 @@ import { ClipboardCheck, ExternalLink } from 'lucide-react'
 
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { openWithTarget } from '@/lib/lifecycle-target'
+import { takeViewFilter } from '@/lib/view-filter'
 
 import { cn } from '@/lib/utils'
 import type { Sensitivity } from '@/lib/api/types'
@@ -39,7 +40,8 @@ import {
   useLoad,
 } from '@/components/shared/governance/kit-page'
 
-type Tab = 'attention' | 'Certified' | 'first' | 'all'
+type Tab = 'attention' | 'mine' | 'Certified' | 'first' | 'all'
+const TAB_IDS: readonly Tab[] = ['attention', 'mine', 'Certified', 'first', 'all']
 type SortKey = 'classification' | 'due'
 
 const tone: Record<CertificationState, Tone> = {
@@ -137,7 +139,8 @@ export function CertificationsPage() {
   const openWorkspace = useOpenWorkspace()
   const navigate = useShellNavigation()
   const { data, error, loading, reload } = useLoad(getCertifications)
-  const [tab, setTab] = useState<Tab>('attention')
+  // Opened from Home's "Workspace Renewal & Recertification due": the rows that figure counts.
+  const [tab, setTab] = useState<Tab>(() => takeViewFilter('certifications', TAB_IDS, 'attention'))
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [classification, setClassification] = useState<string>('')
@@ -147,11 +150,14 @@ export function CertificationsPage() {
   const items = useMemo(() => data?.items ?? [], [data])
   const attention = items.filter((i) => !CALM.has(i.state))
   const first = items.filter((i) => i.state === 'Awaiting first certification')
+  const mine = items.filter((i) => i.dueForMe)
   const shown = useMemo(() => {
     const base =
       tab === 'attention'
         ? items.filter((i) => !CALM.has(i.state))
-        : tab === 'Certified'
+        : tab === 'mine'
+          ? items.filter((i) => i.dueForMe)
+          : tab === 'Certified'
           ? items.filter((i) => i.state === 'Certified')
           : tab === 'first'
             ? items.filter((i) => i.state === 'Awaiting first certification')
@@ -244,6 +250,7 @@ export function CertificationsPage() {
           onChange={setTab}
           tabs={[
             { id: 'attention', label: 'Needs attention', count: attention.length, tone: 'warning' },
+            { id: 'mine', label: 'Due for me', count: mine.length, tone: 'warning' },
             { id: 'Certified', label: 'Certified', count: items.filter((i) => i.state === 'Certified').length },
             { id: 'first', label: 'Awaiting first certification', count: first.length },
             { id: 'all', label: 'All', count: items.length },
