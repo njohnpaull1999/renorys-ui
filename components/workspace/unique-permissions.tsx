@@ -108,6 +108,8 @@ const NODE_TINT: Record<TreeNode['kind'], string> = {
   library: 'text-primary',
   folder: 'fill-warning/25 text-warning',
   file: 'text-primary',
+  list: 'text-primary',
+  'list item': 'text-primary',
 }
 
 function countSummary(added: number, removed: number, changed: number) {

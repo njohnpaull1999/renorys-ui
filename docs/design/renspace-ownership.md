@@ -32,7 +32,7 @@ app registration and never signs in as a technical owner.
 |---|---|---|
 | `RENORYS_OWNERSHIP_MODEL` | `native` | `native` or `business`. Any other value is treated as `native`. |
 | `RENORYS_TECHNICAL_OWNERS` | empty | UPNs or Entra object IDs, comma-separated. |
-| `RENORYS_OWNERSHIP_PILOT_WORKSPACES` | empty | Existing workspaces that may be reconciled: workspace ids, or `*`. |
+| `RENORYS_OWNERSHIP_PILOT_WORKSPACES` | empty | **The workspaces the business model applies to** (since 27 Dec 2026; before, only which existing workspaces could be reconciled): workspace ids, or for a new workspace its requested, display or mail name; `*` for all. Empty: none. See `controlled-ownership.md` §2. |
 | `RENORYS_ADMIN_OWNERSHIP_CHANGES` | `false` | Whether an administrator may change Business Owners without approval, as an audited exception. |
 
 The model is **enforced** only when it is `business` *and* at least one technical

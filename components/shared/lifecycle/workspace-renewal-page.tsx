@@ -18,22 +18,29 @@
  * complete it themselves (no manual escalation); an overdue renewal is escalated and locked automatically,
  * and a Service Administrator may unlock it temporarily so they can renew.
  *
+ * Unique permissions (controlled ownership, 27 Dec 2026): every list, library, folder, file or list item with its
+ * own permissions is listed, from a scan no older than a day (an older one is refreshed in the background
+ * while the last results are shown). The owner marks each one still appropriate or needing remediation;
+ * remediation is a Service Desk request, using the organisation's instructions. Nothing is removed.
+ *
  * No steps, nothing saved half-way: leaving the page and coming back reads it again.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlarmClock, ShieldAlert, User, UserX, Users } from 'lucide-react'
+import { AlarmClock, ExternalLink, KeyRound, RefreshCw, ShieldAlert, User, UserX, Users } from 'lucide-react'
 
 import {
   completeWorkspaceRenewal,
   getWorkspaceRenewal,
   nominateOwner,
   snoozeWorkspaceRenewal,
+  type PermissionDecision,
+  type RenewalPermissionItem,
   type RenewalPerson,
   type WorkspaceRenewal,
 } from '@/lib/api/lifecycle'
 import { lifecycleTarget } from '@/lib/lifecycle-target'
-import { WorkspaceLockNotice } from '@/components/shared/lifecycle/lock-notice'
+import { ServiceDeskInstructions, WorkspaceLockNotice } from '@/components/shared/lifecycle/lock-notice'
 import { cn } from '@/lib/utils'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -65,6 +72,7 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
   const [klass, setKlass] = useState<{ decision?: 'confirmed' | 'change'; to?: string; reason?: string }>({})
   const [busy, setBusy] = useState(false)
   const [finished, setFinished] = useState<string | null>(null)
+  const [perm, setPerm] = useState<Record<string, PermissionDecision>>({})
 
   const load = useCallback(
     (signal?: AbortSignal) => {
@@ -111,8 +119,10 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
     if (tooFew) out.push(`${data.classification} workspaces need ${data.minimumOwners} Business Owners.`)
     if (data.people.error) out.push(data.people.error)
     if (!classDecided) out.push('Confirm the classification, or ask for a change.')
+    const undecided = (data.permissions?.items ?? []).filter((i) => !perm[i.key]).length
+    if (undecided) out.push(`Say whether each unique permission is still appropriate or needs remediation (${undecided} left).`)
     return out
-  }, [data, invalidOwners.length, tooFew, classDecided])
+  }, [data, invalidOwners.length, tooFew, classDecided, perm])
 
   if (!id) {
     return (
@@ -261,6 +271,23 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
             )}
           </section>
 
+          {data.permissions && (
+            <PermissionsSection
+              permissions={data.permissions}
+              decisions={perm}
+              onDecide={(key, d) => setPerm((prev) => ({ ...prev, [key]: d }))}
+              onAll={() =>
+                setPerm((prev) => {
+                  const next = { ...prev }
+                  for (const i of data.permissions.items) if (!next[i.key]) next[i.key] = { decision: 'appropriate' }
+                  return next
+                })
+              }
+              onReload={() => load()}
+              disabled={!data.canRenew || busy}
+            />
+          )}
+
           <section className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4" data-testid="renewal-classification">
             <h2 className="text-sm font-semibold text-foreground">Classification</h2>
             <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -337,6 +364,7 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
                       const out = await completeWorkspaceRenewal(data.workspaceId, {
                         remove: [...removed],
                         classification: klass as { decision: string },
+                        permissions: perm,
                       })
                       setFinished(
                         `Renewed${out.renewal.removed.length ? `; removed ${out.renewal.removed.length}` : ''}. Next renewal ${day(out.renewal.nextDue)}.`,
@@ -356,6 +384,169 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
         </div>
       )}
     </GovernancePage>
+  )
+}
+
+const KIND_LABEL: Record<RenewalPermissionItem['kind'], string> = {
+  library: 'Library',
+  list: 'List',
+  folder: 'Folder',
+  file: 'File',
+  'list item': 'List item',
+}
+
+function PermissionsSection({
+  permissions: p,
+  decisions,
+  onDecide,
+  onAll,
+  onReload,
+  disabled,
+}: {
+  permissions: WorkspaceRenewal['permissions']
+  decisions: Record<string, PermissionDecision>
+  onDecide: (key: string, d: PermissionDecision) => void
+  onAll: () => void
+  onReload: () => void
+  disabled: boolean
+}) {
+  const remediation = p.items.some((i) => decisions[i.key]?.decision === 'remediation')
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-border/70 bg-card p-4" data-testid="renewal-permissions">
+      <header className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-foreground">
+          Unique permissions{' '}
+          <span className="font-normal text-muted-foreground">
+            (lists, libraries, folders, files and list items with their own permissions)
+          </span>
+        </h2>
+        {p.items.length > 0 && !disabled && (
+          <Button size="xs" variant="outline" onClick={onAll} data-testid="permissions-all-appropriate">
+            Mark the rest as still appropriate
+          </Button>
+        )}
+      </header>
+      <p className="text-xs text-muted-foreground" data-testid="renewal-permissions-scan">
+        {p.scannedAt
+          ? `From the permission scan of ${formatWhen(p.scannedAt)}${p.fresh ? '.' : ` (older than ${p.freshForHours} hours).`}`
+          : 'No completed permission scan is held for this workspace yet.'}{' '}
+        {p.refreshing && (
+          <span className="text-foreground">
+            A fresh scan is running in the background.{' '}
+            <button type="button" className="inline-flex items-center gap-1 text-primary underline" onClick={onReload}>
+              <RefreshCw className="size-3" aria-hidden /> Check again
+            </button>
+          </span>
+        )}
+        {p.failed && !p.refreshing && <span className="text-warning-foreground"> The last scan didn’t finish; these are the last complete results.</span>}
+      </p>
+      {p.items.length === 0 ? (
+        <p className="px-3 py-1.5 text-xs text-muted-foreground" data-testid="renewal-permissions-none">
+          {p.uniqueCount === 0 ? 'Everything inherits the site’s permissions.' : p.scannedAt ? 'None listed.' : 'Not known until a scan completes.'}
+        </p>
+      ) : (
+        <ul className="flex flex-col rounded-md border border-border">
+          {p.items.map((i) => (
+            <PermissionRow key={i.key} item={i} value={decisions[i.key]} onDecide={(d) => onDecide(i.key, d)} disabled={disabled} />
+          ))}
+        </ul>
+      )}
+      {p.notListed > 0 && (
+        <p className="text-xs text-warning-foreground">
+          {p.notListed} more {p.notListed === 1 ? 'item has' : 'items have'} unique permissions and {p.notListed === 1 ? 'isn’t' : 'aren’t'} listed
+          here. See Manage Workspace, Unique permissions; completing the renewal acknowledges them.
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Unique permissions are kept: they may be approved exceptions made by authorised support. RENORYS never removes them or restores
+        inheritance. Where one needs remediation, raise a Service Desk request for authorised support.
+      </p>
+      {remediation && (
+        <div className="rounded-md border border-border bg-muted/20 p-3" data-testid="renewal-permissions-service-desk">
+          <p className="mb-1 text-xs font-medium text-foreground">How to raise the Service Desk request</p>
+          <ServiceDeskInstructions html={p.serviceDesk} testId="permissions-service-desk-instructions" />
+        </div>
+      )}
+    </section>
+  )
+}
+
+function PermissionRow({
+  item: i,
+  value,
+  onDecide,
+  disabled,
+}: {
+  item: RenewalPermissionItem
+  value: PermissionDecision | undefined
+  onDecide: (d: PermissionDecision) => void
+  disabled: boolean
+}) {
+  const where = i.path ? `${i.library}/${i.path}` : i.library
+  return (
+    <li className="flex flex-col gap-1.5 border-b border-border px-3 py-2 text-sm last:border-b-0" data-testid="renewal-permission">
+      <div className="flex flex-wrap items-center gap-2">
+        <KeyRound className="size-3.5 text-muted-foreground" aria-hidden />
+        <Badge variant="secondary">{KIND_LABEL[i.kind] ?? i.kind}</Badge>
+        <a href={i.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-foreground hover:underline">
+          {where} <ExternalLink className="size-3 text-muted-foreground" aria-hidden />
+        </a>
+        <span className="ml-auto">
+          <div role="radiogroup" aria-label={`Decision on ${where}`} className="inline-flex overflow-hidden rounded-md border border-border">
+            {(
+              [
+                ['appropriate', 'Still appropriate'],
+                ['remediation', 'Needs remediation'],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={value?.decision === v}
+                disabled={disabled}
+                onClick={() => onDecide({ ...value, decision: v })}
+                className={cn(
+                  'px-3 py-1 text-xs font-medium transition-colors',
+                  value?.decision === v
+                    ? v === 'appropriate'
+                      ? 'bg-success/15 text-success'
+                      : 'bg-warning/15 text-warning-foreground'
+                    : 'bg-card text-muted-foreground hover:bg-muted',
+                )}
+                data-testid={`permission-${v}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </span>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {i.whoCount ? `Who: ${i.who.join('; ')}${i.whoCount > i.who.length ? ` and ${i.whoCount - i.who.length} more` : ''}.` : 'Nobody.'}{' '}
+        {i.differences.length ? `Compared with ${i.comparedWith}: ${i.differences.join('; ')}.` : `Same people as ${i.comparedWith}.`}
+      </p>
+      {value?.decision === 'remediation' && (
+        <div className="flex flex-wrap gap-2">
+          <Input
+            className="min-w-[14rem] flex-1"
+            placeholder="What needs to change (optional)"
+            value={value.note ?? ''}
+            onChange={(e) => onDecide({ ...value, note: e.target.value })}
+            aria-label={`What needs to change on ${where}`}
+            disabled={disabled}
+          />
+          <Input
+            className="w-44"
+            placeholder="Service Desk ticket (optional)"
+            value={value.ticket ?? ''}
+            onChange={(e) => onDecide({ ...value, ticket: e.target.value })}
+            aria-label={`Service Desk ticket for ${where}`}
+            disabled={disabled}
+          />
+        </div>
+      )}
+    </li>
   )
 }
 

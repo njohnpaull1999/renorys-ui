@@ -206,6 +206,11 @@ export interface OwnershipPreview {
   accessImpact: string[]
   policyExceptions: string[]
   rollbackActions: string[]
+  /**
+   * Members' sharing, access requests and the Team's private channel setting, read now, where the
+   * business model applies to the workspace (a pilot). Empty elsewhere.
+   */
+  nativeControls?: { key: string; label: string; state: 'In place' | 'Not in place' | 'Not read' | 'Not applicable'; detail: string }[]
   steps: string[]
   canExecute: boolean
   blockedReason: string | null

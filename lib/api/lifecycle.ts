@@ -436,11 +436,45 @@ export interface WorkspaceRenewal {
     live: boolean
     error: string | null
   }
+  /** Unique permissions, item by item, for the owner's decision (controlled ownership, 27 Dec 2026). */
+  permissions: RenewalPermissions
   /** Completing it is the only way the workspace is certified (one Renewal & Recertification process). */
   canRenew: boolean
   canManage: boolean
   lastCompleted: { at: string; by: string; nextDue: string | null } | null
 }
+
+export interface RenewalPermissionItem {
+  /** `library|path`: what a decision is recorded against. */
+  key: string
+  library: string
+  path: string
+  kind: 'library' | 'folder' | 'file' | 'list' | 'list item'
+  url: string
+  comparedWith: string
+  who: string[]
+  whoCount: number
+  differences: string[]
+}
+
+export interface RenewalPermissions {
+  /** When the scan the items come from completed (ISO); null when there is none. */
+  scannedAt: string | null
+  fresh: boolean
+  /** A fresh scan is running in the background; reopen the renewal to see its results. */
+  refreshing: boolean
+  failed: boolean
+  uniqueCount: number | null
+  items: RenewalPermissionItem[]
+  listed: number
+  notListed: number
+  truncated: boolean
+  /** The organisation's Service Desk instructions (cleaned HTML). */
+  serviceDesk: string
+  freshForHours: number
+}
+
+export type PermissionDecision = { decision: 'appropriate' | 'remediation'; note?: string; ticket?: string }
 
 export const getRenewalTasks = (signal?: AbortSignal) =>
   request<{ items: RenewalTask[] }>(v1('/renewals/tasks'), { signal })
@@ -456,7 +490,12 @@ export const nominateOwner = (id: string, replaces: string, subject: string, rea
 
 export const completeWorkspaceRenewal = (
   id: string,
-  body: { remove: string[]; classification: { decision: string; to?: string; reason?: string }; notes?: string | null },
+  body: {
+    remove: string[]
+    classification: { decision: string; to?: string; reason?: string }
+    notes?: string | null
+    permissions?: Record<string, PermissionDecision>
+  },
 ) =>
   request<{ review: Record<string, unknown>; renewal: { removed: string[]; invalidRemoved: string[]; nextDue: string | null } }>(
     wsPath(id, '/complete'),

@@ -1,0 +1,246 @@
+# Controlled ownership and permission management: Phase 1 specification
+
+27 December 2026 · Branch `feature/information-barriers` · **CloudAventa UAT only. Off by default.**
+
+**Status:**
+- Built, with automated tests passing locally.
+- **Not validated against Microsoft 365.** The pilot is Phase 2, and it needs the product owner signed in
+  with ordinary Business Owner accounts.
+
+Follows the feasibility review, `controlled-ownership-feasibility.md`. The Phase 1 approval of 27 December
+2026 covered these points:
+- a dedicated technical ownership identity;
+- owners-only sharing, access requests off, and members unable to create private channels on controlled
+  workspaces;
+- unique permissions discovered at list, library, folder and item level, and recertified at renewal through
+  the Service Desk;
+- three new disposable pilot workspaces;
+- no change to tenant-wide policies, Production or the existing 24 governed workspaces.
+
+The product owner later clarified private channels. Members are already prevented from creating private
+channels by the tenant's Microsoft Teams policy. That policy isn't changed. The Team-level restriction is
+added as well, as an extra safeguard on RENORYS-controlled workspaces. Both are validated in the pilot.
+
+---
+
+## 1. What a controlled workspace is
+
+| | Business Owner | Technical ownership identity |
+|---|---|---|
+| RENORYS | Primary or Secondary Business Owner: approvals, access, renewal, lifecycle | Not a Business Owner; can't be granted or revoked in the access panel |
+| SharePoint | **Edit**, through the site's Members group | Site owner (Full Control), through the group's owners |
+| Teams and Microsoft 365 group | **Member** | Owner |
+| Day-to-day access management | Through RENORYS (Manage Workspace, Find & Request Access, Guest Access) | Nobody signs in as it; RENORYS acts through its own app registration |
+
+Three native settings are also put in place on a controlled workspace:
+
+| Control | Microsoft 365 setting | Effect |
+|---|---|---|
+| Members' sharing: owners only | SharePoint web `MembersCanShare` = false, and the Members group's `AllowMembersEditMembership` = false (SharePoint's "Only site owners can share files, folders and the site") | Members can't share files, folders or the site, so they can't create unique permissions. Their attempts go to the site owners for approval |
+| Access requests off | `SetUseAccessRequestDefaultAndUpdate(false)` and `RequestAccessEmail` = "" | People ask for access through RENORYS. No request is left waiting for the unattended technical owner |
+| Members can't create private channels (Teams only) | Team `memberSettings.allowCreatePrivateChannels` = false | A Team-level safeguard on top of the tenant's Teams policy. The tenant policy is not changed |
+
+None of these is a tenant-wide setting. The site's external sharing level (`SharingCapability`, set by
+classification) is never changed by them. Neither are existing unique permissions, sharing links, group
+membership or guests.
+
+## 2. Off by default: the pilot list scopes everything
+
+The settings are unchanged (`renspace-ownership.md`, Configuration). **What changed is that the business model
+now applies only to workspaces named in `RENORYS_OWNERSHIP_PILOT_WORKSPACES`.**
+
+| Setting | UAT today | During the pilot (Phase 2, needs approval) |
+|---|---|---|
+| `RENORYS_OWNERSHIP_MODEL` | not set (`native`) | `business` |
+| `RENORYS_TECHNICAL_OWNERS` | not set | `RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com` |
+| `RENORYS_OWNERSHIP_PILOT_WORKSPACES` | not set | The three pilot names, and afterwards their workspace ids. Never `*` |
+
+**Pilot entries.** An entry names a workspace by its **id**. A new workspace, which has no id until it's
+requested, is named by its **requested name, display name or mail nickname**. Matching is exact and ignores
+case.
+
+**Workspaces outside the list keep the native model.** This holds even with the model set to `business`:
+- They are created with the Business Owners as group owners.
+- An approved owner is still added as a native owner.
+- Nothing is read or changed in their Microsoft 365 settings.
+- The ownership panel says they are outside the pilot.
+
+So the existing 24 governed workspaces can't be affected by the pilot. Before this change, setting the
+model to `business` would have applied to every new workspace and every owner change.
+
+`*` still names every workspace. It is not to be used in this phase.
+
+## 3. How a pilot workspace becomes controlled
+
+1. The Business Owner requests the workspace under its pilot name. Provisioning creates the group with the
+   technical identity as owner and the Business Owners as members (existing behaviour, now limited to pilots).
+2. A Workspaces administrator opens **Administration → Ownership reconciliation → Preview**. It shows:
+   - native owners;
+   - proposed owners;
+   - membership changes;
+   - each native control as *In place*, *Not in place*, *Not read* or *Not applicable*;
+   - the steps;
+   - how each step is undone.
+3. **Reconcile** applies the changes in this order, stopping at the first failure:
+   1. the technical owner is added and confirmed;
+   2. Business Owners are moved from owner to member;
+   3. each missing control is set and read back.
+
+   The value of each control before the change is recorded on the run. Every step is audited.
+4. **Roll back** restores the controls to their recorded values first, then restores native ownership exactly
+   as the run changed it.
+
+A workspace whose ownership is already right but whose controls aren't in place is shown as
+*reconciliation required*. Controls that couldn't be read are said to be unread; nothing is claimed about them.
+
+Provisioning doesn't apply the controls itself. Applying them is a separate, previewed and reversible
+administrator step. Applying them automatically at provisioning is a possible later step that needs approval.
+
+## 4. Prevented, or only detected
+
+**Prevented** on a controlled workspace, once ownership is reconciled and the controls are in place. "Prevented"
+here means for a Business Owner or member. **This is not yet verified live; the pilot tests confirm it.**
+
+| Route | How |
+|---|---|
+| Add, remove or promote members in Teams, Outlook, My Groups, Entra and SharePoint | Members of a private group can't manage membership |
+| Site permissions page, SharePoint groups, direct permissions | Edit has no Manage Permissions |
+| Break inheritance, Manage access, Advanced permissions | Edit has no Manage Permissions |
+| Share a file, folder or the site with new people (creates unique permissions) | Owners-only sharing |
+| "People in your organisation" links | Owners-only sharing (**verify in pilot**; `DisableCompanyWideSharingLinks` is a tenant admin per-site setting and isn't set) |
+| "Anyone" links and guest sharing | The existing per-classification `SharingCapability` |
+| Approve native access requests | Access requests off; Business Owners aren't site owners |
+| Invite guests natively | Only group owners can |
+| Create shared channels | Only team owners can (Microsoft) |
+| Create private channels | Tenant Teams policy (existing) **and** the Team-level setting |
+
+**Detected only.** RENORYS reads and reports these but can't stop them:
+- changes by Global, SharePoint or Teams administrators (shown as drift, *reconciliation required*, the next time
+  the workspace is read);
+- site collection administrators added outside RENORYS (shown to administrators; never changed);
+- Full Control held directly by a Business Owner on the site or an item before the move. This is reported in the
+  renewal as an exception for the Service Desk and never removed;
+- specially approved item permissions made by authorised support, which are allowed by design and recertified at
+  renewal;
+- **private and shared channel membership, and channel sites.** These are not read today (section 6).
+
+## 5. Unique permissions: discovered, recertified, never removed
+
+**Discovery.** The permission scan covers every list the site shows (`Hidden eq false`):
+- document libraries, Site Pages included;
+- lists that aren't libraries, a change from 27 December 2026;
+- their folders, files and list items.
+
+A list item is named by its title and id. In Manage Workspace → Unique permissions, lists and list items have
+their own filters and icons. Detail is still capped at 500 items per scan (`permission_scan_max_detailed`); the
+count is always exact.
+
+**Freshness.** Opening a renewal checks the age of the last completed scan:
+- older than **24 hours**, or no scan at all: a scan starts in the background. The page isn't held up. It shows
+  the last results with their date, says "A fresh scan is running", and offers *Check again*;
+- 24 hours old or newer: it isn't repeated.
+
+**Recertification in the renewal** (both themes, the same component):
+- Every unique item is listed, up to 200 per renewal. Each row shows its kind, path and link, who has what, and how
+  it differs from what it would inherit.
+- The Business Owner marks each one **Still appropriate** or **Needs remediation**. *Mark the rest as still
+  appropriate* fills the remaining rows. A renewal can't be completed until every listed item has a decision.
+- For *Needs remediation*, the organisation's **existing Service Desk instructions** are shown (Settings →
+  Workspace locking). The owner can add what needs to change and a ticket reference.
+- The decisions, and the date of the scan they were made against, are recorded on the renewal. The renewal's audit
+  entry gives the counts, and each remediation item gets its own audit entry, which says the permission was left
+  in place.
+- Items beyond 200 are named by count and acknowledged by completing the renewal.
+- **Nothing is removed. Inheritance is never restored, and the renewal is never blocked by a remediation
+  decision.**
+
+**Wording.** Where the access review used to say "Remove them in SharePoint…", it now says: raise a Service Desk
+request for authorised SharePoint support, as described in the organisation's Service Desk instructions; RENORYS
+doesn't remove permissions or restore inheritance automatically. This applies to unique permissions, site-group
+grants, guests holding SharePoint permissions, and standalone sites.
+
+## 6. Microsoft Graph permissions to discover channels (not requested)
+
+Source: Microsoft Learn API reference pages, read 27 December 2026. **No consent was requested or granted.**
+
+| What | Least-privileged application permission | Notes |
+|---|---|---|
+| List a team's channels, including private ones | `ChannelSettings.Read.Group` (resource-specific consent) | `Channel.ReadBasic.All` or `ChannelSettings.Read.All` tenant-wide. `Group.Read.All` / `Group.ReadWrite.All` (already held) are accepted "only for backward compatibility" |
+| List all channels including shared channels shared into the team (`allChannels`, `incomingChannels`) | **`Channel.ReadBasic.All`** | Not accepted under `Group.*` |
+| Members and owners of a channel (`members`, `allMembers`) | `ChannelMember.Read.Group` (RSC) | **`ChannelMember.Read.All`** tenant-wide |
+| Teams a shared channel is shared with (`sharedWithTeams`) | `ChannelMember.Read.Group` (RSC) | **`ChannelMember.Read.All`** tenant-wide |
+| A channel's SharePoint folder (`filesFolder`) | `Files.Read.All` | `Sites.Read.All` and higher. The held `Sites.FullControl.All` is expected to cover it (**verify**) |
+| Read or change the Team's member settings (`GET`/`PATCH /teams/{id}`) | `TeamSettings.Read.Group` / `TeamSettings.ReadWrite.Group` (RSC) | **Used by Phase 1 under the held `Group.ReadWrite.All`**, which Microsoft lists "only for backward compatibility" |
+
+**What the user would be asked to consent to:** `Channel.ReadBasic.All` and `ChannelMember.Read.All`, both
+application permissions needing admin consent.
+
+**Security implications:**
+- Both are **read-only and tenant-wide**. RENORYS could read channel names, descriptions and membership in every
+  Team in the tenant, not only governed ones. RENORYS would read only governed workspaces, but the permission
+  doesn't restrict it.
+- Neither gives access to messages or files.
+- Managing channel membership would need `ChannelMember.ReadWrite.All`, a write permission that can also change
+  owners. It is **not proposed**.
+- The narrower alternative is resource-specific consent (`*.Group`), granted per Team when the RENORYS app is
+  installed in it. That needs a Teams app package and per-Team installation, a larger change.
+
+Until consent is approved, channels stay a stated limitation: "detected only" isn't possible either; they are
+**not read**.
+
+## 7. The technical ownership identity (created 27 December 2026)
+
+| | |
+|---|---|
+| Account | `RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com`, display name "RenSpace Technical Owner (UAT)", object ID `bc8f6a21-a55f-490e-bfbf-e9661b7dc139` |
+| Type | Cloud-only **member** account (not synchronised, not a guest) |
+| Sign-in | **Blocked** (`accountEnabled` false). Nobody signs in as it. RENORYS never needs to. No Conditional Access policy was changed |
+| Password | Random, generated in memory at creation, never displayed, stored or written anywhere. Nobody knows it |
+| Licences | None |
+| Directory roles, groups | None (Graph `memberOf` is empty) |
+| Azure roles | None |
+| RENORYS configuration | Not yet named in `RENORYS_TECHNICAL_OWNERS` (Phase 2) |
+
+**To verify in the pilot:**
+- that Teams shows a Team correctly when its only owner is unlicensed and blocked from sign-in;
+- where join requests go.
+
+If a blocked owner causes a problem, the remedy is to enable sign-in on the account and restrict it through
+Conditional Access instead. That needs a separate approval.
+
+## 8. Pilot (Phase 2): what is needed and how it runs
+
+**Approvals needed before it starts:**
+- Set the three settings on the UAT API, with the pilot names below.
+- Run Reconcile on each pilot workspace once its preview has been reviewed.
+
+**Pilot workspaces** (new, disposable; suggested names):
+
+| Template | Suggested requested name |
+|---|---|
+| SharePoint Site | `CO-Pilot-SP` |
+| Microsoft Team | `CO-Pilot-Team` |
+| External Collaboration | `CO-Pilot-EXT` |
+
+**Accounts:** ordinary licensed users with no Entra, SharePoint or Teams administrator role. There are two
+Business Owners (A and B), a member, an outsider, an existing guest for EXT, and a BAU SharePoint administrator
+for the unique-permission test only. The tests are T1 to T18 in `controlled-ownership-feasibility.md` §11, plus:
+- **T8a:** as Owner A and as a member, try to create a private channel in `CO-Pilot-Team`. The Team-level setting
+  blocks it. Record the tenant policy as it shows in the Teams client, without changing it.
+- **T8b:** temporarily leave the Team-level setting in place, and confirm the tenant policy alone already blocks
+  it, by reading the policy assigned to the test accounts (read only).
+
+**Exit:**
+- T1 to T16 pass in both themes, with screenshots and Graph or SharePoint reads before and after.
+- Only then can any existing workspace be considered, one at a time, with separate approval.
+
+## 9. Code
+
+| Part | Where |
+|---|---|
+| Pilot scoping | `domain/ownership.py` (`applies_to`, `for_workspace`, `outside_pilot`); `api/deps.py` (`_scoped`, `_new_workspace_scope`); `providers/workspace_access.py` (`owner_is_native`); `providers/graph.py` and `providers/mock.py` (`_business_owned`) |
+| Native controls | `domain/native_controls.py` (the rule); `providers/native_controls.py` (SharePoint REST and Graph; in-memory stand-in); `services/ownership_service.py` (read, preview, reconcile, rollback) |
+| List scanning | `providers/sharepoint_permissions.py`; `domain/permission_scan.py` (`ScopeKind.LIST`, `ITEM`) |
+| Renewal recertification | `services/permission_recertification_service.py`; `services/workspace_renewal_service.py`; `components/shared/lifecycle/workspace-renewal-page.tsx` |
+| Wording | `services/review_scope_service.py` (`SERVICE_DESK`) |
+| Tests | `tests/test_ownership.py` (`PilotScopeTests`, `NativeControlsTests`), `tests/test_permissions.py`, `tests/test_review_scope.py`, `tests/test_permission_recertification.py`, `e2e/tests/renewal-unique-permissions.spec.ts` |

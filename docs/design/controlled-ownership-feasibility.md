@@ -1,5 +1,9 @@
 # Controlled ownership and permission management: feasibility review and implementation plan
 
+> **Update, 27 December 2026:** Phase 1 was approved and built (off by default, UAT only). See
+> `controlled-ownership.md` for the specification as built, the technical identity created, and the Graph
+> permissions for channels. The text below is the review as it was submitted.
+
 27 December 2026 · **Investigation and proposal only. Nothing was changed** in code, in Microsoft 365, in UAT
 settings or in Production. Every permission, ownership, sharing setting and tenant policy is as it was.
 Technical ownership enforcement stays **off**.

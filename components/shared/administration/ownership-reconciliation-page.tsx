@@ -148,7 +148,7 @@ function TechnicalIdentityCheck() {
               {t.found && (
                 <span className="break-all text-muted-foreground">
                   {t.displayName} · {t.upn ?? 'no sign-in name'} · object ID {t.objectId}
-                  {t.accountEnabled === null ? '' : t.accountEnabled ? ' · account enabled' : ' · account disabled'}
+                  {t.accountEnabled === null ? '' : t.accountEnabled ? ' · account enabled (sign-in should be blocked: nobody signs in as it)' : ' · sign-in blocked, as intended (nobody signs in as it)'}
                 </span>
               )}
               {t.problems.map((x) => <span key={x} className="text-foreground">{x}</span>)}
@@ -266,6 +266,14 @@ function Detail({ workspaceId, onClose }: { workspaceId: string; onClose: () => 
             <Block title="Impact on access" testId="preview-impact">
               <Lines items={preview.accessImpact} empty="None." />
             </Block>
+            {(preview.nativeControls?.length ?? 0) > 0 && (
+              <Block title="Native controls (members' sharing, access requests, private channels)" testId="preview-native-controls">
+                <Lines
+                  items={(preview.nativeControls ?? []).map((c) => `${c.label}: ${c.state}. ${c.detail}`)}
+                  empty="None."
+                />
+              </Block>
+            )}
             <Block title="Policy exceptions" testId="preview-exceptions">
               <Lines items={preview.policyExceptions} empty="None." />
             </Block>

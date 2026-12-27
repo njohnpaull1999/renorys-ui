@@ -16,6 +16,8 @@ import {
   CircleX,
   ClipboardCheck,
   File,
+  List,
+  ListTodo,
   FileStack,
   Folder,
   FolderTree,
@@ -76,6 +78,9 @@ export const ConceptIcon = {
   library: Library,
   folder: Folder,
   file: File,
+  /** A SharePoint list that isn't a document library, and an item in one (scanned since 27 Dec 2026). */
+  list: List,
+  'list item': ListTodo,
   /** Migration sources. SharePoint uses its product mark, `SharePointLogo`. */
   fileShare: FolderTree,
   onPremises: Server,
