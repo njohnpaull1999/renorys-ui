@@ -409,8 +409,15 @@ Any other workspace's plan and provisioning are unchanged.
    - a Team's private channels: members can't create them.
 
    "Anyone" links are checked only. The values before are recorded as a reconciliation run.
-4. **Read again.** Only when every control is confirmed are the Business Owners added as Microsoft 365 members,
-   and their membership read back.
+4. **Read again.** Only when every control is confirmed are the Business Owners added as Microsoft 365 members
+   (Edit, no Full Control). Then:
+   - **Membership is verified with a bounded retry.** Graph shows newly added members only after a few seconds.
+     The first IT-ProjectOrion-INT run failed because the membership was read once, 0.7 s after the additions
+     had succeeded. The members are now read again after 3, 5, 7, 10, 15, 20 and 30 seconds: 90 seconds in all.
+     Nothing is added a second time. If a Business Owner is still missing after 90 seconds, the step fails with a
+     message saying so. The failure is audited as "not released" and can be retried.
+   - **The owners are read** after membership is confirmed. The technical identity must still be the only native
+     owner, or the step fails and the workspace is not released.
 5. Then the workspace is registered, put in the inventory, published as Completed, and the completion notices are
    sent. All of this was existing behaviour.
 
@@ -420,7 +427,11 @@ Any other workspace's plan and provisioning are unchanged.
 - the Business Owners are not in the group.
 
 Each step is audited, including "not released". **Retry** resumes at the securing step, and the values first
-recorded are kept. A site whose sharing level allows Anyone links fails without retry, because RENORYS doesn't
+recorded are kept. It doesn't create duplicates:
+- earlier steps aren't run again, so no second site or group;
+- controls already in place aren't re-applied;
+- an existing member's "already exists" reply counts as added, so no second membership;
+- the completion notice is sent once, when the request finally completes. Retry itself sends no notice. A site whose sharing level allows Anyone links fails without retry, because RENORYS doesn't
 change the classification's level.
 
 **Rollback and reconciliation.** The run is attached to the workspace when it is registered. The ownership panel

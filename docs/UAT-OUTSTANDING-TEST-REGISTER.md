@@ -152,6 +152,7 @@ completes provisioning, before anyone is told about it.
 | NPG13 | Grants through RENORYS still work | Grant a member through Manage Workspace. On Horizon, also add the existing guest through Guest Access | Access granted and audited; the Horizon guest is added | Not run | Not run | Not run |
 | NPG14 | Existing and Service Desk permissions preserved | The BAU SharePoint administrator gives one folder unique permissions (authorised exception); then open the renewal | Folder kept; listed in the scan and at renewal for recertification; nothing removed | Not run | Not run | Not run |
 | NPG15 | Privileged change detected | A SharePoint administrator adds an owner or turns members' sharing back on directly | Shown as *reconciliation required* on the next read; nothing reverted automatically | Not run | Not run | Not run |
+| NPG17 | Failed request retried safely | Retry the failed IT-ProjectOrion-INT request (failed 27 Dec, 16:08: members not yet shown 0.7 s after being added) | Completes. The step reads "confirmed" (with seconds waited, if any). In Graph: one group and one site; owners the technical identity only; CloudAventa and Aisha Rahman members once each. One completion notice. Audit: "retried", "controls confirmed", "Business Owners added", "created workspace" | Not run | Not applicable | Not applicable |
 | NPG16 | Rollback restores everything, including G2 and G3 | Roll back one pilot's run | Every control back to its recorded value; Business Owners native owners again | Not run | Not run | Not run |
 
 ## Earlier 24 December items still pending
