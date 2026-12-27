@@ -279,6 +279,51 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-27 · Controlled ownership G1 to G3: pilots secured during provisioning, before release (UAT)
+
+**What:**
+- **G1.** A new workspace named in the pilot list gets one more step, before the last:
+  `secure_controlled_workspace`, "Applying and confirming controlled ownership settings before release".
+  - It reads every control, applies the missing ones, and reads them all back.
+  - Only then does it add the Business Owners as Microsoft 365 members.
+  - For pilots, the Graph provisioner no longer adds the Business Owners at group creation. Until the controls
+    are confirmed, only the technical owner is in the group.
+  - Anything not confirmed raises `ProvisioningError`. The request fails, and the workspace is not registered,
+    not in the inventory and not announced. The requester gets the existing failure notice.
+  - The values before are kept as a reconciliation run (`own-prov-<request id>`), attached to the workspace
+    when it is registered, so Roll back restores them.
+- **G2.** Site property `DefaultLinkToExistingAccess` = true.
+- **G3.** Site property `DisableCompanyWideSharingLinks` = Disabled (1).
+  - G2 and G3 go through the SharePoint tenant admin route already used for `SharingCapability`
+    (`GetSitePropertiesByUrl`; `PATCH SPO.Tenant/sites('<id>')`), each read back.
+- "Anyone" links are a check-only control: `SharingCapability` 2 blocks release and is never changed.
+- Code changed:
+  - `domain/native_controls.py`, `providers/native_controls.py`, `deps.py` (admin address);
+  - `services/ownership_service.py` (`secure_new_workspace`, `link_provisioning_run`);
+  - `services/workspace_service.py` (`_plan_securing`, handlers); `services/runner.py` (step handlers);
+  - `providers/graph.py` and `providers/mock.py` (`add_business_members`).
+- Tests: `tests/test_controlled_provisioning.py` (16 new); `tests/test_ownership.py` updated.
+
+**Why:** the product owner approved G1 to G3 for the three pilots. Mandatory controls must be confirmed before the
+workspace is released or announced.
+
+**Rejected:**
+- Adding the step to every template. It would show a "not applicable" step on every workspace and change plans
+  outside the pilot. It is inserted only when the pilot list names the new workspace.
+- Adding the Business Owners at creation and securing afterwards: they could reach the site before the controls
+  were in place.
+- Removing the Business Owners again on failure: nothing is added before confirmation, so nothing needs removing.
+- Changing `SharingCapability` when it allows Anyone links: classification owns it, and sharing rules aren't to
+  change.
+- Removing "Specific people" links afterwards: removal is not authorised.
+
+**Limitation reported for review:** Microsoft has no per-site setting that stops a "Specific people" link to
+someone who already has access. Owners-only sharing is the only control, and its effect there is undocumented.
+NPG7 settles it. If such a link is allowed, it is detected and recertified at renewal.
+
+**Not proved until the first pilot:** that the REST admin route accepts the two properties app-only. A refusal
+fails that pilot visibly, naming the setting.
+
 ### 2026-12-27 · No native permission granting: specified, gaps assessed, nothing built
 
 **What:**
@@ -10650,6 +10695,39 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-27 · Controlled ownership G1 to G3 built, tested and deployed to UAT (three pilots only)
+
+- Read the provisioning runner, plan building, the Graph and mock provisioners, the ownership service and the
+  native controls. Then built G1 to G3 (see Decisions).
+- Tried to read the site properties of one UAT site (`itsaviprojectint`, read only) with an Azure CLI token for
+  the SharePoint admin host. SharePoint refused the token (`invalid_request`). Nothing was read or changed. So
+  the two properties could not be checked in advance: the first pilot proves the route.
+- Tests:
+  - `tests/test_controlled_provisioning.py`: 16 passed.
+  - Ownership and standalone suites: 53 passed.
+  - Full API suite: **1940 passed, 38 skipped**.
+  - No front-end change: the controls render generically.
+- Commit e171682 (G1 to G3, specification, register), pushed.
+  - **Mistake:** `services/api/app/store/demo_rename.py`, an untracked local file on the do-not-commit list, was
+    included by `git add services/api/app`.
+  - It holds no secrets and nothing imports it.
+  - Removed from the repository in bacb3d3 (kept locally, untracked), pushed.
+- Deployed bacb3d3 with `deploy/uat/deploy-uat-image.sh`:
+  - API `--0000099`, web `--0000092`, lifecycle job bacb3d3;
+  - health 200;
+  - ownership settings unchanged (model `business`, the technical identity, the three pilot names);
+  - the startup log names the three pilots.
+- UAT DB, read only: no workspace named IT-ProjectOrion-INT, IT-ProjectAtlas-CONF or IT-ProjectHorizon-EXT
+  exists yet.
+- Edited `docs/design/controlled-ownership.md`:
+  - section 9 statuses and the Microsoft limitation, reported for review;
+  - new 9.7: the provisioning flow, failure means not released, rollback, permissions;
+  - sections 3 and 4 and the code table.
+- Edited `docs/UAT-OUTSTANDING-TEST-REGISTER.md`: NPG1 now checks the securing step; "needs G…" notes removed;
+  CTL5 and CTL6 updated; CTL5 to CTL10 now "Not run (ready to request)".
+- No change to the existing workspaces, tenant-wide policies, Graph consent, permissions or Production. No
+  database migration.
 
 ### 2026-12-27 · No native permission granting: specification and gap assessment (UAT pilots)
 
