@@ -10727,6 +10727,12 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
 
+### 2026-12-27 · Guidance: which pilot workspaces to create next
+
+- Question only; no code, Azure, Microsoft 365 or deployment changes.
+- Tried a read-only check of the latest UAT provisioning requests; the query helper's own safety guard stopped it (the database address it resolved was not recognised as the UAT database). Nothing was read or changed; the guard was not bypassed.
+- Advised: retry IT-ProjectOrion-INT first, then create IT-ProjectAtlas-CONF (Microsoft Teams, Confidential) and IT-ProjectHorizon-EXT (External Collaboration), one at a time.
+
 ### 2026-12-27 · Bounded membership verification built and deployed to UAT
 
 - Edited:
