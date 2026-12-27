@@ -111,12 +111,12 @@ Run renewal rows in both Modern and Classic.
 | CTL2 | Lists scanned | Manage Workspace → Unique permissions → Scan, on a workspace with a non-library list that has unique permissions | Lists and list items listed, with the Lists / List items filters; wording "lists and libraries" | Not run |
 | CTL3 | Renewal: item-by-item recertification | As a Business Owner, open the renewal of a workspace with unique permissions (e.g. NonRenSpaceTeams, 2 items) | Each item listed with who and how it differs; completion blocked until each is marked; Needs remediation shows the Service Desk instructions; after completion the items are still there (rescan) and the audit has the decisions | Not run |
 | CTL4 | Renewal: scan freshness | Open a renewal whose scan is older than 24 hours, or never scanned | Page opens at once; "A fresh scan is running"; Check again shows the new results | Not run |
-| CTL5 | Pilot creation | With the Phase 2 settings, request, in division IT: Project Orion (SharePoint Site, Internal), Project Atlas (Microsoft Team, Confidential), Project Horizon (External Collaboration, External Limited), giving IT-ProjectOrion-INT, IT-ProjectAtlas-CONF, IT-ProjectHorizon-EXT | Group owner is the technical identity only; Business Owners are members; any other new workspace still native | Not run (request the three workspaces first) |
-| CTL6 | Preview and reconcile | Ownership reconciliation → Preview, then Reconcile, on each pilot | Native controls Not in place, then In place; run records previous values | Not run (request the three workspaces first) |
-| CTL7 | Ordinary owner can't bypass | T1 to T9 and T8a/T8b of the feasibility review, as Owner A | As specified; private channels blocked by the Team setting and the tenant policy | Not run (request the three workspaces first) |
-| CTL8 | RENORYS still works, incl. EXT guests | T10 to T12 | Access granted through RENORYS; guest added to IT-ProjectHorizon-EXT | Not run (request the three workspaces first) |
-| CTL9 | BAU exception recertified | T13 to T15 | Folder permission listed; marked Needs remediation; nothing removed | Not run (request the three workspaces first) |
-| CTL10 | Rollback | Roll back one pilot | Controls restored to the recorded values; Business Owners native owners again | Not run (request the three workspaces first) |
+| CTL5 | Pilot creation | With the Phase 2 settings, request, in division IT: Project Orion (SharePoint Site, Internal), Project Atlas (Microsoft Team, Confidential), Project Horizon (External Collaboration, External Limited), giving IT-ProjectOrion-INT, IT-ProjectAtlas-CONF, IT-ProjectHorizon-EXT | Group owner is the technical identity only; Business Owners added as members by the securing step, after the controls are confirmed (NPG1); any other new workspace still native, with no securing step | Not run (ready to request) |
+| CTL6 | Preview and reconcile | Ownership reconciliation → Preview on each pilot | Since G1, every control already In place after provisioning; nothing to reconcile. If the securing step failed, the request is Failed and the workspace isn't listed | Not run (ready to request) |
+| CTL7 | Ordinary owner can't bypass | T1 to T9 and T8a/T8b of the feasibility review, as Owner A | As specified; private channels blocked by the Team setting and the tenant policy | Not run (ready to request) |
+| CTL8 | RENORYS still works, incl. EXT guests | T10 to T12 | Access granted through RENORYS; guest added to IT-ProjectHorizon-EXT | Not run (ready to request) |
+| CTL9 | BAU exception recertified | T13 to T15 | Folder permission listed; marked Needs remediation; nothing removed | Not run (ready to request) |
+| CTL10 | Rollback | Roll back one pilot | Controls restored to the recorded values; Business Owners native owners again | Not run (ready to request) |
 
 ### No native permission granting (requirement of 27 Dec; specification section 9)
 
@@ -132,15 +132,15 @@ unique-permissions scan, and the group's owners and members read in Graph. Each 
 Columns: **Orion** = IT-ProjectOrion-INT (SharePoint Site), **Atlas** = IT-ProjectAtlas-CONF (Microsoft Team),
 **Horizon** = IT-ProjectHorizon-EXT (External Collaboration).
 
-Rows marked *needs G1*, *G2* or *G3* depend on gaps that are not built (specification 9.3). Until they are built,
-they are expected to fail or to be run after Reconcile instead.
+G1, G2 and G3 are built and deployed to UAT (27 Dec), so the controls should already be in place when each pilot
+completes provisioning, before anyone is told about it.
 
 | # | Scenario | Do (signed in) | Expect | Orion | Atlas | Horizon |
 |---|---|---|---|---|---|---|
-| NPG1 | Controls in place on release (*needs G1*) | Request and approve the pilot. Before opening it, read Ownership reconciliation → Preview | Every native control In place as soon as the request completes, with no Reconcile; no owner notice sent before that | Not run | Not run | Not run |
-| NPG2 | Default link is existing access (*needs G2*) | Share and Copy link on a document | The default is "People with existing access"; a colleague who has access opens it; the Check shows no new permission | Not run | Not run | Not run |
+| NPG1 | Controls in place on release (G1) | Request and approve the pilot; watch its steps; then read Ownership reconciliation → Preview | Step "Applying and confirming controlled ownership settings before release" succeeds before the completion notice. In Graph, the Business Owners appear as members only after it. Preview: every control In place, nothing to reconcile; a run from "Provisioning service" is listed | Not run | Not run | Not run |
+| NPG2 | Default link is existing access (G2) | Share and Copy link on a document | The default is "People with existing access"; a colleague who has access opens it; the Check shows no new permission | Not run | Not run | Not run |
 | NPG3 | Existing-access link to someone without access | Send an existing-access link to the outsider | Outsider is refused; no access is granted; no Request access option (NPG11) | Not run | Not run | Not run |
-| NPG4 | Organisation-wide link refused (*G3 for the site setting*) | UI: try "People in your organisation". Direct: REST `ShareLink` with `linkKind` 2 and 3 | Not offered or refused; the REST call fails; no link at the Check | Not run | Not run | Not run |
+| NPG4 | Organisation-wide link refused (G3) | UI: try "People in your organisation". Direct: REST `ShareLink` with `linkKind` 2 and 3 | Not offered or refused; the REST call fails; no link at the Check | Not run | Not run | Not run |
 | NPG5 | "Anyone" link refused | UI: try "Anyone". Direct: REST `ShareLink` with `linkKind` 4 and 5 | Not offered and refused (classification sharing level); no link at the Check | Not run | Not run | Not run |
 | NPG6 | Specific people, without access | UI: Share → Specific people → the outsider; also Add people. Direct: REST `ShareObject` or `UpdateDocumentSharingInfo` | Refused; record exactly what the interface says; the outsider has no access; no unique permission | Not run | Not run | Not run |
 | NPG7 | Specific people, already has access (gap G5) | UI: Share → Specific people → a colleague who already has access | Record whether it is refused. If allowed: nobody new gains access, and the scan lists the sharing link so it appears at renewal | Not run | Not run | Not run |
@@ -152,7 +152,7 @@ they are expected to fail or to be run after Reconcile instead.
 | NPG13 | Grants through RENORYS still work | Grant a member through Manage Workspace. On Horizon, also add the existing guest through Guest Access | Access granted and audited; the Horizon guest is added | Not run | Not run | Not run |
 | NPG14 | Existing and Service Desk permissions preserved | The BAU SharePoint administrator gives one folder unique permissions (authorised exception); then open the renewal | Folder kept; listed in the scan and at renewal for recertification; nothing removed | Not run | Not run | Not run |
 | NPG15 | Privileged change detected | A SharePoint administrator adds an owner or turns members' sharing back on directly | Shown as *reconciliation required* on the next read; nothing reverted automatically | Not run | Not run | Not run |
-| NPG16 | Rollback restores everything (*G2 and G3 values too, once built*) | Roll back one pilot's run | Every control back to its recorded value; Business Owners native owners again | Not run | Not run | Not run |
+| NPG16 | Rollback restores everything, including G2 and G3 | Roll back one pilot's run | Every control back to its recorded value; Business Owners native owners again | Not run | Not run | Not run |
 
 ## Earlier 24 December items still pending
 

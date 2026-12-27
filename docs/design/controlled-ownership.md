@@ -7,8 +7,8 @@
 - **Phase 2 approved on 27 December 2026.** Controlled ownership is configured on the UAT API for exactly three
   new test workspaces (section 8). The existing workspaces are unaffected; this was verified in Graph after the
   change.
-- **No native permission granting** (requirement of 27 December 2026) is specified in section 9, with a gap
-  assessment. Its gaps G1 to G3 are not built and need approval.
+- **No native permission granting** (requirement of 27 December 2026) is specified in section 9. Gaps G1 to G3
+  were approved and built the same day: a pilot is secured during provisioning, before it is released.
 - **Not yet validated against Microsoft 365.** The three workspaces must first be requested and approved signed in,
   and each preview reviewed before Reconcile.
 
@@ -98,9 +98,9 @@ model to `business` would have applied to every new workspace and every owner ch
 A workspace whose ownership is already right but whose controls aren't in place is shown as
 *reconciliation required*. Controls that couldn't be read are said to be unread; nothing is claimed about them.
 
-Provisioning doesn't apply the controls itself. Applying them is a separate, previewed and reversible
-administrator step. The 27 December requirement R7 asks for them to be applied automatically at provisioning,
-before release; that is gap G1 (section 9) and needs approval.
+**New pilot workspaces are secured during provisioning (G1, built 27 December 2026; section 9.7).** Every
+control is applied and read back before the workspace is released. The preview and Reconcile then confirm that
+nothing is missing. For an existing pilot, Reconcile remains the way to apply them.
 
 ## 4. Prevented, or only detected
 
@@ -113,7 +113,7 @@ here means for a Business Owner or member. **This is not yet verified live; the 
 | Site permissions page, SharePoint groups, direct permissions | Edit has no Manage Permissions |
 | Break inheritance, Manage access, Advanced permissions | Edit has no Manage Permissions |
 | Share a file, folder or the site with new people (creates unique permissions) | Owners-only sharing |
-| "People in your organisation" links | Owners-only sharing (**verify in pilot**). The per-site `DisableCompanyWideSharingLinks` isn't set yet (gap G3, section 9) |
+| "People in your organisation" links | Owners-only sharing, and the site's `DisableCompanyWideSharingLinks` = Disabled (G3, section 9) |
 | "Anyone" links and guest sharing | The existing per-classification `SharingCapability` |
 | Approve native access requests | Access requests off; Business Owners aren't site owners |
 | Invite guests natively | Only group owners can |
@@ -261,7 +261,10 @@ for the unique-permission test only. The tests are T1 to T18 in `controlled-owne
 
 ## 9. No native permission granting (requirement added 27 December 2026)
 
-**Status: specified and assessed. The gaps below are not built.** Building them needs approval (section 9.6).
+**Status:**
+- G1, G2 and G3 were approved and built on 27 December 2026, for the three pilot workspaces only (section 9.7).
+- Automated tests pass locally. Deployed to UAT.
+- **Not yet validated signed in.** Rows NPG1 to NPG16 are to be run on each pilot.
 
 ### 9.1 The requirement
 
@@ -291,18 +294,19 @@ stays open to everyone.
 
 | Req | Control | Status today |
 |---|---|---|
-| R1 | Site property `DefaultLinkToExistingAccess` = true (Microsoft: "the default sharing link will be a People with Existing Access link (which does not modify permissions)") | **Gap G2.** Not set or read |
-| R2, organisation links | Owners-only sharing (in place). Also the site property `DisableCompanyWideSharingLinks` = Disabled ("Disables People in your organization links") | Owners-only sharing: **built**, applied at reconcile. Site property: **gap G3** |
-| R2, "Anyone" links | The site's external sharing level, `SharingCapability`, set by classification. None of 0, 1 or 3 allows Anyone links | **In place**, existing behaviour, unchanged |
+| R1 | Site property `DefaultLinkToExistingAccess` = true (Microsoft: "the default sharing link will be a People with Existing Access link (which does not modify permissions)") | **Built (G2)**: set at provisioning and by Reconcile, read back, restored by Roll back |
+| R2, organisation links | Owners-only sharing, and the site property `DisableCompanyWideSharingLinks` = Disabled ("Disables People in your organization links") | **Built (G3)**: as R1 |
+| R2, "Anyone" links | The site's external sharing level, `SharingCapability`, set by classification. None of 0, 1 or 3 allows Anyone links | Unchanged, and now **checked**: a pilot whose level allows Anyone links (2) is not released. RENORYS never changes the level here |
 | R2, "Specific people" links and Add people | Owners-only sharing (`MembersCanShare` = false; Members group `AllowMembersEditMembership` = false) | **Built**, applied at reconcile. Whether it also blocks Specific people links to people who already have access is **not documented by Microsoft: verify (G5)** |
 | R3, membership | Business Owners are **members**, not owners, of the private group and the Team | **Built** (provisioning creates the technical identity as sole owner) |
 | R3, unique permissions | Edit has no Manage Permissions; owners-only sharing | **Built** |
-| R4 | `SetUseAccessRequestDefaultAndUpdate(false)`, `RequestAccessEmail` = "" | **Built**, applied at reconcile |
+| R4 | `SetUseAccessRequestDefaultAndUpdate(false)`, `RequestAccessEmail` = "" | **Built**, applied at provisioning and by Reconcile |
 | R5 | RENORYS acts app-only through its own registration (existing `Group.ReadWrite.All`, `Sites.FullControl.All`) | **In place**. EXT guests are granted through Guest Access as today |
 | R6 | Discovery at list, library, folder and item level; item-by-item recertification at renewal; Service Desk wording | **Built** (section 5) |
-| R7 | A provisioning step for controlled workspaces that applies every control and reads it back, before status Active and before the owner notice | **Gap G1.** Controls are applied only by the administrator's Reconcile today (section 3) |
+| R7 | A provisioning step for controlled workspaces that applies every control and reads it back, before status Active and before the owner notice | **Built (G1)**, section 9.7 |
 | R8 | This section (9.4) | Documented |
 | R9 | Register rows NPG1 to NPG16, run on each of the three pilots | Specified, **not run** |
+| "Including when the recipient already has access" (27 Dec approval) | Owners-only sharing is the only per-site control. Microsoft offers no setting that stops a "Specific people" link to someone who already has access while still allowing existing-access links | **Microsoft limitation, reported for review** (9.4). Verified by NPG7; if allowed, detected by the scan and recertified at renewal |
 
 None of these is a tenant-wide setting. Each is a property of one site, one group or one Team.
 
@@ -310,9 +314,9 @@ None of these is a tenant-wide setting. Each is a property of one site, one grou
 
 | # | Gap | Proposed fix | Permission or tenant change needed? |
 |---|---|---|---|
-| G1 | Controls are not applied at provisioning (R7). A pilot created today is released with Microsoft's defaults: members can share, and access requests are on, until an administrator reconciles | Add a step "Applying controlled ownership settings" to every template, for workspaces the pilot list names only. It goes after `assign_owners` and before `schedule_certification`, so it runs before release. It applies each control, reads it back, and records the previous values as reconcile does, so rollback still works. If a control can't be confirmed, the request fails visibly and is not released. Workspaces outside the pilot are untouched | No. Uses the same calls reconcile already makes |
-| G2 | `DefaultLinkToExistingAccess` is not set (R1) | Set it through the SharePoint admin route RENORYS already uses for `SharingCapability` (`PATCH SPO.Tenant/sites('<id>')`, read back with `GetSitePropertiesByUrl`). Show it as a fourth native control, with its previous value recorded and restored on rollback | No new permission expected. Microsoft documents the property for `Set-SPOSite` but not for this REST route, so **writing it app-only must be proved on one pilot first** |
-| G3 | `DisableCompanyWideSharingLinks` is not set (R2) | Same route and pattern as G2, as a fifth native control | Same as G2 |
+| G1 | **Built 27 Dec.** Controls were not applied at provisioning (R7). A pilot created today is released with Microsoft's defaults: members can share, and access requests are on, until an administrator reconciles | Add a step "Applying controlled ownership settings" to every template, for workspaces the pilot list names only. It goes after `assign_owners` and before `schedule_certification`, so it runs before release. It applies each control, reads it back, and records the previous values as reconcile does, so rollback still works. If a control can't be confirmed, the request fails visibly and is not released. Workspaces outside the pilot are untouched | No. Uses the same calls reconcile already makes |
+| G2 | **Built 27 Dec.** `DefaultLinkToExistingAccess` was not set (R1) | Set it through the SharePoint admin route RENORYS already uses for `SharingCapability` (`PATCH SPO.Tenant/sites('<id>')`, read back with `GetSitePropertiesByUrl`). Show it as a fourth native control, with its previous value recorded and restored on rollback | No new permission expected. Microsoft documents the property for `Set-SPOSite` but not for this REST route, so **writing it app-only must be proved on one pilot first** |
+| G3 | **Built 27 Dec.** `DisableCompanyWideSharingLinks` was not set (R2) | Same route and pattern as G2, as a fifth native control | Same as G2 |
 | G4 | None: "Anyone" links | Already prevented by classification. EXT with named partner domains uses level 1 (new guests allowed), but only site owners, that is the technical identity, can share | None |
 | G5 | Not known whether owners-only sharing stops a member creating a "Specific people" link to someone who **already** has access. Such a link creates a sharing link and unique permissions, though no new person gains access | Verify in the pilot (NPG7). If it is allowed, the result is detected by the scan and shown at renewal (R6). No further control exists per site | None |
 | G6 | None: access requests | Built | None |
@@ -351,8 +355,12 @@ Their changes are **detected, not prevented**:
 - The default link type (R1) is a default, not a restriction (above).
 - `DefaultLinkToExistingAccess` and `DisableCompanyWideSharingLinks` are documented for `Set-SPOSite`. Their use
   through the REST admin route, app-only, must be proved (G2, G3).
-- Owners-only sharing is a site setting. Its effect on a member's "Specific people" link to someone who already
-  has access is not documented (G5).
+- **For review: unique permissions when the recipient already has access.** Owners-only sharing is a site
+  setting. Microsoft doesn't document its effect on a member's "Specific people" link to someone who already has
+  access, and there is no other per-site setting to stop it. If SharePoint allows it, nobody new gains access,
+  but the item gets a sharing link and so unique permissions. The only remaining routes would be tenant-wide
+  settings (not authorised) or removing links afterwards (not authorised: nothing is removed). RENORYS then
+  detects it in the scan and it is recertified at renewal. NPG7 establishes which applies (G5).
 - Anyone with access to a file can still copy its content or download it and send the copy. Preventing that is a
   sensitivity label and data loss prevention matter, already covered by classification, not a permission control.
 - OneDrive, Teams chat files, meeting recordings and Loop components are outside the workspace (G11).
@@ -376,21 +384,71 @@ therefore run in three ways, as Owner A and as a member, on each pilot:
 
 The register (`UAT-OUTSTANDING-TEST-REGISTER.md`, rows NPG1 to NPG16) has a result column for each pilot.
 
-### 9.6 Needs approval before building
+### 9.6 Approval
 
-- G1: apply the controls automatically at provisioning, for pilot workspaces only, before release.
-- G2 and G3: set and read `DefaultLinkToExistingAccess` and `DisableCompanyWideSharingLinks` per site, through the
-  existing SharePoint admin route, with previous values recorded and restored on rollback.
+G1, G2 and G3 were approved on 27 December 2026, for IT-ProjectOrion-INT, IT-ProjectAtlas-CONF and
+IT-ProjectHorizon-EXT only. No change to the existing 24 workspaces, tenant-wide policies, Graph consent or
+Production was authorised, and none was made.
 
-None needs a new Graph or SharePoint permission, a tenant-wide change, a database migration or a Production change.
+### 9.7 How provisioning secures a pilot (G1 to G3, built)
+
+**Only for a new workspace the pilot list names.** For it, the plan gets one more step, *Applying and confirming
+controlled ownership settings before release*, just before the last step (scheduling the first certification).
+Any other workspace's plan and provisioning are unchanged.
+
+1. **The group is created with the technical identity as its only owner and no members.** The Business Owners
+   are *not* added at creation any more, so until step 4 nobody but the technical owner can reach the workspace.
+   The classification's sharing level is set by the existing steps, as before.
+2. **Every control is read.** If anything can't be read, provisioning stops: nothing is claimed. A new Team that
+   Graph doesn't yet report is read again for up to a minute, and never treated as "no Team".
+3. **Each missing control is applied and read back:**
+   - members' sharing: owners only;
+   - access requests off;
+   - default link: People with existing access;
+   - "People in your organisation" links off;
+   - a Team's private channels: members can't create them.
+
+   "Anyone" links are checked only. The values before are recorded as a reconciliation run.
+4. **Read again.** Only when every control is confirmed are the Business Owners added as Microsoft 365 members,
+   and their membership read back.
+5. Then the workspace is registered, put in the inventory, published as Completed, and the completion notices are
+   sent. All of this was existing behaviour.
+
+**If any control isn't confirmed, the request fails and the workspace is not released:**
+- no workspace record or inventory entry;
+- no completion notice; the requester gets the existing failure notice;
+- the Business Owners are not in the group.
+
+Each step is audited, including "not released". **Retry** resumes at the securing step, and the values first
+recorded are kept. A site whose sharing level allows Anyone links fails without retry, because RENORYS doesn't
+change the classification's level.
+
+**Rollback and reconciliation.** The run is attached to the workspace when it is registered. The ownership panel
+lists it, and **Roll back** restores each control to its recorded value. Nobody's ownership is changed, because
+provisioning made nobody an owner except the technical identity. Preview and Reconcile work as before; on a
+newly secured pilot they should find nothing to do.
+
+**Existing authorised permissions only.** Each call and the permission it relies on:
+
+| Call | Permission | Status |
+|---|---|---|
+| Group creation, member add, Team settings | `Group.ReadWrite.All` (Graph, app-only) | Already used in UAT |
+| Site web settings, Members group, access requests | SharePoint `Sites.FullControl.All` (certificate) | Already used in UAT |
+| `GetSitePropertiesByUrl` and `PATCH SPO.Tenant/sites('<id>')` | The same SharePoint permission | Already used in UAT for `SharingCapability` and sensitivity labels |
+
+Microsoft documents `DefaultLinkToExistingAccess` and `DisableCompanyWideSharingLinks` for `Set-SPOSite`, not
+for this REST route. Whether the route accepts them app-only is therefore **proved by the first pilot**: if
+SharePoint refuses them, or doesn't report them when read back, that pilot is not released and the failure says
+which setting it was. No new consent is requested either way.
 
 ## 10. Code
 
 | Part | Where |
 |---|---|
 | Pilot scoping | `domain/ownership.py` (`applies_to`, `for_workspace`, `outside_pilot`); `api/deps.py` (`_scoped`, `_new_workspace_scope`); `providers/workspace_access.py` (`owner_is_native`); `providers/graph.py` and `providers/mock.py` (`_business_owned`) |
-| Native controls | `domain/native_controls.py` (the rule); `providers/native_controls.py` (SharePoint REST and Graph; in-memory stand-in); `services/ownership_service.py` (read, preview, reconcile, rollback) |
+| Native controls | `domain/native_controls.py` (the rule); `providers/native_controls.py` (SharePoint REST, tenant admin API and Graph; in-memory stand-in); `services/ownership_service.py` (read, preview, reconcile, rollback) |
+| Securing at provisioning (G1) | `services/ownership_service.py` (`secure_new_workspace`, `link_provisioning_run`); `services/workspace_service.py` (`_plan_securing`); `services/runner.py` (step handlers); `providers/graph.py` (`add_business_members`; Business Owners not added at creation for pilots) |
 | List scanning | `providers/sharepoint_permissions.py`; `domain/permission_scan.py` (`ScopeKind.LIST`, `ITEM`) |
 | Renewal recertification | `services/permission_recertification_service.py`; `services/workspace_renewal_service.py`; `components/shared/lifecycle/workspace-renewal-page.tsx` |
 | Wording | `services/review_scope_service.py` (`SERVICE_DESK`) |
-| Tests | `tests/test_ownership.py` (`PilotScopeTests`, `NativeControlsTests`), `tests/test_permissions.py`, `tests/test_review_scope.py`, `tests/test_permission_recertification.py`, `e2e/tests/renewal-unique-permissions.spec.ts` |
+| Tests | `tests/test_controlled_provisioning.py`, `tests/test_ownership.py` (`PilotScopeTests`, `NativeControlsTests`), `tests/test_permissions.py`, `tests/test_review_scope.py`, `tests/test_permission_recertification.py`, `e2e/tests/renewal-unique-permissions.spec.ts` |
