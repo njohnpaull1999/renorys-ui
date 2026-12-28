@@ -279,6 +279,52 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-28 · Controlled Ownership: impact preview, workspace picker, fail-closed loading, All divisions
+
+**What.**
+- **Impact preview.** `POST /governance/controlled-ownership/preview`, for Service Administrators only. It reports
+  what saving the draft would do:
+  - existing workspaces converted (always 0);
+  - the rule for new workspaces;
+  - which workspaces stay controlled;
+  - which become, or stop being, adoptable;
+  - how many requests from the last 30 days would have been controlled, before and after the change;
+  - open requests, which keep the decision made at submission;
+  - included or exempt names that aren't found.
+
+  Save sends the preview's fingerprint and is refused (422) if the draft changed after the preview. The save's
+  audit entry includes the impact. In the UI, Save stays disabled until the current draft has been previewed.
+- **Searchable workspace picker** (base-ui Combobox) for included and exempt workspaces. Search covers name,
+  template and division. A controlled workspace can't be chosen as an exemption. A free-text name is still
+  possible for a workspace that hasn't been requested yet. The exemption approver is picked with `PrincipalPicker`.
+- **Fails closed.** A new `ControlledOwnershipUnavailable` error returns 503. `require_loaded()` runs in the API
+  lifespan and the lifecycle job.
+  - Until the configuration is loaded, or while it can't be read: new requests that depend on it are refused, no
+    workspace can be adopted, and workspaces known to be controlled stay protected.
+  - A refresh failure keeps the last good configuration for 10 minutes (state `stale`); after that the state is
+    `unavailable`.
+  - The change to unavailable and the recovery are each audited once.
+  - Settings shows a red banner. `/health` now has a `controlledOwnership` field.
+- **All divisions.** New `allDivisions` field: All divisions includes divisions added later. Setting it to false
+  with no divisions chosen gets a 422. Old records with no divisions are read as all divisions.
+- Bulk rollback is still deferred, as agreed. Individual rollback is unchanged.
+
+**Why.** These are the user's outstanding items. An unreadable configuration used to fall back to the environment
+list; that silently bypassed the saved configuration.
+
+**Rejected alternatives.**
+- Falling back to Off or to the environment list when the configuration can't be read: this bypasses the saved
+  configuration, which the user ruled out.
+- Refusing every workspace action when it can't be read: this would block native workspaces needlessly. Only
+  decisions that depend on the configuration are refused.
+- A server-side search endpoint for the picker: the Service Administrator view already returns the workspace list.
+- Requiring a preview through an RBAC or token mechanism: the fingerprint check is enough and needs no new state.
+
+**Follow-ups.**
+- A Service Administrator enables UAT mode *New workspaces* for the three templates and All divisions (SET14).
+- SET11–SET16 to be run signed in.
+- Bulk rollback stays deferred.
+
 ### 2026-12-28 · Settings redesign built (S1–S5) and Controlled Ownership configuration (D1)
 
 **What changed**

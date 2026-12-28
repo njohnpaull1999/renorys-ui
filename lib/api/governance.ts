@@ -610,6 +610,8 @@ export interface ControlledOwnershipView {
   saved: boolean
   mode: ControlledMode
   templates: string[]
+  /** Every division, including divisions added later. */
+  allDivisions: boolean
   divisions: string[]
   included: ControlledWorkspaceRef[]
   exempt: ControlledExemption[]
@@ -625,20 +627,74 @@ export interface ControlledOwnershipView {
     templates: { value: string; piloted: boolean }[]
     divisions: { code: string; name: string }[]
     maxBatch: number
+    /** Every workspace, for the searchable picker. */
+    workspaces: ControlledPickable[]
   }
   canChange: boolean
   minReason: number
+  /** How the configuration was last read. `unavailable`: decisions that depend on it are refused. */
+  status: {
+    state: 'ok' | 'not-saved' | 'stale' | 'unavailable' | 'not-loaded'
+    error: string | null
+    since?: string
+    loadedAt?: string
+    readError: string | null
+    unavailable: string | null
+  }
+}
+
+export interface ControlledPickable {
+  workspaceId: string
+  name: string
+  type: string | null
+  division: string | null
+  controlled: boolean
+}
+
+export interface ControlledImpactRow {
+  workspaceId: string
+  name: string
+  type: string | null
+  division: string | null
+}
+
+/** What saving a draft would change (POST /governance/controlled-ownership/preview). Nothing is saved. */
+export interface ControlledOwnershipImpact {
+  /** Always 0: saving never converts an existing workspace. */
+  converted: number
+  newRule: string
+  stayControlled: ControlledImpactRow[]
+  adoptableAfter: number
+  adoptableByTemplate: Record<string, number>
+  newlyAdoptable: ControlledImpactRow[]
+  newlyAdoptableCount: number
+  noLongerAdoptable: ControlledImpactRow[]
+  noLongerAdoptableCount: number
+  recent: { total: number; controlledBefore: number; controlledAfter: number; byTemplate: Record<string, number>; days: number; beforeKnown: boolean }
+  pending: { total: number; decidedControlled: number }
+  unknownIncluded: string[]
+  unknownExempt: string[]
+  deploymentApplies: boolean
+  summary: string
+  /** Identifies the draft previewed; sent with Save. */
+  fingerprint: string
 }
 
 export interface ControlledOwnershipChange {
   mode: ControlledMode
   templates: string[]
+  allDivisions: boolean
   divisions: string[]
   included: string[]
   exempt: { workspace: string; reason: string; approver: string; expires: string }[]
   batchSize: number
   reason: string
+  /** From the preview of exactly this draft. */
+  fingerprint?: string
 }
+
+export const previewControlledOwnership = (change: Omit<ControlledOwnershipChange, 'reason' | 'fingerprint'>) =>
+  request<ControlledOwnershipImpact>(v1('/governance/controlled-ownership/preview'), { method: 'POST', body: { ...change, reason: '' } })
 
 export const getControlledOwnership = (signal?: AbortSignal) =>
   request<ControlledOwnershipView>(v1('/governance/controlled-ownership'), { signal })

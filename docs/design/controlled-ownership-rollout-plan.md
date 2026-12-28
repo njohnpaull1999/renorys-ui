@@ -94,12 +94,18 @@ described in `controlled-ownership.md` §2. Differences from the proposal above:
 - Stored in its own JSON records (kind `controlled-ownership`), not in `app-settings`. Still no migration.
 - No new RBAC permission: reads and writes use the existing Service Administrator check (`may_configure`), as every
   other Settings section does (decision S2).
-- Included workspaces are entered by name or id; the list shows whether each exists, is controlled or is not yet
-  adopted. There is no inventory picker yet.
-- **Not built:** the impact preview before saving (it isn't needed to keep existing workspaces safe, because saving
-  never converts one; each adoption is still previewed on Ownership Reconciliation), and **the bulk rollback action**
-  named in D1. Rollback stays one workspace at a time. Both remain open.
-- If the records can't be read, the environment list applies (the state before D1) rather than Off.
+- Included and exempt workspaces are chosen from a searchable workspace picker (built 28 Dec, evening); a name can
+  still be given for a workspace not requested yet.
+- **Impact preview before saving: built 28 Dec 2026 (evening).** Save is refused unless the draft was previewed.
+- **Not built: the bulk rollback action** named in D1 (deferred by the user, 28 Dec). Rollback stays one workspace at
+  a time, from Ownership Reconciliation.
+- If the configuration can't be read, Controlled Ownership **fails closed** (`controlled-ownership.md` §2): new
+  requests that depend on it are refused, nothing is adopted, controlled workspaces stay protected. This replaces
+  the earlier fallback to the environment list.
+- **Divisions:** an explicit *All divisions* choice, which includes divisions added later.
+- **UAT target (approved 28 Dec):** mode *New workspaces*, SharePoint Site, Microsoft Team and External
+  Collaboration, All divisions, the four included names kept. Existing workspaces stay as they are until adopted
+  through Ownership Reconciliation.
 
 ## 4. Rollout by template
 
@@ -206,7 +212,7 @@ Every rollback is audited. Nothing is deleted. Unique permissions and sharing li
 
 | # | Decision |
 |---|---|
-| D1 | Build the Service Administration configuration (section 3) and the bulk rollback action, in UAT. **Configuration built 28 Dec 2026; bulk rollback and the impact preview not built** |
+| D1 | Build the Service Administration configuration (section 3) and the bulk rollback action, in UAT. **Configuration, impact preview, workspace picker and fail-closed loading built 28 Dec 2026; bulk rollback deferred** |
 | D2 | Approve running the section 2 scenarios that need test accounts (outsider, guest, BAU administrator) and a disposable workspace for UP-E1–E9 |
 | D3 | Pilot one GADD deal site, one Five Arrows deal site and one DMS workspace (new disposable workspaces) |
 | D4 | Owner communication for adoption: wording and notice period |

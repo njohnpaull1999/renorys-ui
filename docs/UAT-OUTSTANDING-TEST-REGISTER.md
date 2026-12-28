@@ -12,7 +12,7 @@ after a signed-in run. Automated local results alone never make a feature ready.
 - **Related registers:** session checks S1–S9 are in `DEMONSTRATION-ACCEPTANCE-CHECKLIST.md`.
   Report checks are in `reports/governance-reports-acceptance-tests.md`.
 
-_Last updated 28 December 2026 (Settings redesign and Controlled Ownership configuration added: SET1–SET10)._
+_Last updated 28 December 2026 (Settings redesign and Controlled Ownership configuration added: SET1–SET10; impact preview, picker, All divisions, fail-closed and UAT enablement: SET11–SET16)._
 
 ## Guest access and Find & Request Access
 
@@ -239,6 +239,12 @@ Administrator.
 | SET8 | As a Workspace Administrator, a Business Owner and an ordinary user: open `/?view=settings&section=controlled-ownership` | Settings is not offered and doesn't open | Not run |
 | SET9 | As the same users, call `GET /api/v1/governance/features`, `/governance/controlled-ownership` and `/lifecycle-policy` with their own sign-in token (for example by replaying one of the app's requests from the browser's developer tools) | 403 for each. A call with no token gets 401 | Not run |
 | SET10 | As an ordinary user: create an External Collaboration workspace request; open a group name in Manage Workspaces | Partner-domain question and enhanced group view behave as configured (runtime flags) | Not run |
+| SET11 | Controlled Ownership: change something, try Save; then Preview impact; change the draft again | Save stays disabled until previewed; the impact panel shows 0 converted, the new-workspace rule, adoptable changes and recent requests; changing the draft asks for a new preview | Not run |
+| SET12 | Included and Exempt: search the picker by name, template and division; try to exempt a controlled workspace | Matching existing workspaces listed; controlled ones are disabled for exemption ("roll back first"); the approver is chosen from the directory | Not run |
+| SET13 | Divisions: switch between All divisions and Chosen divisions; choose Chosen with none selected and preview | All divisions hides the chips and says it includes future divisions; Chosen with none is refused | Not run |
+| SET14 | Enable in UAT: mode New workspaces, SharePoint Site, Microsoft Team, External Collaboration, All divisions; preview, then save with a reason | Impact says 0 converted; saved; Orion, Phoenix and Mercury still controlled; other existing workspaces' Graph owners unchanged | Not run |
+| SET15 | After SET14, request a new SharePoint Site, a Microsoft Team and an External Collaboration workspace in two different divisions; approve and provision | Each created with the Technical Owner as sole owner and the Business Owners as members; a creation restriction or Information Barrier still refuses where it applies | Not run |
+| SET16 | `GET /health` on the UAT API | `controlledOwnership: ok` (a database outage shows `unavailable`, Settings shows the red banner and new requests are refused, not created native) | Not run |
 
 ## Home dashboard consistency and unique permissions (27 Dec, evening)
 

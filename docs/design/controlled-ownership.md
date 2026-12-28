@@ -79,8 +79,34 @@ not by the environment list. What is below about the list still describes how ma
 - **Ceiling unchanged.** `RENORYS_OWNERSHIP_MODEL` and `RENORYS_TECHNICAL_OWNERS` stay deployment settings; with the
   model `native` nothing is controlled whatever is saved.
 - **Who.** Service Administrators only, reading and writing; every save is audited with before, after and reason.
-- **If the records can't be read** at startup, the previous behaviour (the environment list) applies until the next
-  refresh (every 60 seconds).
+- **If the records can't be read, it fails closed** (changed 28 December 2026, evening; this replaces the earlier
+  fallback to the environment list). The API and the lifecycle job load the configuration before serving; until
+  it has loaded, and whenever it can't be read:
+  - a new workspace request whose ownership depends on it is refused (503 "Controlled Ownership configuration is
+    unavailable"), not created native;
+  - no existing workspace can be adopted;
+  - workspaces known to be controlled stay protected; if even the controlled list is unreadable, every ownership
+    decision that depends on it is refused;
+  - Settings › Controlled Ownership shows a red banner with the reason, and `/health` reports
+    `controlledOwnership: unavailable`. It is audited once when it becomes unavailable, and again when it is
+    readable again.
+  A refresh failure after a good read keeps the last good configuration for up to ten minutes (`stale`), so a
+  brief database blip doesn't stop requests; after that the rules above apply. Only the exception type is shown,
+  never connection details.
+- **All divisions** (added 28 December 2026, evening). Divisions are either *All divisions*, which includes divisions
+  added later, or *Chosen divisions*. Stored as `allDivisions`; a record saved before the flag existed counts as
+  all divisions when it names none. Choosing neither is refused.
+- **Impact preview before saving** (`POST /governance/controlled-ownership/preview`, Service Administrators). For the
+  draft exactly as it stands it reports: existing workspaces converted (always 0); which new workspaces will be
+  created controlled; controlled workspaces that stay controlled; existing workspaces that become, or stop being,
+  adoptable; how many requests of the last 30 days would have been controlled, before and after; open requests,
+  which keep the decision taken at submission; included or exempt names not found. Save carries the preview's
+  fingerprint and is refused if the draft changed after it was previewed; the audit entry includes the impact.
+- **Workspace picker.** Included and exempt workspaces are chosen from a searchable list of existing workspaces
+  (name, template, division; controlled ones can't be exempted). A workspace not requested yet can still be named.
+  The exemption approver is chosen from the directory.
+- **Information Barriers, creation restrictions and governance approvals** are checked when a request is submitted,
+  before the ownership decision, and are not changed by any of this.
 
 The settings are unchanged (`renspace-ownership.md`, Configuration). **What changed on 27 December is that the
 business model applies only to workspaces named in `RENORYS_OWNERSHIP_PILOT_WORKSPACES`** (now: in scope of the

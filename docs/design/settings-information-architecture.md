@@ -226,7 +226,9 @@ sync, Controlled Ownership, the lifecycle policy and its preview. The only narro
 conversation and the group name button. Business Owners still see the Service Desk instructions through the
 lock and renewal responses, which never read lock settings.
 
-**Controlled Ownership.** See `controlled-ownership.md` §2 and the rollout plan §3.
+**Controlled Ownership.** See `controlled-ownership.md` §2 and the rollout plan §3. Since 28 December (evening):
+an explicit All divisions choice, a searchable workspace picker for included and exempt workspaces, an impact
+preview that Save requires, and a red banner when the configuration can't be read (it then fails closed).
 
 **Tests.**
 - API: `services/api/tests/test_controlled_ownership_config.py` (every configuration read is Service

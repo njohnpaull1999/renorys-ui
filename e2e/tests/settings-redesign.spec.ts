@@ -129,7 +129,7 @@ test.describe('Settings redesign', () => {
   test('Controlled Ownership shows the saved configuration and saving converts no workspace', async ({ page, request }) => {
     test.setTimeout(120_000)
     const original = (await (await request.get(`${API}/api/v1/governance/controlled-ownership`, { headers: headers(GOV) })).json()) as {
-      mode: string; templates: string[]; divisions: string[]; included: { key: string }[]
+      mode: string; templates: string[]; allDivisions: boolean; divisions: string[]; included: { key: string }[]
       exempt: { key: string; reason: string; approver: string; expires: string }[]; batchSize: number; controlled: unknown[]
     }
     await as(page, GOV, 'modern')
@@ -142,10 +142,29 @@ test.describe('Settings redesign', () => {
     await expect(co.getByTestId('controlled-no-conversion')).toContainText('Saving never converts an existing workspace')
     // Templates without their own pilot can't be switched on.
     await expect(co.getByRole('checkbox', { name: 'GADD Deal Site' })).toBeDisabled()
+    // Divisions: an explicit All divisions choice; chosen divisions show their chips only when picked.
+    await expect(co.getByTestId(original.allDivisions ? 'controlled-all-divisions' : 'controlled-chosen-divisions')).toBeChecked()
+    await co.getByTestId('controlled-chosen-divisions').check()
+    await expect(co.getByTestId('controlled-divisions')).toBeVisible()
+    await co.getByTestId('controlled-all-divisions').check()
+    await expect(co.getByTestId('controlled-divisions')).toHaveCount(0)
+    // Existing workspaces come from a searchable picker, not typed names.
+    await co.getByTestId('controlled-exempt-picker').fill('a')
+    await expect(page.getByTestId('workspace-option').first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await co.getByTestId('controlled-exempt-picker').fill('')
 
     const next = original.batchSize === 5 ? 6 : 5
     await co.getByTestId('controlled-batch-size').fill(String(next))
     await co.getByTestId('controlled-reason').fill('End-to-end check of the Controlled Ownership settings.')
+    // Save waits for a preview of exactly this draft.
+    await expect(co.getByTestId('controlled-preview-needed')).toBeVisible()
+    await expect(co.getByTestId('controlled-save')).toBeDisabled()
+    await co.getByTestId('controlled-preview').click()
+    const impact = co.getByTestId('controlled-impact')
+    await expect(impact).toBeVisible()
+    await expect(impact.getByTestId('impact-converted')).toContainText('0 existing workspaces converted')
+    await page.screenshot({ path: `${SHOTS}/modern-controlled-impact.png`, fullPage: true })
     await co.getByTestId('controlled-save').click()
     await expect(co.getByTestId('controlled-saved')).toContainText('No existing workspace was converted')
     await expect(co.getByTestId('controlled-count')).toHaveText(String(original.controlled.length))
@@ -156,7 +175,7 @@ test.describe('Settings redesign', () => {
     const put = await request.put(`${API}/api/v1/governance/controlled-ownership`, {
       headers: headers(GOV),
       data: {
-        mode: original.mode, templates: original.templates, divisions: original.divisions,
+        mode: original.mode, templates: original.templates, allDivisions: original.allDivisions, divisions: original.divisions,
         included: original.included.map((i) => i.key),
         exempt: original.exempt.map((e) => ({ workspace: e.key, reason: e.reason, approver: e.approver, expires: e.expires })),
         batchSize: original.batchSize, reason: 'End-to-end test: restoring the configuration.',
