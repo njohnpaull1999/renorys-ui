@@ -11132,7 +11132,19 @@ and by API, section Save and Discard, unsaved-changes warnings, four themes, no 
   `controlled-ownership-rollout-plan.md` §3 and D1 (configuration built; impact preview and bulk rollback not built),
   `UAT-OUTSTANDING-TEST-REGISTER.md` SET1–SET10.
 
-**Commit, push, deploy** (recorded below once done)
+**Commit, push, deploy**
+- Commit `e8be4e1` on `feature/information-barriers`, pushed to origin.
+- Deployed to CloudAventa UAT with `deploy/uat/deploy-uat-image.sh` (image only; environment settings kept):
+  API revision `ca-renorys-uat-api--0000107`, web `ca-renorys-uat-web--0000099`, lifecycle job image `e8be4e1`.
+- Checks: API health ok (database ready); web 200 (first request 504 while the new revision started, then 200);
+  signed out, `/governance/controlled-ownership`, `/runtime-flags`, `/features` and `/lifecycle-policy` all 401.
+- Read-only database check: the configuration was seeded at startup (mode named; the four UAT names; the three
+  piloted templates; updated by "RENORYS (seeded from RENORYS_OWNERSHIP_PILOT_WORKSPACES)"); controlled list =
+  IT-ProjectOrion-INT, IT-ProjectPhoenix-CONF, IT-ProjectMercury-EXT; one audit event "seeded the Controlled
+  Ownership configuration … Nothing in Microsoft 365 was changed." IT-ProjectAtlas-CONF is included but not
+  controlled (no matching workspace).
+- No Production change, no tenant or Microsoft 365 change, no permission change, no migration.
+- Signed-in UAT validation not yet done (register SET1–SET10).
 
 ### 2026-12-28 · Settings reorganisation: proposed information architecture and layout (UAT; no code change)
 
