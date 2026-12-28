@@ -282,6 +282,15 @@ Local results: API suite 2013 passed, 38 skipped; `e2e/tests/renewal-navigation.
 | COA3 | Manage Workspaces → Mercury → Members | Business Owners read "In Microsoft 365: a member (Edit)"; the Owners group lists only the Technical Owner; Cloud Aventa, Aisha and the guest are in the Members group | Not run |
 | COA4 | Members → Refresh after adding a guest | "Read from Microsoft 365 at hh:mm"; the guest appears in the Members group (it can take a minute in Microsoft 365) | Not run |
 | COA5 | Export My Workspaces | A Business Ownership column | Not run |
+| TAX1 | As a Service Administrator, open Administration → Taxonomy → Division | Name, Code and Status columns: 7 active (IT, GA, WM, FA, FIN, HR, COMP) and Redburn (RBN) deprecated; each row's ⋯ has Edit, Deprecate or Reactivate, and Delete permanently | Not run |
+| TAX2 | Add division with a unique short code typed in lower case (e.g. `uatx`) | Stored as UATX, Active; audited | Not run |
+| TAX3 | Create Workspace → division step | The new division is offered as "Name (UATX)" without a redeploy; RBN is not offered | Not run |
+| TAX4 | Deprecate the new division, then reopen Create Workspace | It is no longer offered; a workspace already using it keeps its division (details and report show "Name (CODE)") | Not run |
+| TAX5 | Add a division with code RBN | Refused: RBN is held by the deprecated Redburn, with a Reactivate Redburn button | Not run |
+| TAX6 | Reactivate the new division | Offered again in Create Workspace | Not run |
+| TAX7 | API: submit or policy-check a workspace with a deprecated division code | Refused: "… is deprecated in Taxonomy and can't be used for new workspaces" | Not run |
+| TAX8 | Edit a division's short code | Note that existing workspaces, URLs and groups keep their names; the old code is listed under Former codes and can't be reused | Not run |
+| TAX9 | Delete permanently: on Redburn (used by 2 workspaces), then on an unused deprecated test division | Redburn: refused, it stays deprecated for history; the unused one is deleted and audited | Not run |
 
 ## Home dashboard consistency and unique permissions (27 Dec, evening)
 

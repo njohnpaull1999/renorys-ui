@@ -11,7 +11,6 @@ import {
   rememberedPerson,
   useDirectorySearch,
 } from '@/hooks/use-directory-search'
-import { divisions as fallbackDivisions } from '@/lib/divisions'
 import { ApiError, getDivisions, getUsers, listWorkspaces } from '@/lib/api/client'
 import type { ApiWorkspace, Division, Principal } from '@/lib/api/types'
 import {
@@ -84,7 +83,8 @@ export function formatDateTime(iso: string | null | undefined): string {
 /** People (for owner pickers and display names) and divisions, loaded once per page. */
 export function useDirectory() {
   const [people, setPeople] = useState<Principal[]>([])
-  const [divisions, setDivisions] = useState<Division[]>(fallbackDivisions)
+  // Taxonomy is the only source of divisions: nothing hard-coded to fall back on.
+  const [divisions, setDivisions] = useState<Division[]>([])
   useEffect(() => {
     getUsers().then(setPeople).catch(() => undefined)
     getDivisions()

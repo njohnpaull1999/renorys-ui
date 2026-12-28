@@ -243,7 +243,15 @@ export interface WorkspaceTypeSpec {
 export interface Division {
   name: string
   code: string
+  /** "Information Technology (IT)": how a division is shown everywhere. */
+  label?: string
+  /** False for a division Taxonomy has deprecated (only listed with `include: 'all'`). */
+  active?: boolean
 }
+
+/** "Information Technology (IT)"; the name alone when it is the code. */
+export const divisionLabel = (name: string | null | undefined, code: string | null | undefined) =>
+  !name ? (code ?? '') : !code || name.toUpperCase() === code.toUpperCase() ? name : `${name} (${code})`
 
 export interface Principal {
   upn: string

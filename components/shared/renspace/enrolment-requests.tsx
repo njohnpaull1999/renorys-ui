@@ -251,7 +251,7 @@ function ApproveDialog({
                 <option value="">Choose a division…</option>
                 {divisions.map((d) => (
                   <option key={d.code} value={d.code}>
-                    {d.name}
+                    {d.label || `${d.name} (${d.code})`}
                   </option>
                 ))}
               </Select>

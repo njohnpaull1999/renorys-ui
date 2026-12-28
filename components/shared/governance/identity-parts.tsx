@@ -347,7 +347,7 @@ export function AssignDialog({ roles, catalogue, initial, onClose, onDone }: {
                       {c.scopeKind === 'division' && (
                         <Select value={c.scopeValue} onChange={(v) => update(index, { scopeValue: v })} label={`Division for ${r.name}`}>
                           <option value="">Choose a division…</option>
-                          {(divisions.data ?? []).map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
+                          {(divisions.data ?? []).map((d) => <option key={d.code} value={d.code}>{d.label || d.name}</option>)}
                         </Select>
                       )}
                       {c.scopeKind && !['tenant', 'own', 'division'].includes(c.scopeKind) && (

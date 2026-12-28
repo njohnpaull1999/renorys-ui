@@ -28,6 +28,7 @@ import {
 } from '@/lib/api/reports'
 import { setLifecycleTarget } from '@/lib/lifecycle-target'
 import { cn } from '@/lib/utils'
+import { useDivisionLabel } from '@/hooks/use-division-label'
 import { PeopleValidity, validityColor, validitySummary } from '@/components/shared/administration/reports/validity'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { Button } from '@/components/ui/button'
@@ -123,8 +124,16 @@ function renewColor(r: WorkspaceRow) {
   return RENEWALS.find((x) => x.key === r.renewal)?.color ?? NEUTRAL
 }
 
+/** A division as Taxonomy names it: "Information Technology (IT)". */
+function DivisionText({ name }: { name: string | null | undefined }) {
+  const label = useDivisionLabel()
+  return <>{name ? label(name) : '—'}</>
+}
+
 function cell(r: WorkspaceRow, key: string): React.ReactNode {
   switch (key) {
+    case 'division':
+      return <DivisionText name={r.division} />
     case 'name':
       return (
         <span className="flex flex-col">
@@ -193,6 +202,7 @@ function loadCols(all: ReportColumn[]): string[] {
 }
 
 export function WorkspaceReport({ columns, refreshedAt }: { columns: ReportColumn[]; refreshedAt: string | null }) {
+  const divisionText = useDivisionLabel()
   const navigate = useShellNavigation()
   const [division, setDivision] = useState('')
   const [kind, setKind] = useState('')
@@ -333,7 +343,7 @@ export function WorkspaceReport({ columns, refreshedAt }: { columns: ReportColum
             <option value="">All divisions</option>
             {options.current.divisions.map((d) => (
               <option key={d} value={d}>
-                {d}
+                {divisionText(d)}
               </option>
             ))}
           </select>
@@ -634,7 +644,7 @@ function WorkspacePanel({
       title: 'Summary',
       items: [
         ['Type', r.kind ?? '—'],
-        ['Division', r.division ?? '—'],
+        ['Division', <DivisionText key="division" name={r.division} />],
         ['Classification', r.classification ?? '—'],
         ['External sharing', r.externalSharing ?? '—'],
         ['Created', formatWhen(r.createdAt, false)],

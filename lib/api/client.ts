@@ -275,8 +275,12 @@ export const getWorkspaceTypes = (signal?: AbortSignal) =>
 export const getSiteTemplates = (signal?: AbortSignal) =>
   request<SiteTemplate[]>(v1('/catalog/templates'), { signal })
 
-export const getDivisions = (signal?: AbortSignal) =>
-  request<Division[]>(v1('/divisions'), { signal })
+/**
+ * Taxonomy's divisions, read now. Active ones only (new workspaces and new assignments), or with
+ * `include: 'all'` the deprecated ones too (filters, history and existing configuration).
+ */
+export const getDivisions = (signal?: AbortSignal, include?: 'all') =>
+  request<Division[]>(v1(`/divisions${include ? '?include=all' : ''}`), { signal })
 
 /** The acting user, as the service sees them. */
 export const getMe = (signal?: AbortSignal) =>

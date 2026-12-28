@@ -22,7 +22,8 @@ import { ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { ProductChip, workspacesChanged } from '@/components/shared/my-workspaces/inventory'
 import { ApiError, isApiConfigured } from '@/lib/api/client'
-import { divisions } from '@/lib/divisions'
+import { getDivisions } from '@/lib/api/client'
+import type { Division } from '@/lib/api/types'
 import {
   GOVERNANCE_LABELS,
   listRegistrations,
@@ -84,6 +85,15 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
   const [denied, setDenied] = useState(false)
   const [ref, setRef] = useState('')
   const [division, setDivision] = useState('')
+  /** Active Taxonomy divisions: registration is a new assignment. */
+  const [divisions, setDivisions] = useState<Division[]>([])
+  useEffect(() => {
+    const controller = new AbortController()
+    getDivisions(controller.signal)
+      .then(setDivisions)
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
   const [busy, setBusy] = useState(false)
   const [single, setSingle] = useState<RegistrationResult | null>(null)
   const [bulk, setBulk] = useState<BulkRegistration | null>(null)
@@ -324,7 +334,7 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
                     <option value="">No division</option>
                     {divisions.map((d) => (
                       <option key={d.code} value={d.code}>
-                        {d.name}
+                        {d.label || `${d.name} (${d.code})`}
                       </option>
                     ))}
                   </select>

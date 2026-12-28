@@ -10,6 +10,10 @@ export interface Term {
   label: string
   description: string | null
   deprecated: boolean
+  /** Division: the mandatory, unique, upper-case short code the naming engine uses. */
+  code?: string | null
+  /** Codes the term had before; existing workspaces keep them and they stay reserved. */
+  formerCodes?: string[]
 }
 
 export interface TermSet {
@@ -53,21 +57,36 @@ export interface TaxonomyCoverage {
 
 export const listTermSets = (signal?: AbortSignal) => request<TermSet[]>(v1('/taxonomy/termsets'), { signal })
 
-export const addTerm = (termSetId: string, label: string, description?: string) =>
+export const addTerm = (termSetId: string, label: string, description?: string, code?: string) =>
   request<TermSet>(v1(`/taxonomy/termsets/${encodeURIComponent(termSetId)}/terms`), {
     method: 'POST',
-    body: { label, description: description || null },
+    body: { label, description: description || null, ...(code ? { code } : {}) },
   })
+
+const termPath = (termSetId: string, termId: string) =>
+  `/taxonomy/termsets/${encodeURIComponent(termSetId)}/terms/${encodeURIComponent(termId)}`
 
 export const updateTerm = (
   termSetId: string,
   termId: string,
-  patch: { label?: string; description?: string; deprecated?: boolean },
-) =>
-  request<TermSet>(
-    v1(`/taxonomy/termsets/${encodeURIComponent(termSetId)}/terms/${encodeURIComponent(termId)}`),
-    { method: 'PATCH', body: patch },
-  )
+  patch: { label?: string; description?: string; code?: string; deprecated?: boolean },
+) => request<TermSet>(v1(termPath(termSetId, termId)), { method: 'PATCH', body: patch })
+
+/** Existing workspaces keep it; it can't be newly assigned. Audited. */
+export const deprecateTerm = (termSetId: string, termId: string) =>
+  request<TermSet>(v1(`${termPath(termSetId, termId)}/deprecate`), { method: 'POST' })
+
+/** Assignable again. Audited. */
+export const reactivateTerm = (termSetId: string, termId: string) =>
+  request<TermSet>(v1(`${termPath(termSetId, termId)}/reactivate`), { method: 'POST' })
+
+/** Workspaces (archived and deleted included) and tags that use the term. */
+export const termUsage = (termSetId: string, termId: string, signal?: AbortSignal) =>
+  request<{ workspaces: number; tagged: number }>(v1(`${termPath(termSetId, termId)}/usage`), { signal })
+
+/** Permanently: only a deprecated term nothing uses. Audited. */
+export const deleteTerm = (termSetId: string, termId: string) =>
+  request<TermSet>(v1(termPath(termSetId, termId)), { method: 'DELETE' })
 
 export const getWorkspaceTags = (workspaceId: string, signal?: AbortSignal) =>
   request<WorkspaceTags>(v1(`/taxonomy/tags/workspaces/${encodeURIComponent(workspaceId)}`), { signal })

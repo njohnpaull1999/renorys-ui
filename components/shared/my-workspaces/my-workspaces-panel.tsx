@@ -101,7 +101,8 @@ export function MyWorkspacesPanel() {
 
   useEffect(() => {
     const controller = new AbortController()
-    getDivisions(controller.signal)
+    // Filters cover existing workspaces, deprecated divisions included.
+    getDivisions(controller.signal, 'all')
       .then(setDivisions)
       .catch(() => undefined)
     return () => controller.abort()
@@ -416,7 +417,7 @@ export function MyWorkspacesPanel() {
                         <DropdownMenuRadioItem value="any">Any</DropdownMenuRadioItem>
                         {divisions.map((d) => (
                           <DropdownMenuRadioItem key={d.code} value={d.name}>
-                            {d.name}
+                            {d.label || d.name}{d.active === false ? ' · deprecated' : ''}
                           </DropdownMenuRadioItem>
                         ))}
                       </DropdownMenuRadioGroup>

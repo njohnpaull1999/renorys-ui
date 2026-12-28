@@ -279,6 +279,30 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-28 · Taxonomy is the single source of divisions; Division short codes; explicit term actions
+
+**What:** the Create Workspace wizard offered RBN while Taxonomy showed it deprecated as Redburn.
+- **Root cause:** two hard-coded lists, `app/domain/divisions.py` (`DIVISIONS`) and `lib/divisions.ts`, fed `/divisions`, the creation policy check, the naming engine, Settings, registration and the `divisions` table seed. Taxonomy's Division set was seeded once from them, with the code in the description, and never read back. It wasn't cache, seed or legacy configuration in the data.
+- **Change:**
+  - A live registry fed by Taxonomy, published on read and on every change.
+  - Division terms get a mandatory, unique, upper-case short code. Former codes are kept and reserved, so changing a code renames nothing.
+  - Existing terms reconciled once, audited: codes from "Division code X" descriptions, or from the seed by term id (`division:rbn` → RBN).
+  - `/divisions` returns active divisions; `?include=all` adds deprecated ones.
+  - Creation's policy rule, registration and enrolment refuse a deprecated division. Settings lists keep every division, so saved configuration isn't dropped.
+  - The `divisions` table (foreign key of `workspaces.division_code`) is kept in step, written only when divisions change.
+  - Deprecate and Reactivate endpoints and menu items. Delete permanently only for a deprecated, unused term.
+  - "Name (CODE)" shown throughout.
+- **Rejected:**
+  - Deleting RBN or rewriting existing workspaces' division codes: they would lose history.
+  - A new schema or column: terms are JSON records and the table exists.
+  - Hiding RBN in the UI only: the API would still accept it.
+  - Making the Classification term set drive creation: it is the sensitivity labels, and changing it would affect label mapping.
+  - Allowing permanent deletion of a term in use.
+  - Caching divisions for every caller: display reads (`/divisions`, the live policy check) reuse a read from the last 10 seconds; submission, registration and enrolment always read, and a change made here publishes at once.
+- **Follow-ups:**
+  - A division code used by workspaces but missing from Taxonomy entirely resolves only through the `divisions` table name. UAT has none; the local e2e database lacks RBN.
+  - Agents and Power Platform accept any known division in the API; their pickers offer active ones.
+
 ### 2026-12-28 · Controlled Ownership: management from registered Business Ownership; Members Refresh
 
 **What:** IT-ProjectMercury-EXT showed View and "Owner — Multiple sources (2)" to its Primary Business Owner after a guest was added, and its Members panel labelled the Business Owners as Microsoft 365 group owners.
@@ -11274,6 +11298,26 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
 
+### 2026-12-28 · Taxonomy divisions as single source; short codes; Deprecate, Reactivate, Delete permanently (CloudAventa UAT)
+
+**Prompt:** RBN offered in Create Workspace while deprecated in Taxonomy. Make Taxonomy the single source (active terms only for new assignments, no redeploy, deprecated kept on existing workspaces, explicit Deprecate and Reactivate, UI and API validation, cache invalidation); check the other term sets; add a mandatory unique upper-case Division Short Code, "Name (CODE)" everywhere, duplicate-code handling with reactivation, no renaming on a code change, reconciliation of existing records, and a permanent delete. Both themes. UAT only.
+- **UAT reads (read-only `uatq2.sh`):** the `taxonomy-termset` records (division terms carry "Division code X" descriptions and no code; `division:rbn` is "Redburn", deprecated), workspaces by division code (RBN 2 live), the other term sets (none deprecated). Nothing changed in UAT by hand.
+- **Code:**
+  - API: `domain/divisions.py` (live registry), `domain/taxonomy.py` (code, former codes, reconciliation), `taxonomy_service.py`, route `taxonomy.py` (deprecate, reactivate, usage, delete; 409 on a code or name conflict), `operation_permissions.py`, `catalog.py`, `schemas.py`, `policy.py`, `workspace_service.py`, route `workspaces.py`, `enrolment_service.py`, `inventory_service.py`, `information_barrier_service.py`, `initial_approval_service.py`, `controlled_ownership_service.py`, `db/repositories.py` (`ensure_divisions`), `db/bootstrap.py` (seed no longer overwrites names), `store/memory.py`, `main.py`.
+  - Web: `taxonomy-terms.tsx`, `lib/api/taxonomy.ts`, `lib/api/types.ts`, `lib/api/client.ts`, `hooks/use-division-label.ts`, `workspace-report.tsx`, both `manage-workspace-page.tsx`, `my-workspaces-panel.tsx`, `agents-common.tsx`, `workspace-registration-page.tsx`, `identity-parts.tsx`, `enrolment-requests.tsx`.
+  - No schema migration: terms are JSON records and the `divisions` table already exists.
+- **Tests:**
+  - new `tests/test_division_taxonomy.py` (7); `test_taxonomy.py` now expects 409 for a duplicate name;
+  - new e2e `taxonomy-divisions.spec.ts` (6, four themes); screenshots in `docs/design/screenshots/taxonomy-divisions-2026-12-28/`.
+- **Results (local):**
+  - API suite 2026 passed, 38 skipped; `tsc` clean; web rebuilt (build60); Taxonomy e2e 6 passed.
+  - Regression (create-workspace, create-edit-answers, enrolment-request-status, settings-redesign, workspace-registration, controlled-ownership-access): controlled-ownership-access passed on rerun. create-edit-answers fails intermittently while the wizard waits for its catalogue. The same failure reproduces with the Taxonomy backend stashed (API on the previous code, api50).
+  - Local latency: under sustained e2e load every route slows on both the baseline and this change (baseline `/me/renspace` median 28 s against 4.8 s here). Quiet timings: `/divisions` 9 ms, `/me/entitlements` 4 ms, `/me/renspace` 6–30 ms, `/me/workspaces` about 0.2 s.
+  - Added the 10-second reuse window for display reads after seeing `/divisions` and the policy check read the term set on every call.
+  - Local e2e data: three leftover test divisions were deprecated and permanently deleted through the API.
+- **Design note:** `docs/design/taxonomy-divisions.md`. **Register:** TAX1–TAX9.
+- **On UAT, the first read after deploy reconciles the division terms (codes filled from their descriptions, RBN from its id) and writes one `taxonomy.division.codes-reconciled` audit event; the `divisions` table takes the Taxonomy names (RBN becomes Redburn). Existing workspace names, URLs, groups and division codes are untouched.**
+
 ### 2026-12-28 · Mercury View / Multiple sources investigation and fix; Members Refresh (CloudAventa UAT)
 
 **Prompt:** a guest added in Members wasn't visible (asked for a Refresh). Why is IT-ProjectMercury-EXT View while CA is the owner? Investigate View versus Manage and "Owner — Multiple sources (2)" against Phoenix and Orion. Management must rest on registered Business Ownership. Do not elevate native permissions or weaken Controlled Ownership. Root cause first; all templates and four themes.
@@ -11298,6 +11342,7 @@ Preserve existing sharing policies and approval requirements. UAT only.
   - API suite 2019 passed, 38 skipped; `tsc` clean; web rebuilt (build58).
   - Regression across 9 specs: 65 passed, 9 failed. All 9 are pre-existing: 4 reproduced identically with this change stashed (build57, API on the previous commit), the rest are the known SiteFromAdminPanel and enrolment data dependencies.
 - **Register:** COA1–COA5 added.
+- **Commit and UAT deploy:** `4b62090`, pushed to `feature/information-barriers`. `deploy-uat-image.sh` (deploy25): API `ca-renorys-uat-api--0000111`, web `--0000103`. Health ok, `/me/workspaces` and `/workspaces/x/access` 401 signed out, web 200. Signed-in UAT validation not done.
 
 ### 2026-12-28 · Renewal personal tasks, groups, button states, navigation and owner change (CloudAventa UAT)
 

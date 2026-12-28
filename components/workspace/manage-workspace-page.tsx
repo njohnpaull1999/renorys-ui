@@ -45,7 +45,7 @@ import {
   retryControlGap,
   scanAllPermissions,
 } from '@/lib/api/client'
-import type { ApiWorkspace, PermissionScanSummary } from '@/lib/api/types'
+import { divisionLabel, type ApiWorkspace, type PermissionScanSummary } from '@/lib/api/types'
 import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { DataSourceBanner } from '@/components/shared/data-source'
@@ -435,7 +435,7 @@ function WorkspaceDetail({
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <h2 className="truncate text-xl font-semibold text-foreground">{workspace.displayName}</h2>
             <p className="truncate text-sm text-muted-foreground">
-              {workspace.name} · {workspace.division} ({workspace.divisionCode})
+              {workspace.name} · {divisionLabel(workspace.division, workspace.divisionCode)}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
