@@ -172,8 +172,10 @@ for (const theme of ['modern', 'classic'] as const) {
       await expect(requests.getByTestId('pending-action').first()).not.toBeEmpty()
 
       await page.goto('/?view=access-reviews')
+      // 28 Dec 2026: the renewal date has its own column; All lists every workspace (the default is Due or overdue).
+      await page.getByRole('tab', { name: /^All/ }).click()
       await expect(page.getByRole('columnheader', { name: 'Classification' })).toBeVisible()
-      await expect(page.getByRole('columnheader', { name: 'Review due' })).toBeVisible()
+      await expect(page.getByRole('columnheader', { name: 'Renewal date' })).toBeVisible()
       const row = page.getByTestId('access-review-row').first()
       await expect(row.getByTestId('review-classification')).toHaveText(/Internal|Confidential|Public/)
       await expect(row.getByTestId('review-due')).not.toBeEmpty()

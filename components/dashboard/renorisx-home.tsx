@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowRight, ChevronRight, Clock, FileText, Hexagon, MoreHorizontal, TriangleAlert, Users } from 'lucide-react'
+import { ArrowRight, ChevronRight, Clock, FileText, Hexagon, MoreHorizontal, ShieldAlert, TriangleAlert, Users } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useApi } from '@/hooks/use-api'
@@ -18,8 +18,7 @@ import { BrandImage } from '@/components/shared/brand-image'
 import { WorkspaceTypeChip, WorkspaceTypeMark } from '@/components/shared/product-marks'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { RenorysLettering } from '@/components/shared/polaris-mark'
-import { SignatureWordmark } from '@/components/shared/signature-brand'
+import { RenorysWordmark } from '@/components/shared/signature-brand'
 import { signatureOf, useThemeChoice } from '@/components/ui-theme'
 import { CloudFlowBackground, GovernanceCluster } from '@/components/shared/welcome-hero'
 import {
@@ -45,9 +44,8 @@ export function WelcomeBanner() {
       <GovernanceCluster className="hidden w-[min(27.5rem,calc(100%-36rem))] min-[1220px]:block" />
       <div className="relative z-10 max-w-2xl">
         <h1 className="text-[32px] leading-10 font-bold tracking-tight text-foreground md:text-[36px]">
-          {/* The agreed logo's lettering, at the heading's capital height, on its baseline. */}
-          {/* Signature themes: the Signature lettering; otherwise the agreed logo's. */}
-          Welcome to {signature ? <SignatureWordmark /> : <RenorysLettering tone="light" capHeight="0.7em" baseline />}
+          {/* The clean RENORYS lettering in every theme, the chevron in the theme's accent (28 Dec 2026). */}
+          Welcome to <RenorysWordmark />
         </h1>
         {/* Signature themes: both lines in the Signature gold (the darker text gold in Light, for contrast). */}
         <p
@@ -654,10 +652,21 @@ export function NeedsAttentionPanel() {
     {
       id: 'reviews',
       icon: <Users className="size-5 text-primary" aria-hidden />,
-      count: n('m-reviews'),
+      // Workspace renewals due or overdue: exactly the "Due or overdue" filter it opens. Never a governance
+      // finding (28 Dec 2026). Guest renewals stay in My Tasks.
+      count: n('m-renewals'),
       label: 'Access reviews due',
-      open: () => go('access-reviews'),
+      open: () => go('access-reviews', 'renewal'),
       tone: 'text-primary',
+    },
+    {
+      id: 'findings',
+      icon: <ShieldAlert className="size-5 text-governance" aria-hidden />,
+      count: n('m-findings'),
+      label: 'New governance findings to review',
+      // Early alerts: the Access Reviews "Needs attention" filter lists exactly these; they don't make a renewal due.
+      open: () => go('access-reviews', 'attention'),
+      tone: 'text-governance',
     },
     {
       id: 'certifications',

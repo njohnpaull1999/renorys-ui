@@ -279,6 +279,36 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-28 · Governance findings separated from renewal status
+
+**What.**
+- Access Reviews shows each workspace's governance findings, each new / reviewed / authorised, apart from its renewal
+  date and renewal status (Not due, Upcoming, Due, Overdue, Certified).
+- New filters: Needs attention (new findings) and Due or overdue (the default).
+- New "Mark findings reviewed" action for Business Owners and reviewers. It is audited, and it does not change the
+  renewal date or status and is not a certification.
+- A full renewal records the findings baseline.
+- Home: new figure "New governance findings to review" (`m-findings`). "Access reviews due" now counts `m-renewals`;
+  each figure equals the filter it opens.
+- Certifications: an Upcoming state, and the tab is renamed "Renewal required".
+- Specification: `docs/design/governance-findings-and-renewal-status.md`.
+
+**Why.** The product owner's request: findings made workspaces look Due months before their renewal date (PermCheck,
+Project Mercury, GramaProject).
+
+**Rejected alternatives.**
+- Dropping findings from the list: the early alerts are valued.
+- A separate findings page: a second process; the request was to avoid another certification process.
+- Letting a findings review move the renewal date: that would be a standalone certification.
+- Tracking findings per item in a new table: needs a migration; JSON records suffice.
+- Upcoming = the lifecycle notice window: the policy's first notice (14 days) is when the task opens, which is Due.
+  Upcoming uses the existing 30-day Needs certification window.
+
+**Follow-ups.**
+- GFR1–GFR7 signed in to UAT.
+- Workspaces renewed before today have no baseline: their findings are judged against the last renewal date (see
+  the specification, section 2).
+
 ### 2026-12-28 · Controlled Ownership: impact preview, workspace picker, fail-closed loading, All divisions
 
 **What.**
@@ -11143,6 +11173,47 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-28 · Controlled Ownership outstanding items; governance findings vs renewal status (CloudAventa UAT)
+
+Prompts:
+1. Controlled Ownership outstanding items: impact preview, workspace picker, fail-safe reads, enable for new
+   SharePoint / Teams / External Collaboration in all divisions, rollback kept. Mid-turn addition: an explicit "All
+   divisions", including future divisions.
+2. Keep the early governance alerts but separate them from renewal status.
+3. Branding refinements across the four themes (recorded in its own entry).
+
+Actions:
+- Controlled Ownership backend:
+  - fail-closed loading (503 `ControlledOwnershipUnavailable`, `require_loaded` in the API lifespan and the
+    lifecycle job, a 10-minute stale grace, `/health` `controlledOwnership`);
+  - preview endpoint with fingerprint;
+  - `allDivisions`.
+- Controlled Ownership front end: All divisions radios, searchable workspace picker (base-ui Combobox), approver from
+  the directory, impact panel gating Save, status banner.
+- Tests:
+  - `test_controlled_ownership_config.py`: 27 passed;
+  - full API suite: 1995 passed, 38 skipped;
+  - `settings-redesign.spec.ts`: 12 passed (local only).
+- Docs updated: `controlled-ownership.md` §2, the rollout plan §3 and D1, the IA document §10, register SET11–SET16.
+- Commit `2ad5b72`, pushed. Deployed to UAT (deploy22): API `ca-renorys-uat-api--0000108`, web
+  `ca-renorys-uat-web--0000100`.
+  - `/health` shows `controlledOwnership: ok`; preview without a token → 401; web 200.
+  - Image only; environment settings unchanged.
+- **Not done:** saving the UAT Controlled Ownership configuration (mode New workspaces; SharePoint Site, Microsoft
+  Team, External Collaboration; All divisions). It needs a signed-in Service Administrator. I have no SA sign-in for
+  the RENORYS API, and using the app's credentials isn't approved. Left as SET14 for the user. The UAT record still
+  says Named workspaces only.
+- Governance findings:
+  - new `governance_findings_service.py`;
+  - `access_reviews` and `certifications` reworked;
+  - `findings-review` route, mapped to `workspace.view` with the owner / reviewer check in the service;
+  - Home counters `m-findings` and `m-renewals`;
+  - Access Reviews and Certifications pages and the Home figure;
+  - tests updated: `test_governance.py`, `test_my_requests.py`, `home-indicators.spec.ts`, `renspace.spec.ts`;
+  - new tests: `test_governance_findings.py` and `renewal-findings.spec.ts`. Locally the e2e specs passed (renewal
+    findings 7, related specs 48); the screenshots of all four themes are in `e2e/test-results/renewal-findings/`.
+- No Microsoft 365, Graph, permission or tenant changes. No migration. No Production access.
 
 ### 2026-12-28 · Settings redesign (S1–S5) and Controlled Ownership configuration (D1) built and deployed (CloudAventa UAT)
 

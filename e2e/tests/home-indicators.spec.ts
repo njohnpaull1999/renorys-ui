@@ -54,7 +54,9 @@ for (const theme of THEMES) {
       else await expect(figure(page, 'agent-findings')).toHaveCount(0)
       await expectFigure(page, 'unique', c['m-unique'])
       if (c['m-unique-unknown']) await expect(figure(page, 'unique')).toContainText(`${c['m-unique-unknown']} unknown`)
-      await expectFigure(page, 'reviews', c['m-reviews'])
+      // Renewals due or overdue and new governance findings: separate figures (28 Dec 2026).
+      await expectFigure(page, 'reviews', c['m-renewals'])
+      await expectFigure(page, 'findings', c['m-findings'])
       await expectFigure(page, 'certifications', c['m-cert'])
       await expectFigure(page, 'approvals', c['m-approvals'])
       await expect(figure(page, 'certifications')).toContainText('Workspace Renewal & Recertification due')

@@ -352,9 +352,20 @@ export interface AccessReviewItem extends WorkspaceRef {
   scannedAt: string | null
   certificationDue: string | null
   certificationDays: number | null
+  /** The findings' labels (search, summaries). */
   reasons: string[]
+  /** Governance findings, each new, reviewed or authorised: independent of the renewal status. */
+  findings: GovernanceFinding[]
+  /** Any finding new since the owners last reviewed them (or since the last full renewal). */
+  needsAttention: boolean
+  findingsReviewedAt: string | null
+  findingsReviewedBy: string | null
+  /** From the renewal date and the lifecycle policy only; findings never change it. */
+  renewalStatus: RenewalStatus
+  lastRenewalAt: string | null
   risk: ViolationSeverity
-  state: 'Due' | 'Reviewed'
+  /** "Due" only for an actual renewal due or overdue (what Home and My Tasks count). */
+  state: 'Due' | Exclude<RenewalStatus, 'Due' | 'Overdue'>
   lastReview: AccessReviewRecord | null
   canReview: boolean
   /** Visible to a governance administrator for oversight; not their review to sign off. */
@@ -365,6 +376,25 @@ export interface AccessReviewItem extends WorkspaceRef {
   /** Access added through Find & Request Access that still stands: reviewed like any other access. */
   requestedAccess?: RequestedAccess[]
 }
+
+export type RenewalStatus = 'Not due' | 'Upcoming' | 'Due' | 'Overdue' | 'Certified'
+
+export interface GovernanceFinding {
+  kind: 'unique' | 'guests' | 'access' | 'sharing'
+  status: 'new' | 'reviewed' | 'authorised'
+  count: number
+  label: string
+}
+
+/** Access Reviews filters: renewal statuses (exclusive), Needs attention (findings) and renewal work (Due or Overdue). */
+export type AccessReviewFilter = 'all' | 'attention' | 'renewal' | 'upcoming' | 'due' | 'overdue' | 'certified' | 'not-due'
+
+/** A Business Owner or reviewer marks the current findings reviewed: not a certification, the renewal date is kept. */
+export const reviewGovernanceFindings = (workspaceId: string, note?: string) =>
+  request<{ workspaceId: string; reviewedAt: string; reviewedBy: string; certificationDue: string | null }>(
+    v1(`/governance/access-reviews/${encodeURIComponent(workspaceId)}/findings-review`),
+    { method: 'POST', body: { note: note ?? null } },
+  )
 
 export interface RequestedAccess {
   requestId: string
@@ -428,8 +458,8 @@ export interface AccessReviewPage {
   items: AccessReviewItem[]
   /** Every row matching the state and search, whatever the page size. */
   total: number
-  /** The tabs' counts for the search, before the Due/Reviewed filter. */
-  counts: { all: number; due: number; reviewed: number }
+  /** Each filter's count for the search, before the chosen filter: the renewal statuses add up to All. */
+  counts: Record<AccessReviewFilter, number>
   offset: number
   limit: number
 }
@@ -440,7 +470,7 @@ export interface AccessReviewPage {
  * when it is opened).
  */
 export function getAccessReviewsPage(
-  { state, q, offset = 0, limit = 50 }: { state?: 'due' | 'reviewed' | 'all'; q?: string; offset?: number; limit?: number },
+  { state, q, offset = 0, limit = 50 }: { state?: AccessReviewFilter; q?: string; offset?: number; limit?: number },
   signal?: AbortSignal,
 ) {
   const params = new URLSearchParams({ offset: String(offset), limit: String(limit) })
@@ -710,6 +740,8 @@ export type CertificationState =
   /** A classification change made certification due at once (the workspace stays active meanwhile). */
   | 'Certification required – Classification changed'
   | 'Due'
+  /** Due within the Needs certification window, before the renewal task opens (28 Dec 2026). */
+  | 'Upcoming'
   /** Never certified, and its first date isn't near yet (set when the workspace was created). */
   | 'Awaiting first certification'
   | 'Not scheduled'

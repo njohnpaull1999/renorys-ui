@@ -49,7 +49,8 @@ const tone: Record<CertificationState, Tone> = {
   'Remediation outstanding': 'warning',
   'Certification required – Classification changed': 'warning',
   Due: 'warning',
-  'Awaiting first certification': 'info',
+  Upcoming: 'info',
+  'Awaiting first certification': 'neutral',
   'Not scheduled': 'neutral',
   Certified: 'success',
 }
@@ -249,7 +250,8 @@ export function CertificationsPage() {
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: 'attention', label: 'Needs attention', count: attention.length, tone: 'warning' },
+            // Renewal work only. "Needs attention" means new governance findings (Access Reviews, 28 Dec 2026).
+            { id: 'attention', label: 'Renewal required', count: attention.length, tone: 'warning' },
             { id: 'mine', label: 'Due for me', count: mine.length, tone: 'warning' },
             { id: 'Certified', label: 'Certified', count: items.filter((i) => i.state === 'Certified').length },
             { id: 'first', label: 'Awaiting first certification', count: first.length },

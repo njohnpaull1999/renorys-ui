@@ -246,6 +246,20 @@ Administrator.
 | SET15 | After SET14, request a new SharePoint Site, a Microsoft Team and an External Collaboration workspace in two different divisions; approve and provision | Each created with the Technical Owner as sole owner and the Business Owners as members; a creation restriction or Information Barrier still refuses where it applies | Not run |
 | SET16 | `GET /health` on the UAT API | `controlledOwnership: ok` (a database outage shows `unavailable`, Settings shows the red banner and new requests are refused, not created native) | Not run |
 
+## Governance findings and renewal status (28 Dec; `docs/design/governance-findings-and-renewal-status.md`)
+
+Local results: API suite and `e2e/tests/renewal-findings.spec.ts` passed (local only). Run each row signed in to UAT.
+
+| # | Check (signed in) | Expect | Status |
+|---|---|---|---|
+| GFR1 | My Tasks → Access Reviews as a Business Owner of PermCheck, Project Mercury or GramaProject | Findings shown (New / Reviewed / Authorised) with the real renewal date; status Not due / Upcoming / Certified, not Due, unless the date says so | Not run |
+| GFR2 | Click each filter; compare with Home's "Access reviews due" and "New governance findings to review" | Each Home figure equals the filter it opens; the five statuses add up to All | Not run |
+| GFR3 | Mark findings reviewed on one workspace | Note says the renewal date is unchanged; the workspace leaves Needs attention; renewal date, status and lock unchanged; audit "reviewed the governance findings of"; no new entry under Recent sign-offs | Not run |
+| GFR4 | After GFR3, add a unique permission or guest in SharePoint and scan | The workspace is back under Needs attention with only the new item marked New | Not run |
+| GFR5 | Complete Review & Renew on a due workspace | Certified; its findings become Reviewed / Authorised | Not run |
+| GFR6 | The four themes | Badges readable and distinct (Not due grey, Upcoming blue, Due amber, Overdue red, Certified green) | Not run |
+| GFR7 | Lifecycle job on a workspace with findings but a future date | No escalation, notice or lock; only an overdue renewal is escalated or locked | Not run |
+
 ## Home dashboard consistency and unique permissions (27 Dec, evening)
 
 Specification: `docs/design/home-indicators-consistency.md` §6 and `docs/design/unique-permissions-reliability.md`.

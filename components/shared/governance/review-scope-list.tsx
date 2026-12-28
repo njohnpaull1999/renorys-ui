@@ -11,12 +11,12 @@ import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getAccessReviewsPage, type AccessReviewItem } from '@/lib/api/governance'
+import { getAccessReviewsPage, type AccessReviewFilter, type AccessReviewItem } from '@/lib/api/governance'
 import { cn } from '@/lib/utils'
 
 /** The Access Reviews list a workspace was opened from: its tab and search. */
 export interface ReviewScope {
-  state: 'due' | 'reviewed' | 'all'
+  state: AccessReviewFilter
   q?: string
 }
 
@@ -50,7 +50,17 @@ export function ReviewScopeList({
     return () => controller.abort()
   }, [scope.state, scope.q])
 
-  const label = scope.state === 'due' ? 'due for review' : scope.state === 'reviewed' ? 'reviewed' : 'in Access Reviews'
+  const label =
+    {
+      all: 'in Access Reviews',
+      attention: 'needing attention',
+      renewal: 'due or overdue for renewal',
+      upcoming: 'with renewal upcoming',
+      due: 'due for renewal',
+      overdue: 'overdue for renewal',
+      certified: 'certified',
+      'not-due': 'not due for renewal',
+    }[scope.state] ?? 'in Access Reviews'
   return (
     <div className="flex flex-col gap-2" data-testid="manage-review-list">
       <div className="flex items-center justify-between gap-2">
@@ -85,7 +95,7 @@ export function ReviewScopeList({
             >
               <span className="text-sm font-medium text-foreground">{r.workspaceTitle || r.workspaceName}</span>
               <span className="text-xs text-muted-foreground">
-                {[r.sensitivity, r.state === 'Due' && r.certificationDue ? `Review due ${r.certificationDue}` : r.state]
+                {[r.sensitivity, r.certificationDue ? `${r.renewalStatus} · renewal ${r.certificationDue}` : r.renewalStatus]
                   .filter(Boolean)
                   .join(' · ')}
               </span>
