@@ -279,6 +279,38 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-28 · Controlled Ownership: signed-in results recorded; rollout plan and Service Administration configuration proposed
+
+**What.** Documentation only, no code change:
+- recorded the product owner's signed-in UAT results on the three templates;
+- added new register rows CTL11–CTL17 for owner replacement, owner leaving, last owner, guest removal, Technical
+  Owner fail-fast, Teams owner-only features and lifecycle;
+- wrote `docs/design/controlled-ownership-rollout-plan.md`:
+  - remaining scenarios and exit criteria;
+  - Service Administration configuration to replace the pilot name list;
+  - waves by template;
+  - existing workspace adoption;
+  - exceptions, reconciliation and rollback;
+  - decisions D1–D10.
+
+**Why.** Requested by the product owner, with no wider enforcement or Production change.
+
+**Choices in the proposal:**
+- **Configuration in the existing `app-settings` JSON record:** no migration.
+- **The environment model and Technical Owner list stay as a deployment ceiling and kill switch.** Identities
+  remain a deployment security decision, not a page setting.
+- **Saving configuration never changes existing workspaces:** adoption is an explicit, previewed, batched run.
+- **Drift is reported, not auto-reverted.** The scheduled check is ownership and controls only, not an
+  estate-wide unique-permission scan.
+- **Standalone sites are excluded.** Adopting them would remove direct Full Control, which is not authorised.
+
+**Rejected:**
+- a database table for the configuration (needs a migration);
+- making the Technical Owner identities editable in the UI (a security boundary);
+- adopting existing workspaces automatically when a template is switched on.
+
+**Follow-ups:** decisions D1–D10 in the plan; the remaining register rows.
+
 ### 2026-12-27 · Technical Owner sign-in alert: dedicated workspace, Entra export and alert rule
 
 **What.** I set up the TO6 alerting in CloudAventa UAT:
@@ -10997,6 +11029,36 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-28 · Controlled Ownership signed-in results, remaining scenarios, rollout plan (CloudAventa UAT)
+
+**Prompt:** the product owner tested Controlled Ownership signed in on SharePoint, Teams and External
+Collaboration. Business Owners cannot add users through the native Microsoft 365 interfaces. They asked me to:
+- record this in the register, the specification and the log;
+- identify the remaining scenarios (sharing links, unique permissions, owner replacement, guest access, Technical
+  Owner security);
+- propose a rollout plan for all templates (adoption, exceptions, reconciliation, rollback) with configuration in
+  Service Administration.
+
+No wider enforcement and no Production change.
+
+**Actions:**
+- UAT database (read-only):
+  - Orion `req-897bde327168`, Phoenix `req-2aac6d0ea6a1` (completed on retry, 23:32Z) and Mercury
+    `req-45004a8856a6` (23:37Z) are Completed, each with a securing step confirming 4, 5 and 4 controls;
+  - workspaces by template: 31 Active.
+- Graph (Azure CLI administrator, read-only): on the three pilot groups the owners are the Technical Owner only,
+  the members are the 2 Business Owners, and there are no guests. Technical Owner sign-ins: 0.
+- Read the code: `domain/ownership.py` (policy from environment settings), `services/app_settings_service.py`
+  (the `app-settings` record) and `domain/specs.py` (all 6 templates are group sites or Teams).
+- Docs:
+  - register: results note; CTL5, NPG1, NPG9 (interface), TOI7 and TOI8 marked Pass; CTL8 note; new rows
+    CTL11–CTL17; Phoenix known issue marked resolved;
+  - specification: status, §2 pilot list, §7 sign-in, §8 table, new §10 results and §11 remaining scenarios, §12
+    Code renumbered;
+  - new `controlled-ownership-rollout-plan.md`.
+- Committed and pushed.
+- No configuration, tenant, permission, database, deployment or Production change. The pilot list is unchanged.
 
 ### 2026-12-27 · Question: classification for IT-ProjectMercury-EXT (no change)
 

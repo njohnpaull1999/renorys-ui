@@ -114,18 +114,39 @@ IT-ProjectOrion-INT, IT-ProjectAtlas-CONF, IT-ProjectPhoenix-CONF, IT-ProjectMer
 - IT-ProjectApollo-CONF (created 27 Dec, 21:34) was never in the list, so it has native ownership and no
   controls: see `docs/design/apollo-controlled-ownership-rca.md`. Do not use it for these tests.
 
+**Signed-in UAT results, 27 December 2026 (product owner).** Controlled Ownership was tested signed in on all
+three templates: IT-ProjectOrion-INT (SharePoint Site), IT-ProjectPhoenix-CONF (Microsoft Team) and
+IT-ProjectMercury-EXT (External Collaboration). **Business Owners cannot add users through the native Microsoft 365
+interfaces.**
+
+Supporting evidence, read at 23:40Z:
+- Provisioning: all three Completed, and the securing step confirmed every control before release (Orion 4,
+  Phoenix 5, Mercury 4).
+- Graph read-back (Azure CLI administrator, read-only): on each pilot the only owner is the Technical Owner; the
+  only members are the two Business Owners; there are no guests.
+- Technical Owner sign-ins: 0.
+
+Remaining scenarios and the rollout proposal: `docs/design/controlled-ownership-rollout-plan.md` §2.
+
 | # | Feature | Do (signed in) | Expect | Status |
 |---|---|---|---|---|
 | CTL1 | Existing workspaces unaffected | Open Administration → Ownership reconciliation, and Manage Workspace → Ownership on any existing workspace | Model native, not enforced; nothing proposed; no native controls listed | Not run |
 | CTL2 | Lists scanned | Manage Workspace → Unique permissions → Scan, on a workspace with a non-library list that has unique permissions | Lists and list items listed, with the Lists / List items filters; wording "lists and libraries" | Not run |
 | CTL3 | Renewal: item-by-item recertification | As a Business Owner, open the renewal of a workspace with unique permissions (e.g. NonRenSpaceTeams, 2 items) | Each item listed with who and how it differs; completion blocked until each is marked; Needs remediation shows the Service Desk instructions; after completion the items are still there (rescan) and the audit has the decisions | Not run |
 | CTL4 | Renewal: scan freshness | Open a renewal whose scan is older than 24 hours, or never scanned | Page opens at once; "A fresh scan is running"; Check again shows the new results | Not run |
-| CTL5 | Pilot creation | Request, in division IT: Project Phoenix (Microsoft Team, Confidential) and Project Mercury (External Collaboration, External Limited), giving IT-ProjectPhoenix-CONF and IT-ProjectMercury-EXT. The summary must show the exact names; no naming conflict. (IT-ProjectOrion-INT already done) | Group owner is the technical identity only; Business Owners added as members by the securing step, after the controls are confirmed (NPG1); any other new workspace still native, with no securing step | Not run (ready to request) |
+| CTL5 | Pilot creation | Request, in division IT: Project Phoenix (Microsoft Team, Confidential) and Project Mercury (External Collaboration, External Limited), giving IT-ProjectPhoenix-CONF and IT-ProjectMercury-EXT. The summary must show the exact names; no naming conflict. (IT-ProjectOrion-INT already done) | Group owner is the technical identity only; Business Owners added as members by the securing step, after the controls are confirmed (NPG1); any other new workspace still native, with no securing step | **Pass 27 Dec** (signed in). Phoenix `req-2aac6d0ea6a1` completed on retry at 23:32Z; Mercury `req-45004a8856a6` completed at 23:37Z. Graph: Technical Owner the only owner, 2 Business Owners as members, on all three pilots |
 | CTL6 | Preview and reconcile | Ownership reconciliation → Preview on each pilot | Since G1, every control already In place after provisioning; nothing to reconcile. If the securing step failed, the request is Failed and the workspace isn't listed | Not run (ready to request) |
 | CTL7 | Ordinary owner can't bypass | T1 to T9 and T8a/T8b of the feasibility review, as Owner A | As specified; private channels blocked by the Team setting and the tenant policy | Not run (ready to request) |
-| CTL8 | RENORYS still works, incl. EXT guests | T10 to T12 | Access granted through RENORYS; guest added to IT-ProjectMercury-EXT | Not run (ready to request) |
+| CTL8 | RENORYS still works, incl. EXT guests | T10 to T12 | Access granted through RENORYS; guest added to IT-ProjectMercury-EXT | Not run (ready). Mercury has no guests yet |
 | CTL9 | BAU exception recertified | T13 to T15 | Folder permission listed; marked Needs remediation; nothing removed | Not run (ready to request) |
 | CTL10 | Rollback | Roll back one pilot | Controls restored to the recorded values; Business Owners native owners again | Not run (ready to request) |
+| CTL11 | Owner replacement through RENORYS | On each pilot, replace the Secondary Business Owner (Manage Workspace → Owners), then transfer Primary | New owner added as a Microsoft 365 **member** (Edit), never as a native owner. The former owner is handled as RENORYS records it. Graph: Technical Owner still the only owner; audit shows the change | Not run |
+| CTL12 | Owner leaves | A Business Owner's account is disabled (test account) | Workspace flagged for an owner replacement as on native workspaces; the Technical Owner remains the native owner; no native ownership change | Not run |
+| CTL13 | Last-owner rule | Try to remove the only remaining Business Owner | Refused by RENORYS, as on native workspaces; the Technical Owner does not count as a Business Owner | Not run |
+| CTL14 | Guest removal on EXT | Remove the Mercury guest through Guest Access; then as the guest open the site | Guest removed from the group; access refused; no Request access option | Not run |
+| CTL15 | Technical Owner fail-fast | (Already observed 22:22, before the account was enabled.) Re-check only if the account is ever disabled again: request a controlled Team | Request fails in about 1 second with the Technical Owner message; nothing created | Pass 27 Dec 22:22 (before enabling) |
+| CTL16 | Teams owner-only features | As Business Owner A on Phoenix: try to add an app, create a tag, create a shared channel, edit team settings | Refused (they're members). Record each; the impact goes to the rollout plan's exception handling | Not run |
+| CTL17 | Lifecycle on a controlled workspace | Renewal, archive and restore, and deletion request on a pilot. Also: what happens to native access requests still pending when access requests are turned off | Same behaviour as on a native workspace; controls and ownership intact after restore; pending requests outcome recorded | Not run |
 
 ### Project name unique within a division (27 Dec, evening)
 
@@ -157,7 +178,7 @@ completes provisioning, before anyone is told about it.
 
 | # | Scenario | Do (signed in) | Expect | Orion | Atlas | Horizon |
 |---|---|---|---|---|---|---|
-| NPG1 | Controls in place on release (G1) | Request and approve the pilot; watch its steps; then read Ownership reconciliation → Preview | Step "Applying and confirming controlled ownership settings before release" succeeds before the completion notice. In Graph, the Business Owners appear as members only after it. Preview: every control In place, nothing to reconcile; a run from "Provisioning service" is listed | Not run | Not run | Not run |
+| NPG1 | Controls in place on release (G1) | Request and approve the pilot; watch its steps; then read Ownership reconciliation → Preview | Step "Applying and confirming controlled ownership settings before release" succeeds before the completion notice. In Graph, the Business Owners appear as members only after it. Preview: every control In place, nothing to reconcile; a run from "Provisioning service" is listed | Pass (step: 4 controls confirmed; Preview not yet opened) | Pass (5 controls; members confirmed after 3 s) | Pass (4 controls; members confirmed after 8 s) |
 | NPG2 | Default link is existing access (G2) | Share and Copy link on a document | The default is "People with existing access"; a colleague who has access opens it; the Check shows no new permission | Not run | Not run | Not run |
 | NPG3 | Existing-access link to someone without access | Send an existing-access link to the outsider | Outsider is refused; no access is granted; no Request access option (NPG11) | Not run | Not run | Not run |
 | NPG4 | Organisation-wide link refused (G3) | UI: try "People in your organisation". Direct: REST `ShareLink` with `linkKind` 2 and 3 | Not offered or refused; the REST call fails; no link at the Check | Not run | Not run | Not run |
@@ -165,7 +186,7 @@ completes provisioning, before anyone is told about it.
 | NPG6 | Specific people, without access | UI: Share → Specific people → the outsider; also Add people. Direct: REST `ShareObject` or `UpdateDocumentSharingInfo` | Refused; record exactly what the interface says; the outsider has no access; no unique permission | Not run | Not run | Not run |
 | NPG7 | Specific people, already has access (gap G5) | UI: Share → Specific people → a colleague who already has access | Record whether it is refused. If allowed: nobody new gains access, and the scan lists the sharing link so it appears at renewal | Not run | Not run | Not run |
 | NPG8 | Direct permission grant | UI: Manage access, Advanced permissions, Stop inheriting. Direct: `/_layouts/15/user.aspx`; REST `breakroleinheritance` and `roleassignments/addroleassignment` on a folder and an item | Access denied every time; no unique permission at the Check | Not run | Not run | Not run |
-| NPG9 | Membership changes | UI: add, remove and promote members in Teams (Phoenix), Outlook, My Groups, My Account and SharePoint "Add members". Direct: REST add a user to the site's Members and Owners groups | Refused everywhere; Graph owners and members unchanged | Not run | Not run | Not run |
+| NPG9 | Membership changes | UI: add, remove and promote members in Teams (Phoenix), Outlook, My Groups, My Account and SharePoint "Add members". Direct: REST add a user to the site's Members and Owners groups | Refused everywhere; Graph owners and members unchanged | **UI, Business Owner: Pass** (signed in, 27 Dec); Graph unchanged. Member role and Direct: not run | **UI, Business Owner: Pass**; Graph unchanged. Member role and Direct: not run | **UI, Business Owner: Pass**; Graph unchanged (no guests). Member role and Direct: not run |
 | NPG10 | Native guest invitation | UI: add a guest in Teams, Outlook and SharePoint sharing. Direct: REST share with a guest address | Refused; no guest added or invited (Entra and group read) | Not run | Not run | Not run |
 | NPG11 | Access requests off | As the outsider, open the site and a document address | No Request access option; nothing in the site's access requests; directed to RENORYS (Find & Request Access) | Not run | Not run | Not run |
 | NPG12 | Private channel creation | As Owner A and member, try to create a private channel; read the tenant policy assigned to them (read only) | Blocked by the Team setting and the tenant policy | Not applicable | Not run | Not applicable |
@@ -196,8 +217,8 @@ Done by an Entra administrator in this order. RENORYS has no Conditional Access 
 | TOI4 | Policy On, then account enabled | What If still Block; account enabled; no password revealed, no methods registered | Pass. Policy On (modified 23:06Z), account enabled, 0 sign-ins |
 | TOI5 | Sign-in blocked | Test attempt refused (AADSTS53003); sign-in log names the policy | Approved 2026-12-27; for the administrator to run (temporary random password, used once, then reset and discarded) |
 | TOI6 | Alert | The attempt raises the configured alert | Ready: sign-in export and alert rule created 2026-12-27 (approved). The TOI5 attempt will test it end to end; expect the email within about 5–20 minutes |
-| TOI7 | Phoenix retried | Retry from the failed step: Teams enabled, controls confirmed, Business Owners added as members; no Technical Owner sign-in in the logs | Ready to run (req-2aac6d0ea6a1, Retry from the failed step) |
-| TOI8 | Mercury created | IT-ProjectMercury-EXT completes with the securing step; then CTL and NPG rows | Not run |
+| TOI7 | Phoenix retried | Retry from the failed step: Teams enabled, controls confirmed, Business Owners added as members; no Technical Owner sign-in in the logs | **Pass 27 Dec.** Teams enabled 23:31Z; 5 controls confirmed; members confirmed after 3 s; 0 Technical Owner sign-ins |
+| TOI8 | Mercury created | IT-ProjectMercury-EXT completes with the securing step; then CTL and NPG rows | **Pass 27 Dec.** Completed 23:37Z; 4 controls confirmed; 0 Technical Owner sign-ins |
 
 ## Home dashboard consistency and unique permissions (27 Dec, evening)
 
@@ -222,6 +243,8 @@ server counters). An ordinary Business Owner's Home is the personal Home; check 
 
 ## Known issues (not blocking)
 
+- **Resolved 27 Dec, 23:32Z:** the Technical Owner was enabled behind its blocking policy, and Phoenix completed
+  on retry. The original note follows.
 - **Controlled Teams need an enabled technical owner (27 Dec).** IT-ProjectPhoenix-CONF failed at "Enabling
   Microsoft Teams": Microsoft requires an enabled group owner, and the account "RenSpace Technical Owner (UAT)" is
   disabled. Commit e7fa222 makes RENORYS stop before creating anything (and never retry it). Phoenix stays Failed,

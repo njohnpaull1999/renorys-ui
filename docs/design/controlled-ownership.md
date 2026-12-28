@@ -9,8 +9,11 @@
   change.
 - **No native permission granting** (requirement of 27 December 2026) is specified in section 9. Gaps G1 to G3
   were approved and built the same day: a pilot is secured during provisioning, before it is released.
-- **Not yet validated against Microsoft 365.** The three workspaces must first be requested and approved signed in,
-  and each preview reviewed before Reconcile.
+- **Signed-in UAT validation, 27 December 2026 (section 10).** Tested signed in by the product owner on the three
+  pilots, one per template: SharePoint Site, Microsoft Team and External Collaboration. Business Owners cannot add
+  users through the native Microsoft 365 interfaces. Sharing links, unique permissions, owner replacement, guest
+  access, rollback and Technical Owner security are still to be tested (section 11).
+- **Rollout:** a proposal is in `controlled-ownership-rollout-plan.md`. **Nothing beyond the pilots is enabled.**
 
 Follows the feasibility review, `controlled-ownership-feasibility.md`. The Phase 1 approval of 27 December
 2026 covered these points:
@@ -58,7 +61,7 @@ now applies only to workspaces named in `RENORYS_OWNERSHIP_PILOT_WORKSPACES`.**
 |---|---|---|
 | `RENORYS_OWNERSHIP_MODEL` | `business` (set 27 Dec 2026, revision `--0000097`) | |
 | `RENORYS_TECHNICAL_OWNERS` | `RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com` | |
-| `RENORYS_OWNERSHIP_PILOT_WORKSPACES` | `IT-ProjectOrion-INT,IT-ProjectAtlas-CONF,IT-ProjectHorizon-EXT` | Never `*` |
+| `RENORYS_OWNERSHIP_PILOT_WORKSPACES` | `IT-ProjectOrion-INT,IT-ProjectAtlas-CONF,IT-ProjectPhoenix-CONF,IT-ProjectMercury-EXT` (27 Dec, evening) | Never `*`. To be replaced by Service Administration configuration (rollout plan §3) |
 
 **Pilot entries.** An entry names a workspace by its **id**. A new workspace, which has no id until it's
 requested, is named by its **requested name, display name or mail nickname**. Matching is exact and ignores
@@ -205,7 +208,7 @@ Until consent is approved, channels stay a stated limitation: "detected only" is
 |---|---|
 | Account | `RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com`, display name "RenSpace Technical Owner (UAT)", object ID `bc8f6a21-a55f-490e-bfbf-e9661b7dc139` |
 | Type | Cloud-only **member** account (not synchronised, not a guest) |
-| Sign-in | **Blocked** (`accountEnabled` false). Nobody signs in as it. RENORYS never needs to. No Conditional Access policy was changed |
+| Sign-in | Account **enabled** (27 Dec) because Microsoft Teams requires an enabled owner, and **blocked by a dedicated Conditional Access policy** ("RENORYS – Block Technical Owner (UAT)", all resources). Every sign-in attempt raises an alert. Nobody signs in as it; RENORYS never does. See `technical-owner-identity.md` §7 |
 | Password | Random, generated in memory at creation, never displayed, stored or written anywhere. Nobody knows it |
 | Licences | None |
 | Directory roles, groups | None (Graph `memberOf` is empty) |
@@ -232,8 +235,10 @@ workspaces are three new test workspaces, and controlled ownership is configured
 | Workspace (display name, as the pilot list names it) | Template | Request it as (division IT) |
 |---|---|---|
 | `IT-ProjectOrion-INT` | SharePoint Site | Name "Project Orion", Internal |
-| `IT-ProjectAtlas-CONF` | Microsoft Team | Name "Project Atlas", Confidential |
-| `IT-ProjectHorizon-EXT` | External Collaboration | Name "Project Horizon", External Limited |
+| `IT-ProjectAtlas-CONF` | Microsoft Team | Name "Project Atlas", Confidential. **Superseded** by Phoenix: the name can no longer be requested (rule NR1) |
+| `IT-ProjectHorizon-EXT` | External Collaboration | Name "Project Horizon", External Limited. **Superseded** by Mercury; never created |
+| `IT-ProjectPhoenix-CONF` | Microsoft Team | Name "Project Phoenix", Confidential. Created 27 Dec |
+| `IT-ProjectMercury-EXT` | External Collaboration | Name "Project Mercury", External Limited. Created 27 Dec |
 
 The naming policy gives exactly these names (checked against `derive_identity`). Pilot matching is exact, so the
 older workspaces GA-ProjectOrion-SCONF, GA-ProjectAtlas-CONF and GA-ProjectHorizon-CONF (the last still active) are
@@ -462,7 +467,35 @@ for this REST route. Whether the route accepts them app-only is therefore **prov
 SharePoint refuses them, or doesn't report them when read back, that pilot is not released and the failure says
 which setting it was. No new consent is requested either way.
 
-## 10. Code
+## 10. Signed-in UAT results (27 December 2026)
+
+| Pilot | Template | Provisioning | Signed in (product owner) | Read-back |
+|---|---|---|---|---|
+| IT-ProjectOrion-INT | SharePoint Site | Completed; 4 controls confirmed before release | Business Owners cannot add users natively | Graph: Technical Owner the only owner; 2 Business Owners as members |
+| IT-ProjectPhoenix-CONF | Microsoft Team | Completed on retry after the Technical Owner was enabled; 5 controls confirmed; members confirmed after 3 s | As above | As above |
+| IT-ProjectMercury-EXT | External Collaboration (External Limited) | Completed; 4 controls confirmed; members confirmed after 8 s | As above | As above; no guests |
+
+The Technical Owner made no sign-ins during any provisioning. Register rows passed: CTL5, NPG1 (step),
+NPG9 (interface, Business Owner), TOI7 and TOI8.
+
+This confirms requirement R3 (membership) through the interface on all three templates. It does not yet cover
+the member role or the direct REST routes (section 9.5).
+
+## 11. Remaining scenarios
+
+These are listed in `controlled-ownership-rollout-plan.md` §2 and in the register:
+- **sharing links:** NPG2–NPG7, NPG11, including G5;
+- **unique permissions:** NPG8, NPG14, CTL2, CTL3, CTL9, UP-E1–E9;
+- **owner replacement:** CTL11–CTL13;
+- **guest access:** NPG10, NPG13, CTL8, CTL14;
+- **Technical Owner security:** TOI1, TOI5, TOI6, the P1 licence;
+- **Teams owner-only features:** NPG12, CTL16;
+- **drift and rollback:** NPG15, NPG16, CTL6, CTL10;
+- **lifecycle:** CTL17.
+
+The deal sites and the DMS workspace need their own pilots before they are included.
+
+## 12. Code
 
 | Part | Where |
 |---|---|
