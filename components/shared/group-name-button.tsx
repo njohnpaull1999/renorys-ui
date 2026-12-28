@@ -14,7 +14,7 @@ import { useEffect, useState } from 'react'
 
 import { cn } from '@/lib/utils'
 import { isApiConfigured } from '@/lib/api/client'
-import { getFeatureSettings } from '@/lib/api/governance'
+import { getRuntimeFlags } from '@/lib/api/governance'
 
 /** The setting, read once a minute at most and shared by everything on the page. */
 let groupViewSwitch: { at: number; on: Promise<boolean> } | null = null
@@ -24,7 +24,7 @@ export function enhancedGroupViewOn(): Promise<boolean> {
   if (!groupViewSwitch || Date.now() - groupViewSwitch.at > 60_000) {
     groupViewSwitch = {
       at: Date.now(),
-      on: getFeatureSettings()
+      on: getRuntimeFlags()
         .then((f) => f.enhancedGroupView === true)
         .catch(() => false),
     }

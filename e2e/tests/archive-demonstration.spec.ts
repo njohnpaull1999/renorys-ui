@@ -45,15 +45,15 @@ test.describe.serial('Microsoft 365 Archive Demonstration Mode', () => {
 
       // The Service Administrator chooses Demonstration Mode in Settings, with a reason.
       await as(page, GOV, theme)
-      await page.goto('/?view=settings')
+      await page.goto('/?view=settings&section=archive-migration')
       const mode = page.getByTestId('setting-archive-mode')
       await expect(mode).toBeVisible({ timeout: 60_000 })
       await expect(mode).toHaveValue('disabled')
       await expect(mode.locator('option[value="live"]')).toHaveCount(0) // live archiving isn't allowed here (3A)
       await mode.selectOption('demo')
-      await page.getByLabel('Reason for changing the Microsoft 365 Archive mode').fill(reason)
-      await page.getByTestId('setting-archive-mode-save').click()
-      await expect(page.getByText('Saved. Archive & Restore uses the new mode')).toBeVisible({ timeout: 45_000 })
+      await page.getByLabel('Reason for changing the modes').fill(reason)
+      await page.getByTestId('section-save').click()
+      await expect(page.getByText('Saved: Microsoft 365 Archive mode')).toBeVisible({ timeout: 45_000 })
       await expect(page.getByTestId('archive-demo-reset')).toBeVisible()
 
       // An owner archives one of their sites on Archive & Restore.
@@ -240,7 +240,7 @@ test.describe.serial('Microsoft 365 Archive Demonstration Mode', () => {
 
   test('someone who is not a Service Administrator can neither change the mode nor reset', async ({ request }) => {
     const seen = await request.get(`${API}/api/v1/governance/m365-archive-mode`, { headers: headers(JAMES) })
-    expect(((await seen.json()) as { canChange: boolean }).canChange).toBe(false)
+    expect(seen.status()).toBe(403) // configuration is read by Service Administrators only (S2, 28 Dec 2026)
     const put = await request.put(`${API}/api/v1/governance/m365-archive-mode`, { headers: headers(JAMES), data: { mode: 'demo', reason } })
     expect(put.status()).toBe(403)
     const reset = await request.post(`${API}/api/v1/governance/m365-archive-mode/reset-demonstration`, { headers: headers(JAMES), data: { reason } })

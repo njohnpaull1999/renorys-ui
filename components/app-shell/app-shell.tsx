@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState } from 'react'
+import { holdLeave } from '@/lib/unsaved-guard'
 import { Compass } from 'lucide-react'
 
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
@@ -77,6 +78,8 @@ export function AppShell({
   const [manageTarget, setManageTarget] = useState<ManageTarget>(() => ({ workspaceId: linkedItem('manage-workspace'), key: 0 }))
 
   function navigate(id: string) {
+    // Settings with a draft open asks Stay or Discard and leave first.
+    if (holdLeave(() => navigate(id))) return
     announceNavigation()
     setStartedMigrationId(null)
     if (id === 'manage-workspace') setManageTarget((t) => ({ workspaceId: null, key: t.key + 1 }))
@@ -84,6 +87,7 @@ export function AppShell({
   }
 
   function openWorkspace(workspaceId?: string | null, view?: string | null, options?: ManageOptions) {
+    if (holdLeave(() => openWorkspace(workspaceId, view, options))) return
     announceNavigation()
     setStartedMigrationId(null)
     setManageTarget((t) => ({ workspaceId: workspaceId ?? null, view: view ?? null, ...options, key: t.key + 1 }))

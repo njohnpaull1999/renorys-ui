@@ -35,7 +35,7 @@ test.describe.serial('Nomination exclusion list', () => {
     test(`${theme}: excluded in Settings, shown with the reason in the owner picker, refused on submission`, async ({ page, request }) => {
       test.setTimeout(180_000)
       await as(page, GOV, theme)
-      await page.goto('/?view=settings')
+      await page.goto('/?view=settings&section=workspace-requests')
       const section = page.getByTestId('nomination-exclusions')
       await expect(section).toBeVisible({ timeout: 60_000 })
       await section.getByRole('combobox', { name: 'Account to exclude' }).fill('Priya')

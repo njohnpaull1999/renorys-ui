@@ -23,6 +23,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { RichTextEditor } from '@/components/shared/administration/rich-text-editor'
 import { ServiceDeskInstructions } from '@/components/shared/lifecycle/lock-notice'
 import { errorText, formatWhen } from '@/components/shared/governance/kit-page'
+import { useUnsavedChanges } from '@/lib/unsaved-guard'
 
 type Days = Pick<LockSettings, 'temporaryUnlockDays' | 'temporaryUnlockMaxDays' | 'ownerRemediationDays' | 'classificationRemediationDays'>
 
@@ -56,10 +57,13 @@ export function LockSettingsSection() {
     return () => controller.abort()
   }, [load])
 
-  if (!saved?.canChange || !draft) return null
-
   const changed =
-    DAY_FIELDS.some((f) => draft[f.key] !== saved[f.key]) || draft.serviceDeskInstructions !== saved.serviceDeskInstructions
+    !!saved &&
+    !!draft &&
+    (DAY_FIELDS.some((f) => draft[f.key] !== saved[f.key]) || draft.serviceDeskInstructions !== saved.serviceDeskInstructions)
+  useUnsavedChanges('locking', 'Locking & Service Desk', changed)
+
+  if (!saved?.canChange || !draft) return error ? <p className="text-xs text-destructive" role="alert">{error}</p> : null
   const badDays = DAY_FIELDS.some((f) => !Number.isInteger(draft[f.key]) || draft[f.key] < 1 || draft[f.key] > f.max(saved))
   const defaultTooLong = draft.temporaryUnlockDays > draft.temporaryUnlockMaxDays
 
@@ -157,7 +161,7 @@ export function LockSettingsSection() {
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" disabled={busy || !changed} onClick={() => setDraft(saved)}>
+          <Button variant="outline" size="sm" disabled={busy || !changed} onClick={() => { setDraft(saved); setReason('') }} data-testid="section-discard">
             Discard
           </Button>
           <Button

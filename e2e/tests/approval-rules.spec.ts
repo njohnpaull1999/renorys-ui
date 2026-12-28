@@ -108,7 +108,7 @@ test.describe.serial('Independent approval and Override Approval', () => {
     expect((await request.put(url, { headers: headers(ELEANOR), data: { templates: ['GADD Deal Site'], reason: 'Division check for deals.' } })).status()).toBe(403)
     expect((await request.put(url, { headers: headers(GOV), data: { templates: ['GADD Deal Site'], reason: 'short' } })).status()).toBe(422)
     await as(page, GOV)
-    await page.goto('/?view=settings')
+    await page.goto('/?view=settings&section=workspace-requests')
     const row = page.getByTestId('setting-governance-templates')
     await expect(row).toBeVisible()
     await expect(row.getByRole('button', { name: 'GADD Deal Site' })).toHaveAttribute('aria-pressed', 'false')

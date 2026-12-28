@@ -39,14 +39,14 @@ test.describe.serial('Blob Archive Demonstration Mode', () => {
 
       // Settings: choose Demonstration Mode, with a reason.
       await as(page, GOV, theme)
-      await page.goto('/?view=settings')
+      await page.goto('/?view=settings&section=archive-migration')
       const mode = page.getByTestId('setting-blob-archive-mode')
       await expect(mode).toBeVisible({ timeout: 60_000 })
       await expect(mode).toHaveValue('disabled')
       await mode.selectOption('demo')
-      await page.getByLabel('Reason for changing the Blob Archive mode').fill(reason)
-      await page.getByTestId('setting-blob-archive-mode-save').click()
-      await expect(page.getByText('Saved. Blob Archive uses the new mode')).toBeVisible({ timeout: 45_000 })
+      await page.getByLabel('Reason for changing the modes').fill(reason)
+      await page.getByTestId('section-save').click()
+      await expect(page.getByText('Saved: Blob Archive mode')).toBeVisible({ timeout: 45_000 })
       await expect(page.getByTestId('blob-archive-demo-reset')).toBeVisible()
       // The other two modes are still there.
       await expect(page.getByTestId('setting-archive-mode')).toBeVisible()
@@ -90,7 +90,7 @@ test.describe.serial('Blob Archive Demonstration Mode', () => {
       await page.request.put(`${API}/api/v1/governance/blob-archive-mode`, { headers: headers(GOV), data: { mode: 'demo', reason } })
 
       // Reset from Settings.
-      await page.goto('/?view=settings')
+      await page.goto('/?view=settings&section=archive-migration')
       await page.getByTestId('blob-archive-demo-reset').click()
       await page.getByLabel('Reason for resetting the Blob Archive demonstration').fill(reason)
       await page.getByTestId('blob-archive-demo-reset-confirm').click()

@@ -38,6 +38,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PrincipalPicker } from '@/components/workspace/principal-picker'
 import { errorText } from '@/components/shared/governance/kit-page'
 import { BarrierMatrixView } from '@/components/shared/governance/barrier-matrix'
+import { useUnsavedChanges } from '@/lib/unsaved-guard'
 
 const select = 'h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground'
 
@@ -81,17 +82,18 @@ function GroupChoice({ id, name, onChange, label }: { id: string; name: string; 
   )
 }
 
-function SaveBar({ changed, minReason, busy, onSave, label, error, message }: {
-  changed: boolean; minReason: number; busy: boolean; onSave: (reason: string) => Promise<boolean>; label: string
+/** Section Save and Discard: Discard puts back the saved values; Save needs a reason (audited). */
+function SaveBar({ changed, minReason, busy, onSave, onDiscard, label, error, message }: {
+  changed: boolean; minReason: number; busy: boolean; onSave: (reason: string) => Promise<boolean>; onDiscard: () => void; label: string
   error: string | null; message: string | null
 }) {
   const [reason, setReason] = useState('')
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 border-t border-border/70 pt-3">
       {error && <span className="text-xs text-destructive" role="alert">{error}</span>}
-      {message && <span className="text-xs text-muted-foreground" role="status">{message}</span>}
-      {changed && (
-        <span className="flex flex-wrap items-center gap-2">
+      {message && !changed && <span className="text-xs text-muted-foreground" role="status">{message}</span>}
+      <span className="flex flex-wrap items-center justify-end gap-2">
+        {changed && (
           <Input
             className="h-8 w-72 text-xs"
             value={reason}
@@ -99,17 +101,21 @@ function SaveBar({ changed, minReason, busy, onSave, label, error, message }: {
             placeholder={`Reason (at least ${minReason} characters)`}
             aria-label={`Reason for changing ${label}`}
           />
-          <Button
-            size="sm"
-            disabled={busy || reason.trim().length < minReason}
-            onClick={async () => {
-              if (await onSave(reason.trim())) setReason('')
-            }}
-          >
-            Save
-          </Button>
-        </span>
-      )}
+        )}
+        <Button size="sm" variant="outline" disabled={busy || !changed} onClick={() => { onDiscard(); setReason('') }} data-testid="section-discard">
+          Discard
+        </Button>
+        <Button
+          size="sm"
+          disabled={busy || !changed || reason.trim().length < minReason}
+          onClick={async () => {
+            if (await onSave(reason.trim())) setReason('')
+          }}
+          data-testid="section-save"
+        >
+          Save
+        </Button>
+      </span>
     </div>
   )
 }
@@ -164,7 +170,7 @@ function DivisionSelect({ all, value, onChange, label, empty = 'No division', ba
 let seq = 0
 const newId = () => `segment-${Date.now().toString(36)}-${seq++}`
 
-function InformationBarriersPanel() {
+export function InformationBarriersPanel() {
   const [saved, setSaved] = useState<InformationBarriers | null>(null)
   const [segments, setSegments] = useState<BarrierSegment[]>([])
   const [barriers, setBarriers] = useState<{ a: string; b: string }[]>([])
@@ -186,8 +192,9 @@ function InformationBarriersPanel() {
     return () => controller.abort()
   }, [])
 
+  const changed = !!saved && JSON.stringify({ segments, barriers }) !== JSON.stringify({ segments: saved.segments, barriers: saved.barriers })
+  useUnsavedChanges('information-barriers', 'Information Barriers', changed)
   if (!saved?.canChange) return error ? <span className="text-xs text-destructive">{error}</span> : null
-  const changed = JSON.stringify({ segments, barriers }) !== JSON.stringify({ segments: saved.segments, barriers: saved.barriers })
   const patch = (i: number, p: Partial<BarrierSegment>) => setSegments((all) => all.map((s, j) => (j === i ? { ...s, ...p } : s)))
 
   const save = async (reason: string) => {
@@ -335,7 +342,7 @@ function InformationBarriersPanel() {
           <Plus className="size-4" /> Add barrier
         </Button>
       </div>
-      <SaveBar changed={changed} minReason={saved.minReason} busy={busy} onSave={save} label="information barriers" error={error} message={message} />
+      <SaveBar changed={changed} minReason={saved.minReason} busy={busy} onSave={save} onDiscard={() => reset(saved)} label="information barriers" error={error} message={message} />
       <BarrierMatrixView config={saved} />
     </Shell>
   )
@@ -343,7 +350,7 @@ function InformationBarriersPanel() {
 
 /* ------------------------------------------------------------------ creation restrictions */
 
-function CreationRestrictionsPanel() {
+export function CreationRestrictionsPanel() {
   const [saved, setSaved] = useState<CreationRestrictions | null>(null)
   const [rules, setRules] = useState<CreationRestriction[]>([])
   const [busy, setBusy] = useState(false)
@@ -361,8 +368,9 @@ function CreationRestrictionsPanel() {
     return () => controller.abort()
   }, [])
 
-  if (!saved?.canChange) return null
-  const changed = JSON.stringify(rules) !== JSON.stringify(saved.rules)
+  const changed = !!saved && JSON.stringify(rules) !== JSON.stringify(saved.rules)
+  useUnsavedChanges('creation-restrictions', 'Creation & access restrictions', changed)
+  if (!saved?.canChange) return error ? <span className="text-xs text-destructive">{error}</span> : null
   const types = saved.workspaceTypes.map((t) => ({ code: t, name: t }))
   const patch = (i: number, p: Partial<CreationRestriction>) => setRules((all) => all.map((r, j) => (j === i ? { ...r, ...p } : r)))
 
@@ -444,14 +452,14 @@ function CreationRestrictionsPanel() {
       <Button size="sm" variant="outline" className="self-start" onClick={() => setRules((all) => [...all, { groupId: '', groupName: '', workspaceTypes: [], accessTypes: [] }])}>
         <Plus className="size-4" /> Add restriction
       </Button>
-      <SaveBar changed={changed} minReason={saved.minReason} busy={busy} onSave={save} label="creation restrictions" error={error} message={message} />
+      <SaveBar changed={changed} minReason={saved.minReason} busy={busy} onSave={save} onDiscard={() => setRules(saved.rules)} label="creation restrictions" error={error} message={message} />
     </Shell>
   )
 }
 
 /* ------------------------------------------------------------------ initial approvals */
 
-function InitialApprovalsPanel() {
+export function InitialApprovalsPanel() {
   const [saved, setSaved] = useState<InitialApprovals | null>(null)
   const [rules, setRules] = useState<InitialApprovalRule[]>([])
   const [busy, setBusy] = useState(false)
@@ -469,8 +477,9 @@ function InitialApprovalsPanel() {
     return () => controller.abort()
   }, [])
 
-  if (!saved?.canChange) return null
-  const changed = JSON.stringify(rules) !== JSON.stringify(saved.rules)
+  const changed = !!saved && JSON.stringify(rules) !== JSON.stringify(saved.rules)
+  useUnsavedChanges('initial-approvals', 'Initial governance approval', changed)
+  if (!saved?.canChange) return error ? <span className="text-xs text-destructive">{error}</span> : null
   const patch = (i: number, p: Partial<InitialApprovalRule>) => setRules((all) => all.map((r, j) => (j === i ? { ...r, ...p } : r)))
 
   const save = async (reason: string) => {
@@ -531,7 +540,7 @@ function InitialApprovalsPanel() {
       >
         <Plus className="size-4" /> Add initial approval
       </Button>
-      <SaveBar changed={changed} minReason={saved.minReason} busy={busy} onSave={save} label="initial approvals" error={error} message={message} />
+      <SaveBar changed={changed} minReason={saved.minReason} busy={busy} onSave={save} onDiscard={() => setRules(saved.rules)} label="initial approvals" error={error} message={message} />
     </Shell>
   )
 }

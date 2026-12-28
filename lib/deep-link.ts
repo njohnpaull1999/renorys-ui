@@ -39,14 +39,15 @@ export function deepLink(): DeepLink {
 /**
  * Takes the link out of the address bar once the person has moved on. Pages change in memory, so
  * without this the address keeps naming the linked request. Any later page load at that address would
- * open it again: a sign-in renewal returning, a refresh, or a restored tab. Only `view` and `item` are
- * removed; history gains no entry.
+ * open it again: a sign-in renewal returning, a refresh, or a restored tab. Only `view`, `item` and
+ * `section` (the Settings section) are removed; history gains no entry.
  */
 function forgetAddress(): void {
   const url = new URL(window.location.href)
-  if (!url.searchParams.has('view') && !url.searchParams.has('item')) return
+  if (!url.searchParams.has('view') && !url.searchParams.has('item') && !url.searchParams.has('section')) return
   url.searchParams.delete('view')
   url.searchParams.delete('item')
+  url.searchParams.delete('section')
   window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
 }
 

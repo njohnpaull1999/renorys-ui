@@ -12,7 +12,7 @@ after a signed-in run. Automated local results alone never make a feature ready.
 - **Related registers:** session checks S1–S9 are in `DEMONSTRATION-ACCEPTANCE-CHECKLIST.md`.
   Report checks are in `reports/governance-reports-acceptance-tests.md`.
 
-_Last updated 26 December 2026 (Information Barrier Phase 1 added)._
+_Last updated 28 December 2026 (Settings redesign and Controlled Ownership configuration added: SET1–SET10)._
 
 ## Guest access and Find & Request Access
 
@@ -219,6 +219,26 @@ Done by an Entra administrator in this order. RENORYS has no Conditional Access 
 | TOI6 | Alert | The attempt raises the configured alert | Ready: sign-in export and alert rule created 2026-12-27 (approved). The TOI5 attempt will test it end to end; expect the email within about 5–20 minutes |
 | TOI7 | Phoenix retried | Retry from the failed step: Teams enabled, controls confirmed, Business Owners added as members; no Technical Owner sign-in in the logs | **Pass 27 Dec.** Teams enabled 23:31Z; 5 controls confirmed; members confirmed after 3 s; 0 Technical Owner sign-ins |
 | TOI8 | Mercury created | IT-ProjectMercury-EXT completes with the securing step; then CTL and NPG rows | **Pass 27 Dec.** Completed 23:37Z; 4 controls confirmed; 0 Technical Owner sign-ins |
+
+## Settings redesign and Controlled Ownership configuration (28 Dec; decisions S1–S5)
+
+Specification: `docs/design/settings-information-architecture.md` §10 and `docs/design/controlled-ownership.md` §2.
+Local results: API suite and `e2e/tests/settings-redesign.spec.ts` passed (local only). Run each row signed in to UAT.
+For the access rows use a Workspace Administrator, a Business Owner and an ordinary user who isn't a Service
+Administrator.
+
+| # | Check (signed in) | Expect | Status |
+|---|---|---|---|
+| SET1 | Administration › Settings as a Service Administrator, in Classic, Modern, Signature Light and Signature Dark | Settings navigation with the five groups and icons; one section at a time; main sidebar unchanged; no Theme row (account menu still has it) | Not run |
+| SET2 | Each section once: open, check the values are the ones in use before the change | Every value as before the redesign; nothing lost or reset | Not run |
+| SET3 | Change a value, then pick another section; then use the main sidebar; then reload the tab | "Unsaved changes" with Stay / Discard and leave each time (browser prompt on reload); Stay keeps the draft; Discard and leave changes nothing | Not run |
+| SET4 | Change and Save one section with a reason; check the audit log | Saved; audit entry as before for that setting | Not run |
+| SET5 | Workspace renewal & recertification: change a certification interval and save; check Access requests & approvals | The interval changes only here; no "Certify … every" rows anywhere; Policies shows the policy read-only with "Change … in Settings" | Not run |
+| SET6 | Settings › Controlled Ownership | Shows the saved (seeded) configuration: Named workspaces only, the four UAT names, Orion, Phoenix and Mercury controlled; Technical Owner configured | Not run |
+| SET7 | Controlled Ownership: change the batch size (or add a name), save with a reason, then put it back | "No existing workspace was converted"; controlled count unchanged; audit "changed the Controlled Ownership configuration"; Graph owners of existing workspaces unchanged | Not run |
+| SET8 | As a Workspace Administrator, a Business Owner and an ordinary user: open `/?view=settings&section=controlled-ownership` | Settings is not offered and doesn't open | Not run |
+| SET9 | As the same users, call `GET /api/v1/governance/features`, `/governance/controlled-ownership` and `/lifecycle-policy` with their own sign-in token (for example by replaying one of the app's requests from the browser's developer tools) | 403 for each. A call with no token gets 401 | Not run |
+| SET10 | As an ordinary user: create an External Collaboration workspace request; open a group name in Manage Workspaces | Partner-domain question and enhanced group view behave as configured (runtime flags) | Not run |
 
 ## Home dashboard consistency and unique permissions (27 Dec, evening)
 

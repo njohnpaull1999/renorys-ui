@@ -37,15 +37,15 @@ test.describe.serial('Migration Demonstration Mode', () => {
 
       // The Service Administrator chooses Demonstration Mode in Settings, with a reason.
       await as(page, GOV, theme)
-      await page.goto('/?view=settings')
+      await page.goto('/?view=settings&section=archive-migration')
       const mode = page.getByTestId('setting-migration-mode')
       await expect(mode).toBeVisible({ timeout: 60_000 })
       await expect(mode).toHaveValue('disabled')
       await expect(mode.locator('option[value="live"]')).toHaveCount(0) // no engine here
       await mode.selectOption('demo')
-      await page.getByLabel('Reason for changing the Migration mode').fill(reason)
-      await page.getByTestId('setting-migration-mode-save').click()
-      await expect(page.getByText('Saved. Migrations use the new mode')).toBeVisible({ timeout: 45_000 })
+      await page.getByLabel('Reason for changing the modes').fill(reason)
+      await page.getByTestId('section-save').click()
+      await expect(page.getByText('Saved: Migration mode')).toBeVisible({ timeout: 45_000 })
       await expect(page.getByTestId('migration-demo-reset')).toBeVisible()
       // The archive row is still there, unchanged.
       await expect(page.getByTestId('setting-archive-mode')).toBeVisible()
@@ -109,7 +109,7 @@ test.describe.serial('Migration Demonstration Mode', () => {
       await page.request.put(`${API}/api/v1/governance/migration-mode`, { headers: headers(GOV), data: { mode: 'demo', reason } })
 
       // Reset: the simulated records go.
-      await page.goto('/?view=settings')
+      await page.goto('/?view=settings&section=archive-migration')
       await page.getByTestId('migration-demo-reset').click()
       await page.getByLabel('Reason for resetting the migration demonstration').fill(reason)
       await page.getByTestId('migration-demo-reset-confirm').click()

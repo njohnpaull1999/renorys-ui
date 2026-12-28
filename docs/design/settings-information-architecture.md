@@ -1,6 +1,7 @@
-# Administration › Settings: proposed information architecture
+# Administration › Settings: information architecture
 
-28 December 2026 · Branch `feature/information-barriers` · **Proposal for review. Not implemented. UAT only.**
+28 December 2026 · Branch `feature/information-barriers` · **Approved (S1–S5) and implemented, 28 December 2026. UAT only.**
+Section 10 records what was built and how it differs from the proposal; sections 1–9 are the proposal as approved.
 
 Visual layout (interactive, in all four themes):
 https://claude.ai/artifact/9cx9GMXg3A5keoQm5jJkuF (private to the product owner until shared).
@@ -180,3 +181,60 @@ Collaboration · All divisions". UAT today is **Named workspaces only, with 4 na
 | S3 | Remove the duplicate certification-interval editor from Workspace requests (section 6) |
 | S4 | Keep or remove Theme from Settings |
 | S5 | Controlled Ownership: Phase A (read-only) now, Phase B with rollout plan D1 |
+
+## 10. Implemented (28 December 2026)
+
+**Decisions as given:** S1 approved; S2 restrict every configuration read and write to Service Administrators,
+with narrow operational reads; S3 remove the duplicate certification-interval editor; S4 remove Theme from
+Settings; S5 build the editable Controlled Ownership configuration (rollout plan D1) showing the saved values.
+
+**Layout.** Settings stays one page under Administration › Service Administration. The main sidebar is unchanged.
+The page has its own navigation (groups and icons as section 3), one section at a time, with the section in the
+address (`?view=settings&section=…`). Below 900 px the navigation becomes a drop-down. "Testing & demonstration"
+shows only where its controls are offered.
+
+**Save and Discard.** Every section that changes something has its own Save and Discard:
+- rows that saved on change (partner domains, enhanced group view, access-request expiry, guest domain policy,
+  owner approvals, two-owner labels, delegated approvers) are now drafts;
+- where the endpoints need a reason (Override Approval, governance templates, archive and migration modes,
+  automatic approval), one reason field per section is sent with each changed item, in order, and a failure says
+  which items were saved;
+- nomination exclusions, demonstration resets, Sync now and the certification demo controls are actions, applied
+  at once with their own reason, as before.
+
+**Unsaved changes.** `lib/unsaved-guard.ts`. A section with a draft shows a dot in the navigation. Changing
+section, the main navigation (`navigate` and `openWorkspace` in both shells) and Refresh ask Stay or Discard and
+leave; closing or reloading the tab gets the browser's prompt. Discard never touches the server.
+
+**Lifecycle policy split.** Workspace renewal & recertification and Guest lifecycle each edit their part of the one
+policy record; Save sends the stored policy with only that part changed. Workspace renewal is the only place
+certification intervals are set.
+
+**Duplicates removed:**
+- "Certify … workspaces every" rows (S3). The API now refuses `certificationMonths` on `PUT /governance/features`
+  with 422 and a message naming Workspace renewal. The stored value and the lifecycle policy are unchanged.
+- Theme (S4). It stays in the account menu.
+- **Found during the build:** Administration › Policies also showed the lifecycle policy editor. It is now
+  read-only there, with "Change … in Settings" buttons that open the right Settings section. This follows S3
+  (one authoritative place); nothing else on the Policies page changed.
+
+**Access (S2).** Every configuration `GET` now refuses anyone but a Service Administrator (403), as the writes
+already did: features, approval override, lock settings, automatic approval, certification demo, the three
+modes, governance approval templates, information barriers, creation restrictions, initial approvals, tenant
+sync, Controlled Ownership, the lifecycle policy and its preview. The only narrow read is
+`GET /governance/runtime-flags` (`askPartnerDomains`, `enhancedGroupView`), used by the create-workspace
+conversation and the group name button. Business Owners still see the Service Desk instructions through the
+lock and renewal responses, which never read lock settings.
+
+**Controlled Ownership.** See `controlled-ownership.md` §2 and the rollout plan §3.
+
+**Tests.**
+- API: `services/api/tests/test_controlled_ownership_config.py` (every configuration read is Service
+  Administrator-only; runtime flags; certification months refused; seeding, saving, adoption, exemptions;
+  the provisioner follows the decision taken at submission). Six existing tests updated to read as a Service
+  Administrator. Full suite: 1983 passed, 38 skipped.
+- Browser: `e2e/tests/settings-redesign.spec.ts` (sections in all four themes; narrow drop-down; unsaved-changes
+  warning on section change and main navigation; Discard; Controlled Ownership save converts nothing; Policies
+  read-only; a Workspace Administrator, a Business Owner and an ordinary user can't open Settings by address and
+  get 403 from every configuration read). The eleven existing Settings specs were updated for sections.
+- These are local tests. Signed-in UAT validation is listed in the test register (SET1–SET10).

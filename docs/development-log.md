@@ -279,6 +279,50 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-28 · Settings redesign built (S1–S5) and Controlled Ownership configuration (D1)
+
+**What changed**
+- **Settings page** (`components/shared/governance/settings-page.tsx`, both shells): one page with its own
+  navigation (five groups, fifteen sections, lucide icons), one section at a time, section in the address,
+  drop-down below 900 px. The main sidebar is unchanged.
+- **Section Save and Discard.** Save-on-change rows became drafts. Sections needing a reason send one reason with
+  each changed item, in order. Actions (exclusions, demo resets, Sync now, certification demo) stay immediate.
+- **Unsaved-changes guard** (`lib/unsaved-guard.ts`): section change, shell `navigate`/`openWorkspace`, Refresh, and
+  `beforeunload`.
+- **Lifecycle policy split** into Workspace renewal & recertification and Guest lifecycle (`part` prop); Save sends
+  the stored policy with only that part changed. The Policies page shows it read-only, with links to Settings.
+- **S3:** the "Certify … every" rows are removed; `PUT /governance/features` refuses `certificationMonths` (422).
+- **S4:** Theme removed from Settings (account menu keeps it).
+- **S2:** every configuration `GET` is Service Administrator-only (`_central_read` in governance and guests routes);
+  new narrow `GET /governance/runtime-flags`; the create-workspace conversations and group name button use it.
+- **S5 / D1:** Controlled Ownership configuration stored as JSON records (kind `controlled-ownership`), seeded once
+  from `RENORYS_OWNERSHIP_PILOT_WORKSPACES`, cached for the synchronous ownership rule (loaded at start, refreshed
+  every 60 s, reloaded on save). Existing workspaces are controlled only through an explicit list filled at
+  provisioning or reconciliation and emptied by rollback; saving never converts one. A new request's decision is
+  recorded in its plan at submission and the provisioners follow it.
+
+**Why**
+- The product owner approved S1–S5 and asked for SA-only access in the UI, by address and by API, consistent
+  behaviour in four themes, and no automatic conversion of existing workspaces.
+
+**Rejected alternatives**
+- Separate pages in the main sidebar: refused by the product owner.
+- Keeping save-on-change rows: inconsistent with section Save and Discard and the unsaved-changes warning.
+- Controlled Ownership in `app-settings`: a dedicated record keeps its history and controlled list apart; neither
+  needs a migration.
+- Deciding control at provisioning time from the current configuration: a configuration change could alter a
+  request already submitted. Settled at submission instead.
+- Converting existing in-scope workspaces when the mode widens: forbidden; adoption stays a previewed reconcile.
+- A new RBAC permission for Controlled Ownership (rollout plan §3): the existing Service Administrator check is what
+  S2 asks for every Settings section.
+- Leaving the editable lifecycle policy on the Policies page: it would keep a second place to set certification
+  intervals, against S3.
+
+**Follow-ups**
+- Not built from D1: the impact preview before saving and the bulk rollback action.
+- Included workspaces are typed by name or id; an inventory picker could follow.
+- Signed-in UAT checks SET1–SET10.
+
 ### 2026-12-28 · Settings information architecture proposed (no code change)
 
 **What.** I proposed reorganising Administration › Settings into one page with a secondary navigation:
@@ -11053,6 +11097,42 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-28 · Settings redesign (S1–S5) and Controlled Ownership configuration (D1) built and deployed (CloudAventa UAT)
+
+Prompt: approval of S1–S5 with the additional requirements (main navigation unchanged, SA-only in UI, by address
+and by API, section Save and Discard, unsaved-changes warnings, four themes, no automatic conversion, UAT only).
+
+**Code (local)**
+- API: Controlled Ownership configuration (`domain/ownership.py`, new `services/controlled_ownership_service.py`,
+  `GET`/`PUT /governance/controlled-ownership`, load and 60 s refresh in `main.py`); decision recorded at submission
+  (`workspace_service`, `runner`, `providers/base|graph|mock`); ownership, standalone and access scoping updated
+  (`ownership_service`, `standalone_ownership_service`, `api/deps.py`).
+- API: Service Administrator-only reads (`_central_read`) on every configuration `GET` in `routes/governance.py`
+  and `routes/guests.py` (lifecycle policy and preview); new `GET /governance/runtime-flags`;
+  `certificationMonths` refused on `PUT /governance/features` (422).
+- Web: Settings page rebuilt with its own navigation and sections; `controlled-ownership-section.tsx`;
+  `lib/unsaved-guard.ts` and guards in both shells; `lib/settings-section.ts`; `lib/deep-link.ts` also forgets
+  `section`; lifecycle policy `part` prop; Policies pages show the policy read-only; access-policy and lock
+  sections gained Discard and dirty reporting; flag readers moved to runtime flags; Theme row removed.
+- No database migration. No Graph permission. No Microsoft 365 or tenant change.
+
+**Tests (local only)**
+- API: new `tests/test_controlled_ownership_config.py` (15 tests); six existing tests changed to read
+  configuration as a Service Administrator and expect 403 otherwise. Full suite: 1983 passed, 38 skipped.
+  One test first failed (the preview body lacked the required `reason`); fixed in the test.
+- Browser: new `e2e/tests/settings-redesign.spec.ts`, 12 passed (all four themes, narrow layout, unsaved-changes
+  dialog, Discard, Controlled Ownership save converts nothing, Policies read-only, three non-SA roles refused in
+  the interface and by API). Eleven existing Settings specs updated for sections: 69 passed, 3 failed on the old
+  expectation that a non-SA could read configuration; changed to expect 403; all 3 then passed.
+- Visual check of screenshots in Signature Dark, Classic and the narrow layout.
+
+**Documentation**
+- `docs/design/settings-information-architecture.md` §10 (implemented), `controlled-ownership.md` §2 and §12,
+  `controlled-ownership-rollout-plan.md` §3 and D1 (configuration built; impact preview and bulk rollback not built),
+  `UAT-OUTSTANDING-TEST-REGISTER.md` SET1–SET10.
+
+**Commit, push, deploy** (recorded below once done)
 
 ### 2026-12-28 · Settings reorganisation: proposed information architecture and layout (UAT; no code change)
 

@@ -108,24 +108,29 @@ test.describe('workspace governance', () => {
       await expect(page.getByTestId('workspace-renewal')).toBeVisible()
     })
 
-    test(`${theme}: settings carry request expiry and certification intervals`, async ({ page }) => {
-      await openAs(page, GOV, theme, 'settings')
+    test(`${theme}: settings carry request expiry; certification intervals only in Workspace renewal`, async ({ page }) => {
+      await openAs(page, GOV, theme, 'settings&section=access-requests')
       await expect(page.getByTestId('setting-access-request-expiry')).toBeVisible()
-      await expect(page.getByTestId('setting-certification-strictly-confidential')).toHaveValue('4')
+      // The duplicate "Certify … every" editor is gone (S3): the interval is the renewal schedule.
+      await expect(page.getByTestId('setting-certification-strictly-confidential')).toHaveCount(0)
+      await page.getByTestId('settings-nav-workspace-renewal').click()
+      await expect(page.getByTestId('lifecycle-policy-workspace').getByTestId('policy-sconf')).toBeVisible()
     })
 
     test(`${theme}: a Service Administrator chooses how guest access domains are restricted`, async ({ page }) => {
-      await openAs(page, GOV, theme, 'settings')
+      await openAs(page, GOV, theme, 'settings&section=guest-access')
       const choice = page.getByTestId('setting-guest-domain-policy')
       const before = await choice.inputValue()
       await expect(choice.locator('option')).toHaveText(['Use Microsoft 365 tenant policies', 'Restrict to approved domains'])
       const other = before === 'tenant' ? 'approved' : 'tenant'
       await choice.selectOption(other)
-      await expect(choice).toBeEnabled()
+      await page.getByTestId('section-save').click()
+      await expect(page.getByTestId('section-save-bar').getByRole('status')).toContainText('Saved')
       await page.reload()
       await expect(page.getByTestId('setting-guest-domain-policy')).toHaveValue(other)   // saved
       await page.getByTestId('setting-guest-domain-policy').selectOption(before)        // put back
-      await expect(page.getByTestId('setting-guest-domain-policy')).toBeEnabled()
+      await page.getByTestId('section-save').click()
+      await expect(page.getByTestId('section-save-bar').getByRole('status')).toContainText('Saved')
     })
   }
 

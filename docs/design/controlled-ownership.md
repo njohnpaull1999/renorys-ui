@@ -54,8 +54,37 @@ membership or guests.
 
 ## 2. Off by default: the pilot list scopes everything
 
-The settings are unchanged (`renspace-ownership.md`, Configuration). **What changed is that the business model
-now applies only to workspaces named in `RENORYS_OWNERSHIP_PILOT_WORKSPACES`.**
+**Since 28 December 2026 the scope is configured in Settings › Controlled Ownership** (rollout plan §3, decision D1),
+not by the environment list. What is below about the list still describes how matching works; the differences are:
+- **Stored** as two JSON records of kind `controlled-ownership`: `config` (mode, templates, divisions, included and
+  exempt workspaces, adoption batch size, version and history) and `workspaces` (the ids actually controlled). No
+  database migration.
+- **Seeded once** from `RENORYS_OWNERSHIP_PILOT_WORKSPACES`: mode *Named workspaces only*, the listed names as
+  included workspaces, the three piloted templates, and as controlled the existing workspaces those names match.
+  Audited as "seeded the Controlled Ownership configuration". After that the environment list is not read.
+- **Explicit list of controlled workspaces.** An existing workspace is controlled only if its id is in that list. It
+  gets there when secured at provisioning or reconciled to compliant on Ownership Reconciliation, and leaves only by
+  rollback. **Saving the configuration never converts an existing workspace**, and removing a name from the
+  included list doesn't release one.
+- **Modes:** Off; Named workspaces only (today's pilot behaviour); New workspaces (also every new workspace of an
+  enabled template and division); New and adopted (also lets existing ones of an enabled template and division be
+  adopted, one previewed reconciliation at a time).
+- **Templates** can be switched on only for SharePoint Site, Microsoft Team and External Collaboration, the three
+  piloted. Deal sites and DMS need their own pilots (rollout plan D3).
+- **Exemptions** need a reason, an approver and a future expiry date, always win, and can't name a workspace that is
+  already controlled.
+- **Settled at submission.** Whether a new request is controlled is recorded in its plan
+  (`secure_controlled_workspace`); the provisioner follows that, so a later configuration change can't alter a
+  request already submitted.
+- **Ceiling unchanged.** `RENORYS_OWNERSHIP_MODEL` and `RENORYS_TECHNICAL_OWNERS` stay deployment settings; with the
+  model `native` nothing is controlled whatever is saved.
+- **Who.** Service Administrators only, reading and writing; every save is audited with before, after and reason.
+- **If the records can't be read** at startup, the previous behaviour (the environment list) applies until the next
+  refresh (every 60 seconds).
+
+The settings are unchanged (`renspace-ownership.md`, Configuration). **What changed on 27 December is that the
+business model applies only to workspaces named in `RENORYS_OWNERSHIP_PILOT_WORKSPACES`** (now: in scope of the
+saved configuration, as above).
 
 | Setting | UAT (Phase 2 pilot) | Note |
 |---|---|---|
@@ -505,4 +534,5 @@ The deal sites and the DMS workspace need their own pilots before they are inclu
 | List scanning | `providers/sharepoint_permissions.py`; `domain/permission_scan.py` (`ScopeKind.LIST`, `ITEM`) |
 | Renewal recertification | `services/permission_recertification_service.py`; `services/workspace_renewal_service.py`; `components/shared/lifecycle/workspace-renewal-page.tsx` |
 | Wording | `services/review_scope_service.py` (`SERVICE_DESK`) |
-| Tests | `tests/test_controlled_provisioning.py`, `tests/test_ownership.py` (`PilotScopeTests`, `NativeControlsTests`), `tests/test_permissions.py`, `tests/test_review_scope.py`, `tests/test_permission_recertification.py`, `e2e/tests/renewal-unique-permissions.spec.ts` |
+| Configuration (D1) | `domain/ownership.py` (`ControlledConfig`, `controls_new`, `adoptable`, `may_reconcile_ws`); `services/controlled_ownership_service.py` (seed, load, view, validate, save, mark and unmark); `api/routes/governance.py` (`GET`/`PUT /governance/controlled-ownership`); `main.py` (load and 60 s refresh); `components/shared/governance/controlled-ownership-section.tsx` |
+| Tests | `tests/test_controlled_ownership_config.py`, `e2e/tests/settings-redesign.spec.ts`, `tests/test_controlled_provisioning.py`, `tests/test_ownership.py` (`PilotScopeTests`, `NativeControlsTests`), `tests/test_permissions.py`, `tests/test_review_scope.py`, `tests/test_permission_recertification.py`, `e2e/tests/renewal-unique-permissions.spec.ts` |

@@ -257,8 +257,8 @@ for (const theme of ['modern', 'classic'] as const) {
 
     test('a governance administrator changes a schedule with a reason and sees its timeline', async ({ page, request }) => {
       const before = await api<{ policy: Record<string, unknown> }>(request, GOV, 'get', '/lifecycle-policy')
-      await openAs(page, GOV, theme, 'settings')
-      const section = page.getByTestId('lifecycle-policies')
+      await openAs(page, GOV, theme, 'settings&section=workspace-renewal')
+      const section = page.getByTestId('lifecycle-policy-workspace')
       await expect(section.getByTestId('policy-ext')).toBeVisible()
       const notices = section.getByLabel('External Limited notices')
       const was = await notices.inputValue()

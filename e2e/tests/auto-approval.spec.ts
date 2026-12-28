@@ -40,7 +40,7 @@ test.describe.serial('Testing/Demo automatic approval', () => {
     test(`${theme}: off by default, switched on with a reason, recorded as Testing/Demo, and off again`, async ({ page }) => {
       test.setTimeout(180_000)
       await as(page, GOV, theme)
-      await page.goto('/?view=settings')
+      await page.goto('/?view=settings&section=testing')
       const toggle = page.getByTestId('setting-auto-approval')
       await expect(toggle).toBeVisible({ timeout: 60_000 })
       await expect(toggle).not.toBeChecked()
@@ -74,7 +74,7 @@ test.describe.serial('Testing/Demo automatic approval', () => {
 
   test('someone who is not a Service Administrator can neither change nor see it', async ({ request }) => {
     const seen = await request.get(`${API}/api/v1/governance/auto-approval`, { headers: headers(JAMES) })
-    expect(((await seen.json()) as { canChange: boolean }).canChange).toBe(false)
+    expect(seen.status()).toBe(403) // configuration is read by Service Administrators only (S2, 28 Dec 2026)
     const put = await request.put(`${API}/api/v1/governance/auto-approval`, { headers: headers(JAMES), data: { enabled: true, reason } })
     expect(put.status()).toBe(403)
   })

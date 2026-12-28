@@ -85,7 +85,7 @@ test.describe.serial('Workspace locking, Service Desk and classification change'
 
   for (const theme of ['modern', 'classic'] as const) {
     test(`${theme}: Service Administrator saves the Service Desk instructions and unlock days`, async ({ page }) => {
-      await openAs(page, GOV, theme, 'settings')
+      await openAs(page, GOV, theme, 'settings&section=locking')
       const s = page.getByTestId('lock-settings')
       await expect(s).toBeVisible({ timeout: 60_000 })
       // When the scheduled and in-use lifecycle runs last ran.

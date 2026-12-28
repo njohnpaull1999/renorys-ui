@@ -68,7 +68,7 @@ import {
   sensitivityChoices,
   typeRulesPatch,
 } from '@/lib/workspace-rules'
-import { AUTO_APPROVED, getFeatureSettings, getMyCreationRestrictions } from '@/lib/api/governance'
+import { AUTO_APPROVED, getRuntimeFlags, getMyCreationRestrictions } from '@/lib/api/governance'
 import { useLiveSummary } from '@/hooks/use-live-summary'
 import { featureFlags } from '@/lib/config'
 import {
@@ -77,7 +77,7 @@ import {
   changeNote,
   replayAnswers,
   type Answers,
-} from '@/lib/create-answers'
+} from '@/lib/create-answers'
 import { PolicyError, isPolicyMessage } from '@/components/shared/governance/policy-message'
 
 /**
@@ -562,7 +562,7 @@ export function LiveCreateFlow({
       // The requester is the default owner, so they must be there even in a large directory.
       ACTING_USER ? getUsers(ACTING_USER, controller.signal).catch(() => []) : [],
       // A settings outage shouldn't stop a request: the question stays hidden.
-      getFeatureSettings(controller.signal).catch(() => null),
+      getRuntimeFlags(controller.signal).catch(() => null),
       // Types this person's groups may not create (Settings → Workspace creation restrictions) are left
       // out; the service refuses them anyway, so an outage here only shows them.
       getMyCreationRestrictions(controller.signal).catch(() => ({ blocked: {} as Record<string, string> })),

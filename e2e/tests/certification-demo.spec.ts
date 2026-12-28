@@ -38,7 +38,7 @@ test.describe.serial('Certification Demo Controls', () => {
       expect(ws, 'a governed workspace with a date and owners').toBeTruthy()
 
       await as(page, GOV, theme)
-      await page.goto('/?view=settings')
+      await page.goto('/?view=settings&section=testing')
       const section = page.getByTestId('certification-demo')
       await expect(section).toBeVisible({ timeout: 60_000 })
       await section.getByTestId('certification-demo-search').fill(ws.name)
@@ -75,7 +75,7 @@ test.describe.serial('Certification Demo Controls', () => {
       const ws = view.items.find((r) => !r.held && r.due && r.businessOwners.length && !r.realLockBlocked)
       test.skip(!ws, 'No workspace created in this environment to lock.')
       await as(page, GOV, theme)
-      await page.goto('/?view=settings')
+      await page.goto('/?view=settings&section=testing')
       const section = page.getByTestId('certification-demo')
       await expect(section).toBeVisible({ timeout: 60_000 })
       await section.getByTestId('certification-demo-search').fill(ws!.name)
@@ -112,7 +112,7 @@ test.describe.serial('Certification Demo Controls', () => {
 
   test('someone who is not a Service Administrator can neither see nor use it', async ({ request }) => {
     const seen = await request.get(base, { headers: headers(JAMES) })
-    expect(((await seen.json()) as { canUse: boolean }).canUse).toBe(false)
+    expect(seen.status()).toBe(403) // configuration is read by Service Administrators only (S2, 28 Dec 2026)
     const post = await request.post(`${base}/adjust`, {
       headers: headers(JAMES), data: { workspaceIds: ['x'], scenario: 'overdue', reason },
     })

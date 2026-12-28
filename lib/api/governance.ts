@@ -573,6 +573,79 @@ export const updateFeatureSettings = (
 ) =>
   request<FeatureSettings>(v1('/governance/features'), { method: 'PUT', body: changes })
 
+/** The only configuration values ordinary pages need (any signed-in user). Settings itself reads
+ *  `getFeatureSettings`, which is for Service Administrators only. */
+export interface RuntimeFlags {
+  askPartnerDomains: boolean
+  enhancedGroupView: boolean
+}
+
+export const getRuntimeFlags = (signal?: AbortSignal) =>
+  request<RuntimeFlags>(v1('/governance/runtime-flags'), { signal })
+
+// --- Controlled Ownership (Service Administrators) ------------------------
+
+export type ControlledMode = 'off' | 'named' | 'new' | 'adopt'
+
+export interface ControlledWorkspaceRef {
+  /** As saved: a workspace id or name. */
+  key: string
+  workspaceId: string | null
+  name: string
+  exists: boolean
+  controlled: boolean
+}
+
+export interface ControlledExemption extends ControlledWorkspaceRef {
+  reason: string | null
+  approver: string | null
+  /** yyyy-mm-dd */
+  expires: string | null
+  active: boolean
+}
+
+export interface ControlledOwnershipView {
+  deployment: { model: string; configured: boolean; technicalOwners: number; note: string }
+  /** False until a configuration is saved (or seeded from the deployment's pilot list). */
+  saved: boolean
+  mode: ControlledMode
+  templates: string[]
+  divisions: string[]
+  included: ControlledWorkspaceRef[]
+  exempt: ControlledExemption[]
+  batchSize: number
+  /** Workspaces actually under Controlled Ownership today (secured at creation or reconciled). */
+  controlled: { workspaceId: string; name: string; type: string | null }[]
+  version: number | null
+  updatedAt: string | null
+  updatedBy: string | null
+  history: { version: number; at: string; by: string; reason: string; summary: string }[]
+  options: {
+    modes: { value: ControlledMode; label: string; description: string }[]
+    templates: { value: string; piloted: boolean }[]
+    divisions: { code: string; name: string }[]
+    maxBatch: number
+  }
+  canChange: boolean
+  minReason: number
+}
+
+export interface ControlledOwnershipChange {
+  mode: ControlledMode
+  templates: string[]
+  divisions: string[]
+  included: string[]
+  exempt: { workspace: string; reason: string; approver: string; expires: string }[]
+  batchSize: number
+  reason: string
+}
+
+export const getControlledOwnership = (signal?: AbortSignal) =>
+  request<ControlledOwnershipView>(v1('/governance/controlled-ownership'), { signal })
+
+export const saveControlledOwnership = (change: ControlledOwnershipChange) =>
+  request<ControlledOwnershipView>(v1('/governance/controlled-ownership'), { method: 'PUT', body: change })
+
 // --- certifications ------------------------------------------------------
 
 export type CertificationState =

@@ -18,10 +18,10 @@ const WHY = 'End-to-end test of the access policies.'
 
 const as = (upn: string) => ({ 'x-polaris-user': upn })
 
-async function openAs(page: Page, upn: string, theme: 'modern' | 'classic') {
+async function openAs(page: Page, upn: string, theme: 'modern' | 'classic', section = 'information-barriers') {
   await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
   await page.route('**/api/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), ...as(upn) } }))
-  await page.goto('/?view=settings')
+  await page.goto(`/?view=settings&section=${section}`)
 }
 
 async function clear(request: APIRequestContext) {
@@ -41,8 +41,9 @@ test.describe('access policies', () => {
       await openAs(page, GOV, theme)
       const ib = page.getByTestId('information-barriers')
       await expect(ib).toContainText('No segments')
-      await expect(page.getByTestId('creation-restrictions')).toBeVisible()
-      await expect(page.getByTestId('initial-approvals')).toBeVisible()
+      // The other two are their own sections in the Settings navigation.
+      await expect(page.getByTestId('settings-nav-creation-restrictions')).toBeVisible()
+      await expect(page.getByTestId('settings-nav-initial-approvals')).toBeVisible()
 
       for (const [name, search, group] of [['Paris', 'Paris', 'IT-Paris-Team'], ['GA Legal', 'Legal', 'Legal Reviewers']]) {
         await ib.getByRole('button', { name: 'Add segment' }).click()
@@ -221,7 +222,7 @@ test.describe('access policies', () => {
         headers: as(GOV),
         data: { rules: [{ groupId: PARIS, groupName: 'IT-Paris-Team', workspaceTypes: ['External Collaboration'], accessTypes: ['External Collaboration'] }], reason: WHY },
       })
-      await openAs(page, GOV, theme)
+      await openAs(page, GOV, theme, 'creation-restrictions')
       const panel = page.getByTestId('creation-restrictions')
       await expect(panel.getByRole('heading', { name: 'Workspace creation and access restrictions' })).toBeVisible()
       await expect(panel.getByRole('columnheader')).toHaveText(['Entra Security Group', 'Can’t create', 'Can’t access', 'Remove'])
