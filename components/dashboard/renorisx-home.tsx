@@ -687,7 +687,9 @@ export function NeedsAttentionPanel() {
   ]
 
   return (
-    <ListPanel title="Needs attention" onViewAll={() => navigate('policy-violations')} testId="home-needs-attention">
+    // No "View all" (UAT, 28 Dec 2026): there is no consolidated Needs attention page, and it opened Policy
+    // Violations whatever the other figures said. Each line opens its own filtered list.
+    <ListPanel title="Needs attention" testId="home-needs-attention">
       <ul className="flex flex-col">
         {items.map((i) => (
           <li key={i.id} className="border-t border-border/60 first:border-t-0">

@@ -33,8 +33,9 @@ async function api<T>(page: Page, upn: string, path: string): Promise<T> {
 
 test.describe('Governance findings and renewal status', () => {
   test('statuses are exclusive and add up; findings never make a workspace Due', async ({ page }) => {
-    const rows = await api<Row[]>(page, GOV, '/governance/access-reviews')
-    const page1 = await api<{ counts: Record<string, number> }>(page, GOV, '/governance/access-reviews/page?limit=1')
+    // My Tasks lists a person's own workspaces only (28 Dec 2026): checked as a Business Owner.
+    const rows = await api<Row[]>(page, ELEANOR, '/governance/access-reviews')
+    const page1 = await api<{ counts: Record<string, number> }>(page, ELEANOR, '/governance/access-reviews/page?limit=1')
     const by = (s: string) => rows.filter((r) => r.renewalStatus === s).length
     expect(rows.every((r) => STATUSES.includes(r.renewalStatus))).toBeTruthy()
     expect(STATUSES.reduce((n, s) => n + by(s), 0)).toBe(rows.length)
@@ -50,7 +51,7 @@ test.describe('Governance findings and renewal status', () => {
 
   for (const theme of THEMES) {
     test(`the list shows findings, renewal date and status separately (${theme})`, async ({ page }) => {
-      await open(page, GOV, theme, 'access-reviews')
+      await open(page, ELEANOR, theme, 'access-reviews')
       const list = page.getByTestId('access-reviews-page')
       await expect(list).toBeVisible({ timeout: 60_000 })
       // Opened without a filter: the renewal work ("Due or overdue").
@@ -67,6 +68,7 @@ test.describe('Governance findings and renewal status', () => {
   }
 
   test("Home's figures equal the filters they open", async ({ page }) => {
+    // The Home dashboard (administrators): its figures are personal, as the lists they open are.
     const c = await api<Record<string, number>>(page, GOV, '/me/counters')
     await open(page, GOV, 'modern', 'home')
     const findings = page.getByTestId('needs-attention-findings')
@@ -80,6 +82,16 @@ test.describe('Governance findings and renewal status', () => {
     const renewal = page.getByRole('tab', { name: /^Due or overdue/ })
     await expect(renewal).toHaveAttribute('aria-selected', 'true')
     await expect(renewal).toContainText(String(c['m-renewals']))
+  })
+
+  test('renewal tasks are personal: a Service Administrator who owns nothing has none', async ({ page }) => {
+    expect(await api<Row[]>(page, GOV, '/governance/access-reviews')).toEqual([])
+    const c = await api<Record<string, number>>(page, GOV, '/me/counters')
+    expect(c['m-renewals'] ?? 0).toBe(0)
+    // Oversight stays in Administration: the Certifications list still shows the estate.
+    const certs = await api<{ items: unknown[]; isAdmin: boolean }>(page, GOV, '/governance/certifications')
+    expect(certs.isAdmin).toBe(true)
+    expect(certs.items.length).toBeGreaterThan(0)
   })
 
   test('a Business Owner reviews findings without renewing or certifying', async ({ page }) => {

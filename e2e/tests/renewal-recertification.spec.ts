@@ -65,7 +65,7 @@ test.describe('workspace renewal & recertification', () => {
       const adminRenewal = await (await browser.newContext()).newPage()
       await openAs(adminRenewal, GOV, theme, 'workspace-renewal', target!.workspaceId)
       await expect(adminRenewal.getByTestId('workspace-renewal')).toBeVisible()
-      await expect(adminRenewal.getByText('Read only')).toBeVisible()
+      await expect(adminRenewal.getByTestId('renewal-view-only')).toContainText('View only')
       await expect(adminRenewal.getByTestId('workspace-renew-submit')).toHaveCount(0)
       await expect(adminRenewal.getByRole('button', { name: /Escalate/ })).toHaveCount(0)
       await adminRenewal.screenshot({ path: `${SHOTS}/${theme}-admin-read-only.png`, fullPage: true })

@@ -53,7 +53,7 @@ import { ReclassifyDialog } from '@/components/shared/renspace/reclassify-dialog
 import { ReviewScopeList, type ReviewScope } from '@/components/shared/governance/review-scope-list'
 import { ReturnLink, WorkspaceViolationsBanner, useWorkspaceQuestions, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
 import { RETURN_LABELS } from '@/components/shared/workspace-navigation'
-import { openWithTarget, setLifecycleTarget } from '@/lib/lifecycle-target'
+import { openDetail, setLifecycleTarget } from '@/lib/lifecycle-target'
 import type { Violation } from '@/lib/api/governance'
 import { Button } from '@/components/ui/button'
 import { SensitivityBadge, WorkspaceStatusIndicator } from '@/components/shared/status-badge'
@@ -410,7 +410,7 @@ function WorkspaceDetail({
       setTab('members')
       setAskOwnership((n) => n + 1)
     } else if (a.kind === 'control-gaps') setGapsOpen(true)
-    else if (a.kind === 'recertify') openWithTarget(navigate, 'workspace-renewal', workspace.id)
+    else if (a.kind === 'recertify') openDetail(navigate, 'workspace-renewal', workspace.id, { view: 'manage-workspace', label: 'Manage Workspaces', section: 'Workspaces' })
     else if (a.kind === 'oversight') {
       setLifecycleTarget('workspace-oversight', workspace.id)
       navigate('workspace-oversight')

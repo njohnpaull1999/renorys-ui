@@ -28,7 +28,9 @@ import {
   snoozeGuestRenewal,
   type GuestRenewal,
 } from '@/lib/api/lifecycle'
-import { lifecycleTarget } from '@/lib/lifecycle-target'
+import { lifecycleTarget, origin as originOf, type DetailOrigin } from '@/lib/lifecycle-target'
+import { useUnsavedChanges } from '@/lib/unsaved-guard'
+import { DetailBackBar, LeaveDialog } from '@/components/shared/detail-nav'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -68,6 +70,10 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
   const [primary, setPrimary] = useState('')
   const [secondary, setSecondary] = useState('')
   const [why, setWhy] = useState('')
+  // Where this page was opened from, for Back and the breadcrumb (Guest Users by default).
+  const [from] = useState<DetailOrigin>(
+    () => originOf('guest-renewal') ?? { view: 'guest-users', label: 'Guest Users', section: 'Lifecycle' },
+  )
 
   useEffect(() => {
     if (!id) return
@@ -95,6 +101,15 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
     if (at > 2 && undecided.length === 0) s.add('access')
     return s
   }, [data, step, sponsorProblems.length, undecided.length])
+
+  // Decisions are saved at each step; anything chosen since the last save is unsaved.
+  const saved = (data?.progress.decisions ?? {}) as Record<string, string>
+  const dirty =
+    !finished &&
+    !!data &&
+    Object.keys(decisions).some((k) => decisions[k] !== saved[k])
+  useUnsavedChanges('guest-renewal', 'Your guest renewal decisions', dirty)
+  const back = () => navigate(from.view)
 
   const { withTerms, termsDialog } = useTermsGate()
   const run = async (fn: () => Promise<void>) => {
@@ -146,6 +161,8 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
       error={!data ? error : null}
       testId="guest-renewal-page"
     >
+      <DetailBackBar from={from} current={data ? `Renew ${data.displayName}` : 'Guest renewal'} onBack={back} />
+      <LeaveDialog what="Your guest renewal decisions" />
       {!data && !error && <LoadingRows rows={4} />}
       {data && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_1fr]">
@@ -157,15 +174,18 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
             </div>
             <StepList steps={STEPS} current={step} done={done} onSelect={(k) => go(k)} />
             {step === 'overview' && (
+              <span className="flex" title={data.renewalStatus === 'Renewal Overdue' ? 'Reminders can’t be paused once the renewal is overdue.' : undefined}>
               <Button
                 variant="outline"
                 size="sm"
                 disabled={busy || data.renewalStatus === 'Renewal Overdue'}
                 onClick={() => run(async () => setData(await snoozeGuestRenewal(data.id)))}
+                className="w-full"
                 data-testid="guest-remind-later"
               >
                 <AlarmClock className="size-4" aria-hidden /> Remind me later
               </Button>
+              </span>
             )}
             {data.snoozedUntil && <p className="text-xs text-muted-foreground">Reminders paused until {formatWhen(data.snoozedUntil)}.</p>}
           </aside>

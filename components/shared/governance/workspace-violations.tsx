@@ -1,11 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { CircleHelp, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, CircleHelp, TriangleAlert } from 'lucide-react'
 
 import { isApiConfigured } from '@/lib/api/client'
 import { getQuestions, getViolations, type GovernanceQuestion, type Violation } from '@/lib/api/governance'
-import { openWithTarget, setLifecycleTarget, setReturnTo } from '@/lib/lifecycle-target'
+import { openDetail, setLifecycleTarget, setReturnTo } from '@/lib/lifecycle-target'
 import { cn } from '@/lib/utils'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
@@ -58,7 +58,7 @@ export function useOpenViolation() {
         setLifecycleTarget('workspace-oversight', v.workspaceId)
         navigate('workspace-oversight')
       } else if (a?.view === 'workspace-renewal') {
-        openWithTarget(navigate, 'workspace-renewal', v.workspaceId)
+        openDetail(navigate, 'workspace-renewal', v.workspaceId, { view: 'policy-violations', label: 'Policy Violations', section: 'SharePoint & Teams Governance' })
       } else {
         openWorkspace(v.workspaceId, null, { tab: a?.tab ?? null, action: a?.kind ?? null, returnTo })
       }
@@ -148,8 +148,9 @@ export function ReturnLink({ to, label }: { to: string | null | undefined; label
   const navigate = useShellNavigation()
   if (!to) return null
   return (
-    <button type="button" className="self-start text-sm font-medium text-primary hover:underline" onClick={() => navigate(to)} data-testid="return-link">
-      ← Back to {label}
-    </button>
+    // The same Back button as the renewal detail pages (`DetailBackBar`), in every theme.
+    <Button variant="outline" size="sm" className="self-start" onClick={() => navigate(to)} data-testid="return-link">
+      <ArrowLeft className="size-4" aria-hidden /> Back to {label}
+    </Button>
   )
 }

@@ -279,6 +279,59 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-28 · Renewal: personal tasks, groups with access, button states, navigation, owner change
+
+**What.**
+- **Personal tasks.** A workspace renewal is a personal task only for a valid Primary or Secondary Business Owner
+  (`governance_service.personal_owner`). This applies to My Tasks → Access Reviews, the renewal task list and
+  Home's figures. Service Administrators keep oversight in Administration (Certifications, Workspace Renewal &
+  Ownership).
+- **Groups with access.** Each group shows its name, permission level and source, with Keep / Remove.
+  - Removal revokes only this workspace's assignment: `access_service.revoke` for a direct grant,
+    `group_service.remove` for a member of a SharePoint group.
+  - The Entra group, its membership and other workspaces are never touched.
+  - A group RENORYS can't remove carries the reason and the Service Desk route.
+  - Each removal is audited, and the renewal record lists `groupsRemoved`.
+- **Bug fixed.** `complete()` read `valid` on every row; group rows have none, so a renewal with groups failed.
+  It now uses `r.get("valid")`.
+- **Button states.**
+  - Keep / Remove and Still appropriate / Needs remediation: selected is a solid fill with a tick, unselected is
+    plain, disabled is faded with a reason.
+  - Every disabled renewal control explains why on hover. Disabled buttons get no pointer events, so the reason
+    sits on a wrapper.
+  - My Tasks shows **View only** with the reason, never a disabled Review & Renew.
+- **Navigation.**
+  - Workspace and guest renewal pages have a breadcrumb and Back to the page that opened them (`DetailBackBar`,
+    `openDetail`).
+  - Lists keep their tab, filters and search (`lib/list-state.ts`).
+  - Leaving with unsaved decisions asks first (`LeaveDialog`).
+  - Home's Needs attention lost "View all", which opened Policy Violations. The personal Home's "Access reviews
+    due" opens the matching filter.
+  - Manage Workspace and Workspace Renewal & Ownership use the same Back button.
+- **Owner change.** While renewing, a Business Owner can change a valid owner through the governed
+  `OWNER_REPLACE`. The nominee's acceptance (approval) is needed before anything moves; then the workspace moves to
+  the new owner's tasks.
+- **Service Administrator renewal override.** Design proposal only (`docs/design/sa-renewal-override-proposal.md`),
+  as asked. Not implemented.
+
+**Why.** Signed-in UAT findings from the product owner (personal tasks, groups, Signature Dark contrast, the
+disabled FIN-HisWays-EXT button, missing Back, the misleading View all) and the request to change owners during
+the review.
+
+**Rejected alternatives.**
+- Hiding admin rows only in the front end: Home figures and the API would still disagree.
+- Removing a group's Entra membership: out of scope, and it would affect other workspaces.
+- Showing a disabled Review & Renew with a tooltip only: tooltips don't show on disabled buttons, and the row isn't
+  the person's task anyway.
+- A consolidated Needs attention page: not asked for; the misleading link was removed instead.
+- Using `record_only` for valid owners: the new owner must accept the responsibility.
+
+**Follow-ups.**
+- Decisions on the override proposal (§7 there).
+- Signed-in UAT rows RNG1–RNG11.
+- The unused `components/dashboard/needs-attention.tsx` (it still has a View all, but nothing imports it) can be
+  deleted later.
+
 ### 2026-12-28 · Branding refinement: one RENORYS brand block in all four themes
 
 **What.**
@@ -11198,6 +11251,58 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-28 · Renewal personal tasks, groups, button states, navigation and owner change (CloudAventa UAT)
+
+Prompt: three pasted blocks with four screenshots:
+1. personal tasks only for valid Business Owners, plus a proposal for a Service Administrator override;
+2. Keep / Remove for security groups during renewal;
+3. renewal usability and navigation (Keep contrast, Complete renewal, FIN-HisWays-EXT, disabled reasons,
+   breadcrumbs and Back, Home View all, changing owners during review).
+
+Actions:
+- Backend:
+  - `governance_service.personal_owner` and `_owner_validity`; `access_reviews` lists personal rows only;
+  - `workspace_renewal_service`:
+    - `tasks()` uses `personal_owner`;
+    - group rows via `_group()`, with `GROUP_SERVICE_DESK`;
+    - `complete()` handles group keys, audits each removed group and records `groupsRemoved`;
+    - the `r.get("valid")` fix;
+    - `nominate_owner()` handles valid owners (governed `OWNER_REPLACE`; a non-owner gets 403).
+- Front end:
+  - `KeepRemove` states and reasons; permission decision states;
+  - disabled reasons on the renewal page and the guest renewal page;
+  - View only in Access Reviews;
+  - `components/shared/detail-nav.tsx` (new), `lib/list-state.ts` (new);
+  - `lib/lifecycle-target.ts`: origins; a new target clears the old origin;
+  - openers switched to `openDetail`: Access Reviews, Certifications, Policy Violations, both Manage Workspace
+    pages, Guest Users;
+  - Back bar and leave guard on the workspace and guest renewal pages;
+  - Home Needs attention without View all; the personal Home's reviews figure opens the `renewal` filter;
+  - `ReturnLink` uses the shared Back button style; Workspace Renewal & Ownership shows it when opened on a
+    workspace.
+- Tests:
+  - new `tests/test_renewal_groups_and_owner_change.py` (8 passed); `PersonalTasksTests`;
+  - updated `test_admin_oversight.py` and `test_my_requests.py`;
+  - full API suite: 2013 passed, 38 skipped;
+  - `tsc` clean; web rebuilt; local API restarted;
+  - e2e: new `renewal-navigation.spec.ts` plus the updated `renewal-findings.spec.ts`: 13 passed, 1 skipped (no new
+    finding for the owner in the data set);
+  - regression run (14 specs): 100 passed, 3 failed. Two were `renewal-recertification.spec.ts` expecting the old
+    "Read only" title; the spec now expects the View only banner and passes. One was
+    `my-workspaces.spec.ts` "other sites…", the known data dependency: SiteFromAdminPanel is out of scope until
+    registered. This batch didn't touch My Workspaces;
+  - all local only.
+- Docs:
+  - `docs/design/renewal-navigation-and-groups.md` (new);
+  - `docs/design/sa-renewal-override-proposal.md` (new; proposal, not implemented);
+  - register RNG1–RNG11;
+  - screenshots in `docs/design/screenshots/renewal-navigation-2026-12-28/`.
+- Earlier result, not logged before: commits `966e931` and `a1a1208` were deployed in deploy23 as API
+  `ca-renorys-uat-api--0000109` and web `ca-renorys-uat-web--0000101`. Health OK; findings-review without a token
+  → 401; web 200.
+- No Microsoft 365, Graph, permission or tenant changes. No group or membership changed. No migration. No
+  Production access.
 
 ### 2026-12-28 · Controlled Ownership outstanding items; governance findings vs renewal status (CloudAventa UAT)
 

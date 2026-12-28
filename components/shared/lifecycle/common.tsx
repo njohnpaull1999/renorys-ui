@@ -168,6 +168,7 @@ export function StepList({
               <button
                 type="button"
                 disabled={!reachable}
+                title={!reachable ? 'Finish the earlier steps first.' : undefined}
                 onClick={() => onSelect(s.key)}
                 aria-current={active ? 'step' : undefined}
                 className={cn(
@@ -194,41 +195,60 @@ export function StepList({
   )
 }
 
-/** Keep or remove, for one item of a renewal. */
+/**
+ * Keep or remove, for one item of a renewal. Three states that look different in every theme (UAT, 28 Dec 2026):
+ * selected is a solid fill with its own text colour and a tick; unselected is the card with readable text;
+ * disabled is faded with a not-allowed cursor and says why (``disabledReason``), never only greyed out.
+ */
 export function KeepRemove({
   value,
   onChange,
   label,
   disabled,
+  disabledReason,
 }: {
   value: string | undefined
   onChange: (v: 'keep' | 'remove') => void
   label: string
   disabled?: boolean
+  /** Shown as the tooltip and to screen readers when ``disabled``. */
+  disabledReason?: string
 }) {
+  const why = disabled ? disabledReason : undefined
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex overflow-hidden rounded-md border border-border">
-      {(['keep', 'remove'] as const).map((v) => (
-        <button
-          key={v}
-          type="button"
-          role="radio"
-          aria-checked={value === v}
-          disabled={disabled}
-          onClick={() => onChange(v)}
-          className={cn(
-            'px-3 py-1 text-xs font-medium transition-colors',
-            value === v
-              ? v === 'keep'
-                ? 'bg-success-muted text-success-foreground'
-                : 'bg-destructive/10 text-destructive'
-              : 'bg-card text-muted-foreground hover:bg-muted',
-          )}
-          data-testid={`decision-${v}`}
-        >
-          {v === 'keep' ? 'Keep' : 'Remove'}
-        </button>
-      ))}
+    <div
+      role="radiogroup"
+      aria-label={label}
+      aria-description={why}
+      title={why}
+      className={cn('inline-flex overflow-hidden rounded-md border border-border', disabled && 'cursor-not-allowed')}
+    >
+      {(['keep', 'remove'] as const).map((v) => {
+        const on = value === v
+        return (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            disabled={disabled}
+            onClick={() => onChange(v)}
+            className={cn(
+              'inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold transition-colors disabled:pointer-events-none disabled:opacity-55',
+              on
+                ? v === 'keep'
+                  ? 'bg-success text-success-foreground'
+                  : 'bg-destructive text-destructive-foreground'
+                : 'bg-card text-foreground/80 hover:bg-muted hover:text-foreground',
+            )}
+            data-testid={`decision-${v}`}
+            data-selected={on ? 'true' : undefined}
+          >
+            {on && <Check className="size-3" aria-hidden />}
+            {v === 'keep' ? 'Keep' : 'Remove'}
+          </button>
+        )
+      })}
     </div>
   )
 }

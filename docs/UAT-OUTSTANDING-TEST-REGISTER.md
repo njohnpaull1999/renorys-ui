@@ -260,6 +260,24 @@ Local results: API suite and `e2e/tests/renewal-findings.spec.ts` passed (local 
 | GFR6 | The four themes | Badges readable and distinct (Not due grey, Upcoming blue, Due amber, Overdue red, Certified green) | Not run |
 | GFR7 | Lifecycle job on a workspace with findings but a future date | No escalation, notice or lock; only an overdue renewal is escalated or locked | Not run |
 
+## Renewal tasks, groups, button states and navigation (28 Dec; `docs/design/renewal-navigation-and-groups.md`)
+
+Local results: API suite 2013 passed, 38 skipped; `e2e/tests/renewal-navigation.spec.ts` and `renewal-findings.spec.ts` passed (local only). Run each row signed in to UAT.
+
+| # | Check (signed in) | Expect | Status |
+|---|---|---|---|
+| RNG1 | My Tasks → Access Reviews as the CloudAventa Service Administrator (owner of nothing) | No workspace renewal tasks; Home "Access reviews due" 0; Administration → Certifications still lists the estate | Not run |
+| RNG2 | Same as a Primary or Secondary Business Owner (e.g. of FIN-HisWays-EXT: aisha.rahman) | Their own workspaces only, with Review & Renew enabled | Not run |
+| RNG3 | Open FIN-HisWays-EXT's renewal as someone who isn't its owner (Certifications) | "View only" banner with the reason; every disabled control shows why on hover | Not run |
+| RNG4 | Renewal of a workspace with an Entra security group: Groups with access | Name, permission level and source shown; Keep / Remove where RENORYS can remove it, otherwise the reason and the Service Desk route | Not run |
+| RNG5 | Remove one group and complete the renewal | The group loses access to this workspace only; Entra group, its membership and other workspaces unchanged; audit "removed a group's access to" | Not run |
+| RNG6 | Keep / Remove, Still appropriate / Needs remediation in all four themes | Selected = solid fill with a tick; unselected = plain; disabled = faded with a reason | Not run |
+| RNG7 | Complete renewal with classification confirmed and nothing else outstanding | Button enabled; before that, hovering lists what is missing | Not run |
+| RNG8 | From Access Reviews (tab All, a search typed) open Review & Renew, choose something, click Back | Breadcrumb My Tasks › Access Reviews › Renew …; asked before leaving; Back returns to tab All with the search kept | Not run |
+| RNG9 | Same from Certifications and Policy Violations; guest renewal from Guest Users | Back returns to each originating page | Not run |
+| RNG10 | Home (administrator dashboard) Needs attention | No "View all"; each line opens its own filtered list with the same figure | Not run |
+| RNG11 | During a renewal, Change owner on a valid Business Owner and nominate someone | "Ownership change asked"; the old owner stays until the nominee accepts; after acceptance the workspace is in the new owner's My Tasks and not the old owner's | Not run |
+
 ## Home dashboard consistency and unique permissions (27 Dec, evening)
 
 Specification: `docs/design/home-indicators-consistency.md` §6 and `docs/design/unique-permissions-reliability.md`.

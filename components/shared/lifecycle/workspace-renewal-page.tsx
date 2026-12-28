@@ -38,8 +38,11 @@ import {
   type RenewalPermissionItem,
   type RenewalPerson,
   type WorkspaceRenewal,
+  type RenewalGroup,
 } from '@/lib/api/lifecycle'
-import { lifecycleTarget } from '@/lib/lifecycle-target'
+import { lifecycleTarget, origin as originOf, type DetailOrigin } from '@/lib/lifecycle-target'
+import { useUnsavedChanges } from '@/lib/unsaved-guard'
+import { DetailBackBar, LeaveDialog } from '@/components/shared/detail-nav'
 import { ServiceDeskInstructions, WorkspaceLockNotice } from '@/components/shared/lifecycle/lock-notice'
 import { cn } from '@/lib/utils'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -73,6 +76,11 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
   const [busy, setBusy] = useState(false)
   const [finished, setFinished] = useState<string | null>(null)
   const [perm, setPerm] = useState<Record<string, PermissionDecision>>({})
+  // Where the renewal was opened from (My Tasks unless the opener said otherwise): Back and the breadcrumb.
+  const [from] = useState<DetailOrigin>(
+    () => originOf('workspace-renewal') ?? { view: 'access-reviews', label: 'Access Reviews', section: 'My Tasks' },
+  )
+  const [forced, setForced] = useState<Set<string>>(() => new Set())
 
   const load = useCallback(
     (signal?: AbortSignal) => {
@@ -81,9 +89,9 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
         .then((r) => {
           setData(r)
           // Invalid people who can be removed are removed: chosen from the start, and fixed.
-          setRemoved(
-            new Set(r.people.sections.flatMap((s) => s.people.filter((p) => p.valid === false && p.removable).map((p) => p.key))),
-          )
+          const must = new Set(r.people.sections.flatMap((s) => s.people.filter((p) => p.valid === false && p.removable).map((p) => p.key)))
+          setRemoved(must)
+          setForced(must)
         })
         .catch((cause) => !signal?.aborted && setError(errorText(cause, "Couldn't open this renewal.")))
     },
@@ -106,6 +114,15 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
       setBusy(false)
     }
   }
+
+  // Unsaved renewal decisions: leaving asks first (Back, the breadcrumb, the sidebar, reloading the tab).
+  const dirty =
+    !finished &&
+    !!data?.canRenew &&
+    (klass.decision !== undefined || Object.keys(perm).length > 0 || [...removed].some((k) => !forced.has(k)))
+  useUnsavedChanges('workspace-renewal', 'Your renewal decisions', dirty)
+  const back = () => navigate(from.view)
+  const viewOnly = 'View only: you aren’t a Primary or Secondary Business Owner of this workspace.'
 
   const invalidOwners = (data?.owners ?? []).filter((o) => o.valid === false)
   const tooFew = data ? data.owners.length < data.minimumOwners : false
@@ -144,19 +161,20 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
           <AlertDescription>The renewal is the workspace’s access review sign-off, recorded under your name in the audit log.</AlertDescription>
         </Alert>
         <div className="flex gap-2">
-          <Button onClick={() => navigate('access-reviews')}>Back to My Tasks</Button>
+          <Button onClick={back} data-testid="detail-back">Back to {from.label}</Button>
         </div>
       </GovernancePage>
     )
   }
 
-  const toggle = (p: RenewalPerson, v: 'keep' | 'remove') =>
+  const toggleKey = (key: string, v: 'keep' | 'remove') =>
     setRemoved((prev) => {
       const next = new Set(prev)
-      if (v === 'remove') next.add(p.key)
-      else next.delete(p.key)
+      if (v === 'remove') next.add(key)
+      else next.delete(key)
       return next
     })
+  const toggle = (p: RenewalPerson, v: 'keep' | 'remove') => toggleKey(p.key, v)
 
   return (
     <GovernancePage
@@ -166,26 +184,33 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
       testId="workspace-renewal-page"
       actions={
         data?.canRenew ? (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy || data.status === 'Renewal Overdue'}
-            onClick={() => run(async () => setData(await snoozeWorkspaceRenewal(data.workspaceId)))}
-            data-testid="workspace-remind-later"
-          >
-            <AlarmClock className="size-4" aria-hidden /> Remind me later
-          </Button>
+          <span className="inline-flex" title={data.status === 'Renewal Overdue' ? 'Reminders can’t be paused once the renewal is overdue.' : undefined}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy || data.status === 'Renewal Overdue'}
+              onClick={() => run(async () => setData(await snoozeWorkspaceRenewal(data.workspaceId)))}
+              data-testid="workspace-remind-later"
+            >
+              <AlarmClock className="size-4" aria-hidden /> Remind me later
+            </Button>
+          </span>
         ) : undefined
       }
     >
+      <DetailBackBar from={from} current={data ? `Renew ${data.name}` : 'Workspace renewal'} onBack={back} />
+      <LeaveDialog what="Your renewal decisions" />
       {!data && !error && <LoadingRows rows={5} />}
       {data && (
         <div className="flex flex-col gap-4" data-testid="workspace-renewal">
           {!data.canRenew && (
-            <Alert>
+            <Alert data-testid="renewal-view-only">
               <ShieldAlert />
-              <AlertTitle>Read only</AlertTitle>
-              <AlertDescription>Only the workspace’s Business Owners or reviewers renew it.</AlertDescription>
+              <AlertTitle>View only</AlertTitle>
+              <AlertDescription>
+                Only the workspace’s Primary or Secondary Business Owners (or its named reviewers) renew it. You can see
+                it here, but not make decisions.
+              </AlertDescription>
             </Alert>
           )}
           <WorkspaceLockNotice lock={data.lock} />
@@ -244,6 +269,7 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
                         removed={removed.has(p.key)}
                         onDecide={(v) => toggle(p, v)}
                         disabled={!data.canRenew || busy}
+                        disabledReason={!data.canRenew ? viewOnly : 'Saving the renewal…'}
                       />
                     ))}
                   </ul>
@@ -255,15 +281,27 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
                 <h3 className="text-xs font-medium text-foreground">Groups with access</h3>
                 <ul className="flex flex-col rounded-md border border-border">
                   {data.people.groups.map((g, i) => (
-                    <li key={`${g.name}-${i}`} className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5 text-sm last:border-b-0">
-                      <Users className="size-3.5 text-muted-foreground" aria-hidden />
-                      <span className="text-foreground">{g.name}</span>
-                      <span className="text-xs text-muted-foreground">{g.note}</span>
-                      <Badge variant="secondary" className="ml-auto">{g.level}</Badge>
-                    </li>
+                    <GroupRow
+                      key={g.key ?? `${g.name}-${i}`}
+                      group={g}
+                      removed={!!g.key && removed.has(g.key)}
+                      onDecide={(v) => g.key && toggleKey(g.key, v)}
+                      disabled={!data.canRenew || busy}
+                      disabledReason={!data.canRenew ? viewOnly : 'Saving the renewal…'}
+                    />
                   ))}
                 </ul>
-                <p className="text-xs text-muted-foreground">Membership of groups is managed by their owners, not reviewed here.</p>
+                <p className="text-xs text-muted-foreground">
+                  Keep or remove each group’s access to this workspace. Removing a group takes away only its access here: the
+                  Entra group, its members and its access to other workspaces are not changed. Who is in a group is managed
+                  by the group’s owners.
+                </p>
+                {data.people.groups.some((g) => !g.removable) && data.permissions?.serviceDesk && (
+                  <details className="text-xs text-muted-foreground" data-testid="group-service-desk">
+                    <summary className="cursor-pointer text-primary">How to ask the Service Desk to remove a group</summary>
+                    <ServiceDeskInstructions html={data.permissions.serviceDesk} testId="group-service-desk-instructions" />
+                  </details>
+                )}
               </div>
             )}
             {data.people.truncated && (
@@ -285,12 +323,13 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
               }
               onReload={() => load()}
               disabled={!data.canRenew || busy}
+              disabledReason={!data.canRenew ? viewOnly : 'Saving the renewal…'}
             />
           )}
 
           <section className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-4" data-testid="renewal-classification">
             <h2 className="text-sm font-semibold text-foreground">Classification</h2>
-            <div className="flex flex-wrap items-center gap-3 text-sm">
+            <div className="flex flex-wrap items-center gap-3 text-sm" title={!data.canRenew ? viewOnly : undefined}>
               <label className="flex items-center gap-2">
                 <input
                   type="radio"
@@ -357,7 +396,10 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
               )}
               <ActionError message={error} />
               <div className="flex flex-wrap items-center gap-2">
+                {/* A disabled button says why (on hover and to screen readers); the list above says it in full. */}
+                <span title={blockers.length ? `Complete renewal needs: ${blockers.join(' ')}` : busy ? 'Saving the renewal…' : undefined}>
                 <Button
+                  aria-description={blockers.length ? `Complete renewal needs: ${blockers.join(' ')}` : undefined}
                   disabled={busy || blockers.length > 0}
                   onClick={() =>
                     run(async () => {
@@ -375,6 +417,7 @@ export function WorkspaceRenewalPage({ navigate }: { navigate: Navigate }) {
                 >
                   Complete renewal
                 </Button>
+                </span>
                 <span className="text-xs text-muted-foreground">
                   {removed.size ? `${removed.size} to be removed.` : 'Nobody to be removed.'}
                 </span>
@@ -402,6 +445,7 @@ function PermissionsSection({
   onAll,
   onReload,
   disabled,
+  disabledReason,
 }: {
   permissions: WorkspaceRenewal['permissions']
   decisions: Record<string, PermissionDecision>
@@ -409,6 +453,7 @@ function PermissionsSection({
   onAll: () => void
   onReload: () => void
   disabled: boolean
+  disabledReason?: string
 }) {
   const remediation = p.items.some((i) => decisions[i.key]?.decision === 'remediation')
   return (
@@ -447,7 +492,7 @@ function PermissionsSection({
       ) : (
         <ul className="flex flex-col rounded-md border border-border">
           {p.items.map((i) => (
-            <PermissionRow key={i.key} item={i} value={decisions[i.key]} onDecide={(d) => onDecide(i.key, d)} disabled={disabled} />
+            <PermissionRow key={i.key} item={i} value={decisions[i.key]} onDecide={(d) => onDecide(i.key, d)} disabled={disabled} disabledReason={disabledReason} />
           ))}
         </ul>
       )}
@@ -476,11 +521,13 @@ function PermissionRow({
   value,
   onDecide,
   disabled,
+  disabledReason,
 }: {
   item: RenewalPermissionItem
   value: PermissionDecision | undefined
   onDecide: (d: PermissionDecision) => void
   disabled: boolean
+  disabledReason?: string
 }) {
   const where = i.path ? `${i.library}/${i.path}` : i.library
   return (
@@ -492,7 +539,12 @@ function PermissionRow({
           {where} <ExternalLink className="size-3 text-muted-foreground" aria-hidden />
         </a>
         <span className="ml-auto">
-          <div role="radiogroup" aria-label={`Decision on ${where}`} className="inline-flex overflow-hidden rounded-md border border-border">
+          <div
+            role="radiogroup"
+            aria-label={`Decision on ${where}`}
+            title={disabled ? disabledReason : undefined}
+            className={cn('inline-flex overflow-hidden rounded-md border border-border', disabled && 'cursor-not-allowed')}
+          >
             {(
               [
                 ['appropriate', 'Still appropriate'],
@@ -507,12 +559,12 @@ function PermissionRow({
                 disabled={disabled}
                 onClick={() => onDecide({ ...value, decision: v })}
                 className={cn(
-                  'px-3 py-1 text-xs font-medium transition-colors',
+                  'px-3 py-1 text-xs font-medium transition-colors disabled:opacity-55',
                   value?.decision === v
                     ? v === 'appropriate'
-                      ? 'bg-success/15 text-success'
-                      : 'bg-warning/15 text-warning-foreground'
-                    : 'bg-card text-muted-foreground hover:bg-muted',
+                      ? 'bg-success text-success-foreground'
+                      : 'bg-warning/25 text-foreground ring-1 ring-inset ring-warning'
+                    : 'bg-card text-foreground/80 enabled:hover:bg-muted',
                 )}
                 data-testid={`permission-${v}`}
               >
@@ -550,16 +602,54 @@ function PermissionRow({
   )
 }
 
+function GroupRow({
+  group: g,
+  removed,
+  onDecide,
+  disabled,
+  disabledReason,
+}: {
+  group: RenewalGroup
+  removed: boolean
+  onDecide: (v: 'keep' | 'remove') => void
+  disabled: boolean
+  disabledReason: string
+}) {
+  return (
+    <li className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5 text-sm last:border-b-0" data-testid="renewal-group">
+      <Users className="size-3.5 text-muted-foreground" aria-hidden />
+      <span className="text-foreground">{g.name}</span>
+      <Badge variant="secondary" data-testid="renewal-group-level">{g.level}</Badge>
+      <span className="text-xs text-muted-foreground" data-testid="renewal-group-source">{g.source}</span>
+      <span className="ml-auto">
+        {g.removable ? (
+          <KeepRemove
+            value={removed ? 'remove' : 'keep'}
+            onChange={onDecide}
+            label={`Keep or remove the access of ${g.name}`}
+            disabled={disabled}
+            disabledReason={disabledReason}
+          />
+        ) : (
+          <span className="text-xs text-muted-foreground" data-testid="renewal-group-not-removable">{g.notRemovable}</span>
+        )}
+      </span>
+    </li>
+  )
+}
+
 function PersonRow({
   person: p,
   removed,
   onDecide,
   disabled,
+  disabledReason,
 }: {
   person: RenewalPerson
   removed: boolean
   onDecide: (v: 'keep' | 'remove') => void
   disabled: boolean
+  disabledReason?: string
 }) {
   const invalid = p.valid === false
   return (
@@ -583,7 +673,7 @@ function PersonRow({
           invalid ? (
             <span className="text-xs font-medium text-destructive">Removed at renewal</span>
           ) : (
-            <KeepRemove value={removed ? 'remove' : 'keep'} onChange={onDecide} label={`Keep or remove ${p.name}`} disabled={disabled} />
+            <KeepRemove value={removed ? 'remove' : 'keep'} onChange={onDecide} label={`Keep or remove ${p.name}`} disabled={disabled} disabledReason={disabledReason} />
           )
         ) : (
           <span className="text-xs text-muted-foreground">{p.notRemovable}</span>
@@ -634,14 +724,15 @@ function OwnersSection({
                   </span>
                 )}
                 {o.valid === null && <span className="text-xs text-muted-foreground">Couldn’t be checked just now</span>}
-                {invalid && o.replacement && (
+                {o.replacement && (
                   <span className="ml-auto text-xs text-muted-foreground" data-testid="owner-replacement-pending">
-                    Replacement asked: {shortUpn(o.replacement.subject)} ({o.replacement.status})
+                    {invalid ? 'Replacement asked' : 'Ownership change asked'}: {shortUpn(o.replacement.subject)} ({o.replacement.status})
                   </span>
                 )}
-                {invalid && !o.replacement && data.canManage && choosing !== o.upn && (
-                  <Button size="xs" variant="outline" className="ml-auto" onClick={() => setChoosing(o.upn)} data-testid="owner-replace-open">
-                    Nominate a replacement
+                {!o.replacement && data.canManage && choosing !== o.upn && (
+                  <Button size="xs" variant="outline" className="ml-auto" onClick={() => setChoosing(o.upn)}
+                          data-testid={invalid ? 'owner-replace-open' : 'owner-change-open'}>
+                    {invalid ? 'Nominate a replacement' : 'Change owner'}
                   </Button>
                 )}
               </div>
@@ -650,10 +741,12 @@ function OwnersSection({
                   <SponsorField label="New Business Owner" value={who} onChange={setWho} testId="owner-replace-person" />
                   <Input placeholder="Why (optional)" value={why} onChange={(e) => setWhy(e.target.value)} aria-label="Why" />
                   <p className="text-xs text-muted-foreground">
-                    Recorded in RENORYS only: it doesn’t make them a SharePoint or Microsoft 365 group owner. Approved like any
-                    ownership change.
+                    {invalid
+                      ? 'Recorded in RENORYS only: it doesn’t make them a SharePoint or Microsoft 365 group owner. Approved like any ownership change.'
+                      : `An ownership change: the new Business Owner must accept it (their approval accepts the responsibility), and it is approved like any ownership change. Until then ${shortUpn(o.upn)} stays the owner and nothing changes; once accepted, the workspace moves to the new owner's tasks.`}
                   </p>
                   <div className="flex gap-2">
+                    <span className="inline-flex" title={!who ? 'Choose the new Business Owner first.' : undefined}>
                     <Button
                       size="sm"
                       disabled={busy || !who}
@@ -667,8 +760,9 @@ function OwnersSection({
                       }
                       data-testid="owner-replace-submit"
                     >
-                      Ask for the replacement
+                      {invalid ? 'Ask for the replacement' : 'Ask for the ownership change'}
                     </Button>
+                    </span>
                     <Button size="sm" variant="ghost" onClick={() => setChoosing(null)}>
                       Cancel
                     </Button>

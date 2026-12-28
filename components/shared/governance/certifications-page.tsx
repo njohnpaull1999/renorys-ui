@@ -11,11 +11,12 @@
  * reviewers) complete it; administrators have oversight only.
  */
 
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { ClipboardCheck, ExternalLink } from 'lucide-react'
 
 import { useShellNavigation } from '@/components/app-shell/app-shell'
-import { openWithTarget } from '@/lib/lifecycle-target'
+import { openDetail } from '@/lib/lifecycle-target'
+import { loadListState, saveListState } from '@/lib/list-state'
 import { takeViewFilter } from '@/lib/view-filter'
 
 import { cn } from '@/lib/utils'
@@ -141,13 +142,18 @@ export function CertificationsPage() {
   const navigate = useShellNavigation()
   const { data, error, loading, reload } = useLoad(getCertifications)
   // Opened from Home's "Workspace Renewal & Recertification due": the rows that figure counts.
-  const [tab, setTab] = useState<Tab>(() => takeViewFilter('certifications', TAB_IDS, 'attention'))
-  const [query, setQuery] = useState('')
+  // A Home figure's filter wins; otherwise the tab, filter and search this list had before (Back from a renewal).
+  const [kept] = useState(() => loadListState('certifications'))
+  const [tab, setTab] = useState<Tab>(() =>
+    takeViewFilter('certifications', TAB_IDS, TAB_IDS.includes(kept.tab as Tab) ? (kept.tab as Tab) : 'attention'),
+  )
+  const [query, setQuery] = useState(() => kept.q ?? '')
   const [open, setOpen] = useState<string | null>(null)
-  const [classification, setClassification] = useState<string>('')
+  const [classification, setClassification] = useState<string>(() => kept.classification ?? '')
   // No sort chosen: the service's order (what needs attention first, then by date).
   const [sort, setSort] = useState<SortKey | null>(null)
   const [desc, setDesc] = useState(false)
+  useEffect(() => saveListState('certifications', { tab, q: query, classification }), [tab, query, classification])
   const items = useMemo(() => data?.items ?? [], [data])
   const attention = items.filter((i) => !CALM.has(i.state))
   const first = items.filter((i) => i.state === 'Awaiting first certification')
@@ -360,7 +366,7 @@ export function CertificationsPage() {
                       )}
                       {r.canCertify && (
                         <Button size="sm" variant={r.needsCertification ? 'default' : 'outline'}
-                                onClick={() => openWithTarget(navigate, 'workspace-renewal', r.workspaceId)}
+                                onClick={() => openDetail(navigate, 'workspace-renewal', r.workspaceId, { view: 'certifications', label: 'Certifications', section: 'SharePoint & Teams Governance' })}
                                 data-testid="certify" title="Open the full workspace renewal">
                           <ClipboardCheck className="size-4" /> Review &amp; Renew
                         </Button>

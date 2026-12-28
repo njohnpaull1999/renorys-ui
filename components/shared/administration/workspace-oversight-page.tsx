@@ -34,6 +34,8 @@ import {
 } from '@/lib/api/lifecycle'
 import { cn } from '@/lib/utils'
 import { lifecycleTarget, returnTo, setLifecycleTarget, setReturnTo } from '@/lib/lifecycle-target'
+import { RETURN_LABELS } from '@/components/shared/workspace-navigation'
+import { ReturnLink } from '@/components/shared/governance/workspace-violations'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -89,7 +91,8 @@ export function WorkspaceOversightPage() {
     setLifecycleTarget('workspace-oversight', '')
     return target || null
   })
-  const [back] = useState(() => returnTo('workspace-oversight'))
+  // Back is offered only when another page opened this one on a workspace (a stale origin is ignored).
+  const [back] = useState(() => (open ? returnTo('workspace-oversight') : null))
   const navigate = useShellNavigation()
   const [attempt, setAttempt] = useState(0)
 
@@ -122,6 +125,7 @@ export function WorkspaceOversightPage() {
       testId="workspace-oversight-page"
       actions={<RefreshButton onClick={reload} loading={loading} />}
     >
+      {back && <ReturnLink to={back} label={RETURN_LABELS[back] ?? 'where you were'} />}
       {data && (!data.enforcement.workspaceLock || !data.enforcement.guestDisable) && (
         <Alert data-testid="oversight-enforcement">
           <ShieldAlert />

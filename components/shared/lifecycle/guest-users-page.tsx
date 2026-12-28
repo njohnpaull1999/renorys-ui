@@ -43,7 +43,9 @@ import {
   type GuestRow,
 } from '@/lib/api/lifecycle'
 import { SponsorChangeCard } from '@/components/shared/lifecycle/sponsor-change-card'
-import { lifecycleTarget, openWithTarget, setLifecycleTarget } from '@/lib/lifecycle-target'
+import { lifecycleTarget, openDetail, setLifecycleTarget, type DetailOrigin } from '@/lib/lifecycle-target'
+
+const GUEST_USERS: DetailOrigin = { view: 'guest-users', label: 'Guest Users', section: 'Lifecycle' }
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -259,7 +261,7 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1.5">
                         {g.renewalOpen && g.isSponsor && (
-                          <Button size="sm" onClick={() => openWithTarget(navigate, 'guest-renewal', g.id)} data-testid="guest-renew">
+                          <Button size="sm" onClick={() => openDetail(navigate, 'guest-renewal', g.id, GUEST_USERS)} data-testid="guest-renew">
                             Renew
                           </Button>
                         )}
@@ -681,7 +683,7 @@ function GuestDetails({
             </Button>
           )}
           {guest?.renewalOpen && guest.isSponsor && (
-            <Button onClick={() => openWithTarget(navigate, 'guest-renewal', guest.id)}>Renew</Button>
+            <Button onClick={() => openDetail(navigate, 'guest-renewal', guest.id, GUEST_USERS)}>Renew</Button>
           )}
           <Button variant="ghost" onClick={onClose}>Close</Button>
         </DialogFooter>

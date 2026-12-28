@@ -16,7 +16,8 @@ import { takeViewFilter } from '@/lib/view-filter'
 import { forgetCounters } from '@/hooks/use-counters'
 
 import { useWorkChanged } from '@/lib/work-changed'
-import { openWithTarget } from '@/lib/lifecycle-target'
+import { openDetail, type DetailOrigin } from '@/lib/lifecycle-target'
+import { loadListState, saveListState } from '@/lib/list-state'
 
 import { scanAllPermissions } from '@/lib/api/client'
 import {
@@ -49,6 +50,9 @@ import {
   shortUpn,
   useLoad,
 } from '@/components/shared/governance/kit-page'
+
+/** Where a renewal opened from here goes Back to. */
+const FROM: DetailOrigin = { view: 'access-reviews', label: 'Access Reviews', section: 'My Tasks' }
 
 const FILTERS: readonly AccessReviewFilter[] = ['all', 'attention', 'renewal', 'upcoming', 'due', 'overdue', 'certified', 'not-due']
 
@@ -147,12 +151,16 @@ export function AccessReviewsPage({ navigate }: { navigate: Navigate }) {
   const openWorkspace = useOpenWorkspace()
   const history = useLoad(getAccessReviewHistory)
   // Opened from Home's figures: the filter that figure counts (renewals due or overdue, or new findings).
-  const [tab, setTab] = useState<AccessReviewFilter>(() => takeViewFilter('access-reviews', FILTERS, 'renewal'))
+  // A Home figure's filter wins; otherwise the tab and search this list had before (Back from a renewal).
+  const [kept] = useState(() => loadListState('access-reviews'))
+  const [tab, setTab] = useState<AccessReviewFilter>(() =>
+    takeViewFilter('access-reviews', FILTERS, FILTERS.includes(kept.tab as AccessReviewFilter) ? (kept.tab as AccessReviewFilter) : 'renewal'),
+  )
   const [busy, setBusy] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionNote, setActionNote] = useState<string | null>(null)
-  const [query, setQuery] = useState('')
-  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState(() => kept.q ?? '')
+  const [search, setSearch] = useState(() => kept.q ?? '')
   const [offset, setOffset] = useState(0)
   const [exporting, setExporting] = useState(false)
   const [scanNote, setScanNote] = useState<string | null>(null)
@@ -167,6 +175,7 @@ export function AccessReviewsPage({ navigate }: { navigate: Navigate }) {
     return () => clearTimeout(t)
   }, [query])
   const state = tab
+  useEffect(() => saveListState('access-reviews', { tab, q: search }), [tab, search])
   // One page at a time: the service filters, searches and counts.
   const reviews = useReviewPage(state, search, offset)
   const shown = reviews.data?.items ?? []
@@ -416,23 +425,20 @@ export function AccessReviewsPage({ navigate }: { navigate: Navigate }) {
                         <TooltipTrigger
                           render={
                             <Button
-                              variant={r.state === 'Due' ? 'default' : 'outline'}
+                              variant={r.canReview ? (r.state === 'Due' ? 'default' : 'outline') : 'ghost'}
                               size="sm"
-                              onClick={() => openWithTarget(navigate, 'workspace-renewal', r.workspaceId)}
-                              disabled={!r.canReview}
-                              data-testid="review-renew"
+                              onClick={() => openDetail(navigate, 'workspace-renewal', r.workspaceId, FROM)}
+                              data-testid={r.canReview ? 'review-renew' : 'review-view-only'}
                             />
                           }
                         >
                           <ClipboardCheck data-icon="inline-start" />
-                          Review &amp; Renew
+                          {r.canReview ? <>Review &amp; Renew</> : 'View only'}
                         </TooltipTrigger>
                         <TooltipContent>
                           {r.canReview
                             ? 'Open the full Workspace Renewal & Recertification: owners, who has access and classification.'
-                            : r.oversight
-                              ? 'Oversight only: the Business Owners or reviewers renew it.'
-                              : "Only this workspace's Business Owners or its reviewers can renew it."}
+                            : 'View only: you aren’t a Primary or Secondary Business Owner of this workspace, so you can see its renewal but not complete it.'}
                         </TooltipContent>
                       </Tooltip>
                       <Tooltip>

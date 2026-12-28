@@ -430,7 +430,9 @@ export interface WorkspaceRenewal {
   reviewExceptions: { label: string; reason: string }[]
   people: {
     sections: { key: 'owners' | 'members' | 'visitors'; title: string; level: string; people: RenewalPerson[] }[]
-    groups: { name: string; level: string; note: string }[]
+    /** Groups with access, kept or removed as a whole (28 Dec 2026). Removing one revokes only this workspace's
+     *  assignment: never the Entra group, its membership or other workspaces. ``key`` null: can't be removed here. */
+    groups: RenewalGroup[]
     invalid: number
     truncated: boolean
     live: boolean
@@ -687,3 +689,17 @@ export const saveLifecyclePolicy = (policy: LifecyclePolicy, reason: string) =>
     method: 'PUT',
     body: { policy, reason },
   })
+
+export interface RenewalGroup {
+  key: string | null
+  name: string
+  /** Permission level: Full control, Edit or Read. */
+  level: string
+  /** Where the access comes from (a SharePoint group, or granted directly). */
+  source: string
+  kind: 'group'
+  removable: boolean
+  /** Why it can't be removed here, and the Service Desk route; null when it can. */
+  notRemovable: string | null
+  note: string
+}
