@@ -11317,6 +11317,9 @@ Preserve existing sharing policies and approval requirements. UAT only.
   - Local e2e data: three leftover test divisions were deprecated and permanently deleted through the API.
 - **Design note:** `docs/design/taxonomy-divisions.md`. **Register:** TAX1–TAX9.
 - **On UAT, the first read after deploy reconciles the division terms (codes filled from their descriptions, RBN from its id) and writes one `taxonomy.division.codes-reconciled` audit event; the `divisions` table takes the Taxonomy names (RBN becomes Redburn). Existing workspace names, URLs, groups and division codes are untouched.**
+- **Commit and UAT deploy:** `8655f7b`, pushed to `feature/information-barriers`. `deploy-uat-image.sh` (deploy26): API `ca-renorys-uat-api--0000112`, web `ca-renorys-uat-web--0000104`. Health ok; `/divisions` and `/me/workspaces` 401 signed out; web 200.
+- **UAT after deploy (read-only `uatq2.sh`):** all eight division terms carry their codes (COMP, FIN, FA, GA, HR, IT, RBN, WM); the generated "Division code X" descriptions are cleared; `division:rbn` is Redburn, deprecated, its own description kept. The `divisions` table shows RBN as Redburn. One `taxonomy.division.codes-reconciled` audit event by RENORYS at 18:08 UTC. One query failed first (wrong column name), nothing read.
+- **Signed-in UAT validation (TAX1–TAX9) not done.** No Production, Microsoft 365, permission or schema change.
 
 ### 2026-12-28 · Mercury View / Multiple sources investigation and fix; Members Refresh (CloudAventa UAT)
 
