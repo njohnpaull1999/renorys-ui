@@ -11301,6 +11301,11 @@ Actions:
 - Earlier result, not logged before: commits `966e931` and `a1a1208` were deployed in deploy23 as API
   `ca-renorys-uat-api--0000109` and web `ca-renorys-uat-web--0000101`. Health OK; findings-review without a token
   → 401; web 200.
+- Commit `11e3538`, pushed. Deployed to UAT (deploy24): API `ca-renorys-uat-api--0000110`, web
+  `ca-renorys-uat-web--0000102`, lifecycle job image `11e3538`. Image only; environment settings unchanged.
+  - Health `ok` (`controlledOwnership: ok`, `authMode: required`).
+  - Without a token, access-reviews, renewal tasks and the renewal page → 401. Web 200.
+  - Signed-in UAT validation not done: RNG1–RNG11 are for the user.
 - No Microsoft 365, Graph, permission or tenant changes. No group or membership changed. No migration. No
   Production access.
 
