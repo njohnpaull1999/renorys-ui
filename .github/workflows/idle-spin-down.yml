@@ -1,0 +1,80 @@
+# Stop an environment's API after N days without development activity.
+#
+# "Activity" is a deployment to the environment: a GitHub deployment record, which
+# deploy-api-flex.yml and deploy-web-vercel.yml create through their `environment:`. Read with
+# this repository's own token, so nothing extra is stored.
+#
+# Stopping keeps everything: the Function App configuration, storage, Key Vault and the Neon
+# database (which suspends by itself after 5 minutes idle). Any deployment starts the app again,
+# as does resume.yml in renorys-infra. While stopped, the app's timers do not run either (the
+# lifecycle pass included) - acceptable for a test environment, which is why production is never
+# in this list.
+#
+# Report-only until the repository variable IDLE_SPIN_DOWN_MODE is set to "enforce" (that switch
+# needs the owner's approval). IDLE_DAYS defaults to 5.
+#
+# GitHub environment <env>-ops (no required reviewers, so the schedule is not held for approval):
+#   variables  ENV_DEPLOY_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+# The deploy identity's federated credential needs a second subject for <env>-ops.
+
+name: Idle spin-down
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Override the idle threshold in days (0 to test)
+        required: false
+
+permissions:
+  contents: read
+  deployments: read
+  id-token: write
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [uat]
+    runs-on: ubuntu-latest
+    environment: ${{ matrix.env }}-ops
+    env:
+      ENV: ${{ matrix.env }}
+      DAYS: ${{ inputs.days || vars.IDLE_DAYS || '5' }}
+      MODE: ${{ vars.IDLE_SPIN_DOWN_MODE || 'report' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Last deployment to the environment
+        run: |
+          LAST=$(gh api "repos/${{ github.repository }}/deployments?environment=$ENV&per_page=1" --jq '.[0].created_at // empty')
+          if [ -z "$LAST" ]; then
+            echo "No deployment recorded for $ENV yet: nothing to decide." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "IDLE=no" >> "$GITHUB_ENV"; exit 0
+          fi
+          AGE=$(( ( $(date -u +%s) - $(date -u -d "$LAST" +%s) ) / 86400 ))
+          echo "Last deployment to $ENV: $LAST ($AGE day(s) ago; threshold $DAYS)." | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$AGE" -ge "$DAYS" ] && echo "IDLE=yes" >> "$GITHUB_ENV" || echo "IDLE=no" >> "$GITHUB_ENV"
+
+      - uses: azure/login@v2
+        if: env.IDLE == 'yes'
+        with:
+          client-id: ${{ vars.ENV_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Stop the API
+        if: env.IDLE == 'yes'
+        run: |
+          APP=func-renorys-$ENV-api; RG=rg-renorys-$ENV
+          STATE=$(az functionapp show -g "$RG" -n "$APP" --query state -o tsv)
+          if [ "$STATE" = Stopped ]; then
+            echo "$APP is already stopped." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$MODE" = enforce ]; then
+            az functionapp stop -g "$RG" -n "$APP"
+            echo "Stopped $APP (idle)." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Report only: would stop $APP (set IDLE_SPIN_DOWN_MODE=enforce to act)." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

@@ -1,0 +1,67 @@
+# Deploy the RENORYS web to an environment's Vercel target (a Vercel custom environment named
+# after the RENORYS environment; its NEXT_PUBLIC_* variables are set by renorys-infra's
+# scripts/vercel-env.sh). Production web deployments are unchanged (Vercel Git integration).
+#
+# GitHub environment <env>:
+#   variables  VERCEL_ORG_ID, VERCEL_PROJECT_ID, VERCEL_TARGET (optional, default the env name)
+#   secrets    VERCEL_TOKEN
+# The job's `environment:` records a GitHub deployment, which the idle spin-down counts as activity.
+
+name: Web (Vercel environment)
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Environment
+        type: choice
+        options: [uat]
+        required: true
+      ref:
+        description: Branch, tag or commit to deploy (default the selected branch)
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-vercel-${{ inputs.env }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.env }}
+      url: ${{ steps.deploy.outputs.url }}
+    permissions:
+      contents: read
+      deployments: write
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      TARGET: ${{ vars.VERCEL_TARGET || inputs.env }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Build and deploy
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          NEXT_PUBLIC_APP_VERSION: ${{ inputs.env }}-${{ github.sha }}
+        run: |
+          case "$TARGET" in production) [ "${{ inputs.env }}" = prod ] || { echo "::error::Refusing the production target for ${{ inputs.env }}."; exit 1; };; esac
+          npx --yes vercel@latest pull --yes --environment="$TARGET" --token "$VERCEL_TOKEN"
+          npx --yes vercel@latest build --target="$TARGET" --token "$VERCEL_TOKEN"
+          URL=$(npx --yes vercel@latest deploy --prebuilt --target="$TARGET" --token "$VERCEL_TOKEN")
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' "$URL")
+          echo "Deployed to $URL (HTTP $CODE)" >> "$GITHUB_STEP_SUMMARY"
