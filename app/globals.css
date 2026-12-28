@@ -567,3 +567,12 @@ tr[data-linked='true'] > td:not(:first-child) {
     transparent 68%
   );
 }
+
+/* The RENORYS brand accent (chevron and tagline beside the blue shield; 28 Dec 2026): blue in Classic and
+   Modern, golden in Signature Light and Dark. components/shared/signature-brand.tsx */
+:root {
+  --brand-accent: oklch(0.66 0.14 250);
+}
+:root[data-signature] {
+  --brand-accent: var(--sig-gold);
+}

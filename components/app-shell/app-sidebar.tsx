@@ -4,8 +4,8 @@ import { Fragment, useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, UserCog } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { ThemeMenuGroup, signatureOf, useThemeChoice } from '@/components/ui-theme'
-import { SignatureBrand } from '@/components/shared/signature-brand'
+import { ThemeMenuGroup } from '@/components/ui-theme'
+import { RenorysBrand } from '@/components/shared/signature-brand'
 import { useMyCounters } from '@/hooks/use-counters'
 import { useEntitlements } from '@/hooks/use-entitlements'
 import { useRenSpace } from '@/hooks/use-renspace'
@@ -19,7 +19,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { RenorysLettering, RenorysMark } from '@/components/shared/polaris-mark'
 import {
   Sidebar,
   SidebarContent,
@@ -55,9 +54,6 @@ export function AppSidebar({
   onNavigate: (id: string) => void
 }) {
   const { state } = useSidebar()
-  // Signature Light and Dark: the Signature lettering beside the shield; otherwise the Modern logo.
-  const choice = useThemeChoice()
-  const signature = choice ? signatureOf(choice) : null
   // The person's own counts (`/me/counters`), never the tenant's totals. Nothing
   // when the service doesn't answer.
   const counters = useMyCounters()
@@ -81,24 +77,9 @@ export function AppSidebar({
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
       <SidebarHeader className="px-2.5 pt-2 pb-3 group-data-[collapsible=icon]:px-2">
-        {/* The agreed RENORYS logo, in its own proportions: the shield 2.3x the
-            capitals' height and about a third of a capital from the R, level with
-            the capitals; collapsed, the shield alone, centred. */}
-        {signature ? (
-          <SignatureBrand className="pt-1" />
-        ) : (
-        <div className="flex items-center gap-0.5 group-data-[collapsible=icon]:justify-center">
-          <RenorysMark className="size-[33px] -translate-y-[10px] group-data-[collapsible=icon]:size-9 group-data-[collapsible=icon]:translate-y-0" />
-          <div className="grid min-w-0 flex-1 gap-0.5 leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="flex h-[27px] items-center">
-              <RenorysLettering tone="dark" capHeight="14px" />
-            </span>
-            <span className="truncate pl-0.5 text-[11px] leading-5 tracking-[0.06em] text-sidebar-foreground/60">
-              CLOUD GOVERNANCE
-            </span>
-          </div>
-        </div>
-        )}
+        {/* One RENORYS brand block in every theme (28 Dec 2026): the blue shield, the clean lettering, the
+            chevron and tagline in the theme's accent (blue in Modern, golden in Signature). */}
+        <RenorysBrand className="pt-1" />
       </SidebarHeader>
 
       <SidebarContent className="gap-0 px-2 pb-2">
@@ -207,7 +188,7 @@ export function AppSidebar({
         <p className="border-t border-sidebar-border px-2 pt-2 text-[11px] leading-snug text-sidebar-foreground/45 group-data-[collapsible=icon]:hidden">
           by <span className="font-semibold tracking-wide text-sidebar-foreground/70">REN-IT</span>
           <br />
-          Create. Govern. Protect.
+          CREATE. GOVERN. PROTECT.
         </p>
       </SidebarFooter>
     </Sidebar>

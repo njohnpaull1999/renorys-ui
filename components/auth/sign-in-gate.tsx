@@ -7,9 +7,8 @@ import { InteractionStatus } from '@azure/msal-browser'
 import { isAuthConfigured, loginRequest } from '@/lib/auth/msal-config'
 import { onIdentityInterruption, onIdentitySettled, pinnedIdentity } from '@/lib/auth/window-identity'
 import { Button } from '@/components/ui/button'
-import { RenorysLettering, RenorysMark } from '@/components/shared/polaris-mark'
-import { SignatureWordmark } from '@/components/shared/signature-brand'
-import { signatureOf, useThemeChoice } from '@/components/ui-theme'
+import { RenorysMark } from '@/components/shared/polaris-mark'
+import { RenorysWordmark } from '@/components/shared/signature-brand'
 
 /**
  * Gates the app behind an Entra ID sign-in.
@@ -22,9 +21,6 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
   const { instance, inProgress } = useMsal()
   // Read after hydration: the server has no sessionStorage.
   const [hasIdentity, setHasIdentity] = useState(false)
-  // Signature Light / Dark: the sign-in card shows the Signature lettering beside the shield.
-  const choice = useThemeChoice()
-  const signature = choice ? signatureOf(choice) : null
   useEffect(() => {
     const check = () => setHasIdentity(Boolean(pinnedIdentity()))
     check()
@@ -52,23 +48,16 @@ export function SignInGate({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="flex w-full max-w-sm flex-col items-center gap-6 rounded-xl border border-border bg-card p-8 text-center shadow-sm">
-        {signature ? (
-          // Signature themes: the golden shield beside the Signature lettering, as in the navigation.
-          <div className="flex items-center gap-2 text-[28px] text-foreground" aria-hidden>
-            <RenorysMark tone="gold" className="size-[46px]" />
-            <SignatureWordmark />
-          </div>
-        ) : (
-        <div className="flex items-center gap-1" aria-hidden>
-          <RenorysMark tone="light" className="size-[46px] -translate-y-[1px]" />
-          <RenorysLettering tone="light" capHeight="20px" />
+        {/* Every theme: the blue shield beside the clean lettering, the chevron in the theme's accent (28 Dec 2026). */}
+        <div className="flex items-center gap-2 text-[28px] text-foreground" aria-hidden>
+          <RenorysMark tone="light" className="size-[46px]" />
+          <RenorysWordmark />
         </div>
-        )}
         <div className="space-y-1.5">
           <h1 className="text-lg font-semibold text-foreground">
             Sign in to RENORYS
           </h1>
-          <p className="text-sm font-medium text-foreground/80">Create. Govern. Protect.</p>
+          <p className="text-xs font-bold tracking-[0.06em] text-foreground/80">CREATE. GOVERN. PROTECT.</p>
           <p className="text-sm text-muted-foreground">
             Sign in with your organisation account to continue.
           </p>

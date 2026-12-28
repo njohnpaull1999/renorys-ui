@@ -2,7 +2,7 @@
 // Polaris Classic: the origin/master version of components/app-shell/app-sidebar.tsx, kept for the Classic theme.
 
 import { ChevronDown, ChevronRight, ChevronsUpDown, LayoutGrid, LogOut, UserCog } from 'lucide-react'
-import { RenorysLettering, RenorysMark } from '@/components/shared/polaris-mark'
+import { RenorysBrand } from '@/components/shared/signature-brand'
 
 import { cn } from '@/lib/utils'
 import { ThemeMenuGroup } from '@/components/ui-theme'
@@ -61,18 +61,9 @@ export function AppSidebar({
 
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
-      <SidebarHeader className="p-3">
-        <div className="flex items-center gap-0.5 px-1 py-1 group-data-[collapsible=icon]:justify-center">
-          <RenorysMark className="size-6 -translate-y-[7px] group-data-[collapsible=icon]:size-7 group-data-[collapsible=icon]:translate-y-0" /> {/* design-ok: brand mark */}
-          <div className="grid flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="flex h-5 items-center">
-              <RenorysLettering tone="dark" capHeight="10px" />
-            </span>
-            <span className="text-xs text-sidebar-foreground/60">
-              Cloud Governance
-            </span>
-          </div>
-        </div>
+      <SidebarHeader className="px-2.5 pt-2 pb-3 group-data-[collapsible=icon]:px-2">
+        {/* The same RENORYS brand block, size and spacing as the other themes (28 Dec 2026). */}
+        <RenorysBrand className="pt-1" />
       </SidebarHeader>
 
       <SidebarContent className="px-1.5">
@@ -233,7 +224,7 @@ export function AppSidebar({
             quieter than it. Hidden when the sidebar is collapsed to icons. */}
         <div className="border-t border-sidebar-border px-2 pt-2 text-xs leading-snug text-sidebar-foreground/45 group-data-[collapsible=icon]:hidden">
           <p>by REN-IT</p>
-          <p>Create. Govern. Protect.</p>
+          <p>CREATE. GOVERN. PROTECT.</p>
         </div>
       </SidebarFooter>
     </Sidebar>

@@ -279,6 +279,31 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-28 · Branding refinement: one RENORYS brand block in all four themes
+
+**What.**
+- `components/shared/signature-brand.tsx` now provides one brand block, `RenorysBrand`, used in the navigation of
+  Classic, Modern, Signature Light and Signature Dark. It has:
+  - the original blue shield (`mark-dark`) in every theme; the golden shield is no longer used;
+  - "RENORYS" in the clean Signature typography, replacing Modern's stylised lettering with the blue O;
+  - the chevron and the CREATE. GOVERN. PROTECT. tagline in the theme accent `--brand-accent`: blue in Classic and
+    Modern, the existing gold in Signature;
+  - one size and spacing everywhere: 40 px shield, 22 px letters.
+- The Classic logo was a 24 px shield with 10 px capitals; it is now the same size as the others.
+- The same lettering (`RenorysWordmark`) is used on the sign-in card and in Modern's "Welcome to RENORYS".
+- The sidebar footer taglines are now in capitals.
+- Unchanged: layouts, navigation, function, the email branding and footer, the platform console (not one of the
+  four themes), and the other golden-yellow accents in the Signature themes.
+- Screenshots: `docs/design/screenshots/branding-2026-12-28/`. Check: `e2e/tests/branding-themes.spec.ts`.
+
+**Why.** The product owner's branding request.
+
+**Rejected alternatives.**
+- Recolouring the golden shield blue: the official blue artwork already exists, so it is used unchanged.
+- Separate logo components per theme: that is where the inconsistent sizes came from.
+
+**Follow-ups.** Decide whether the platform (SaaS admin) console should adopt the same block.
+
 ### 2026-12-28 · Governance findings separated from renewal status
 
 **What.**
@@ -11213,6 +11238,14 @@ Actions:
   - tests updated: `test_governance.py`, `test_my_requests.py`, `home-indicators.spec.ts`, `renspace.spec.ts`;
   - new tests: `test_governance_findings.py` and `renewal-findings.spec.ts`. Locally the e2e specs passed (renewal
     findings 7, related specs 48); the screenshots of all four themes are in `e2e/test-results/renewal-findings/`.
+- Governance findings committed as `966e931`.
+- Branding:
+  - one brand block (`RenorysBrand`) in the Classic and Modern sidebars (Signature already used it), the sign-in
+    card and the Home welcome line;
+  - `--brand-accent` added to `app/globals.css`; the footer taglines changed to capitals;
+  - `e2e/tests/branding-themes.spec.ts` passed in all four themes (local only);
+  - screenshots copied to `docs/design/screenshots/branding-2026-12-28/`, and the renewal screenshots to
+    `docs/design/screenshots/renewal-findings-2026-12-28/`.
 - No Microsoft 365, Graph, permission or tenant changes. No migration. No Production access.
 
 ### 2026-12-28 · Settings redesign (S1–S5) and Controlled Ownership configuration (D1) built and deployed (CloudAventa UAT)
