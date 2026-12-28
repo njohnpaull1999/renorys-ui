@@ -70,7 +70,10 @@ export function GroupTree({
   claimActions,
   level,
   ownersOpen = false,
+  fresh = false,
 }: {
+  /** Read Microsoft 365 now, not the API's short display cache: after Refresh. */
+  fresh?: boolean
   /** The permission level the group grants (its SharePoint group's), shown on AD groups inside it. */
   level?: string
   /** Show a security group's owners open, not behind the toggle: the unique-permissions sheet, which has no
@@ -117,7 +120,7 @@ export function GroupTree({
     const controller = new AbortController()
     setFailed(null)
     setPaging(true)
-    getGroup(workspaceId, groupRef, controller.signal, via.length ? via : undefined, undefined, {
+    getGroup(workspaceId, groupRef, controller.signal, via.length ? via : undefined, fresh || undefined, {
       q: q || undefined,
       offset,
       limit: MEMBER_PAGE,

@@ -731,7 +731,8 @@ export function InventorySiteDetail({
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-        <Field label="Your role">{shown.role ?? '—'}</Field>
+        {shown.businessOwner && <Field label="Business Ownership">{shown.businessOwner}</Field>}
+        <Field label={shown.businessOwner ? 'Your Microsoft 365 role' : 'Your role'}>{shown.role ?? '—'}</Field>
         <Field label="Access via">{shown.accessVia ?? '—'}</Field>
         {shown.product === 'teams' && (
           <Field label="Microsoft Teams">

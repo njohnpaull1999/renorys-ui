@@ -92,6 +92,9 @@ export interface InventoryItem {
   managedLabel: string | null
   /** The effective role and how it is held ("Visitor — IT-Group", "Member — Multiple sources (2)"). */
   accessVia?: string | null
+  /** The person's registered Business Ownership of a RENORYS workspace ("Primary Business Owner"),
+   *  shown apart from their effective Microsoft 365 access; null when they hold none. */
+  businessOwner?: string | null
   /** How many distinct ways the person has access. */
   accessPaths?: number | AccessPath[]
   /** In the Team itself (its Microsoft 365 group), not only its SharePoint site. */

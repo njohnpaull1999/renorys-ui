@@ -102,7 +102,10 @@ export function WorkspaceGuestAccess({
         approvedDomains={data.approvedDomains}
         open={asking}
         onClose={() => setAsking(false)}
-        onDone={() => setRequests((n) => n + 1)}
+        onDone={() => {
+          setRequests((n) => n + 1)
+          onChanged?.()
+        }}
       />
     </section>
   )

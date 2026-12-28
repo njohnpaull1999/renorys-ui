@@ -26,7 +26,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronRight, Loader2, Lock, ShieldAlert, UserMinus, UserPlus, Users } from 'lucide-react'
+import { ChevronRight, Loader2, Lock, RefreshCw, ShieldAlert, UserMinus, UserPlus, Users } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import {
@@ -109,6 +109,22 @@ export function WorkspaceAccessPanel({
         else setError(message(cause, 'Could not load who has access.'))
       })
     return () => controller.abort()
+  }, [workspaceId])
+
+  /** Read who has access again, keeping what is shown until it arrives (Refresh, and after a guest is added). */
+  const [reloading, setReloading] = useState(false)
+  const [readAt, setReadAt] = useState<Date | null>(null)
+  const reload = useCallback(async () => {
+    setReloading(true)
+    try {
+      setAccess(await getWorkspaceAccess(workspaceId))
+      setReadAt(new Date())
+      setTreeRevision((n) => n + 1)
+    } catch (cause) {
+      setError(message(cause, 'Could not load who has access.'))
+    } finally {
+      setReloading(false)
+    }
   }, [workspaceId])
 
   const owners = useMemo(
@@ -200,14 +216,21 @@ export function WorkspaceAccessPanel({
         revision={access.entries.length}
         canRequest={access.canManage}
         onChanged={() => {
-          getWorkspaceAccess(workspaceId).then(setAccess).catch(() => undefined)
+          void reload()
           onChanged?.()
         }}
         askKey={askOwnership}
         onRequested={onOwnershipRequested}
       />
       {/* Guests are managed from the workspace by its owners; administrators also have the Guest Access list. */}
-      <WorkspaceGuestAccess workspaceId={workspaceId} canRequest={access.canManage} onChanged={onChanged} />
+      <WorkspaceGuestAccess
+        workspaceId={workspaceId}
+        canRequest={access.canManage}
+        onChanged={() => {
+          void reload()
+          onChanged?.()
+        }}
+      />
       {!access.live && (
         <Alert>
           <ShieldAlert aria-hidden />
@@ -241,6 +264,25 @@ export function WorkspaceAccessPanel({
           onError={setError}
         />
       )}
+
+      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1" data-testid="access-refresh-bar">
+        <span className="text-xs text-muted-foreground">
+          {readAt
+            ? `Read from Microsoft 365 at ${readAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`
+            : 'Someone just added can take a minute to appear in Microsoft 365.'}
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void reload()}
+          disabled={reloading}
+          aria-label="Refresh who has access"
+          data-testid="access-refresh"
+        >
+          <RefreshCw className={cn(reloading && 'animate-spin')} aria-hidden />
+          Refresh
+        </Button>
+      </div>
 
       <ClassicBusinessOwners access={access} />
 
@@ -313,6 +355,7 @@ export function WorkspaceAccessPanel({
                     <div className="border-t border-border bg-muted/30">
                       <GroupTree
                         key={treeRevision}
+                        fresh={treeRevision > 0}
                         workspaceId={access.workspaceId}
                         groupRef={p.id}
                         access={access}

@@ -131,7 +131,7 @@ export function MyWorkspacesPanel() {
       }
       downloadCsv(
         'my-workspaces.csv',
-        ['Workspace', 'URL', 'Type', 'Division', 'Sensitivity', 'PII/GDPR', 'Your role', 'Access via', 'Governance',
+        ['Workspace', 'URL', 'Type', 'Division', 'Sensitivity', 'PII/GDPR', 'Business Ownership', 'Your role', 'Access via', 'Governance',
           'Status', 'Certification due', 'Last activity'],
         rows.map((i) => [
           i.name,
@@ -140,6 +140,7 @@ export function MyWorkspacesPanel() {
           i.division,
           i.sensitivity,
           i.workspace?.personalData,
+          i.businessOwner ?? '',
           i.role,
           i.accessVia,
           GOVERNANCE_LABELS[governanceOf(i)],
@@ -218,9 +219,22 @@ export function MyWorkspacesPanel() {
       header: 'Access via',
       sortValue: (i) => i.accessVia ?? i.role ?? '',
       className: 'hidden md:table-cell max-w-[16rem]',
+      // Business Ownership (RENORYS's record) apart from effective Microsoft 365 access: under Controlled
+      // Ownership a Business Owner is only a Microsoft 365 member (28 Dec).
       cell: (i) => (
-        <span className="block max-w-[16rem] truncate text-foreground/80" title={i.accessVia ?? undefined} data-testid="access-via">
-          {i.accessVia ?? i.role ?? '—'}
+        <span className="flex max-w-[16rem] flex-col">
+          {i.businessOwner && (
+            <span className="truncate text-xs font-medium text-foreground" data-testid="business-owner">
+              {i.businessOwner}
+            </span>
+          )}
+          <span
+            className="block truncate text-foreground/80"
+            title={i.accessVia ? `Microsoft 365: ${i.accessVia}` : undefined}
+            data-testid="access-via"
+          >
+            {i.businessOwner && (i.accessVia ?? i.role) ? `Microsoft 365: ${i.accessVia ?? i.role}` : (i.accessVia ?? i.role ?? '—')}
+          </span>
         </span>
       ),
     },

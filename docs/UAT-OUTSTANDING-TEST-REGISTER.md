@@ -277,6 +277,11 @@ Local results: API suite 2013 passed, 38 skipped; `e2e/tests/renewal-navigation.
 | RNG9 | Same from Certifications and Policy Violations; guest renewal from Guest Users | Back returns to each originating page | Not run |
 | RNG10 | Home (administrator dashboard) Needs attention | No "View all"; each line opens its own filtered list with the same figure | Not run |
 | RNG11 | During a renewal, Change owner on a valid Business Owner and nominate someone | "Ownership change asked"; the old owner stays until the nominee accepts; after acceptance the workspace is in the new owner's My Tasks and not the old owner's | Not run |
+| COA1 | As Cloud Aventa, open My Workspaces | IT-ProjectMercury-EXT shows "Primary Business Owner", "Microsoft 365: Member — …" and **Manage** (like Phoenix and Orion) | Not run |
+| COA2 | On a Controlled Ownership workspace you own, add a guest, then reopen My Workspaces straight away | The row keeps **Manage**; no "Owner — Multiple sources" | Not run |
+| COA3 | Manage Workspaces → Mercury → Members | Business Owners read "In Microsoft 365: a member (Edit)"; the Owners group lists only the Technical Owner; Cloud Aventa, Aisha and the guest are in the Members group | Not run |
+| COA4 | Members → Refresh after adding a guest | "Read from Microsoft 365 at hh:mm"; the guest appears in the Members group (it can take a minute in Microsoft 365) | Not run |
+| COA5 | Export My Workspaces | A Business Ownership column | Not run |
 
 ## Home dashboard consistency and unique permissions (27 Dec, evening)
 

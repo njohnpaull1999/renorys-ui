@@ -7,12 +7,24 @@
  *   permission: what each holds in Microsoft 365 is shown beside them.
  * - Everything else is the actual Microsoft 365 permission state, read now. While technical ownership
  *   enforcement is off, Microsoft 365 group owners still hold Full Control and are shown as such.
+ * - Native ownership is read from where a grant comes from (`source`), never from `role`: under
+ *   Controlled Ownership the API counts a Business Owner who is a Microsoft 365 member as an Owner for
+ *   the minimum-owner rules, but in Microsoft 365 they are a member (Edit) and are shown as one
+ *   (UAT, 28 Dec: IT-ProjectMercury-EXT showed its Business Owners as group owners).
  */
 
 import type { AccessEntry, WorkspaceAccess } from '@/lib/api/types'
 
 /** Native ownership held by a technical ownership identity: the deployment's, not an owner's to change. */
 export const isTechnical = (e: AccessEntry) => e.source.startsWith('Technical owner')
+
+/** Where Microsoft 365 holds the person: its group's owners or its members (`AccessSource`). */
+const M365_OWNERS = 'Microsoft 365 group owners'
+const M365_MEMBERS = 'Microsoft 365 group members'
+/** A native Microsoft 365 group owner (Full Control); a technical owner keeps the role it was read with. */
+const nativeOwner = (e: AccessEntry) => e.source === M365_OWNERS || (isTechnical(e) && e.role === 'Owner')
+/** A Microsoft 365 group member, whatever role the governance rules count them as. */
+const nativeMember = (e: AccessEntry) => e.source === M365_MEMBERS || (isTechnical(e) && e.role === 'Member')
 
 export interface AccessSection {
   key: string
@@ -59,10 +71,9 @@ const same = (a: string | null | undefined, b: string | null | undefined) =>
 export function businessOwnerRows(access: WorkspaceAccess): BusinessOwnerRow[] {
   return (access.businessOwners ?? []).map(({ upn, position }) => {
     const theirs = access.entries.filter((e) => e.principal.kind === 'user' && same(e.principal.email, upn))
-    const has = (role: string) => theirs.some((e) => e.role === role && !isTechnical(e))
-    const holds = has('Owner')
+    const holds = theirs.some((e) => e.source === M365_OWNERS)
       ? 'In Microsoft 365: a group owner (Full Control)'
-      : has('Member')
+      : theirs.some((e) => e.source === M365_MEMBERS)
           ? 'In Microsoft 365: a member (Edit)'
           : theirs.length
             ? `In Microsoft 365: ${theirs.map((e) => e.role).join(', ')} on the library`
@@ -73,9 +84,7 @@ export function businessOwnerRows(access: WorkspaceAccess): BusinessOwnerRow[] {
 
 /** People a site group's Microsoft 365 claim stands for: the group's owners, or its members. */
 export function claimPeople(access: WorkspaceAccess, claim: 'owners' | 'members'): AccessEntry[] {
-  return access.entries.filter((e) =>
-    claim === 'owners'
-      ? e.role === 'Owner' && e.principal.kind === 'user'
-      : e.role === 'Member' && e.principal.kind === 'user',
+  return access.entries.filter(
+    (e) => e.principal.kind === 'user' && (claim === 'owners' ? nativeOwner(e) : nativeMember(e)),
   )
 }

@@ -279,6 +279,28 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-28 · Controlled Ownership: management from registered Business Ownership; Members Refresh
+
+**What:** IT-ProjectMercury-EXT showed View and "Owner — Multiple sources (2)" to its Primary Business Owner after a guest was added, and its Members panel labelled the Business Owners as Microsoft 365 group owners.
+- **Root cause 1 (View):** after any change to a workspace, the targeted inventory update (`inventory_service._expected`) expected every Business Owner as a native Full Control owner. Under Controlled Ownership they are deliberately Microsoft 365 members, so the check could never be met. The site stayed `unresolved`, with provisional "Recorded by RENORYS" owner rows, until the last retry (about 14 minutes). Each My Workspaces Refresh started the retries again. `authority()` blocked management on an unresolved site **before** looking at registered ownership.
+- **Root cause 2 ("Owner — Multiple sources (2)"):** the provisional owner rows from root cause 1. Phoenix and Orion had no recent change, were verified, and show Member.
+- **Root cause 3 (panel):** `ownership.present()` counts a Business Owner who is a Microsoft 365 member as Owner, for the minimum-owner rules. `claimPeople` and `businessOwnerRows` read that role as native ownership. Microsoft 365 was never changed. The audit shows Mercury's owners were added as members (Edit, no Full Control) at creation.
+- **Not a regression from the personal-tasks or ownership work:** it is a defect in the targeted update that predates Controlled Ownership, exposed by the first change (the guest add) on a pilot workspace. Read-only UAT query: Mercury was the only RENORYS workspace not verified.
+
+**Fix:**
+- `_expected` no longer expects Business Owners as native owners when `owner_is_native` is false.
+- `authority()` decides a RENORYS workspace on **valid** registered Business Ownership (`governance_service.personal_owner` with the stored owner check), independent of the native read. Sites RENORYS doesn't manage keep the verified-Owner rule and the unverified block.
+- Row and detail payloads carry `businessOwner`. My Workspaces shows it on its own line above "Microsoft 365: …", and in the details and the export.
+- The panel reads native ownership from `source`. The Business Owners line reads "a member (Edit)", and the Owners group lists only native owners.
+- Both access panels (Modern and Classic) get **Refresh**, which keeps what is shown, reads Microsoft 365 again and re-reads expanded groups past the 30-second display cache. They also reload by themselves after a guest is added.
+
+**Rejected:**
+- Making Business Owners native owners, or relaxing Controlled Ownership.
+- Giving administrators Manage on My Workspaces rows: they keep oversight in Administration.
+- Dropping the unverified block for sites RENORYS doesn't manage.
+
+**Follow-ups:** Workspace members aren't persisted in the database, so expected members are never checked. Four pre-existing e2e failures, reproduced on the previous commit: manage-workspace "four views" and "tabs, actions menu"; renspace-refinement "My Tasks holds … Review due" in both themes. Plus the known SiteFromAdminPanel and enrolment data cases.
+
 ### 2026-12-28 · Renewal: personal tasks, groups with access, button states, navigation, owner change
 
 **What.**
@@ -11251,6 +11273,31 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-28 · Mercury View / Multiple sources investigation and fix; Members Refresh (CloudAventa UAT)
+
+**Prompt:** a guest added in Members wasn't visible (asked for a Refresh). Why is IT-ProjectMercury-EXT View while CA is the owner? Investigate View versus Manage and "Owner — Multiple sources (2)" against Phoenix and Orion. Management must rest on registered Business Ownership. Do not elevate native permissions or weaken Controlled Ownership. Root cause first; all templates and four themes.
+- **UAT reads (read-only `uatq2.sh`, UPNs masked):**
+  - `workspace_owners`: CA is Owner, Aisha is Secondary.
+  - `inventory_sites`: Mercury `unresolved`, "Microsoft 365 doesn't show every owner and member RENORYS recorded yet", the only unverified RENORYS workspace.
+  - `site_grants`: native owners are only the Technical Owner; CA and Aisha appear as provisional `renorys-owner` rows only.
+  - `audit_events`: at creation (27 Dec) the Business Owners were added as members (Edit, no Full Control); the guest was added 28 Dec at 15:10.
+  - One query failed (no `data` column), nothing read.
+- **No Graph call, no use of the app's credentials, nothing changed in Microsoft 365 or the database.**
+- **Code:**
+  - `inventory_service.py` (`authority`, `_expected`, `business_owner_label`, page validity);
+  - route `my_workspaces.py` (detail `businessOwner`);
+  - `access-sections.ts`, `group-tree.tsx` (`fresh`), both `workspace-access-panel.tsx` (Refresh, reload), `workspace-guest-access.tsx` (onDone tells the panel);
+  - `my-workspaces-panel.tsx`, `inventory.tsx`, `lib/api/my-workspaces.ts`.
+- **Tests:**
+  - new `tests/test_controlled_ownership_management.py` (6; 5 of them fail on the old code);
+  - one assertion in `test_inventory_tracking.py` updated to the new rule;
+  - new e2e `controlled-ownership-access.spec.ts` (5, four themes);
+  - screenshots in `docs/design/screenshots/controlled-ownership-access-2026-12-28/`.
+- **Results (local):**
+  - API suite 2019 passed, 38 skipped; `tsc` clean; web rebuilt (build58).
+  - Regression across 9 specs: 65 passed, 9 failed. All 9 are pre-existing: 4 reproduced identically with this change stashed (build57, API on the previous commit), the rest are the known SiteFromAdminPanel and enrolment data dependencies.
+- **Register:** COA1–COA5 added.
 
 ### 2026-12-28 · Renewal personal tasks, groups, button states, navigation and owner change (CloudAventa UAT)
 
