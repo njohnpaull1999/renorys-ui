@@ -279,6 +279,30 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-28 · Settings information architecture proposed (no code change)
+
+**What.** I proposed reorganising Administration › Settings into one page with a secondary navigation:
+- 15 sections in 5 groups, with one section shown at a time;
+- Save and Discard per section;
+- a warning before leaving with unsaved changes;
+- a Controlled Ownership section, read-only in Phase A.
+
+Written up in `docs/design/settings-information-architecture.md`, with an interactive canvas showing the four
+themes and a map of where each setting goes.
+
+**Why.** Requested by the product owner, as part of introducing Controlled Ownership configuration. They asked to
+see the information architecture before implementation.
+
+**Findings:**
+- 12 configuration `GET` routes return values to any signed-in user (writes are Service Administrator-only).
+  Tightening them is proposed (S2).
+- The certification interval has two editors that mirror each other. Keeping one is proposed (S3).
+
+**Rejected:**
+- separate pages per section in the main sidebar (the product owner excluded this);
+- merging the guest renewal domains with guest access domains (they are different settings);
+- making Controlled Ownership editable now (it needs rollout decision D1).
+
 ### 2026-12-28 · Controlled Ownership: signed-in results recorded; rollout plan and Service Administration configuration proposed
 
 **What.** Documentation only, no code change:
@@ -11029,6 +11053,31 @@ Preserve existing sharing policies and approval requirements. UAT only.
 - Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
 - Signed-in UAT validation not done.
 - No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-28 · Settings reorganisation: proposed information architecture and layout (UAT; no code change)
+
+**Prompt:** reorganise Administration › Settings with a secondary navigation and dedicated sections, including
+Controlled Ownership. Requirements:
+- Save and Discard per section, and a warning on unsaved changes;
+- keep Ownership Reconciliation separate;
+- Service Administrators only, including direct URLs and API calls;
+- the same in all four themes;
+- present the information architecture and layout before implementation;
+- no main-sidebar expansion, no duplicates.
+
+**Actions:**
+- Read the code: `settings-page.tsx`, `lock-settings-section.tsx`, `access-policies-section.tsx`,
+  `certification-demo-section.tsx`, `lifecycle-policy-section.tsx`, both `nav-config.ts`,
+  `hooks/use-entitlements.ts` (`canSeePage`), `api/operation_permissions.py`, `routes/governance.py`,
+  `routes/guests.py` (`/lifecycle-policy`), `app_settings_service.py` and `lifecycle_policy_service.py`.
+- Checked each settings `GET` route's guard. 12 return configuration without `may_configure`; listed in the design
+  §5.
+- Created a private design canvas, "RENORYS Settings: proposed information architecture" (claude.ai artifact
+  `9cx9GMXg3A5keoQm5jJkuF`):
+  - an interactive mock in Signature Dark, Signature Light, Modern and Classic;
+  - the information-architecture map.
+- Wrote `docs/design/settings-information-architecture.md`. Committed and pushed.
+- No application code, configuration, permission, tenant, database, deployment or Production change.
 
 ### 2026-12-28 · Controlled Ownership signed-in results, remaining scenarios, rollout plan (CloudAventa UAT)
 
