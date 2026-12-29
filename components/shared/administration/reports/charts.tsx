@@ -198,7 +198,7 @@ export function Trend({
   const W = 560
   const H = 170
   const L = 40
-  const R = 70
+  const R = 96
   const T = 10
   const B = 24
   const values = series.flatMap((s) => s.points.map((p) => p.value))
@@ -261,7 +261,10 @@ export function Trend({
               {pts.length > 1 ? (
                 <polyline points={pts.join(' ')} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" />
               ) : (
-                pts.map((p) => <circle key={p} cx={p!.split(',')[0]} cy={p!.split(',')[1]} r="4" fill={s.color} />)
+                // One day only: later series are drawn on top, so earlier ones are larger and equal values stay visible.
+                pts.map((p) => (
+                  <circle key={p} cx={p!.split(',')[0]} cy={p!.split(',')[1]} r={4 + (series.length - 1 - k) * 3} fill={s.color} />
+                ))
               )}
               {end && (
                 <text x={W - R + 6} y={end.y} className="fill-foreground text-[9px]">
@@ -293,6 +296,11 @@ export function Trend({
             </div>
           ))}
         </div>
+      )}
+      {days.length === 1 && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          {`History starts on ${new Date(`${days[0]}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}. Each day the report is refreshed adds a point.`}
+        </p>
       )}
       {series.length > 1 && (
         <ul className="mt-1 flex flex-wrap gap-4 text-xs text-muted-foreground">

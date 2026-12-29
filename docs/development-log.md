@@ -303,6 +303,16 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   - A division code used by workspaces but missing from Taxonomy entirely resolves only through the `divisions` table name. UAT has none; the local e2e database lacks RBN.
   - Agents and Power Platform accept any known division in the API; their pickers offer active ones.
 
+### 2026-12-29 · Trend charts explain a single day of history
+
+**What.** With one day of counts, `Trend` says when the history starts and that each refreshed day adds a point; equal values are drawn as rings so no series is hidden; more room for the line-end labels.
+
+**Why.** One dot looked like a broken chart, one series hid the other, and "66.7%" was cut off.
+
+**Alternatives rejected.** Estimating earlier months: the past figures were never recorded.
+
+**Follow-ups.** renorys-api `dev/nightly-report-refresh` adds the missing overnight refresh.
+
 ### 2026-12-28 · Controlled Ownership: management from registered Business Ownership; Members Refresh
 
 **What:** IT-ProjectMercury-EXT showed View and "Owner — Multiple sources (2)" to its Primary Business Owner after a guest was added, and its Members panel labelled the Business Owners as Microsoft 365 group owners.
@@ -10993,6 +11003,13 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
 - Smoke: `/health` 200; API without sign-in 401; web 200.
 - Read-only data check (container exec): 6 workspace requests, 1 guest request, `req-4a881089dc92` Completed.
 - Production not touched. Authenticated UAT testing by the product owner is still to do.
+
+### 2026-12-29 · Trend charts showed one point in UAT
+
+Prompt: why the governance trend charts showed a single dot; then fix it.
+
+Actions:
+- `dev/report-trend-history`: `components/shared/administration/reports/charts.tsx`. Type-check clean; design check unchanged; rendered with one day and with three days. Nothing deployed.
 
 ### 2026-12-21 · Teams classification question (answered, no change); approval wording by recipient (UAT only)
 
