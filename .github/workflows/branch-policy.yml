@@ -1,0 +1,28 @@
+# Work happens on dev/ branches; staging-release is UAT; main is production.
+# On its own a red check only warns. renorys-infra/scripts/protect-branches.sh makes it required
+# (needs GitHub Pro while the repositories are private).
+
+name: Branch policy
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  branch-policy:
+    name: Branch policy
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          case "$BASE<-$HEAD" in
+            "staging-release<-dev/"*|"staging-release<-main") ;;
+            "main<-staging-release") ;;
+            "dev/"*) ;;
+            *) echo "::error::$HEAD may not be merged into $BASE. Use dev/* into staging-release, then staging-release into main."; exit 1 ;;
+          esac
+          echo "$HEAD into $BASE: allowed"

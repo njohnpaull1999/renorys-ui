@@ -26,8 +26,12 @@ branch at another API is a Vercel variable change and a redeploy, no code change
 Because `staging-release` always serves from the same domain, Microsoft Entra needs one
 redirect URI for UAT, not one per preview.
 
-Release flow: work on a branch, merge to `staging-release` (UAT), test there, then merge
-`staging-release` to `main` (production).
+Release flow: work on a `dev/<name>` branch, merge to `staging-release` when it is ready to test
+(this deploys UAT), test there, then merge `staging-release` to `main`. The *Branch policy* check
+allows only `dev/*` into `staging-release`, and only `staging-release` into `main`.
+
+A push to `main` builds production but does not put it live: automatic assignment of production
+domains is off in Vercel. Promote the build in Vercel to release it.
 
 ## Local development
 

@@ -279,6 +279,16 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-29 · Strict branch policy: dev/ → staging-release → main
+
+**What.** Development happens on `dev/<name>`. Only `dev/*` merges into `staging-release` (when ready to test in UAT) and only `staging-release` merges into `main`. New *Branch policy* pull request check; rule added to `CLAUDE.md` and `README.md`.
+
+**Why.** To prevent accidental deployments. GitHub branch protection is unavailable on the current plan for private repositories, so the check warns but cannot block a merge.
+
+**Alternatives rejected.** Making the repositories public to get free branch protection.
+
+**Follow-ups.** With GitHub Pro, run `scripts/protect-branches.sh` in renorys-infra to enforce it.
+
 ### 2026-12-28 · Taxonomy is the single source of divisions; Division short codes; explicit term actions
 
 **What:** the Create Workspace wizard offered RBN while Taxonomy showed it deprecated as Redburn.
@@ -10963,6 +10973,16 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-29 · Branch policy applied
+
+Prompt: apply a strict developer policy (dev/ branches, `staging-release` only for UAT testing) and branch protection against accidental deployments.
+
+Actions:
+- GitHub branch protection and rulesets checked for all three repositories: refused with HTTP 403 (GitHub Pro needed for private repositories).
+- `dev/branch-policy` opened in renorys-api, renorys-ui and renorys-infra: *Branch policy* check, documentation, and in renorys-infra a Deploy guard (only merged code reaches an environment), a pre-push hook and `scripts/protect-branches.sh` (not run).
+- Vercel project renorys-ui: automatic assignment of production domains set to off, so a push to `main` no longer goes live until promoted. The live production deployment is unchanged.
+- Pre-push hook installed in the three local clones.
+
 ### 2026-12-21 · Eligibility, exclusion list, four pickers, renewal wording, gap 6 (UAT only)
 
 **Prompt:** product owner approved:
