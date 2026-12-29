@@ -1,21 +1,26 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ExternalLink, ListFilter, Loader2, Star } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import type { Sensitivity, WorkspaceStatus } from '@/lib/view-models'
-import type { PersonalData } from '@/lib/api/types'
+import type { Division, PersonalData } from '@/lib/api/types'
+import { getDivisions } from '@/lib/api/client'
 import {
   GOVERNANCE_LABELS,
   INVENTORY_VIEWS,
+  ROLE_LABELS,
   listMyInventory,
+  resolveInventoryView,
   type GovernanceStatus,
   type InventoryFilters,
   type InventoryItem,
   type InventoryView,
+  type RoleFilter,
 } from '@/lib/api/my-workspaces'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
+import { requestedMyWorkspacesView } from '@/lib/renspace'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -29,24 +34,34 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ToneBadge, type Tone } from '@/components/shared/status'
+import { ToneBadge } from '@/components/shared/status'
 import { SensitivityBadge, WorkspaceStatusIndicator } from '@/components/shared/status-badge'
 import { PersonalDataBadge } from '@/components/shared/personal-data-field'
 import { DataTable, type DataTableColumn } from '@/components/shared/data-table'
 import { CountTabs, ListSearch, downloadCsv } from '@/components/shared/list-page'
-import { ProductChip, WorkspacesRefresh, useInventoryCounts, useInventoryList } from './inventory'
+import {
+  GovernanceBadge,
+  ProductChip,
+  WorkspacesRefresh,
+  governanceOf,
+  useInventoryCounts,
+  useInventoryList,
+  useWorkspaceSort,
+  WorkspaceSortMenu,
+} from './inventory'
 
 /**
- * My Workspaces (both themes): one row of tabs over the central inventory,
- * All Workspaces first. Every tab, its counter and the table come from the
- * same `/me/workspaces` query, so a counter is always the number of rows its
- * tab holds. Only registered workspaces are listed: RENORYS's own, and existing
- * sites and Teams an administrator registered (Workspace Registration). They
- * are told apart by the Governance column and filter; nothing is enrolled here.
+ * My Workspaces (both themes): four tabs over the central inventory (All
+ * Workspaces, Owned by Me, Shared with Me, Favourites) and filters for
+ * everything else: type, governance, your role, division, sensitivity. Every
+ * tab, its counter and the table come from the same `/me/workspaces` query, so
+ * a counter is always the number of rows its tab holds. Only registered
+ * workspaces are listed: RENORYS's own, and existing sites and Teams an
+ * administrator registered (Workspace Registration). They are told apart by the
+ * Governance column and filter; nothing is enrolled here.
  */
 
 const SENSITIVITIES: Sensitivity[] = ['Internal', 'Confidential', 'Strictly Confidential', 'External Limited']
-const GOVERNANCE_TONE: Record<GovernanceStatus, Tone> = { managed: 'success', 'not-managed': 'neutral', pending: 'info' }
 
 type Filters = Omit<InventoryFilters, 'q'>
 
@@ -58,24 +73,43 @@ function formatDate(iso: string | null | undefined) {
     : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-const governanceOf = (i: InventoryItem): GovernanceStatus =>
-  i.governanceStatus ?? (i.governance === 'managed' ? 'managed' : i.governance === 'onboarding' ? 'pending' : 'not-managed')
-
-export function GovernanceBadge({ item }: { item: InventoryItem }) {
-  const g = governanceOf(item)
-  return <ToneBadge tone={GOVERNANCE_TONE[g]}>{GOVERNANCE_LABELS[g]}</ToneBadge>
+/**
+ * What a row's button says, by who the person is on it: an owner manages a managed workspace
+ * and reviews a registered-only one (where they can request enrolment); a pending enrolment
+ * shows its request; anyone else views. Nobody is offered an action they can't take.
+ */
+function rowAction(i: InventoryItem): string {
+  const g = governanceOf(i)
+  if (g === 'pending') return 'View request'
+  if (!i.canManage) return 'View'
+  return g === 'managed' ? 'Manage' : 'Review'
 }
 
 export function MyWorkspacesPanel() {
-  const [view, setView] = useState<InventoryView>('all')
+  // All Workspaces, unless a page asked for a tab (RenSpace's "Sites I own" card): one of the
+  // four, or an earlier tab's address, which opens the tab it became with its filter.
+  const [asked] = useState(() => resolveInventoryView(requestedMyWorkspacesView()))
+  const [view, setView] = useState<InventoryView>(asked?.view ?? 'all')
   const [query, setQuery] = useState('')
-  const [filters, setFilters] = useState<Filters>({})
+  const [filters, setFilters] = useState<Filters>(asked?.filters ?? {})
   const [exporting, setExporting] = useState(false)
-  const { counts, discoveredAt } = useInventoryCounts()
-  const list = useInventoryList(view, { ...filters, q: query })
+  const [divisions, setDivisions] = useState<Division[]>([])
+  const { counts, discoveredAt, times } = useInventoryCounts()
+  const [sort, setSort] = useWorkspaceSort()
+  const list = useInventoryList(view, { ...filters, q: query, sort })
   const openWorkspace = useOpenWorkspace()
 
-  const active = [filters.governance, filters.attention, filters.product, filters.sensitivity].filter(Boolean).length
+  useEffect(() => {
+    const controller = new AbortController()
+    // Filters cover existing workspaces, deprecated divisions included.
+    getDivisions(controller.signal, 'all')
+      .then(setDivisions)
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
+
+  const active = [filters.governance, filters.attention, filters.product, filters.sensitivity, filters.role, filters.division]
+    .filter(Boolean).length
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
 
   function open(i: InventoryItem) {
@@ -91,15 +125,15 @@ export function MyWorkspacesPanel() {
       let cursor: string | null = null
       // Every row of the tab with its filters, not just the pages on screen.
       for (let n = 0; n < 100; n++) {
-        const page = await listMyInventory(view, { ...filters, q: query }, cursor, undefined, 100)
+        const page = await listMyInventory(view, { ...filters, q: query, sort }, cursor, undefined, 100)
         rows.push(...page.items)
         cursor = page.nextCursor
         if (!cursor) break
       }
       downloadCsv(
         'my-workspaces.csv',
-        ['Workspace', 'URL', 'Type', 'Division', 'Sensitivity', 'PII/GDPR', 'Your role', 'Governance', 'Status',
-          'Certification due', 'Last activity'],
+        ['Workspace', 'URL', 'Type', 'Division', 'Sensitivity', 'PII/GDPR', 'Business Ownership', 'Your role', 'Access via', 'Governance',
+          'Status', 'Certification due', 'Last activity'],
         rows.map((i) => [
           i.name,
           i.url,
@@ -107,7 +141,9 @@ export function MyWorkspacesPanel() {
           i.division,
           i.sensitivity,
           i.workspace?.personalData,
+          i.businessOwner ?? '',
           i.role,
+          i.accessVia,
           GOVERNANCE_LABELS[governanceOf(i)],
           i.workspace?.status,
           i.workspace?.certificationDue,
@@ -180,11 +216,28 @@ export function MyWorkspacesPanel() {
         ),
     },
     {
-      id: 'role',
-      header: 'Your role',
-      sortValue: (i) => i.role ?? '',
-      className: 'hidden md:table-cell',
-      cell: (i) => <span className="text-foreground/80">{i.role ?? '—'}</span>,
+      id: 'access',
+      header: 'Access via',
+      sortValue: (i) => i.accessVia ?? i.role ?? '',
+      className: 'hidden md:table-cell max-w-[16rem]',
+      // Business Ownership (RENORYS's record) apart from effective Microsoft 365 access: under Controlled
+      // Ownership a Business Owner is only a Microsoft 365 member (28 Dec).
+      cell: (i) => (
+        <span className="flex max-w-[16rem] flex-col">
+          {i.businessOwner && (
+            <span className="truncate text-xs font-medium text-foreground" data-testid="business-owner">
+              {i.businessOwner}
+            </span>
+          )}
+          <span
+            className="block truncate text-foreground/80"
+            title={i.accessVia ? `Microsoft 365: ${i.accessVia}` : undefined}
+            data-testid="access-via"
+          >
+            {i.businessOwner && (i.accessVia ?? i.role) ? `Microsoft 365: ${i.accessVia ?? i.role}` : (i.accessVia ?? i.role ?? '—')}
+          </span>
+        </span>
+      ),
     },
     {
       id: 'governance',
@@ -233,15 +286,21 @@ export function MyWorkspacesPanel() {
       pinned: 'end',
       cell: (i) => (
         <div className="flex items-center justify-end gap-1">
-          <Button variant="ghost" size="sm" className="h-7 px-2 text-primary" onClick={() => open(i)}>
-            {i.canManage ? (governanceOf(i) === 'managed' ? 'Manage' : 'Review') : 'View'}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-primary"
+            onClick={() => open(i)}
+            data-testid="workspace-action"
+          >
+            {rowAction(i)}
           </Button>
           <a
             href={i.url}
             target="_blank"
             rel="noreferrer"
-            aria-label={`Open ${i.name} in Microsoft 365`}
-            title="Open in Microsoft 365"
+            aria-label={`Open ${i.name} in SharePoint`}
+            title="Open SharePoint"
             className="inline-flex items-center px-1 text-muted-foreground hover:text-primary"
           >
             <ExternalLink className="size-4" aria-hidden />
@@ -263,7 +322,7 @@ export function MyWorkspacesPanel() {
           onChange={setView}
           tabs={INVENTORY_VIEWS.map((v) => ({ id: v.id, label: v.label, count: counts[v.id] ?? 0 }))}
         />
-        <WorkspacesRefresh discoveredAt={discoveredAt} />
+        <WorkspacesRefresh discoveredAt={discoveredAt} times={times} />
       </div>
 
       <div className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-xs">
@@ -276,6 +335,7 @@ export function MyWorkspacesPanel() {
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <ListSearch value={query} onChange={setQuery} label="Search my workspaces" placeholder="Search workspaces…" />
+            <WorkspaceSortMenu value={sort} onChange={setSort} className="h-9 text-sm" />
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -289,7 +349,7 @@ export function MyWorkspacesPanel() {
                 <ListFilter data-icon="inline-start" className="text-primary" />
                 Filter{active > 0 ? ` (${active})` : ''}
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuContent align="end" className="max-h-[70vh] w-60 overflow-y-auto">
                 <DropdownMenuGroup>
                   <DropdownMenuCheckboxItem
                     checked={Boolean(filters.attention)}
@@ -306,7 +366,7 @@ export function MyWorkspacesPanel() {
                     value={filters.governance ?? 'any'}
                     onValueChange={(v) => set({ governance: v === 'any' ? undefined : (v as GovernanceStatus) })}
                   >
-                    <DropdownMenuRadioItem value="any">Any</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="any">All</DropdownMenuRadioItem>
                     {(Object.keys(GOVERNANCE_LABELS) as GovernanceStatus[]).map((g) => (
                       <DropdownMenuRadioItem key={g} value={g} data-testid={`filter-governance-${g}`}>
                         {GOVERNANCE_LABELS[g]}
@@ -316,16 +376,54 @@ export function MyWorkspacesPanel() {
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
-                  <DropdownMenuLabel>Type</DropdownMenuLabel>
+                  <DropdownMenuLabel>Workspace type</DropdownMenuLabel>
                   <DropdownMenuRadioGroup
                     value={filters.product ?? 'any'}
                     onValueChange={(v) => set({ product: v === 'any' ? undefined : (v as 'sharepoint' | 'teams') })}
                   >
-                    <DropdownMenuRadioItem value="any">Any</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="sharepoint">SharePoint sites</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="teams">Teams</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="any">All</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="sharepoint" data-testid="filter-type-sharepoint">
+                      SharePoint
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="teams" data-testid="filter-type-teams">
+                      Teams
+                    </DropdownMenuRadioItem>
                   </DropdownMenuRadioGroup>
                 </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Your role</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={filters.role ?? 'any'}
+                    onValueChange={(v) => set({ role: v === 'any' ? undefined : (v as RoleFilter) })}
+                  >
+                    <DropdownMenuRadioItem value="any">Any</DropdownMenuRadioItem>
+                    {(Object.keys(ROLE_LABELS) as RoleFilter[]).map((r) => (
+                      <DropdownMenuRadioItem key={r} value={r} data-testid={`filter-role-${r}`}>
+                        {ROLE_LABELS[r]}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuGroup>
+                {divisions.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>Division</DropdownMenuLabel>
+                      <DropdownMenuRadioGroup
+                        value={filters.division ?? 'any'}
+                        onValueChange={(v) => set({ division: v === 'any' ? undefined : v })}
+                      >
+                        <DropdownMenuRadioItem value="any">Any</DropdownMenuRadioItem>
+                        {divisions.map((d) => (
+                          <DropdownMenuRadioItem key={d.code} value={d.name}>
+                            {d.label || d.name}{d.active === false ? ' · deprecated' : ''}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuGroup>
+                  </>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>Sensitivity</DropdownMenuLabel>
@@ -362,6 +460,8 @@ export function MyWorkspacesPanel() {
         </div>
         {list.error && <p className="px-4 py-2 text-sm text-destructive">{list.error}</p>}
         <DataTable
+          // A new order from the Sort menu clears any column-header sort, so the menu is what shows.
+          key={sort}
           ariaLabel="My workspaces"
           columns={columns}
           rows={list.items}
@@ -373,8 +473,8 @@ export function MyWorkspacesPanel() {
           empty={
             filtered
               ? 'No workspaces match.'
-              : view === 'other-sites'
-                ? 'No registered sites to manage. An administrator adds existing sites and Teams in Workspace Registration.'
+              : view === 'owned'
+                ? 'You don’t own any registered workspace. An administrator adds existing sites and Teams in Workspace Registration.'
                 : 'No workspaces to show.'
           }
         />

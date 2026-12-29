@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
  * Workspace Registration through the real UI: Workspace Governance covers
  * registered workspaces only. An administrator registers an existing site
  * (Legal Contracts Archive, which exists in the demo tenant but no one
- * registered); its owner then sees it in Manage My Other Sites, and removing
+ * registered); its owner then sees it in Owned by Me as Registered only, and removing
  * the registration takes it out again. Leaves the data as it found it.
  */
 
@@ -40,7 +40,7 @@ test.describe('workspace registration', () => {
       await as(page, GOV)
       await page.goto('/?view=workspace-registration')
       await expect(page.getByRole('heading', { level: 1, name: 'Workspace Registration' })).toBeVisible()
-      await expect(page.getByTestId('registration-stats')).toContainText('In Workspace Governance')
+      await expect(page.getByTestId('registration-stats')).toContainText('In Workspaces')
 
       // Validation: a site that doesn't exist is reported, nothing is added.
       await page.getByTestId('registration-ref').fill('https://cloudaventa.sharepoint.com/sites/NoSuchSite')
@@ -53,7 +53,7 @@ test.describe('workspace registration', () => {
       await expect(result).toContainText('Registered')
       await expect(result).toContainText('2 owners and 1 member read from Microsoft 365')
       const row = page.getByTestId('registered-site-row').filter({ hasText: 'Legal Contracts Archive' })
-      await expect(row).toContainText('Not managed by RENORYS')
+      await expect(row).toContainText('Registered only')
       expect(await otherSites(page, ELEANOR)).toContain('Legal Contracts Archive')
 
       // Twice is a duplicate.
@@ -71,6 +71,7 @@ test.describe('workspace registration', () => {
   test('someone who isn’t an administrator is told so', async ({ page }) => {
     await as(page, AMARA)
     await page.goto('/?view=workspace-registration')
-    await expect(page.getByTestId('registration-denied')).toBeVisible()
+    // The Administration gate now refuses before the page's own check (RBAC, enforcement on or off).
+    await expect(page.getByTestId('entitlement-notice')).toContainText('For administrators only')
   })
 })

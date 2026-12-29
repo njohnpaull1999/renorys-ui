@@ -165,6 +165,13 @@ export const syncAgentRegistry = () =>
 
 export const getAgentPricing = (signal?: AbortSignal) => request<Pricing>(v1('/ai-governance/pricing'), { signal })
 
+/** AI & Platform administration (read only): Service Administrators, through RENORYS Administration. */
+export const getAiPlatformAdmin = (signal?: AbortSignal) =>
+  request<{
+    sources: { lastSync: { at: string; by: string } | null; sources: SourceHealth[]; running?: boolean }
+    pricing: Pricing
+  }>(v1('/administration/ai-platform'), { signal })
+
 export const updateAgentPricing = (changes: Partial<Pricing>) =>
   request<Pricing>(v1('/ai-governance/pricing'), { method: 'PUT', body: changes })
 

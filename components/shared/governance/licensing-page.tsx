@@ -62,7 +62,7 @@ import {
 } from '@/components/shared/governance/kit-page'
 
 const MODULES: { id: ModuleId; label: string }[] = [
-  { id: 'workspace', label: 'Workspace Governance' },
+  { id: 'workspace', label: 'Workspaces' },
   { id: 'migration', label: 'Migration' },
   { id: 'archive', label: 'Archive & Restore' },
   { id: 'copilot', label: 'Copilot Governance' },

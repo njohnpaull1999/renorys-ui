@@ -21,7 +21,9 @@ export default defineConfig({
   // set would otherwise provision for real. Stated here so it cannot.
   testIgnore: process.env.PROD_WEB_URL
     ? ['**/create-workspace.spec.ts', '**/manage-workspace.spec.ts']
-    : ['**/production.spec.ts'],
+    : // The evidence spec only takes the delivery screenshots, and switches enforcement on while it
+      // does: it is loaded only when asked for (EVIDENCE=1).
+      ['**/production.spec.ts', ...(process.env.EVIDENCE === '1' ? [] : ['**/renspace-evidence.spec.ts'])],
   // Provisioning is a real multi-step run against the API, so allow for it.
   timeout: 90_000,
   expect: { timeout: 15_000 },
@@ -37,8 +39,9 @@ export default defineConfig({
   ],
   use: {
     baseURL: process.env.WEB_URL ?? 'http://localhost:3000',
-    // The specs drive Polaris Modern; Polaris Classic is the default theme
-    // (components/ui-theme.tsx), so choose Modern before each page loads.
+    // The specs drive Polaris Modern, which is also the default theme
+    // (components/ui-theme.tsx); it is set explicitly so a change of default
+    // can't change what the specs see.
     storageState: {
       cookies: [],
       origins: [

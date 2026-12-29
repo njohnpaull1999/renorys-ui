@@ -1,0 +1,9 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "feature/licensing-entitlements": false,
+      "feature/governance-reports": false,
+      "feature/information-barriers": false
+    }
+  }
+}

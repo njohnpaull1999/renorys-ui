@@ -279,6 +279,3509 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-28 · Taxonomy is the single source of divisions; Division short codes; explicit term actions
+
+**What:** the Create Workspace wizard offered RBN while Taxonomy showed it deprecated as Redburn.
+- **Root cause:** two hard-coded lists, `app/domain/divisions.py` (`DIVISIONS`) and `lib/divisions.ts`, fed `/divisions`, the creation policy check, the naming engine, Settings, registration and the `divisions` table seed. Taxonomy's Division set was seeded once from them, with the code in the description, and never read back. It wasn't cache, seed or legacy configuration in the data.
+- **Change:**
+  - A live registry fed by Taxonomy, published on read and on every change.
+  - Division terms get a mandatory, unique, upper-case short code. Former codes are kept and reserved, so changing a code renames nothing.
+  - Existing terms reconciled once, audited: codes from "Division code X" descriptions, or from the seed by term id (`division:rbn` → RBN).
+  - `/divisions` returns active divisions; `?include=all` adds deprecated ones.
+  - Creation's policy rule, registration and enrolment refuse a deprecated division. Settings lists keep every division, so saved configuration isn't dropped.
+  - The `divisions` table (foreign key of `workspaces.division_code`) is kept in step, written only when divisions change.
+  - Deprecate and Reactivate endpoints and menu items. Delete permanently only for a deprecated, unused term.
+  - "Name (CODE)" shown throughout.
+- **Rejected:**
+  - Deleting RBN or rewriting existing workspaces' division codes: they would lose history.
+  - A new schema or column: terms are JSON records and the table exists.
+  - Hiding RBN in the UI only: the API would still accept it.
+  - Making the Classification term set drive creation: it is the sensitivity labels, and changing it would affect label mapping.
+  - Allowing permanent deletion of a term in use.
+  - Caching divisions for every caller: display reads (`/divisions`, the live policy check) reuse a read from the last 10 seconds; submission, registration and enrolment always read, and a change made here publishes at once.
+- **Follow-ups:**
+  - A division code used by workspaces but missing from Taxonomy entirely resolves only through the `divisions` table name. UAT has none; the local e2e database lacks RBN.
+  - Agents and Power Platform accept any known division in the API; their pickers offer active ones.
+
+### 2026-12-28 · Controlled Ownership: management from registered Business Ownership; Members Refresh
+
+**What:** IT-ProjectMercury-EXT showed View and "Owner — Multiple sources (2)" to its Primary Business Owner after a guest was added, and its Members panel labelled the Business Owners as Microsoft 365 group owners.
+- **Root cause 1 (View):** after any change to a workspace, the targeted inventory update (`inventory_service._expected`) expected every Business Owner as a native Full Control owner. Under Controlled Ownership they are deliberately Microsoft 365 members, so the check could never be met. The site stayed `unresolved`, with provisional "Recorded by RENORYS" owner rows, until the last retry (about 14 minutes). Each My Workspaces Refresh started the retries again. `authority()` blocked management on an unresolved site **before** looking at registered ownership.
+- **Root cause 2 ("Owner — Multiple sources (2)"):** the provisional owner rows from root cause 1. Phoenix and Orion had no recent change, were verified, and show Member.
+- **Root cause 3 (panel):** `ownership.present()` counts a Business Owner who is a Microsoft 365 member as Owner, for the minimum-owner rules. `claimPeople` and `businessOwnerRows` read that role as native ownership. Microsoft 365 was never changed. The audit shows Mercury's owners were added as members (Edit, no Full Control) at creation.
+- **Not a regression from the personal-tasks or ownership work:** it is a defect in the targeted update that predates Controlled Ownership, exposed by the first change (the guest add) on a pilot workspace. Read-only UAT query: Mercury was the only RENORYS workspace not verified.
+
+**Fix:**
+- `_expected` no longer expects Business Owners as native owners when `owner_is_native` is false.
+- `authority()` decides a RENORYS workspace on **valid** registered Business Ownership (`governance_service.personal_owner` with the stored owner check), independent of the native read. Sites RENORYS doesn't manage keep the verified-Owner rule and the unverified block.
+- Row and detail payloads carry `businessOwner`. My Workspaces shows it on its own line above "Microsoft 365: …", and in the details and the export.
+- The panel reads native ownership from `source`. The Business Owners line reads "a member (Edit)", and the Owners group lists only native owners.
+- Both access panels (Modern and Classic) get **Refresh**, which keeps what is shown, reads Microsoft 365 again and re-reads expanded groups past the 30-second display cache. They also reload by themselves after a guest is added.
+
+**Rejected:**
+- Making Business Owners native owners, or relaxing Controlled Ownership.
+- Giving administrators Manage on My Workspaces rows: they keep oversight in Administration.
+- Dropping the unverified block for sites RENORYS doesn't manage.
+
+**Follow-ups:** Workspace members aren't persisted in the database, so expected members are never checked. Four pre-existing e2e failures, reproduced on the previous commit: manage-workspace "four views" and "tabs, actions menu"; renspace-refinement "My Tasks holds … Review due" in both themes. Plus the known SiteFromAdminPanel and enrolment data cases.
+
+### 2026-12-28 · Renewal: personal tasks, groups with access, button states, navigation, owner change
+
+**What.**
+- **Personal tasks.** A workspace renewal is a personal task only for a valid Primary or Secondary Business Owner
+  (`governance_service.personal_owner`). This applies to My Tasks → Access Reviews, the renewal task list and
+  Home's figures. Service Administrators keep oversight in Administration (Certifications, Workspace Renewal &
+  Ownership).
+- **Groups with access.** Each group shows its name, permission level and source, with Keep / Remove.
+  - Removal revokes only this workspace's assignment: `access_service.revoke` for a direct grant,
+    `group_service.remove` for a member of a SharePoint group.
+  - The Entra group, its membership and other workspaces are never touched.
+  - A group RENORYS can't remove carries the reason and the Service Desk route.
+  - Each removal is audited, and the renewal record lists `groupsRemoved`.
+- **Bug fixed.** `complete()` read `valid` on every row; group rows have none, so a renewal with groups failed.
+  It now uses `r.get("valid")`.
+- **Button states.**
+  - Keep / Remove and Still appropriate / Needs remediation: selected is a solid fill with a tick, unselected is
+    plain, disabled is faded with a reason.
+  - Every disabled renewal control explains why on hover. Disabled buttons get no pointer events, so the reason
+    sits on a wrapper.
+  - My Tasks shows **View only** with the reason, never a disabled Review & Renew.
+- **Navigation.**
+  - Workspace and guest renewal pages have a breadcrumb and Back to the page that opened them (`DetailBackBar`,
+    `openDetail`).
+  - Lists keep their tab, filters and search (`lib/list-state.ts`).
+  - Leaving with unsaved decisions asks first (`LeaveDialog`).
+  - Home's Needs attention lost "View all", which opened Policy Violations. The personal Home's "Access reviews
+    due" opens the matching filter.
+  - Manage Workspace and Workspace Renewal & Ownership use the same Back button.
+- **Owner change.** While renewing, a Business Owner can change a valid owner through the governed
+  `OWNER_REPLACE`. The nominee's acceptance (approval) is needed before anything moves; then the workspace moves to
+  the new owner's tasks.
+- **Service Administrator renewal override.** Design proposal only (`docs/design/sa-renewal-override-proposal.md`),
+  as asked. Not implemented.
+
+**Why.** Signed-in UAT findings from the product owner (personal tasks, groups, Signature Dark contrast, the
+disabled FIN-HisWays-EXT button, missing Back, the misleading View all) and the request to change owners during
+the review.
+
+**Rejected alternatives.**
+- Hiding admin rows only in the front end: Home figures and the API would still disagree.
+- Removing a group's Entra membership: out of scope, and it would affect other workspaces.
+- Showing a disabled Review & Renew with a tooltip only: tooltips don't show on disabled buttons, and the row isn't
+  the person's task anyway.
+- A consolidated Needs attention page: not asked for; the misleading link was removed instead.
+- Using `record_only` for valid owners: the new owner must accept the responsibility.
+
+**Follow-ups.**
+- Decisions on the override proposal (§7 there).
+- Signed-in UAT rows RNG1–RNG11.
+- The unused `components/dashboard/needs-attention.tsx` (it still has a View all, but nothing imports it) can be
+  deleted later.
+
+### 2026-12-28 · Branding refinement: one RENORYS brand block in all four themes
+
+**What.**
+- `components/shared/signature-brand.tsx` now provides one brand block, `RenorysBrand`, used in the navigation of
+  Classic, Modern, Signature Light and Signature Dark. It has:
+  - the original blue shield (`mark-dark`) in every theme; the golden shield is no longer used;
+  - "RENORYS" in the clean Signature typography, replacing Modern's stylised lettering with the blue O;
+  - the chevron and the CREATE. GOVERN. PROTECT. tagline in the theme accent `--brand-accent`: blue in Classic and
+    Modern, the existing gold in Signature;
+  - one size and spacing everywhere: 40 px shield, 22 px letters.
+- The Classic logo was a 24 px shield with 10 px capitals; it is now the same size as the others.
+- The same lettering (`RenorysWordmark`) is used on the sign-in card and in Modern's "Welcome to RENORYS".
+- The sidebar footer taglines are now in capitals.
+- Unchanged: layouts, navigation, function, the email branding and footer, the platform console (not one of the
+  four themes), and the other golden-yellow accents in the Signature themes.
+- Screenshots: `docs/design/screenshots/branding-2026-12-28/`. Check: `e2e/tests/branding-themes.spec.ts`.
+
+**Why.** The product owner's branding request.
+
+**Rejected alternatives.**
+- Recolouring the golden shield blue: the official blue artwork already exists, so it is used unchanged.
+- Separate logo components per theme: that is where the inconsistent sizes came from.
+
+**Follow-ups.** Decide whether the platform (SaaS admin) console should adopt the same block.
+
+### 2026-12-28 · Governance findings separated from renewal status
+
+**What.**
+- Access Reviews shows each workspace's governance findings, each new / reviewed / authorised, apart from its renewal
+  date and renewal status (Not due, Upcoming, Due, Overdue, Certified).
+- New filters: Needs attention (new findings) and Due or overdue (the default).
+- New "Mark findings reviewed" action for Business Owners and reviewers. It is audited, and it does not change the
+  renewal date or status and is not a certification.
+- A full renewal records the findings baseline.
+- Home: new figure "New governance findings to review" (`m-findings`). "Access reviews due" now counts `m-renewals`;
+  each figure equals the filter it opens.
+- Certifications: an Upcoming state, and the tab is renamed "Renewal required".
+- Specification: `docs/design/governance-findings-and-renewal-status.md`.
+
+**Why.** The product owner's request: findings made workspaces look Due months before their renewal date (PermCheck,
+Project Mercury, GramaProject).
+
+**Rejected alternatives.**
+- Dropping findings from the list: the early alerts are valued.
+- A separate findings page: a second process; the request was to avoid another certification process.
+- Letting a findings review move the renewal date: that would be a standalone certification.
+- Tracking findings per item in a new table: needs a migration; JSON records suffice.
+- Upcoming = the lifecycle notice window: the policy's first notice (14 days) is when the task opens, which is Due.
+  Upcoming uses the existing 30-day Needs certification window.
+
+**Follow-ups.**
+- GFR1–GFR7 signed in to UAT.
+- Workspaces renewed before today have no baseline: their findings are judged against the last renewal date (see
+  the specification, section 2).
+
+### 2026-12-28 · Controlled Ownership: impact preview, workspace picker, fail-closed loading, All divisions
+
+**What.**
+- **Impact preview.** `POST /governance/controlled-ownership/preview`, for Service Administrators only. It reports
+  what saving the draft would do:
+  - existing workspaces converted (always 0);
+  - the rule for new workspaces;
+  - which workspaces stay controlled;
+  - which become, or stop being, adoptable;
+  - how many requests from the last 30 days would have been controlled, before and after the change;
+  - open requests, which keep the decision made at submission;
+  - included or exempt names that aren't found.
+
+  Save sends the preview's fingerprint and is refused (422) if the draft changed after the preview. The save's
+  audit entry includes the impact. In the UI, Save stays disabled until the current draft has been previewed.
+- **Searchable workspace picker** (base-ui Combobox) for included and exempt workspaces. Search covers name,
+  template and division. A controlled workspace can't be chosen as an exemption. A free-text name is still
+  possible for a workspace that hasn't been requested yet. The exemption approver is picked with `PrincipalPicker`.
+- **Fails closed.** A new `ControlledOwnershipUnavailable` error returns 503. `require_loaded()` runs in the API
+  lifespan and the lifecycle job.
+  - Until the configuration is loaded, or while it can't be read: new requests that depend on it are refused, no
+    workspace can be adopted, and workspaces known to be controlled stay protected.
+  - A refresh failure keeps the last good configuration for 10 minutes (state `stale`); after that the state is
+    `unavailable`.
+  - The change to unavailable and the recovery are each audited once.
+  - Settings shows a red banner. `/health` now has a `controlledOwnership` field.
+- **All divisions.** New `allDivisions` field: All divisions includes divisions added later. Setting it to false
+  with no divisions chosen gets a 422. Old records with no divisions are read as all divisions.
+- Bulk rollback is still deferred, as agreed. Individual rollback is unchanged.
+
+**Why.** These are the user's outstanding items. An unreadable configuration used to fall back to the environment
+list; that silently bypassed the saved configuration.
+
+**Rejected alternatives.**
+- Falling back to Off or to the environment list when the configuration can't be read: this bypasses the saved
+  configuration, which the user ruled out.
+- Refusing every workspace action when it can't be read: this would block native workspaces needlessly. Only
+  decisions that depend on the configuration are refused.
+- A server-side search endpoint for the picker: the Service Administrator view already returns the workspace list.
+- Requiring a preview through an RBAC or token mechanism: the fingerprint check is enough and needs no new state.
+
+**Follow-ups.**
+- A Service Administrator enables UAT mode *New workspaces* for the three templates and All divisions (SET14).
+- SET11–SET16 to be run signed in.
+- Bulk rollback stays deferred.
+
+### 2026-12-28 · Settings redesign built (S1–S5) and Controlled Ownership configuration (D1)
+
+**What changed**
+- **Settings page** (`components/shared/governance/settings-page.tsx`, both shells): one page with its own
+  navigation (five groups, fifteen sections, lucide icons), one section at a time, section in the address,
+  drop-down below 900 px. The main sidebar is unchanged.
+- **Section Save and Discard.** Save-on-change rows became drafts. Sections needing a reason send one reason with
+  each changed item, in order. Actions (exclusions, demo resets, Sync now, certification demo) stay immediate.
+- **Unsaved-changes guard** (`lib/unsaved-guard.ts`): section change, shell `navigate`/`openWorkspace`, Refresh, and
+  `beforeunload`.
+- **Lifecycle policy split** into Workspace renewal & recertification and Guest lifecycle (`part` prop); Save sends
+  the stored policy with only that part changed. The Policies page shows it read-only, with links to Settings.
+- **S3:** the "Certify … every" rows are removed; `PUT /governance/features` refuses `certificationMonths` (422).
+- **S4:** Theme removed from Settings (account menu keeps it).
+- **S2:** every configuration `GET` is Service Administrator-only (`_central_read` in governance and guests routes);
+  new narrow `GET /governance/runtime-flags`; the create-workspace conversations and group name button use it.
+- **S5 / D1:** Controlled Ownership configuration stored as JSON records (kind `controlled-ownership`), seeded once
+  from `RENORYS_OWNERSHIP_PILOT_WORKSPACES`, cached for the synchronous ownership rule (loaded at start, refreshed
+  every 60 s, reloaded on save). Existing workspaces are controlled only through an explicit list filled at
+  provisioning or reconciliation and emptied by rollback; saving never converts one. A new request's decision is
+  recorded in its plan at submission and the provisioners follow it.
+
+**Why**
+- The product owner approved S1–S5 and asked for SA-only access in the UI, by address and by API, consistent
+  behaviour in four themes, and no automatic conversion of existing workspaces.
+
+**Rejected alternatives**
+- Separate pages in the main sidebar: refused by the product owner.
+- Keeping save-on-change rows: inconsistent with section Save and Discard and the unsaved-changes warning.
+- Controlled Ownership in `app-settings`: a dedicated record keeps its history and controlled list apart; neither
+  needs a migration.
+- Deciding control at provisioning time from the current configuration: a configuration change could alter a
+  request already submitted. Settled at submission instead.
+- Converting existing in-scope workspaces when the mode widens: forbidden; adoption stays a previewed reconcile.
+- A new RBAC permission for Controlled Ownership (rollout plan §3): the existing Service Administrator check is what
+  S2 asks for every Settings section.
+- Leaving the editable lifecycle policy on the Policies page: it would keep a second place to set certification
+  intervals, against S3.
+
+**Follow-ups**
+- Not built from D1: the impact preview before saving and the bulk rollback action.
+- Included workspaces are typed by name or id; an inventory picker could follow.
+- Signed-in UAT checks SET1–SET10.
+
+### 2026-12-28 · Settings information architecture proposed (no code change)
+
+**What.** I proposed reorganising Administration › Settings into one page with a secondary navigation:
+- 15 sections in 5 groups, with one section shown at a time;
+- Save and Discard per section;
+- a warning before leaving with unsaved changes;
+- a Controlled Ownership section, read-only in Phase A.
+
+Written up in `docs/design/settings-information-architecture.md`, with an interactive canvas showing the four
+themes and a map of where each setting goes.
+
+**Why.** Requested by the product owner, as part of introducing Controlled Ownership configuration. They asked to
+see the information architecture before implementation.
+
+**Findings:**
+- 12 configuration `GET` routes return values to any signed-in user (writes are Service Administrator-only).
+  Tightening them is proposed (S2).
+- The certification interval has two editors that mirror each other. Keeping one is proposed (S3).
+
+**Rejected:**
+- separate pages per section in the main sidebar (the product owner excluded this);
+- merging the guest renewal domains with guest access domains (they are different settings);
+- making Controlled Ownership editable now (it needs rollout decision D1).
+
+### 2026-12-28 · Controlled Ownership: signed-in results recorded; rollout plan and Service Administration configuration proposed
+
+**What.** Documentation only, no code change:
+- recorded the product owner's signed-in UAT results on the three templates;
+- added new register rows CTL11–CTL17 for owner replacement, owner leaving, last owner, guest removal, Technical
+  Owner fail-fast, Teams owner-only features and lifecycle;
+- wrote `docs/design/controlled-ownership-rollout-plan.md`:
+  - remaining scenarios and exit criteria;
+  - Service Administration configuration to replace the pilot name list;
+  - waves by template;
+  - existing workspace adoption;
+  - exceptions, reconciliation and rollback;
+  - decisions D1–D10.
+
+**Why.** Requested by the product owner, with no wider enforcement or Production change.
+
+**Choices in the proposal:**
+- **Configuration in the existing `app-settings` JSON record:** no migration.
+- **The environment model and Technical Owner list stay as a deployment ceiling and kill switch.** Identities
+  remain a deployment security decision, not a page setting.
+- **Saving configuration never changes existing workspaces:** adoption is an explicit, previewed, batched run.
+- **Drift is reported, not auto-reverted.** The scheduled check is ownership and controls only, not an
+  estate-wide unique-permission scan.
+- **Standalone sites are excluded.** Adopting them would remove direct Full Control, which is not authorised.
+
+**Rejected:**
+- a database table for the configuration (needs a migration);
+- making the Technical Owner identities editable in the UI (a security boundary);
+- adopting existing workspaces automatically when a template is switched on.
+
+**Follow-ups:** decisions D1–D10 in the plan; the remaining register rows.
+
+### 2026-12-27 · Technical Owner sign-in alert: dedicated workspace, Entra export and alert rule
+
+**What.** I set up the TO6 alerting in CloudAventa UAT:
+- a dedicated resource group and Log Analytics workspace;
+- an Entra diagnostic setting exporting SignInLogs and NonInteractiveUserSignInLogs;
+- an email action group;
+- a severity-1 log alert on any sign-in row for the Technical Owner's object ID.
+
+The details are in `technical-owner-identity.md` §7.
+
+**Why.** The user approved the export and the alert after the read-only check found no diagnostic settings.
+
+**Choices.**
+- **A new workspace, not the API's `log-polapi-…`:** security sign-in data is kept apart from application logs,
+  with its own access and retention (90 days), and can be removed in one step.
+- **Matching on the object ID, not the UPN:** a rename can't evade it.
+- **A 15-minute window, checked every 5 minutes:** the overlap allows for Entra's export delay. A duplicate email is
+  acceptable; a missed attempt is not.
+- **`skipQueryValidation`:** the tables don't exist until the first export arrives.
+
+**Rejected.**
+- Sentinel: extra cost, and not needed for one identity.
+- RENORYS polling sign-ins itself: that needs `AuditLog.Read.All`, which is not requested.
+- Also exporting AuditLogs: not covered by the approval. It would add detection of password resets and method
+  changes; that is a follow-up.
+
+**Follow-ups:**
+- the administrator buys the P1 seat; then I set usage location GB and assign it;
+- the administrator runs the live blocked sign-in test, which also tests the alert end to end.
+
+### 2026-12-27 · Technical Owner configuration verified; onboarding prerequisites P1–P8
+
+**What.** I recorded the administrator's manual configuration and the read-only verification in
+`docs/design/technical-owner-identity.md`:
+- §3: corrected the licensing. CloudAventa has one Business Premium seat (it includes P1), and it is in use. It
+  has no E5.
+- §6: rewritten as mandatory onboarding prerequisites P1–P8, with the evidence to keep and the owner of each.
+- §7 (new): CloudAventa UAT status.
+
+I also updated register rows TOI1–TOI7. No code change.
+
+**Why.** The user asked for verification of enforcement, licensing and monitoring, and for this to become a
+customer onboarding prerequisite.
+
+**Rejected.**
+- A live blocked sign-in test: it needs a temporary password, which is a tenant change and isn't authorised.
+- Triggering the directory sync with deployment credentials: the route needs a signed-in administrator, and
+  using the RENORYS app's credentials outside the approved command isn't authorised.
+- Proposing that RENORYS poll sign-in logs itself: that needs `AuditLog.Read.All`, which is deliberately not
+  requested.
+
+**Follow-ups (each needs approval):**
+- export Entra sign-in logs and add an alert rule on the Technical Owner (TO6);
+- count or buy a P1 seat;
+- the administrator confirms in the portal that the account has no eligible roles and no authentication methods.
+
+### 2026-12-27 · Technical Owner identity: mandatory non-interactive requirement, limits, onboarding
+
+**What.** New `docs/design/technical-owner-identity.md`:
+- requirements TO1–TO8:
+  - nobody signs in, and RENORYS never authenticates as it;
+  - no credentials and no roles;
+  - independent of break-glass;
+  - every sign-in attempt alerts;
+  - emergency changes made by administrators under their own accounts;
+  - enabled only behind an active block;
+- why Teams needs an enabled owner;
+- licensing: Entra ID P1, per protected user;
+- Microsoft limits (1,000 teams per user; 7,000 groups owned);
+- the administrator runbook (Report-only → What If → On → enable → verify block → alert → RENORYS provisioning);
+- customer onboarding requirements.
+
+`controlled-ownership.md` §7 points to it as mandatory.
+
+**Findings.**
+- One identity supports at most 1,000 controlled Teams. Today every configured identity is added to every
+  controlled group, so a pool with per-workspace assignment is needed before about 900 controlled Teams. That is
+  a planned change, not built.
+- Code check: no password or delegated sign-in path exists for the technical owner. The setting holds identities
+  only.
+
+**Rejected.**
+- RENORYS creating the policy or enabling the account itself: it would need Conditional Access and
+  user-management Graph permissions, which are not approved and not wanted.
+- Reusing a break-glass account: the requirements conflict (see the earlier advice entry).
+
+### 2026-12-27 · Controlled Teams need an enabled technical owner (IT-ProjectPhoenix-CONF failure)
+
+**What.** IT-ProjectPhoenix-CONF failed at "Enabling Microsoft Teams" with Graph 400 "must have one or more owners with
+an enabled account". Root cause: the technical ownership identity ("RenSpace Technical Owner (UAT)", the only native
+owner of a controlled workspace) is a disabled Entra account (`principals.account_enabled = false`, synced 16:32).
+Microsoft Teams creates a team only on a group with an enabled owner. Orion is a SharePoint Site, with no team, so
+this hadn't come up before.
+
+Fix (commit e7fa222):
+- `GraphProvisioner.create_container` reads `accountEnabled` for the technical owners before creating the group of
+  a Team. If none is enabled, it stops, not retryable, with an explanation; nothing is created.
+- `enable_team` treats that Teams error as final: one attempt, not six.
+
+**Rejected.**
+- Making a Business Owner a temporary owner: forbidden, and it defeats controlled ownership.
+- Making the app's service principal the owner: Teams needs an enabled *user* owner.
+- Enabling the account only for the moment of team creation: needs a new Graph permission (enable or disable
+  accounts) and a temporary-state workflow, neither approved.
+
+**Resolution needs approval.** A Microsoft 365 administrator enables the account. Its password stays random and
+undisclosed; optionally, with approval, a Conditional Access policy blocks its sign-in. Then Phoenix is retried
+from the failed step.
+
+### 2026-12-27 · Signature themes: golden shield, golden banner lines, banner artwork no longer faded
+
+**What.**
+- `public/brand/renorys/mark-gold.webp` is the official dark-background shield recoloured gold: same shape, only its
+  blue pixels mapped to a gold ramp, isolated faint source pixels faded. It was made with the existing Playwright
+  Chromium (canvas), with no new dependency.
+- `RenorysMark tone="gold"` is used in the Signature brand block and the Signature sign-in.
+- The Home banner's two lines use `--sig-gold-text`: gold in Dark, a darker amber in Light for contrast.
+- Signature Dark deepens the banner artwork (filter) and fades from solid navy to clear. The old half-transparent
+  navy over the bright artwork mixed to a flat grey, which looked washed out.
+
+Classic and Modern are unchanged: they don't get the `data-welcome-*` styling or the gold shield. Screenshots in all
+four themes, as administrator and owner (local build).
+
+**Rejected.**
+- A CSS filter on the blue shield: not a true gold, and it shifts with the background.
+- Editing `mark-dark.webp`: used by Modern.
+
+### 2026-12-27 · Project name unique within a division; Phoenix and Mercury pilots; Apollo root cause
+
+**What.**
+- `naming.project_key` gives a governed name's (division, project), ignoring the classification suffix.
+  `workspace_service.naming_conflicts` refuses a new request whose project name is already used in the same
+  division by a live workspace or an open request. The message names the existing one. The request form's live
+  name preview already shows `conflicts`, so the person sees it while typing.
+- UAT pilot list changed (`RENORYS_OWNERSHIP_PILOT_WORKSPACES`):
+  - IT-ProjectMercury-EXT replaces IT-ProjectHorizon-EXT, which was never created;
+  - IT-ProjectPhoenix-CONF added;
+  - IT-ProjectOrion-INT and IT-ProjectAtlas-CONF kept.
+- Tests updated to the rule: `test_template_classifications` now uses its own project name.
+
+**Why.** The product owner asked for project names to be unique within a division whatever the
+classification or template. They also asked for two new pilots, secured at provisioning with no manual
+reconciliation.
+
+**Rejected.**
+- Comparing whole names, or the URL only: these differ when only the suffix differs.
+- Checking across divisions: the requirement is per division (GA-ProjectHorizon-CONF doesn't block an IT
+  Horizon).
+- Renaming or flagging existing similar names: explicitly not wanted.
+- Names outside the `DIVISION-Project-SUFFIX` pattern have no key and keep the old full-name rule.
+
+**Apollo.** IT-ProjectApollo-CONF was never in the pilot list, so it was provisioned with native ownership: no
+secure step. That is working as designed; see `docs/design/apollo-controlled-ownership-rca.md`. Nothing was
+changed on it.
+
+**Follow-ups.**
+- IT-ProjectAtlas-CONF stays in the pilot list but can't be requested: IT-ProjectAtlas-INT exists.
+- Phoenix is the first Team provisioned under controlled ownership in UAT.
+
+### 2026-12-27 · Home dashboard indicators: root causes (no code change)
+
+- **What:** `docs/design/home-indicators-consistency.md`.
+- **Six versus zero:** Modern Home counts `getViolations()` in the browser, including AI agent findings (live agent
+  registry, not demonstration data). The Policy Violations page and the server counter `m-violations` exclude them.
+  "2 workspaces with violations" is two agents.
+- **Other indicators:**
+  - unique permissions: wrong population and destination;
+  - approvals: all pending rather than the person's decidable ones, so it can disagree with My Tasks;
+  - certifications: personal count against an estate destination, and the labels differ;
+  - access reviews: `?? 0` shows zero when unknown.
+- **Classic** uses the server counters and isn't affected. Modern and both Signature themes share the affected
+  panels.
+- **Proposed:**
+  - every Home number from the server counters;
+  - violations and workspaces shown separately, with agent findings on their own line;
+  - filtered destinations;
+  - "—" for unknown;
+  - reconciliation tests.
+- **Signed-in UAT test:** not possible from this session. A checklist (H1 to H8) is provided.
+
+### 2026-12-27 · Unique permissions: dashboard and consistency root causes (no code change)
+
+- **Root causes** (`unique-permissions-reliability.md` Part 2):
+  - R1: site-level direct grants are stored and returned by the API but never displayed.
+  - R2: group membership changes aren't permission changes, and no view says so.
+  - R3: the Manage Workspaces Unique and Not scanned filters read the inventory's `unique_permissions`. Live Microsoft
+    365 never fills it, so unknown is treated as 0.
+  - R4: the Home count includes failed and non-Managed scan rows, and its arrow opens My Tasks reviews unfiltered.
+  - R5: views use three different definitions.
+- **Proposed** (not built):
+  - show direct site grants;
+  - explain group membership;
+  - one definition from `permission_scans`, with unknown shown as Unknown, never 0;
+  - move the Manage Workspaces filters to that definition;
+  - the Home arrow opens Access Governance → Unique permissions, filtered to the contributing workspaces;
+  - keep the central tab and add no automatic scans.
+- **Controlled real-Microsoft 365 test** designed (E1 to E9) on a new disposable workspace. It waits for the user to
+  create the workspace and to choose who applies the test permissions.
+
+### 2026-12-27 · Unique permissions reporting: reliability findings (no code change)
+
+- **What:** `docs/design/unique-permissions-reliability.md`.
+- **Workspace:** PermCheck (`/sites/itpermcheckint`).
+- **Findings:**
+  - Scan again was a genuine fresh read (20:52:30, 47 items, 6 lists, 1 unique folder).
+  - The central and workspace views read the same stored scan.
+  - The scan covers every visible list, folder, file and item on the **top-level site** only. Not covered:
+    subsites, Teams channel sites, hidden lists, and direct site-level grants (these are baseline, not unique).
+  - "Complete" therefore claims more than was inspected.
+  - At scale, Scan all runs in-process with no queue or resume, so central figures mix ages and are incomplete.
+- **Proposed** (not built):
+  - keep on-demand per-workspace scans and renewal scans;
+  - state coverage and add a Partial status;
+  - add site-level grants, subsites and hidden-list counts under the held permission;
+  - **remove the central tab and Scan all**.
+- **Live comparison** (user-approved, read-only): SharePoint and RENORYS agree exactly.
+  - Site: only the default groups, no subsites, no sharing links, one unique folder
+    (`10_Closed_Deal_Records`, with IT-UniquePermission-DemoGroup Contribute).
+  - The extra permissions the user set aren't stored as unique permissions on this site. Most likely they were
+    group membership changes or happened on another site.
+- **Rejected:** keeping the central tab with an in-process estate scan, because it is misleading at scale.
+
+### 2026-12-27 · Controlled ownership design review (clarified requirements), for approval
+
+- **What:** `docs/design/controlled-ownership-review.md`. It assesses standalone sites, group-connected sites and
+  Teams, dynamic membership, hiding the technical identity, prevention of unique permissions, channels, every native
+  route, and an exception model. It includes a feasibility matrix, the recommended architecture, limitations and the
+  UAT test plan (COR-*).
+- **Recommendation:**
+  - standalone SharePoint sites: a dedicated Business Owners SharePoint group with a custom "RENORYS Controlled
+    Owner" level (Edit without permission management);
+  - group-connected sites and Teams: keep Business Owners as native Members (Edit);
+  - the technical identity stays the only native owner, hidden in normal RENORYS views;
+  - unique permissions are classified against a baseline;
+  - exceptions are time-limited and granted and withdrawn by RENORYS.
+- **Why:** group owners are site collection administrators on group-connected sites, so native ownership can't be
+  combined with blocked permission changes there.
+- **Rejected:**
+  - dynamic membership: owners keep Full Control, and it needs a new permission and attribute writes;
+  - lowering the native Owners group to Edit: non-default and confusing; Option A protects equally;
+  - Entra PIM for Groups as the exception route: a new permission; deferred.
+- **Follow-ups:** eight decisions (section 10 of the review). Nothing is built until approved.
+
+### 2026-12-27 · Signature Light and Signature Dark themes (optional, on the Modern screens)
+
+- **What:** two optional themes after the supplied mock-ups:
+  - the official RENORYS shield beside the new Signature lettering, golden accents and the "Create. Govern.
+    Protect." tagline;
+  - the Inter typeface, and light and dark token sets scoped to `data-signature`;
+  - a top-bar Light/Dark switch shown only in Signature themes;
+  - the Signature lettering in the Home banner and on the sign-in card.
+
+  Files: `components/ui-theme.tsx`, `components/shared/signature-brand.tsx`, `app/globals.css`, `app/layout.tsx`,
+  the Modern sidebar and top bar, `renorisx-home.tsx`, `sign-in-gate.tsx`, the Settings theme row, and the new
+  `docs/design/signature-themes.md`.
+- **Why:** the user asked for two additional themes, with Classic and Modern untouched.
+- **How Classic and Modern stay unchanged:**
+  - `useUiTheme()` still returns `classic` or `modern` (a Signature theme counts as `modern`), so no screen logic
+    changed;
+  - every new style is scoped to `data-signature`;
+  - the same storage key is used, so saved choices and the default are kept;
+  - Inter isn't preloaded.
+- **Rejected:**
+  - a separate set of Signature screens: duplication, and the requirement is shared components;
+  - using the `.dark` class alone: no scope for the light variant;
+  - repurposing Modern's tokens: that would change Modern.
+- **Note:** the request named "Modern Light and Modern Dark". The code has RENORYS Classic and RENORYS Modern (no
+  dark Modern), so those two are what was kept. With the two Signature themes, that makes the four themes.
+- **Follow-up:** UAT deployment, held until the controlled ownership review is approved (the user's instruction
+  not to deploy anything yet).
+
+### 2026-12-27 · Controlled ownership: membership verified with a bounded retry (up to 90 seconds)
+
+**What:**
+- `GraphProvisioner.add_business_members` adds each Business Owner once, as before. It then reads the group's
+  members up to eight times: at once, then after 3, 5, 7, 10, 15, 20 and 30 seconds (`MEMBER_VERIFY_DELAYS`,
+  90 seconds in all).
+- Still missing after that: a retryable `ProvisioningError` saying how long it checked.
+- Then it reads the owners. Any native owner other than the technical identity fails the step, without retry.
+- `secure_new_workspace` audits either failure as "not released" and closes the run.
+- 6 new tests in `tests/test_controlled_provisioning.py`. Full suite 1946 passed, 38 skipped.
+
+**Why:** IT-ProjectOrion-INT failed because Graph didn't yet show members added 0.7 s earlier (read-after-write).
+The product owner approved a bounded retry of up to 90 seconds.
+
+**Rejected:**
+- Trusting the successful add without reading back: membership must be verified before Completed.
+- Re-sending the adds on each read: unnecessary, and they would only produce "already exists" replies.
+- An unbounded wait: a genuine failure must be reported.
+- Making the Business Owners native owners: not allowed.
+
+### 2026-12-27 · Unique permissions sheet: a security group's owners shown open
+
+**What:** `GroupTree` gains `ownersOpen`. The unique-permissions sheet (both themes) passes it, so a security
+group's owners show at once instead of behind the collapsed "Group owners" toggle. The toggle still hides them.
+Checked by an e2e assertion in `manage-workspace.spec.ts`.
+
+**Why:** UAT feedback. In the normal view, owners show on the group dialog's Owners tab. The sheet has no dialog,
+so the owners looked missing.
+
+**Rejected:** opening the group dialog from the sheet. That is a bigger change in a read-only view.
+
+### 2026-12-27 · Controlled ownership G1 to G3: pilots secured during provisioning, before release (UAT)
+
+**What:**
+- **G1.** A new workspace named in the pilot list gets one more step, before the last:
+  `secure_controlled_workspace`, "Applying and confirming controlled ownership settings before release".
+  - It reads every control, applies the missing ones, and reads them all back.
+  - Only then does it add the Business Owners as Microsoft 365 members.
+  - For pilots, the Graph provisioner no longer adds the Business Owners at group creation. Until the controls
+    are confirmed, only the technical owner is in the group.
+  - Anything not confirmed raises `ProvisioningError`. The request fails, and the workspace is not registered,
+    not in the inventory and not announced. The requester gets the existing failure notice.
+  - The values before are kept as a reconciliation run (`own-prov-<request id>`), attached to the workspace
+    when it is registered, so Roll back restores them.
+- **G2.** Site property `DefaultLinkToExistingAccess` = true.
+- **G3.** Site property `DisableCompanyWideSharingLinks` = Disabled (1).
+  - G2 and G3 go through the SharePoint tenant admin route already used for `SharingCapability`
+    (`GetSitePropertiesByUrl`; `PATCH SPO.Tenant/sites('<id>')`), each read back.
+- "Anyone" links are a check-only control: `SharingCapability` 2 blocks release and is never changed.
+- Code changed:
+  - `domain/native_controls.py`, `providers/native_controls.py`, `deps.py` (admin address);
+  - `services/ownership_service.py` (`secure_new_workspace`, `link_provisioning_run`);
+  - `services/workspace_service.py` (`_plan_securing`, handlers); `services/runner.py` (step handlers);
+  - `providers/graph.py` and `providers/mock.py` (`add_business_members`).
+- Tests: `tests/test_controlled_provisioning.py` (16 new); `tests/test_ownership.py` updated.
+
+**Why:** the product owner approved G1 to G3 for the three pilots. Mandatory controls must be confirmed before the
+workspace is released or announced.
+
+**Rejected:**
+- Adding the step to every template. It would show a "not applicable" step on every workspace and change plans
+  outside the pilot. It is inserted only when the pilot list names the new workspace.
+- Adding the Business Owners at creation and securing afterwards: they could reach the site before the controls
+  were in place.
+- Removing the Business Owners again on failure: nothing is added before confirmation, so nothing needs removing.
+- Changing `SharingCapability` when it allows Anyone links: classification owns it, and sharing rules aren't to
+  change.
+- Removing "Specific people" links afterwards: removal is not authorised.
+
+**Limitation reported for review:** Microsoft has no per-site setting that stops a "Specific people" link to
+someone who already has access. Owners-only sharing is the only control, and its effect there is undocumented.
+NPG7 settles it. If such a link is allowed, it is detected and recertified at renewal.
+
+**Not proved until the first pilot:** that the REST admin route accepts the two properties app-only. A refusal
+fails that pilot visibly, naming the setting.
+
+### 2026-12-27 · No native permission granting: specified, gaps assessed, nothing built
+
+**What:**
+- Added the requirement to `docs/design/controlled-ownership.md` as section 9. On a controlled workspace, no
+  ordinary user, Business Owners included, grants access natively. Links to people who already have access stay
+  allowed.
+- Section 9 holds:
+  - R1 to R9, each mapped to its control and status;
+  - the gap assessment G1 to G12;
+  - Microsoft 365 limitations and privileged exceptions;
+  - the verification method.
+- Added register rows NPG1 to NPG16, each with a result column for IT-ProjectOrion-INT, IT-ProjectAtlas-CONF and
+  IT-ProjectHorizon-EXT. Documentation only; no code.
+
+**Why:** the product owner asked for the gaps to be assessed before anything is built.
+
+**Main findings:**
+- G1: controls are applied only by the administrator's Reconcile, not at provisioning.
+- G2 and G3: the per-site properties `DefaultLinkToExistingAccess` and `DisableCompanyWideSharingLinks` are not
+  set.
+- Both G2 and G3 can probably go through the SharePoint admin route already used for `SharingCapability`, under the
+  held permission. That this works app-only must be proved on one pilot first.
+- Microsoft states the default link type doesn't restrict users. Owners-only sharing, the company-wide link
+  setting and the classification sharing level are the actual controls.
+
+**Rejected:**
+- Relying on the default link type as the control: it is only a default.
+- Tenant-wide link or OneDrive settings: not authorised.
+- Graph Explorer consent for direct tests: no consent is to be given. The tests use SharePoint REST from the
+  browser as the test user instead.
+- An automated enforcement probe: it would need an ordinary user's sign-in.
+
+**Follow-ups:**
+- Approval to build G1 to G3, recommended before the three pilots are requested.
+- Then run CTL5 to CTL10 and NPG1 to NPG16.
+
+### 2026-12-27 · Controlled ownership Phase 2: configured for three named test workspaces only (UAT)
+
+**What changed**
+- The UAT API now has `RENORYS_OWNERSHIP_MODEL=business`, `RENORYS_TECHNICAL_OWNERS` set to the technical
+  identity, and `RENORYS_OWNERSHIP_PILOT_WORKSPACES` naming exactly IT-ProjectOrion-INT (SharePoint Site),
+  IT-ProjectAtlas-CONF (Microsoft Team) and IT-ProjectHorizon-EXT (External Collaboration).
+- The API's startup log line names the pilot workspaces. Before, it said "enforced for new workspaces and Owner
+  grants", which stopped being true once the model was scoped to the pilot list.
+- A test pins that the three names match only the new workspaces. The older GA-ProjectOrion-SCONF,
+  GA-ProjectAtlas-CONF and the active GA-ProjectHorizon-CONF don't match, and neither does a different division.
+- Terminology: no "CO-Pilot" names anywhere. Register rows are now CTL1–CTL10.
+
+**Why:** the product owner approved Phase 2 for these three workspaces only, with the reconciliation preview shown
+before any change and rollback kept. They asked to avoid wording that could be confused with Microsoft Copilot.
+
+**Rejected alternatives**
+- Naming the pilots by workspace id: they don't exist yet. Display names are exact, and checked against the naming
+  policy, so the ids can be added later.
+- Reconciling on the owner's behalf: reconcile needs a signed-in Workspaces administrator, and the preview must be
+  reviewed first. Nothing was run.
+
+**Follow-ups**
+- The three workspaces are requested and approved signed in.
+- Preview, then Reconcile, each one.
+- CTL5–CTL10.
+
+### 2026-12-27 · Controlled ownership and permission management, Phase 1 (UAT, off by default)
+
+**What changed**
+- **The business ownership model is scoped to the pilot list.** `RENORYS_OWNERSHIP_PILOT_WORKSPACES` now decides
+  which workspaces the model applies to. Entries are workspace ids or, for a new workspace, its requested, display
+  or mail name; `*` means all. Before this change, setting `RENORYS_OWNERSHIP_MODEL=business` applied to every new
+  workspace and every owner grant, and the list governed only reconciliation of existing workspaces.
+  - Outside the list, a workspace keeps the native model: provisioning, owner grants, the ownership panel, the
+    review scope and the access panel all treat it that way.
+  - Code: `OwnershipPolicy.applies_to`, `for_workspace` and `outside_pilot`; `owner_is_native`;
+    `_new_workspace_scope`.
+- **Native controls** (`domain/native_controls.py`, `providers/native_controls.py`):
+  - members' sharing set to owners only (`MembersCanShare`, `AllowMembersEditMembership`);
+  - access requests off;
+  - Team `allowCreatePrivateChannels` off.
+
+  They are read in the ownership assessment of a pilot workspace, shown in the preview, set by Reconcile after the
+  ownership steps with each previous value recorded on the run, and restored first by Roll back. A workspace with
+  the right owners but missing controls reads *reconciliation required*. All writes are app-only under the
+  existing `Sites.FullControl.All` (SharePoint) and `Group.ReadWrite.All` (Graph).
+- **The permission scan covers every non-hidden list** (`ScopeKind.LIST` and `ITEM`), not only
+  `BaseTemplate 101` libraries. List items are named by title and id. The kind filter, statistics, icons and
+  wording are updated in both themes.
+- **Renewal recertifies unique permissions item by item** (`permission_recertification_service`):
+  - each item is marked still appropriate or needs remediation, optionally with a note and a ticket; a decision on
+    every listed item (up to 200) is needed to complete;
+  - remediation shows the existing Service Desk instructions;
+  - the decisions and the date of the scan they were made against are recorded on the renewal and audited;
+  - nothing is removed, and the renewal isn't blocked by remediation;
+  - a scan older than 24 hours, or a missing one, is started in the background when a renewal opens.
+- **Wording:** "Remove them in SharePoint…" is replaced in the review scope by the Service Desk route
+  (`SERVICE_DESK`). On a controlled workspace, a Business Owner's direct Full Control on the site or an item is
+  reported as a technical ownership exception for the Service Desk.
+
+**Why:** the product owner approved Phase 1 on 27 December 2026: "switched off by default until pilot
+validation", with the existing 24 workspaces not to be converted. Scoping to the pilot list is what makes "off by
+default" hold even while the pilot settings are set. The private channel clarification (tenant Teams policy
+already blocks it; keep the Team-level restriction as an extra safeguard; don't change the tenant policy) is
+followed.
+
+**Rejected alternatives**
+- A separate setting for new pilot workspaces: one list is simpler, and naming by requested name covers
+  workspaces that don't yet have an id.
+- Applying the controls inside provisioning: it would change the stable provisioning pipeline. The previewed,
+  reversible reconcile step is used instead; automatic application is a possible later step.
+- The per-group guest block: never used, because it would stop EXT guests being added.
+- `DisableCompanyWideSharingLinks`: it is a tenant admin per-site setting, and owners-only sharing covers members.
+  To be verified in the pilot.
+- Making unique-permission decisions optional: it would give no accountability. "Mark the rest as still
+  appropriate" keeps the burden low.
+- Scanning synchronously when a renewal opens: it would hold up the page; a background scan is used instead.
+- Requesting `Channel.ReadBasic.All` and `ChannelMember.Read.All`: documented only, not requested.
+
+**Follow-ups**
+- Phase 2 pilot: needs approval to set the three settings with the pilot names, and to reconcile each pilot.
+- Verify live: the Team with an unlicensed owner blocked from sign-in; where members' sharing attempts and join
+  requests go; whether company-wide links are covered.
+- Local e2e: `renspace-refinement` expects SiteFromAdminPanel to be registered only, but yesterday's enrolment test
+  made it managed in the local database. It needs a freshly seeded local database; this is not a product fault.
+
+### 2026-12-27 · A completed enrolment request reads Completed, not "Approved / Being set up"
+
+**What:** in `my_work_service._ENROLMENT`, an enrolment record's "Approved" status now maps to the request status **Completed** (it was "Approved").
+- All Requests reuses the same map, and the request details summary reuses the list row's status and next action.
+- So My Requests, All Requests and the details dialog now say Completed (green) with next action "None: applied", and the request is closed (`open: false`). Before, it was counted as an open request.
+
+**Why:** this was a status mapping fault, not an unfinished transition in the back end.
+- `enrolment_service.decide` onboards the workspace (`_onboard`) *before* it saves the record as "Approved", in the same call. If onboarding can't be done, the request stays Pending.
+- So an "Approved" enrolment is already enrolled and managed. The enrolment card was right ("Enrolled", "None: the workspace is managed.").
+- The request lists treated "Approved" like an asynchronous workspace request that was still being provisioned.
+
+**Rejected alternatives:**
+- Writing a new "Completed" status onto enrolment records with a data migration. That would mean a data change, and the enrolment card, the inventory and the audit trail all already read "Approved" correctly.
+- Changing the front end's "Approved → Being set up" wording. That wording is right for workspace requests, which really are provisioned after approval.
+- A special-case "None" next action only for enrolments. Every other completed request says "None: applied"; one vocabulary was kept.
+
+**Scope:** no record, workspace, governance or permission change, and nothing re-enrolled.
+- The only approved enrolment in UAT is NonRenSpaceTeams; it is read correctly without being touched.
+
+
+**What:**
+- **`governance_service`:**
+  - `REVIEW_OUTCOMES` is now only "No changes needed" and "Access removed". "Escalated" is refused, saying overdue renewals escalate automatically.
+  - `_can_review` no longer lets a governance administrator sign off; administrators have oversight only.
+  - The "escalated: an administrator resolves it" block is gone. A legacy "Changes requested" or "Escalated" record (none in UAT) still reads as *Remediation outstanding* until the owners renew, and doesn't stop them.
+  - The sign-off block message no longer mentions escalation.
+- **`workspace_renewal_service`:** removed `escalate`, `_last_review`, `_escalated` and `_resolves_escalation`, and the overview's `canEscalate`, `resolvesEscalation` and `escalation`. `canRenew` and `complete` are for Business Owners and named reviewers only.
+- **Routes:** removed `POST /workspaces/{id}/renewal/escalate`, and also `POST /governance/access-reviews/{id}`: escalation was that route's last use, as clean sign-offs had already been closed. Their permission entries and request models are removed too.
+- **Front end:** the renewal page's escalation notice, form and administrator mode are removed; tips no longer mention escalation; `completeAccessReview` and `escalateWorkspaceRenewal` are removed.
+- **Unchanged:**
+  - the automatic overdue escalation, notices and lock (`tick`);
+  - the temporary unlock (Service Administrator, Service Desk ticket, audited justification, permissions kept, re-lock on expiry, stays unlocked after renewal when no other reason is held);
+  - Workspace oversight's audited ownership-remediation overrides, and its "action needed" message to owners.
+- **Tests:** API tests rewritten (no escalation; administrator never signs off, even after a legacy escalated record; the routes are gone; the renewal page has no escalation keys). e2e `renewal-recertification.spec.ts` rewritten (owner renews, no Escalate, administrator read only, both themes).
+
+**Why:** the product owner never asked for a manual escalation that hands certification to an administrator. It came from the first Access Reviews build (7 Oct) and was moved onto the renewal page in error (b841f55).
+
+**Rejected:**
+- Keeping the access-review POST route to refuse everything: an endpoint with no valid use is surface for nothing.
+- Restricting temporary access to Business Owners: the product owner confirmed it isn't required.
+
+### 2026-12-26 · Barrier and template access enforcement read Entra membership live (cache correction)
+
+**What:**
+- **No cache between decisions.** `information_barrier_service`: the 600 s `_cache` and `CACHE_SECONDS` are removed.
+  - `live_users` reads a group's transitive users from Entra (every page; `effective_users`, limit 50,000).
+  - `group_member_keys` builds the comparison keys from that read.
+  - Both are used for the restricted groups and for the group being added.
+- **One read per group per decision.** `Reads`, a dict created in `access_policy_service.violations` for each decision and passed to `ib.refusal` and `_template`. GA Bankers on an FA External Collaboration workspace is read once, not twice; the next decision reads again.
+- **Unverifiable refuses** (as before; now covered for both checks): a failed read, persistent throttling (the Graph client retries a 429 three times, honouring `Retry-After` up to 30 s), a partial restricted group, or a group being added over 50,000 users.
+- `ib.forget()` kept as a no-op for callers and tests.
+- **Tests:** new `test_barrier_live_membership.py` (8).
+  - Someone added to a barred group is caught at once inside another group, for both the barrier and the template restriction. These two tests fail on the previous code.
+  - Reads are shared within one decision and repeated across decisions; unverifiable membership refuses.
+  - Graph provider at 1,000, 5,000 and 10,000 members (2, 6 and 11 pages); a throttled page retried; persistent throttling refused; over the limit reported incomplete.
+
+**Why:** product owner approval, 26 Dec. The 10-minute cache let a member newly added to a barred group through inside another group.
+
+**Rejected:**
+- A shorter cache: still a window.
+- Checking each member of the group being added with `checkMemberGroups`: one call per member, 10,000 calls for a 10,000-member group.
+- Caching for display: no non-enforcement view reads barrier membership. The matrix comes from saved configuration.
+
+**Performance (scratchpad `bench_ib.py`, the real provider code with mocked Graph pages):**
+- Processing: 0.01 s, 0.07 s and 0.18 s at 1,000, 5,000 and 10,000 members.
+- Sequential pages dominate. At an assumed 0.4 s a page: 0.83 s, 2.56 s and 4.65 s.
+- Real large-group latency wasn't measured: the CloudAventa test groups have 2–3 members, and creating thousands of test accounts isn't approved.
+
+**Remaining limits (in spec Part 9):** Graph eventual consistency (seconds); dynamic groups evaluated in the background (minutes or more); on-premises sync every 30 minutes by default; access already given isn't re-checked when membership changes later (Phase 2 detection); direct Microsoft 365 changes aren't seen.
+
+### 2026-12-26 · One Workspace Renewal & Recertification process (Part 10)
+
+**What (b841f55):**
+- **Only the renewal certifies.** `governance_service.complete_review` refuses a clean outcome ("No changes needed", "Access removed") unless called by the renewal (`renewal=True`). `POST /governance/access-reviews/{id}` now accepts only "Escalated". This closes the standalone sign-off loophole (Certifications and My Tasks → Access Reviews), which skipped the owner, membership and classification checks.
+- **"Changes requested" retired** (`REVIEW_OUTCOMES`). It is refused with a message pointing to the renewal.
+  - Older records still read as *Remediation outstanding* (`REMEDIATION_OUTCOMES`).
+  - The rule "say what changed after Changes requested" is dropped: the full renewal makes its own checks, and the rule would have blocked a clean renewal with nothing removed.
+- **Escalation kept, on the renewal page.** New `workspace_renewal_service.escalate` and `POST /workspaces/{id}/renewal/escalate`:
+  - accountable people only, a reason of at least 10 characters, not twice;
+  - every mandatory category is recorded as changes-required with the reason;
+  - it certifies nothing and moves no date.
+  - A governance administrator completes an escalated renewal (`_resolves_escalation`), with the same checks. Owners see it read only. The overview has `canEscalate`, `resolvesEscalation` and `escalation`.
+- **Emails:** `remind_certifications` and its tenant-sync call are removed. The Certification due / overdue kinds are dropped from the template catalogue, and the "Certification" family with them.
+  - The enum values and the notification link mapping are kept, so earlier notifications still load.
+  - Renewal template labels now read "Workspace renewal & recertification …". Templates are keyed by kind, so the three UAT customisations (due, overdue, escalation) are untouched.
+- **Front end (both themes):**
+  - Certifications: the action is **Review & Renew** (`openWithTarget` → `workspace-renewal`), and the description and tips are reworded.
+  - Access Reviews: **Sign off** becomes **Review & Renew**. The sign-off dialog, `useReviewScope`, `ReviewScopeFields` and `WhoHasAccess` are removed, as they were used only by the dialog.
+  - Renewal page: an escalation notice, an **Escalate** form, and administrator completion; "Remind me later" is hidden for the administrator.
+- **Tests:**
+  - API: the governance test helper now signs off as the renewal does. New tests cover the closed loophole, the retired outcome (including a legacy record), retired emails, escalation followed by administrator completion, administrator refusal without escalation, and a blocked renewal keeping its date.
+  - e2e: new `renewal-recertification.spec.ts` (both themes); updated `workspace-governance` and `renspace-governed-changes`.
+
+**Why:** product owner approval of the 26 Dec review: one process, no separate Changes requested outcome, escalation kept, Certifications kept for oversight.
+
+**Rejected:**
+- A "Changes requested" button on the renewal page: the product owner declined it.
+- Letting owners clear an escalation themselves: escalation hands the decision to a governance administrator.
+- Deleting the stored customisations of the retired templates: kept, unused, so nothing is lost.
+- Renaming the "Certification Due" workspace status and other wording estate-wide: not needed for one process, and wider than asked.
+
+**Follow-ups:** signed-in UAT rows RR1–RR7. The 10-minute cache of barred-group membership is unchanged and awaits a decision (see Audit).
+
+### 2026-12-26 · Workspace template access restriction, evaluated with the information barriers; one refusal naming every restriction
+
+**What (231e0ce):**
+- **Access restriction** (`creation_restriction_service`). Each rule now has `accessTypes` (workspace types its group's members may not be given access to, whatever the division) beside `workspaceTypes` (creation).
+  - Configured by Service Administrators in Settings → "Workspace creation and access restrictions", with "Can't create" and "Can't access" multi-select columns.
+  - Older rules without `accessTypes` read as creation-only.
+- **New `access_policy_service`:**
+  - evaluates the information barriers (`ib.refusal`, unchanged) and the template access restriction **independently**;
+  - formats one message naming every restriction that applies (title, User/Group, Workspace, a list, an ending);
+  - audits the refusal under an action that names which restrictions applied;
+  - fails closed (`PolicyUnavailable`) when Entra can't be read.
+  - Groups are refused when they are a restricted group or hold a restricted member transitively. This reuses the barrier service's cached group read (`group_member_keys`).
+- **Call sites switched to the combined check:**
+  - `access_service.barrier_check`, used by direct grants and `group_service.add`;
+  - `access_request_service._barrier`, at submission and in `_revalidate` before provisioning;
+  - `workspace_change_service._validate`, when raised and again when applied;
+  - `workspace_service._barrier_problems`, at submission.
+- **New final check for workspace creation:** `_barrier_problems` also runs in `workspace_service._execute`, immediately before provisioning. A nominated owner who became restricted while the request waited fails the request: audited, owners told, nothing created. This closes the gap reported earlier today, for both restrictions.
+- **Front end:**
+  - `PolicyMessage`/`PolicyError` (`policy-message.tsx`) lay out the refusal like the product owner's mock-up;
+  - used by `ActionError` (Find & Request Access, Business Owner and guest changes, approvals), both workspace access panels and both create flows.
+
+**Why:** the product owner clarified that GA Bankers must be restricted from both creating and accessing External Collaboration workspaces, whatever the division. The two restrictions must be evaluated independently and both named when both apply. The access restriction must be configurable by Entra group, not hard-coded, and enforced on every access path, including final provisioning.
+
+**Design choices / rejected:**
+- **Extend the existing restriction rule** with `accessTypes`, rather than a separate "access restrictions" configuration. The product owner asked for it alongside the creation restrictions, and one rule per group avoids two lists drifting. A new record or table was rejected: no migration either way.
+- **A combined service** rather than adding a second check at each call site: one place decides, so every path reports both restrictions the same way. The barrier logic itself is untouched.
+- **A plain-text message the UI lays out**, rather than a structured error body. Existing clients and every current error display keep working, and the API contract (`detail` string) is unchanged.
+- **No automatic removal** of conflicting existing access, as instructed. A read-only review found none.
+
+**Limits:** access granted directly in SharePoint, or by later group-membership changes, is not detected. That remains Phase 2, as for the barriers.
+
+### 2026-12-26 · Information barriers panel: clearer segment layout and section order (UI only)
+
+**What (1105a4a):** `access-policies-section.tsx` and `barrier-matrix.tsx`, shared by both themes.
+- **Segments** shown as an aligned grid with headings Segment Name, Entra Security Group and Associated Divisions.
+- **Divisions** are chosen from a multi-select dropdown (the existing `DropdownMenuCheckboxItem`, as in the report column pickers) and shown as blue badges. A division whose name equals its code shows once ("RBN").
+- **Rules** shown as an aligned Segment ↔ Segment grid.
+- **Sections** in this order: Information Barrier Segments, Information Barrier Rules, then Effective Information Barrier Matrix.
+- The Save bar sits after the rules (it saves segments and rules); the read-only matrix comes last.
+- The Allowed/Blocked badges are unchanged.
+
+**Why:** the product owner found the row of division buttons confusing, with a selected state that was hard to see.
+
+**Rejected:**
+- A native `<select multiple>`: it is hard to use and looks different in each browser.
+- Keeping the toggle buttons with stronger styling: the product owner asked for a dropdown.
+
+**Unchanged:** API, stored configuration, enforcement and the e2e test identifiers (`barrier-segment`, `barrier-pair`, `barrier-matrix`).
+
+### 2026-12-26 · UAT creation restriction and initial approval saved; barrier re-check before granting proven by test; Renewal vs Certification review
+
+**What:**
+- **UAT configuration.** Saved, with the services' own validation, records store and audit (actor `uat-configuration`), refusing to overwrite:
+  - RENORYS-TEST-IB-GA-Bankers may not create External Collaboration;
+  - division WM needs initial governance approval from RENORYS-TEST-IA-WM-Approvers, before the Primary and Secondary Business Owners.
+- **Tests** (`tests/test_access_requests.py`):
+  - an access request is refused by an information barrier when it is raised;
+  - a request allowed when raised fails at provisioning when the requester joins a barred group during approval, and nothing is added.
+  - No product code changed.
+- **Review document:** `docs/reviews/renewal-vs-certification-2026-12-26.md`.
+
+**Findings:**
+- **Access requests** are checked against the barriers at submission (`submit`) and again immediately before the change (`provision` → `_revalidate`, before `_add`). The person check reads Entra live with `checkMemberGroups`; only group-vs-group comparisons use the 10-minute cache.
+- **Business Owner changes** are re-validated when applied (`workspace_change_service._apply`).
+- **Gap (not fixed; needs approval):** workspace creation checks nominated owners only at submission. A nominee who joins a barred group while the request is awaiting approval is not re-checked before provisioning.
+- **Renewal vs Certification:**
+  - renewal already runs the certification sign-off, on the same date and lifecycle policy;
+  - a clean certification skips the renewal's owner, membership and classification checks;
+  - the certification due/overdue emails go only to workspace reviewers, which aren't stored or assigned outside the demo data, so they aren't sent in UAT or Production.
+  - Recommended: a single "Workspace Renewal & Recertification" process (details in the review). Not implemented.
+
+**Rejected:**
+- Fixing the creation re-check gap now: "no additional functionality" was authorised.
+- Implementing the consolidation before the recommendation is approved.
+
+### 2026-12-26 · RBN division, information barrier matrix, UAT barrier configuration, mixed-membership test groups
+
+**What (186df8e and the docs commit after it):**
+- **RBN division.**
+  - Added to the division configuration (`app/domain/divisions.py`, `lib/divisions.ts`) with code and naming prefix `RBN`.
+  - The start-up seeding inserts it into the `divisions` table (verified in UAT), so no migration was needed.
+  - Templates don't limit divisions, apart from the GADD deal site (locked to GA), so RBN behaves like any other division.
+- **Barrier matrix** (`components/shared/governance/barrier-matrix.tsx`). A read-only table on the Information barriers panel, used by both themes through the shared Settings page.
+  - Rows are the saved segments plus *Other users*; columns are the divisions mapped to a segment plus *Other divisions*.
+  - Cells show Allowed (green) or Blocked (red), with the agreed note.
+  - The table is computed from `saved`, the configuration the service returned, so it redraws after each save. Unsaved edits don't change it.
+  - It uses the same rule as `barred_segments`. Enforcement code is unchanged.
+- **UAT barrier configuration:**
+  - segments GA Bankers = RENORYS-TEST-IB-GA-Bankers (GA), FA = RENORYS-TEST-IB-FA (FA), RBN = RENORYS-TEST-IB-RBN (RBN);
+  - barriers GA Bankers ↔ FA and GA Bankers ↔ RBN; FA and RBN have none.
+  - Creation restrictions and initial approvals were left as they were (empty).
+- **Mixed-membership groups** in CloudAventa: Mixed-Direct, Mixed-Nested and FA-RBN-Compatible (see `docs/design/renorys-test-identities.md`).
+
+**Why:** the product owner asked for:
+- RBN as a division;
+- the barriers mapped to the groups and divisions;
+- groups that demonstrate direct and nested breaches;
+- a dynamic, read-only matrix like their reference image, in both themes.
+
+**Design choices / rejected:**
+- **Matrix computed in the browser from the saved configuration.** A new API returning the matrix was rejected: it would add an endpoint and a second copy of the rule. The rule is small and the configuration is already returned.
+- **Saving the UAT configuration.** A one-off script ran the service's own `validate`, records store and audit repository against the UAT database (actor `uat-configuration`). It refuses to overwrite a non-empty configuration.
+  - Rejected: entering it through the API, because the Azure CLI isn't consented for the RENORYS API and consent is a permission change; and a raw SQL insert, because it would skip validation and audit.
+  - Trade-off: the actor is the script, not a signed-in administrator. It is labelled clearly in the audit log.
+- **RBN display name.** "RBN", as given. A longer name was not invented.
+
+### 2026-12-26 · Information barrier test identities in CloudAventa (seven users, five security groups)
+
+**What:** created dedicated test users and security groups for signed-in UAT testing of Information Barrier Phase 1. The listing is in `docs/design/renorys-test-identities.md`.
+- **Groups:**
+  - GA-Bankers, with a nested GA-Bankers-Desk group;
+  - RBN and FA;
+  - WM-Approvers, the deciding group for the WM initial approval.
+- **Users:** one per division, with the department set and named so the division is clear. The set includes a nested GA Banker, a user in both FA and RBN, a WM requester with no barrier, and a WM approver.
+
+**Why:** the product owner approved creating the groups and asked for "users with clear DIV so we can test this".
+
+**Design choices / rejected:**
+- New "RENORYS Test –" identities, following the 3 Dec precedent. Reusing or relabelling the existing demo users (aisha.rahman and others) was rejected, because existing CloudAventa users and assignments must not change.
+- No Microsoft 365 licence: UAT runs RENORYS licence mode `development`, so they can sign in to RENORYS without one. SharePoint access itself is not needed to test the RENORYS checks.
+- Random passwords, never seen or stored. An administrator resets one in Entra when signing in as that user. Writing passwords to a file was rejected.
+- The WM-Approvers group was added beyond the four groups named in the approval, because the agreed WM initial approval needs a deciding group.
+- The Settings configuration was not entered by script. The Azure CLI isn't consented for the RENORYS API, and granting consent is a permission change. Writing to the UAT database directly was rejected, because it would bypass validation and the audit trail.
+
+### 2026-12-26 · Information Barrier Phase 1: information barriers, workspace creation restrictions, initial governance approval (three independent configurations)
+
+**What (branch `feature/information-barriers`: 4ea580a, 824f9f9, 3bb021a, d7d1fce, a1f37bb):**
+- **Information barriers** (`information_barrier_service.py`).
+  - A *segment* is one Entra security group (dynamic groups included), optionally mapped to workspace divisions.
+  - A *barrier* is a two-way pair of segments.
+  - A person or group in one segment is refused on a workspace whose division belongs to a segment barred from it.
+  - Checked on:
+    - direct grants (`access_service.grant`, `group_service.add`);
+    - access requests (`submit` and re-validation at approval);
+    - Business Owner add, replace and transfer, and guest add (`workspace_change_service._validate`);
+    - the owners nominated at workspace creation (`workspace_service.submit`).
+  - A person is checked with transitive `checkMemberGroups`.
+  - A group is refused when it is a barred group itself, or when any of its transitive users is a member of a barred group. Barred-group membership is cached for 10 minutes; groups over 50,000 users are refused.
+  - Every refusal is audited.
+- **Workspace creation restrictions** (`creation_restriction_service.py`): rules map an Entra group to the workspace types its members may not create. `workspace_service.submit` refuses with 403 and an audit entry. `/me/creation-restrictions` lets the create flow leave those types out (both themes).
+- **Initial governance approval** (`initial_approval_service.py`):
+  - Rules match a division prefix, a workspace template or both, and name an Entra group that decides.
+  - Matching rules add `initial` stages *before* the existing Primary and Secondary Business Owner stages. Any member of the group may decide, except the requester and the nominated owners.
+  - The existing governance stage (by template) still comes last.
+- Settings → three Service Administrator panels (`access-policies-section.tsx`, both themes). Each save needs a reason of at least 10 characters and is audited. API: GET/PUT `/governance/information-barriers`, `/governance/creation-restrictions` and `/governance/initial-approvals`.
+- Nothing is configured by default, so existing behaviour is unchanged until a Service Administrator saves a rule.
+
+**Why:** the product owner agreed the three requirements on 26 Dec:
+- GA Bankers separated both ways from FA and RBN; FA and RBN compatible with each other;
+- GA Bankers may not create EXT;
+- an initial approval for WM (and optionally EXT) before the Business Owners;
+- all three configurable, not hard-coded, and independent of each other.
+
+**Design choices / rejected:**
+- **Storage.** Stored as `governance-config` records in the existing records store, so **no database migration** was needed. A new table was rejected because migrations need approval.
+- **Approval model.** The initial stage reuses the existing `ApprovalStage` (new key `initial`, resolve `group`, group id in `approver_id`), with **no new dataclass fields**. An older image can still load requests if UAT is rolled back. A separate approval pipeline was rejected because it would duplicate the sequential-approval logic.
+- **Segments.** A segment can have no division, because RBN is not a RENORYS division. A segment then still bars its members from the other segment's divisions. Hard-coded GA/RBN/FA rules were rejected, as the product owner asked.
+- **Fail closed.** When the directory can't be read, access is refused with "couldn't be checked" rather than allowed. For creation restrictions, an unreadable directory blocks creation with a clear message. For initial approvals, unreadable membership means "not a member".
+- **Purview Information Barriers.** Rejected: it is a tenant-wide policy change and needs Purview licensing. See the feasibility review.
+
+**Limits / follow-ups:**
+- Access granted outside RENORYS (directly in SharePoint, or by changing group membership later) is not detected; ongoing detection is Phase 2.
+- Technical identities and agents are not checked.
+- CloudAventa has no GA Bankers, RBN or FA security groups. Creating test groups is a directory change and needs approval. Until then, signed-in UAT validation (register rows IB1–IB6, CR1, IA1, IA2) is pending.
+
+### 2026-12-26 · Baseline before Information Barrier Phase 1: branch pushed, UAT tag, Vercel builds off for development branches
+
+**What:**
+- `vercel.json` (0aa1057): `git.deploymentEnabled` is false for `feature/governance-reports` and `feature/information-barriers`, as for `feature/licensing-entitlements`. Pushing these branches starts no Vercel build.
+- Annotated tag `uat-baseline-2026-12-26` at 4fdc2d8. Its application code is identical to `248e43e`, the image UAT runs.
+- `feature/governance-reports` pushed to `origin`. New branch `feature/information-barriers` created from it and pushed.
+- Specification Part 8 and the new `docs/UAT-OUTSTANDING-TEST-REGISTER.md` record everything delivered 24–26 Dec and every signed-in UAT check still owed.
+
+**Why:** the product owner asked for a tagged UAT baseline, the work pushed to a development branch with no Production deployment, and a separate Information Barrier branch.
+
+**Deployment facts checked:**
+- **GitHub Actions** deploy Production only from `master` (API: `deploy-service-container-api.yaml`, job condition `refs/heads/master`) or `main` (`build-deploy-docker.yaml`). Other workflows run on `master`/`claude/**` or by schedule. **None runs for a feature branch.**
+- **Vercel** builds Production from `master`. Preview builds of other branches are switched off by `vercel.json`.
+- **UAT** is deployed only by `deploy/uat/deploy-uat-image.sh`, run by hand.
+
+**Rejected:**
+- Pushing to `master` or `dev/rjp`. `master` deploys Production; `dev/rjp` is an older personal branch, 36 commits behind its remote.
+- Allowing Vercel preview builds. Preview deployments could use Production settings.
+- Committing `services/api/app/store/demo_rename.py`, which was removed on purpose in 7e27c6d. Also not committed: `Inputfile/` (sample input documents), `prof.out` and `test-results/` (local artefacts).
+
+### 2026-12-25 · A Business Owner adds an existing guest straight away, without approval
+
+**What** (248e43e):
+- `workspace_change_service.submit`: a `guest-add` raised by a Business Owner (the only people who can raise one) is marked approved and applied at once, like `guest-remove`. It is recorded with the event "Added by a Business Owner" and audited as "added guest access (Business Owner) to".
+- **UI:** the button, dialog and card say "Add guest" and that no approval is needed. Files: `workspace-changes.tsx`, `workspace-guest-access.tsx`, `guest-access-page.tsx`, and the hint in both `workspace-access-panel.tsx`.
+
+**Why:** the product owner decided (25 Dec 2026) that a site owner adding a guest needs no second approval.
+
+**Still enforced:** only an existing Entra guest; EXT workspaces only; POL-001; the domain setting; an end date of at most 365 days; the sponsor; the re-check just before the guest is added; the open-request duplicate check. Guest requests raised by other people through Find & Request Access still need the owner's approval.
+
+**Rejected:**
+- Making it a Settings switch. Not asked for; it can be added if other tenants need the approval step.
+- Letting Microsoft 365 owners who aren't Business Owners do it. Unchanged: the right to ask is the existing Business Owner check.
+
+**Tests:** in `test_workspace_changes.py`, the sponsor and end-date test now expects immediate completion, and the "nobody to decide" test became "a sole owner adds a guest without anyone else to approve". The e2e test in `find-access-guest.spec.ts` checks the dialog wording.
+
+### 2026-12-25 · Guest lookup by sign-in name: the '#' in a guest's name is URL-encoded
+
+**What** (a49329b): `GraphWorkspaceAccess.principal` now URL-encodes the identity in `GET /users/{id}` (and `/groups/{id}`), as the other user lookups in the provider already did.
+
+**Why:** a guest's sign-in name has the form `name_domain#EXT#@tenant`. Unencoded, the `#` ended the URL path, so Graph looked up `/users/name_domain`, answered 404, and RENORYS reported an existing guest as "No person '…' in the directory". This blocked every guest access request by sign-in name, for example Dhanush Priyan on FA-ProjectBlackstoneRidgeEXT-EXT. Internal users have no `#` in their names, so they were never affected.
+
+**Rejected:** looking the guest up by object id from the picker. That would fix one caller only; every caller resolves through `principal()`.
+
+**Tests:** a regression test in `tests/test_directory_search.py` checks the encoded path and that the result is a guest.
+
+### 2026-12-25 · Guest access domains configurable in Settings (tenant policies or approved domains)
+
+**What** (93b9b60):
+- **Setting:** `app_settings_service.guest_domain_mode` (`tenant` / `approved`), stored as `guestDomainPolicy` in the `app-settings` record. Only Service Administrators can change it (`may_configure`), and every change is audited ("guest access domains → …").
+- **Default:** set per deployment by `GUEST_DOMAIN_POLICY_DEFAULT` (default `approved`, the existing behaviour). A choice saved in Settings overrides it.
+- **Rule:** `workspace_change_service.guest_rule(..., restrict_domains=)` skips only the approved-domains check when set to `tenant`. `guest_block`, the new `approved_guest_domains`, guest-eligibility (now also returns `domainPolicy`), Find & Request Access guest options and the Guest Users list all follow the setting.
+- **Settings page:** "Guest access domains" row, with "Use Microsoft 365 tenant policies" and "Restrict to approved domains". The workspace Guest access card says "Guest domains are decided by your Microsoft 365 tenant policies" under the tenant option.
+- **Unchanged under either option:** existing Entra guests only; External Collaboration workspaces only; POL-001 (Strictly Confidential internal-only); sharing Disabled and "no guests" still refuse; the same approval and end date; the re-check before the change.
+
+**Why:** the user asked for the domain restriction to be configurable, with UAT using Microsoft 365 tenant policies only. This also resolves the earlier finding: both UAT EXT workspaces had an empty partner-domain list, so every guest was refused.
+
+**Rejected:**
+- Writing the UAT choice straight into the UAT database: a direct data change. The deployment default does the same job, and the choice stays changeable in Settings.
+- Defaulting the product to `tenant`: it would change behaviour for any other deployment.
+- Reinterpreting an empty list under `approved`: not asked for.
+
+**RENORYS changes no Microsoft 365 tenant policy, Conditional Access policy or sharing setting.**
+
+### 2026-12-25 · Workspace access: the direct add control offers internal users and groups only
+
+**What** (19e6e64): the workspace's general add control (role, then Add), which sits under the Guest access card, now has its own heading, "Add internal users and groups". It no longer lists guests: a new `noGuests` option on the principal picker in both themes hides them, while internal people and groups are unchanged and no nomination rules apply. Its hint points to Request guest access. No server or policy change.
+
+**Why:** the user saw guests and members together "in the guest access area". The control listed guests, but the server always refuses to add a guest there (`access_service.grant`: guests only by guest access request). So the list offered people who could never be added.
+
+**Rejected:**
+- Reusing `members`: it also applies the nomination blocks.
+- Reusing `internalOnly`: it drops groups.
+- Moving the control: a layout change nobody asked for.
+
+**Found, not changed (awaiting the user's decision):** both UAT EXT workspaces (FA-ProjectBlackstoneRidgeEXT-EXT, FIN-HisWays-EXT) were created with Approved Domains and an empty partner-domain list. Creation policy (`policy._rule_guest_domains_declared`) defines that as "existing guest users only". `workspace_change_service.guest_rule` treats it as "no list held" and refuses every guest, so no guest can be requested on either workspace.
+
+### 2026-12-25 · Requests for another internal user: the recipient needs no RENORYS licence
+
+**What** (34124bf):
+- `access_request_service._recipient` no longer checks the recipient's RENORYS entitlement. `_revalidate` no longer checks it before provisioning either. Both still check that the recipient is an existing, enabled, internal account and not the requester. The guest, discoverability, already-holds and one-open-request checks are unchanged.
+- The requester must still be internal and licensed (`_not_internal`, unchanged); an unlicensed requester gets 403.
+- No licence or seat is allocated for the recipient: entitlement isn't resolved for them at all.
+- The recipient's "You now have access" notification and the Find & Request Access hint say that workspace access is independent of RENORYS and that a RENORYS licence is needed only to use RENORYS itself.
+- Tests: the unlicensed-recipient test now expects the request to complete without the recipient's entitlement being resolved; a new test refuses an unlicensed requester.
+
+**Why:** SharePoint / Teams access doesn't depend on a RENORYS licence; it is granted subject to the site owners' approval.
+
+**Rejected:**
+- Keeping a warning or soft block for unlicensed recipients: not asked for.
+- Re-checking the requester's licence at provisioning for on-behalf requests: that would be a new rule, and the requester is already checked at submission.
+
+### 2026-12-25 · Find & Request Access on behalf of another internal user
+
+**What** (8f4f592):
+- **"Requested for"** has three choices: Myself (the default), Another internal user (any requestable site), and Existing Guest User (External Collaboration workspaces only; the guest flow from 38933be is unchanged).
+- **One path for both recipients** (`submit(on_behalf_of=, recipient_type=)`; body `onBehalfOf`, `recipientType`):
+  - New record field `beneficiary_kind` (`internal` or `guest`). Older records with a beneficiary are read as guest requests.
+  - `ar.recipient_kind()` gives `self`, `internal` or `guest`.
+- **Requester:** must be internal and licensed (`_not_internal`).
+- **Internal recipient, checked as if they had asked** (`_recipient`):
+  - an existing member account (not a guest), enabled, licensed for Workspace Governance (read with `claim_seats=False`, so no seat is taken for them), and not the requester;
+  - can find the site under the same rule as for themselves (a hidden-sensitivity site only for people with access), doesn't already hold the access, and has no open request for the site, whoever raised it.
+  - "One open request per person and site" now counts requests raised for a person as well as their own, in both directions.
+  - Checked again before the change: enabled, still internal, still licensed.
+- **Approval:** the existing routing, unchanged. The recipient can never decide their own request.
+- **Recorded:**
+  - **Request:** requester and recipient (`requester`, `requestedFor`, `requestedForKind`, `onBehalf`). The recipient may view the request.
+  - **Approvals, My Work and All Requests:** show "for <name>" and "Requested by".
+  - **Audit:** "requested site access for another user" with "requested by <requester> for <recipient>". The approve, reject, override, grant, failure and expiry audits name the recipient and add "requested by <requester>" for on-behalf requests.
+- **Access:** granted to and read back for the recipient only; expiry removes the recipient's access.
+- **Notifications:** the requester follows the request, and an internal recipient is told on completion and on expiry.
+- **UI** (both themes): an internal-only people picker (`PrincipalPicker internalOnly`: users, no guests; the nomination rules don't apply).
+
+**Why:** the product owner asked to let internal licensed users request workspace access for another internal user, through the existing approval, validated against the recipient, with both people recorded and access for the recipient only.
+
+**Rejected:**
+- Reusing the nomination eligibility rules (`members`) for the picker: those are for Business Owner and Sponsor nominations, not access.
+- Taking a licence seat for the recipient when checking: a request is not a sign-in.
+- Skipping the hidden-site rule because the requester can see the site: that would let a requester open a hidden site to people who couldn't request it themselves.
+
+**Unchanged:**
+- guest access rules (EXT only, POL-001, sharing, approved domains, end date);
+- classification and sharing; approval routing and governance approval;
+- the email layout and footer; the general membership pickers.
+
+### 2026-12-25 · Find & Request Access on behalf of an existing guest (EXT only); guests-only picker for dedicated guest access requests
+
+**What** (38933be):
+- **On behalf of a guest** (`access_request_service`, `domain/access_request.py`):
+  - `submit(..., on_behalf_of=)` (API body `onBehalfOf`) lets an internal, licensed user ask for access for an existing Entra guest.
+    - Refused: a guest caller, or a caller without the Workspace Governance entitlement; a person who isn't a guest; an unknown or disabled account.
+    - Only External Collaboration workspaces; the workspace's own guest policy decides, through the existing `workspace_change_service.guest_block`: POL-001, sharing Disabled, recorded "no guests", approved domains.
+  - The approval is the existing one, unchanged: the site's owners and, for External Collaboration, the governance approval by a Workspace Approver. The guest can never decide their own request.
+  - Guest access always has an end date (30/90/180/365 days; the workspace guest flow's rule). One open request per guest and site.
+  - New record fields `beneficiary`, `beneficiary_id`, `beneficiary_name` (old records load unchanged). `ar.holder()` is who gets the access.
+  - Provisioning, read-back, expiry removal and the access-review feed (`granted_by_workspace`) use the holder. The guest policy and the guest account are checked again just before the change.
+  - The requester follows, answers and cancels the request, and is notified. Their own request for the site isn't blocked by one for a guest.
+  - Audit "requested site access for a guest" names the guest. All Requests shows "for guest …".
+- **Options** (`GET /access/sites/{id}/options`): a `guest` block for External Collaboration workspaces only (allowed, reason, options, durations, approved domains). For any other site it is null and the page is unchanged.
+- **UI** (both themes, `find-access.tsx`):
+  - "Requested for": Myself (the default) or An existing guest. Shown only for External Collaboration; when the policy doesn't allow guests the guest choice is disabled with the reason.
+  - A guests-only picker, guest durations only, and "for guest …" on My access requests, the approval card, the approve dialog and the My Work details.
+- **Guests-only picker for dedicated guest access requests:**
+  - `GET /directory/principals?guests=true` searches existing Entra guests only, through a new provider method `search_guests` (Graph: `userType eq 'Guest'` as an advanced query; disabled guests left out).
+  - `PrincipalPicker guestsOnly` uses it. It is set on the guest mode of the shared guest request dialog and on the new Find & Request Access guest picker.
+  - The existing `search` and the general membership and group pickers are unchanged.
+
+**Why:** the product owner asked:
+1. Allow internal licensed users to request on behalf of an existing guest for EXT workspaces only, keeping Myself as the default and using the existing approval.
+2. Restrict the dedicated guest picker to existing Entra guests, leaving the general picker alone.
+
+**Rejected:**
+- Reusing `requester` as the guest: the guest can't follow, answer or cancel, and the requester's lists and notifications would break.
+- Filtering guests only in the browser: Graph returns the top 10 mixed results, so members would crowd guests out.
+- Allowing "until removed" for guests: the existing guest policy always sets an end date.
+
+**Unchanged:** sharing settings (never changed), POL-001, approval routing and governance approval, the email layout and footer, the general people and group pickers, All Requests' existing target text (only the guest is appended).
+
+**No new Graph permission:** the guest search uses User.Read.All, already held.
+
+### 2026-12-25 · External sharing only through the External Collaboration template: type definitions and backend validation
+
+**What** (257ce68):
+- **Type definitions** (`specs.py`): SharePoint Site, Microsoft Team, GADD Deal Site, Five Arrows Deal Site and DMS Workspace allow `Disabled` sharing only (they allowed Approved Domains too). External Collaboration is unchanged (Approved Domains only).
+- **Request validation:** the existing blocking rule `external-boundary`, part of REQ-BASICS (not switchable), now also refuses a guest-access answer of Yes for those types. Before, it quietly fell back to Disabled sharing while recording guest access and the External Limited label.
+- **Existing workspaces** (`workspace_change_service.guest_rule`): a guest is given access only on an External Collaboration workspace. Nothing about an existing workspace's sharing is changed in RENORYS or Microsoft 365.
+- **Unchanged:** POL-001, the GUEST rule, classification rules, enrolment (it records an existing site's sharing as found), the Copilot sharing checks, and the email layout and footer ("Create. Govern. Protect.").
+- **UAT data** (read-only query): every active non-EXT workspace already has sharing Disabled. The only Approved Domains workspaces are the 2 active External Collaboration ones (and one deleted Five Arrows site). No existing workspace is affected.
+
+**Why:** the product owner's requirement that external sharing is permitted exclusively through the EXT template, enforced in the definitions and the backend rather than only by hiding the guests question.
+
+**Rejected:**
+- Changing the seed demo data (local in-memory demo only; Cedar is kept as a deal site with approved domains, and is now shown as refused).
+- Switching off sharing on existing sites (not asked for, and it would change existing sharing).
+
+**Tests:**
+- `test_workspace_changes` uses Cedar as an External Collaboration workspace for the guest flow and adds `test_guests_only_on_external_collaboration` (the seeded deal site is refused, its sharing untouched).
+- `test_guests_ai_ready` asserts a Yes answer is refused outside EXT.
+- The `renspace-governed-changes` e2e now checks the refusal on Atlas and Cedar in both themes. The guest-request dialog itself is covered by the API tests, since there is no local EXT workspace for Eleanor.
+
+**Seen, not changed:** in Classic at 390 px, the Manage Workspace guest access section is wider than the screen (pre-existing; the old test measured only the dialog).
+
+### 2026-12-25 · Classification change never changes sharing (correction); every email template in the common branded layout (check)
+
+**Findings (before the correction):**
+- **Already part of RENORYS before this development:**
+  - POL-001, "Strictly Confidential is internal-only" (blocking, switchable), and the GUEST rule.
+  - Guest access refused on Strictly Confidential in workspace changes.
+  - At creation, the guest answer is set by the type: "Yes" only for External Collaboration, which gets approved domains and External Limited. Every other new site gets Disabled, and provisioning restricts it to organisation-only sharing (`runner.restrict_sharing`).
+  - Copilot CP-007 and its sharing alignment action.
+  - Note: the template definitions (`specs.py`) still *allow* approved-domain sharing on SharePoint Site, Team, the deal sites and DMS. Only the creation flow (`guestAnswerForType`, with the guests question hidden) keeps it to External Collaboration. Not changed here.
+- **Introduced by the classification change (cba1508, 9c2f199), now removed:**
+  - On a change to Strictly Confidential: SharePoint sharing set to organisation-only (`provisioner.internal_only`, a new method), and RENORYS's sharing record set to Disabled.
+  - A sharing read-back that failed a Strictly Confidential change unless SharePoint reported organisation-only.
+  - The dialog text "Sharing is set to people in the organisation only".
+- **Introduced and adjusted:** the guest check for Strictly Confidential was a rule of its own. It is now the existing POL-001 and follows its switch.
+- **A gap in the new feature, now closed:** External Collaboration (External Limited) workspaces could be reclassified to Internal or Confidential. That swaps their label, and any sharing the label enforces. They are no longer offered a change.
+- **Microsoft label settings versus RENORYS:** a Purview label may carry its own site and group settings (privacy, external sharing, guest access, unmanaged devices). Microsoft 365 applies them when the label is set, at creation as before and now on a change. RENORYS sets none of them. It now only reads the site's sharing before and after, and records both.
+- **UAT impact:** no classification change has run in UAT (read-only query), so no site's sharing was changed by the removed step.
+
+**What changed** (2e8d935): the items above removed or adjusted; the dialog says sharing and guest access are not changed; tests updated (12 classification tests).
+
+**Email layout:**
+- Every notification email (52 catalogue templates) is rendered by `email_template_service.for_notification` → `compose` → `email_render.render`. That is the customer logo, name and footer, then "Create. Govern. Protect." and "Sent by RENORYS | Powered by REN-IT".
+- New lifecycle notices (`notices.tell`) take the same stored-then-emailed path.
+- `email_render.py` and `branding_service.py` were not changed by this development.
+- New test `EveryTemplateKeepsTheCommonLayoutTests` renders every kind through that path with every template field.
+- The tagline reads "Create. Govern. Protect." (full stops), as it already did; not changed.
+
+**Rejected:**
+- Restricting `specs.py` to EXT-only sharing now (pre-existing, and outside this correction; for the product owner to decide).
+- Reverting a label's own site settings after a change (that would be RENORYS changing sharing).
+
+### 2026-12-25 · Scheduled lifecycle job (UAT); no concurrent or duplicate processing; run audit; classification partial-failure record and sharing read-back
+
+**What** (commits 9c2f199, plus the job and script):
+- **UAT job `caj-renorys-uat-lifecycle`** (approved).
+  - Runs every 30 minutes: Consumption plan, 0.25 vCPU / 0.5 GiB, one replica, 10-minute limit, no retry.
+  - Same image, settings and secrets as the UAT API, plus `PYTHONPATH=/app`. It runs `python /app/app/jobs/lifecycle_once.py`. `LIFECYCLE_TICK_ENABLED` is left out.
+  - It pulls with the API's user-assigned identity, so no new role assignment was needed.
+  - `deploy-uat-image.sh` keeps its image in step with the API.
+- **One pass at a time, without queueing.** The pass lock is `pg_try_advisory_xact_lock`: when the API loop and the job meet, the second records "skipped" and exits.
+- **Decisions re-checked at the point of action.** A scheduled pass decides from data read earlier, so each action is checked again under the workspace's Postgres advisory lock, shared with the API's unlock, override, renewal and lock paths:
+  - `lock(guard=…)`: the renewal step locks only if the certification date is unchanged; the owners step only if the remediation is still open and expired.
+  - The owner-validity record is read, merged and saved under its lock (directory lookups stay outside), so an override and a scheduled check never overwrite each other. Remediation reminders and expiry re-read the record under that lock.
+  - `reconcile` confirms a site's state inside the lock before recording an outside change. A bulk read made before a Service Administrator's unlock is set aside ("superseded"), not taken for an external lock.
+- **No duplicate notifications** (already the case, now stated): every notice has a dedupe key with a unique constraint in Postgres (`on conflict do nothing`), and email goes only for newly stored notices.
+- **Run audit.**
+  - Every pass is kept in `lifecycle-runs` (last 100: source, start, duration, outcome, failed steps), readable through `GET /governance/lifecycle-runs` (Service Administrators) and shown in Settings → Workspace locking.
+  - Scheduled runs and every failed pass are audited.
+  - A failed step is reported to Service Administrators once a day per step, with the new `lifecycle_pass_failed` template (now 17 new templates).
+  - A run that crashes before its first line (for example an image problem) shows only in the Container Apps execution history and Log Analytics.
+- **Classification change.**
+  - A partly applied change is recorded on the request (done steps, failed step, error), audited, and reported to Service Administrators. The wording now says what Microsoft 365 holds; it used to say "Nothing was changed".
+  - A retry applies every step again (each is safe to repeat), checks it, and only then records the change in RENORYS.
+  - The site's sharing setting is read back and recorded for every change. For Strictly Confidential it must read organisation only, or the change fails.
+
+**Why:** product owner approval of the job, with the requirements that scheduled and API processing never duplicate notifications or lock and unlock concurrently, that job runs are audited and failures reported, and three questions about classification changes.
+
+**Rejected:**
+- Raising the API's minimum replicas (it costs more and still runs only one loop).
+- A blocking pass lock (runs would queue behind each other).
+- Rolling back Microsoft 365 steps on a partial failure (riskier than a recorded, safe-to-repeat retry).
+
+**Found while creating the job:**
+- `az containerapp job create` and `job update` check secret references before the secrets are stored, so the secret-referencing settings were added by an ARM PATCH of the template (names only, never values).
+- Windows Python's CRLF output had put a carriage return in every plain setting value. This was corrected from the API's JSON before the first successful run, and the script now strips it.
+
+### 2026-12-25 · Workspace locking and unlocking, Business Owner remediation, Service Desk, lifecycle email templates, classification change (UAT)
+
+**What** (commits 414fecd, aaed253, 9445f19, e415b60, cba1508, 959e922):
+- **Lock model** (`workspace_lock_service`). A workspace can hold several lock reasons at once (renewal, owners, manual, external). A reason is *resolved*, not released. The site unlocks only when no reason is outstanding, and clearing one never clears another.
+- **Unlock: Service Administrators only** (`workspace_oversight_service.unlock`, `POST /workspace-oversight/{id}/unlock`).
+  - The unlock needs a free-text ticket reference and a justification. Both are audited.
+  - Business Owners and Workspaces administrators are refused with 403, and the refusal is audited too.
+  - While a renewal or owners reason is outstanding, the unlock is *temporary*: 3 days by default, at most 14 (configurable). A full renewal in that period keeps it unlocked; otherwise it locks again automatically at expiry.
+- **No bypass through Certifications.** `governance_service.complete_review` refuses a sign-off while a renewal is outstanding on a locked workspace, and no longer releases locks. `workspace_renewal_service.complete` refuses while a lock is in force and points to the Service Desk.
+- **External changes.** Every lifecycle pass reads the locked sites, and every site once a day (batched CSOM reads, 25 sites a call, at 50 sites or more).
+  - A lock made in SharePoint becomes an `external` reason.
+  - An unlock made in SharePoint (BAU support via the Service Desk) of an overdue workspace is treated as a temporary unlock.
+  - Neither marks a workspace certified.
+- **Idle re-lock.** `lifecycle_tick` runs isolated steps (guests, workspaces, owners, ownerRemediation, relock, reconcile); one failing doesn't stop the rest. `python -m app.jobs.lifecycle_once` runs one pass for a scheduled job. `deploy/uat/create-lifecycle-job.sh` is prepared but **not run** (approval needed). Until then, re-locking happens in the API's own 15-minute loop whenever a UAT replica is running.
+- **Business Owners** (`owner_validity_service`). An invalid or missing Business Owner raises the High POL-003 violation and opens a 7-day remediation; the workspace stays active.
+  - A reminder goes 2 days before the end (`OWNER_REMEDIATION_REMINDER`) and an expiry notice at the end (`OWNER_REMEDIATION_EXPIRED`).
+  - At expiry the classification's locking policy applies.
+  - Resolving it in time clears the violation without a lock. If the workspace is already locked, resolving the owners doesn't unlock it.
+  - Service Administrator override: `POST /workspace-oversight/{id}/owner-override` assigns a Business Owner and can also unlock, with a ticket and justification.
+- **Service Desk** (`lock_settings_service`, `GET/PUT /governance/lock-settings`, Settings → Workspace locking).
+  - The instructions support HTML, links and contacts. They are shown to Business Owners on the renewal page when the workspace is locked, also when the lock is held in RENORYS only, and in emails as `{{service_desk}}`.
+  - The section also holds the unlock days, the owner remediation days and the classification remediation days.
+- **Email templates.** 16 new kinds, plus `workspace_locked` now sent, in the new "Workspace locking" and "Classification" families.
+  - Lock, unlock, temporary unlock, temporary expiry warning, re-lock, external lock, external unlock, lock failed, unlock failed, re-lock failed, owner remediation reminder, owner remediation expired, workspace action needed (escalation), guest disabled, guest deleted, guest re-enabled. The classification change also has its awaiting-approval, decided and changed kinds.
+  - New fields: `service_desk` (raw HTML), `unlock_until`, `lock_reason`.
+  - Subjects and bodies are customisable like every other template, and customer-customised templates are untouched.
+  - Certification reminders no longer go to a reviewer who is also a Business Owner receiving the renewal notice for the same workspace.
+- **Classification change** (`classification_change_service`, `GET/POST /workspaces/{id}/classification-change`, "Change classification…" on Manage workspace in both themes). It goes through the existing governed-change approval, with the stricter owners rule, as an exceptional change. On approval:
+  - In Microsoft 365: the sensitivity label is applied and read back; the group name and site title get the new suffix, read back, with the site address unchanged; Strictly Confidential is set to organisation-only sharing. Any failure records nothing and can be retried.
+  - Then in RENORYS: the classification, name, sharing and certification date are recorded; the SharePoint inventory row is updated; the change is audited (old and new values, dates, approvals, Microsoft 365 steps); and Business Owners get `classification_changed`.
+  - The certification date is recalculated from the last clean certification, or the creation date, using the new interval, so the clock never restarts.
+  - Message B: if that interval has already passed, the workspace stays active, a certification task is created, the reason shown is "Certification required – Classification changed", and the overdue policies apply only after the remediation period (14 days, configurable). Nothing is marked certified.
+- **959e922 fix found by the end-to-end run.** The Postgres `workspaces.add` upsert deliberately leaves sensitivity and name alone, so a verified change wasn't stored (the in-memory test store hid this). The new `WorkspaceRepository.reclassify` updates exactly those columns.
+
+**Why:** the agreed locking design and the product owner's approval of 25 Dec 2026 (Messages A and B).
+
+**Rejected:**
+- Widening the shared upsert (it is used by provisioning and access changes with possibly stale objects).
+- A separate ticketing system (a free-text reference was asked for).
+- Restarting the certification clock on a classification change.
+- Locking or escalating at once when the new interval has already passed (Message B).
+- Creating the scheduled job without approval (it is new recurring infrastructure).
+
+**Assumptions:**
+- No classification-change process existed, so the governed-change routing was reused.
+- The remediation period is implemented as a recorded due date of now + days.
+- The owner-remediation lock follows the classification's schedule action (UAT: record only).
+- One invalid owner also gets the remediation period.
+- The lock card is on the renewal page and in My Tasks, not on Manage workspace.
+
+**Follow-ups:**
+- Approve and run `create-lifecycle-job.sh`.
+- Signed-in UAT validation (real lock and unlock via the Demo Controls, temporary unlock and re-lock, classification change on a UAT-created workspace, email delivery).
+
+### 2026-12-25 · Certification Demo Controls: real SharePoint NoAccess lock and unlock for UAT-created workspaces (UAT)
+
+**What:**
+- **Real lock option.** When moving dates, a Service Administrator may tick "Lock in SharePoint (NoAccess) when the run passes the deadline". It is stored as `realLock` on the workspace's `certification-demo` hold record.
+  - It can be chosen only for workspaces this environment provisioned itself (`created_here`: a completed provisioning request in this environment's own database names the workspace) that have a SharePoint Online site.
+  - Otherwise the whole move is refused, with the reason for each workspace. In UAT, 22 of 23 active workspaces qualify. `NonRenSpaceTeams`, registered from an existing site, does not.
+- **Lock.** A confirmed demonstration run past the deadline locks such a workspace through the existing `workspace_lock_service.lock`. The changes that make this possible:
+  - `workspace_renewal_service.tick` treats a real-lock selection as `lock_it` (scoped runs only);
+  - `_apply` treats it as enforced for that workspace alone;
+  - the lock mode is forced to NoAccess.
+  - The classification's action and `enforcement.workspaceLock` are not changed. Verified in UAT after the deploy: all enforcement switches still off.
+- **Unlock on certification.**
+  - Completing the renewal (My Tasks) already released the renewal lock.
+  - **New:** a clean access-review sign-off on Certifications (`governance_service.complete_review`) releases it too. Both are "completing certification".
+  - The renewal page now explains, when a NoAccess lock stops RENORYS reading who has access, that signing off under Certifications completes the certification and unlocks.
+- **Unlocking a lock in force always reaches SharePoint.** Before, `_apply("Unlock")` returned "Held in RENORYS only" whenever the switch was off. A lock applied while the switch (or a demonstration selection) was on would then be marked released in RENORYS while the site stayed locked. `release` calls it only for applied locks, so this only ever restores access.
+- **Restore.** Restore (already) releases a renewal lock placed by the demonstration run; with the change above, that now unlocks the site.
+- **Live lock state.**
+  - New `SharePointSiteLock.get_state`: the same admin client service, a `Query` of `LockState` on `GetSitePropertiesByUrl`.
+  - New `workspace_lock_service.live_state`.
+  - The Settings section shows a "SharePoint lock" column for workspaces chosen for a real lock or with a lock in force. Run and restore results report the state read back from SharePoint.
+  - Each row also shows "Created in this UAT" or "Registered, not created here".
+- **Confirmation.** The dialog says "Locked in SharePoint (NoAccess): people lose access to the site until it is certified or restored; permissions kept", and still needs its separate locking tick box. The server refuses a run that can lock unless locking is confirmed.
+- **Audit.** Moves record whether a real lock was chosen. The existing lock service audits each "locked the workspace" / "unlocked the workspace". Runs and restores are audited as before.
+- No Purview policy exclusion work (as instructed).
+
+**"Not managed by Production":**
+- What is verified: each workspace was created by UAT's own provisioning.
+- What is not verified: Production's database and settings were not read (standing rule), so I could not prove from Production's side that it doesn't also hold a record for the same site. Whether UAT and Production share one Microsoft 365 tenant was not checked either.
+
+**First real use:** `SharePointSiteLock` was documented as unproven on the tenant (gate G7). Its first real use will be the product owner's signed-in UAT run on a UAT-created site.
+
+**Rejected:**
+- *Turning on `enforcement.workspaceLock` or setting a classification's action to "lock":* global changes, forbidden.
+- *A new lock mechanism:* the existing lock service is reused.
+- *Allowing registered workspaces:* they may be sites another deployment governs.
+
+### 2026-12-25 · Certification Demo Controls under Administration → Settings (UAT only)
+
+**What:** a new section, *Certification Demo Controls*, for Service Administrators. A Service Administrator can:
+- search and select up to 25 governed workspaces;
+- move their next certification date to one of four scenarios, worked out from each workspace's own classification schedule in the lifecycle policy:
+  - **Upcoming**: due in the notice lead time, so the first reminder falls due today;
+  - **Due**: due tomorrow;
+  - **Overdue**: past the due date and the grace period;
+  - **Specific date**;
+- run the **existing renewal pass** (`workspace_renewal_service.tick`) for the selected workspaces only, after a confirmation dialog;
+- restore the original dates.
+
+Pieces:
+- `certification_demo_service` and routes `GET /governance/certification-demo`, plus `POST …/adjust`, `…/preview`, `…/process` and `…/restore`;
+- `lib/api/certification-demo.ts`;
+- `components/shared/governance/certification-demo-section.tsx`, shared by both themes;
+- the record `certification-demo` (one per held workspace, keeping the original date).
+
+**Rules:**
+- **Where:** only where `auto_approval_service.available` holds (`TESTING_DEMO_ENVIRONMENT=true` and `ENVIRONMENT` is not production). UAT is `development` with the flag on.
+- **Who:** `app_settings_service.may_configure`, with a reason of at least 10 characters for every change.
+- **Audit:** every move, run and restore is audited per workspace (old and new date, scenario, reason). A run's audit line records notices sent, escalations, locks, and whether locking was confirmed.
+- **No global change:** the lifecycle policy, certification intervals and the lock switch are read, never written.
+- **No new notices:** emails are the renewal pass's own notices (`WORKSPACE_RENEWAL_DUE` / `_OVERDUE`) with their existing templates. They go to each workspace's Business Owners and, past the deadline, to the pass's usual escalation recipients.
+- **Held workspaces:** while its date is moved, a workspace is held. Both scheduled paths skip it: the lifecycle pass (`tick` without `only`) and the tenant-sync `remind_certifications`. So moving a date sends nothing until a confirmed run. `held()` returns nothing wherever the control isn't available, so a stored record can never hold anything back in production.
+- **Latest notice only:** a scoped run sends only the latest notice that has fallen due, not every earlier reminder a moved date would catch up on (one email per Business Owner per scenario). Dedupe keys are unchanged: a notice goes once per date.
+- **Locking:** the preview says per workspace whether the run will lock, and whether the lock takes effect in SharePoint (lock switch on) or is recorded in RENORYS only. A run that can lock is refused (409) unless locking is confirmed separately.
+- **Restore:** puts the original date back and ends the hold. It releases a renewal lock only if the demonstration run placed it (`by` = "RENORYS (demonstration run by …)", placed after the hold began). Other lock reasons stay.
+- `tick` gained `only` and `by` parameters. Without them it behaves exactly as before, apart from skipping held workspaces.
+
+**Why the hold:** without it, the 15-minute lifecycle pass would act on a moved date before anyone confirmed anything. That would defeat the "confirmation before processing" requirement.
+
+**Rejected:**
+- *Sending every caught-up reminder:* three or more emails per owner at once in a demonstration.
+- *Synthetic notices:* forbidden ("no dummy notifications").
+- *Changing the lifecycle policy to show locking:* forbidden (no global policy change). In UAT every classification's deadline action is "record" and the lock switch is off. So today an overdue run escalates but locks nothing.
+- *Also running `remind_certifications`:* it emails reviewers as well as owners, and would send a second email per owner.
+
+**Follow-ups:**
+- To demonstrate locking, someone with approval must set a classification's action to "lock" in the lifecycle policy, which is a global change. The SharePoint lock also needs the lock switch on.
+- Signed-in UAT validation by the product owner.
+
+### 2026-12-24 · Certifications: Classification column, filter and sorting; "Awaiting first certification" instead of "Certified" for never-certified workspaces (UAT)
+
+**What:**
+- **Server** (`governance_service.certifications`):
+  - A workspace with no clean review yet, whose first date is not within the 30-day window, is now **Awaiting first certification**, not **Certified**.
+  - Before its date it is never overdue. Within the window it is **Due**; past the date, **Overdue**. Neither rule changed.
+  - Each row carries `everCertified`. The summary counts the new state.
+  - Sorting order: Overdue, Remediation outstanding, Due, Awaiting first certification, Not scheduled, Certified.
+- **Page** (`certifications-page.tsx`, shared by both themes):
+  - a **Classification** column with the existing colour-coded classification badge (as in My Workspaces), and beneath it *Every N months* from the row's `intervalMonths`, i.e. the Service Administrator setting (`app_settings_service.certification_months`), not hardcoded;
+  - a **Classification filter**, with counts;
+  - **sorting** by classification (least to most restricted: Internal, Confidential, External Limited, Strictly Confidential; nearest date within each) and by next certification date (actual days remaining; no date sorts last). With no sort chosen, the service's order is kept;
+  - a tab and a figure for *Awaiting first certification*;
+  - the CSV export gains *Certified every (months)*;
+  - the Due cell shows the date over the days remaining, so the table fits at 1440 px in Classic;
+  - the classification moved out of the Workspace cell into its own column.
+
+**Why (root cause):** the state rule labelled any workspace with a future due date outside the window "Certified", without checking for a clean review. Provisioning sets the first due date (`next_certification_due` from the lifecycle policy), so every new workspace looked certified while "Last certified" said "Never".
+
+**Unchanged:**
+- the calendar-month due date calculation (`add_months` and the lifecycle policy);
+- the day counts (`_days_until`, calendar days);
+- the sidebar badge rule (`needs_certification`);
+- who can review, oversight, actions, the remaining columns, reminders.
+
+**Rejected:**
+- Reusing "Not scheduled": these workspaces do have a date.
+- Showing "Certified" with a "first" note: still states something untrue.
+- Hardcoding intervals in the page: they come from the settings.
+
+**Migrations:** none.
+
+### 2026-12-24 · Identity isolation per window (front end and API); place kept across sign-in; duplicate archive jobs refused; View archived files; Simulated labels (UAT)
+
+**What (approved corrections 1–5):**
+1. **Identity isolation, enforced by the API.** Each browser window keeps the identity it signed in as, in its own sessionStorage (`lib/auth/window-identity.ts`):
+   - Tokens are requested only for that account (`getAccountByHomeId`), never for MSAL's shared active account.
+   - Every request names the identity in `X-Renorys-Session` (the Entra object id). `app/api/deps.py` `_resolve_caller` compares it with the verified token (object id; the UPN in header mode) and refuses a mismatch with **409 `identity_mismatch`** before any route runs. This covers every endpoint, because all identity resolution goes through it.
+   - A request without the header behaves as before (scripts, older tabs).
+   - If the window's account is removed (signed out in another window; MSAL account storage events are now enabled), a sign-in in the window returns someone else, or the API refuses a request, the window stops sending requests (`authHeaders` throws before fetching). It then shows `IdentityInterruptionNotice` in place over the unchanged page, with two options: **Continue as <first name>** (a renewal popup accepted only if the same object id returns) or **Sign in again** (the window's identity and saved place are dropped first).
+   - `SignInGate` keeps the page under the notice instead of replacing it.
+   - Sign-out now signs out only the window's own account (`logoutRedirect({ account })`) and forgets the identity and place.
+2. **Place kept across a full-page sign-in** (`lib/auth/kept-place.ts`). Before a redirect renewal, the page and each taking part page's state are saved in sessionStorage with the identity. They are restored only if the same object id returns, within 30 minutes. Otherwise the saved state is deleted unread. Archive & Restore takes part (section, Archived items workspace, file form: workspace, library, mode, folder, days, ticked files, reason, running job). `#code=…` is removed from the address. Pages start only once the window's identity is settled.
+3. **Sign-in windows and hidden renewal frames don't start the app**: `AuthProvider` renders nothing and creates no MSAL instance when the page is a popup or frame carrying an Entra answer.
+4. **Duplicate archive jobs refused** (`file_archive_service.create_job`): a job whose files overlap a still-open job in the same library is refused with a reason (409), in Live and Demonstration Mode. Planning is serialised per library with an in-process lock, so two simultaneous submissions start one job. The form also ignores a second submit while the first is in flight.
+5. **View archived files**: after a job archives something, a button opens Archived items with the workspace preselected. The selection is held by the page, so it stays when moving between sections. In Demonstration Mode, a "Simulated: Demonstration Mode" note or badge now shows on the file form, the job, the archived files list (each row and the reactivation result), the site archive picker and its confirmation, and Restore jobs. The site dialog and site rows already had one. Both themes.
+
+**Why:** the UAT report of 24 December. Two InPrivate windows share one MSAL cache and active account, so one persona's sign-in could change or remove the identity under another window, and a full-page sign-in returned to Home. Archived Items opened with no workspace, so the archived files looked missing. Concurrent submissions were not blocked.
+
+**Rejected:**
+- `cacheLocation: 'sessionStorage'`: isolates windows but forces a sign-in for every new tab, and it doesn't protect the API.
+- Enforcing only in the front end: the product owner requires server enforcement.
+- A separate redirect page for popups: it needs a new redirect URI on the app registration (a tenant change).
+- A database uniqueness rule for jobs: it would need a migration.
+
+**Limits:**
+- The in-process lock covers one API replica (UAT runs at most 1). Across replicas, the open-job check still refuses anything submitted after the first job is recorded.
+- In the E2E build (no MSAL), pinning and restore can't run in a browser. They are covered by Node unit tests (`e2e/unit/*.test.mts`); the server refusal and the in-place notice are covered end to end.
+- The e2e double-click check also passes without the form's own guard: the button already disables in time. The server guard is what the tests prove.
+
+**Migrations, Graph permissions, enforcement settings:** none. **Unchanged:** the archive mechanism (live and simulated), sign-in strength, the Production deployment.
+
+### 2026-12-24 · A full refresh can no longer replace or remove a newer instant report update (UAT)
+
+**What:** the report tables already record when each row was written (`row_refreshed_at`). A full refresh stamps its rows with the time it started reading; an instant update stamps the time it read. Writes now compare the two, so the row from later data wins:
+- `upsert_workspaces` and `upsert_guests` (PostgreSQL and in-memory): a stored row is replaced only if the incoming row is not older. In PostgreSQL this is one extra condition on the existing `on conflict … where`, so there is no extra query.
+- `remove_workspaces_except(…, before=)`: a refresh no longer deletes a row written after it read its workspace list (for example a workspace provisioned during the refresh).
+- `mark_guests_removed(…, before=)`: the full guest read's "not seen in Entra" sweep no longer marks a guest whose row RENORYS added after the read began. Entra's own deletions (`page.removed`) still apply at once.
+- `report_refresh_service` passes the refresh start time to both removals.
+
+**Why:** a lock, owner, sponsor or renewal change saved while a refresh was running could be overwritten by the refresh's older row until the next change or refresh. A workspace provisioned during a refresh could disappear from the report.
+
+**Trade-off (agreed in the proposal):** when a refresh's row for a workspace is skipped, that refresh's Microsoft 365 figures for that one workspace (storage, activity) wait for the next refresh. The governance data shown is the newer one.
+
+**Rejected:**
+- Comparing record versions: a row combines several records (workspace, validity, lock, renewal), so several versions would need tracking per row.
+- Locking report rows during a refresh: it would block instant updates or the refresh.
+- Re-reading each row before writing: doubles the refresh's queries.
+
+**Migrations:** none (existing column). **Unchanged:** Graph calls and permissions, enforcement, the page.
+
+### 2026-12-24 · Phase 2: instant report rows after RENORYS changes; report and Microsoft 365 times shown apart (UAT)
+
+**What (approved E):**
+- New `app/services/report_row_service.py`. After a change is saved successfully, it rewrites that one workspace's or guest's report row from the RENORYS database.
+- Triggers:
+  - Workspaces: provisioning completed (`workspace_service`); enrolment (`enrolment_service._onboard`); Business Owner or member change (`access_service._record` when owners or the member count change, and `record_people`); a daily owner check *only when a person's result changed* (`owner_validity_service.check`); lock and release (`workspace_lock_service`); a clean access review or renewal (`governance_service`, which passes its completion time).
+  - Guests: every save of a RENORYS-managed guest record (`guest_lifecycle_service._save` for `guest-identity`). This covers creation, sponsor changes, renewal, disabling and enabling, registration and the lifecycle pass.
+- How it runs:
+  - One background worker per tenant container. Changes are coalesced by workspace or guest and written in batches of 100. Five changes to one workspace mean one write, and a lifecycle pass saving many guests never opens many database sessions at once.
+  - Any failure is logged as a warning and never reaches the caller. The change itself is already saved, and the next full refresh corrects the row.
+- What an instant update keeps from the last full refresh:
+  - Microsoft 365 usage: storage, files, usage report date, `site_data_refreshed_at`, and last activity when RENORYS has none.
+  - Entra data: invitation, sign-ins and Entra sponsors.
+  - The guest's known workspace count.
+  - It sets account enabled only from RENORYS's own enable or disable (recorded after Entra confirmed it).
+- What stays with the full refresh: rows of guests removed in Entra (never brought back), removal of workspace rows, the daily trend counts, and all Microsoft 365 and Entra reads. Scheduled and manual refresh are unchanged.
+- Times shown apart: `/reports/status` gains `rowsUpdatedAt` (record `report-row-updates/latest`, one small read). The page header reads **Report updated …**, the later of the last refresh and the last instant update, then **Microsoft 365 and Entra data as at …**, the last successful full refresh. The page checks status every 30 s while visible, and reloads the report when either time moves.
+
+**Performance (local `polaris-bench`, throw-away tenant, removed afterwards):**
+
+| | 15,000 rows | 30,000 rows |
+|---|---|---|
+| One instant workspace row, median / p95 | 100 / 103 ms | 104 / 108 ms |
+| One instant guest row, median / p95 | 97 / 107 ms | 96 / 102 ms |
+| Workspace dashboard, for reference | 184 / 197 ms | 226 / 233 ms |
+
+- The flat row cost shows the update is keyed: no scan.
+- Per change, an instant workspace update reads the workspace, its owner validity and lock records, its permission scan and the lifecycle policy. A guest update reads its report row and the directory index for two sponsors. All of these are keyed reads.
+
+**Unchanged:** Graph permissions and calls (a test fails if an instant update touches `report_sources`); tenant isolation (the container's tenant-scoped records and report store); enforcement rules.
+
+**Migrations:** none. The optional `0029` (a per-row Entra time on `report_guests`) is not needed: the page shows the Entra data time from the last full refresh.
+
+**Rejected:**
+- A task per change: bursts during a lifecycle pass.
+- Writing inside the caller's transaction: a report fault could then fail provisioning or guest management.
+- Hooking every workspace save at repository level: the inventory and sync jobs would trigger rewrites across the estate.
+- A database trigger: needs a migration, and the row needs service logic (validity, policy).
+
+**Known limit:** an instant update made while a full refresh is running can be overwritten by that refresh's slightly older row. The next change or refresh corrects it.
+
+### 2026-12-24 · Phase 1: owner and sponsor validity reported per person; the refresh is followed to its end (UAT)
+
+**What (approved A–D):**
+- **A, refresh status.** `report_refresh_service._start` now records the run (`start_run`) before it replies and returns its `runId`. `reports-page.tsx` follows that run: it polls every 3 s while its own run is going (10 s for anyone else's) and reloads when the run finishes. It then replaces *Refreshing…* with *Refresh finished at … N rows updated*, *finished with warnings* or *failed*, with Dismiss. The old *Refresh started* text no longer stays on screen.
+- **B, reuse the check made at submission.** The owner check made when a request is submitted (`workspace_service`) is now stored with its time and source, *Nomination check at submission*, as record `owner-nomination-check` keyed by request. So is the check made at enrolment approval (`enrolment_service.plan`, *Nomination check at enrolment approval*). When provisioning or enrolment completes, `owner_validity_service.adopt` saves it as the workspace's owner validity. This happens only if no validity record exists yet, only if the results are fresh (under 2 × `OWNER_CHECK_HOURS`) and only for the people still named. There are no Graph calls, no notifications and no locks. A failure is logged and never stops provisioning.
+- **C, owner states.** New `app/domain/validity.py` gives each person one of four states, *valid*, *invalid*, *not checked* or *missing*, with the time and source of the result. A pair of people gives one of nine states: Both valid, One invalid, One invalid · one not checked, No valid owner, Missing owner, Missing owner · one not checked, None named, Partly checked, Not checked. Each pair state falls into one of four groups: valid / invalid / missing / not checked.
+  - Rules:
+    - A result counts only for the person named now, matched by sign-in name or alias with case ignored. A result for a previous owner is ignored.
+    - A result older than 2 × `OWNER_CHECK_HOURS` (48 h) counts as not checked.
+    - A failed directory lookup keeps that person's previous result and time rather than writing *not checked* over it.
+  - The daily owner check (`owner_validity_service.check`) now stores each owner's `result` {valid, problem, checkedAt, source "Directory check"}. Its enforcement fields and decisions are unchanged.
+  - The report row, tiles, issue counts and details panel read these saved results. The panel's *Each owner* shows each person's state, time and source. The owners tile reads *N invalid · N missing · N not checked*. *Not checked* is never counted as invalid or as valid.
+- **D, sponsors.** Sponsors use the same states. Each sponsor's result comes from the most recent of:
+  - the guest lifecycle pass's own check (now stored on the identity as `sponsorChecks`);
+  - the checks made at request, registration or sponsor change;
+  - the directory index (enabled / disabled, as at its sync time).
+  - A sponsor not found in the index counts as *not checked*, not invalid. A single named sponsor counts as *Missing sponsor*, not "one invalid".
+  - The lifecycle pass rewrites a stored result only when its value changes or it is at least 12 h newer, so it doesn't write every 15 minutes.
+  - Replaced sponsors' results are dropped.
+  - Guest enforcement (`validity`, notices, disabling) is unchanged.
+- Legacy report values still read correctly: `one_invalid` reads as One invalid and `none` as No valid owner/sponsor.
+- The tile sub-text now wraps instead of being cut off, so the *not checked* count is visible.
+
+**Why:** UAT showed *Not checked* for workspaces whose owners had been checked minutes earlier at submission. It counted an unchecked second owner as *Both valid*, counted a sponsor missing from the index as invalid, and left *Refresh started* on screen while the page never polled.
+
+**Unchanged:** approval, renewal, locking and guest enforcement rules; Graph permissions; Graph call volume (no new calls); tenant isolation (every read and write keeps its tenant).
+
+**Migrations:** none. The new data sits in existing JSON payloads (`app_records`) and existing report columns (`owner_status`, `owners_checked_at`, `sponsor_status`).
+
+**Rejected:**
+- A Graph check when the report is refreshed: more calls, and the page would wait on Microsoft.
+- Treating unchecked as valid (the old behaviour) or as invalid: both mislead.
+- Copying the submission check to existing UAT workspaces: it would be stale (over 48 h) and is not approved. They get results at the next daily owner check.
+- A new table for per-person results: needs a migration, and the payload is enough.
+
+**Follow-ups:** Phase 2 (E, instant row updates). Existing UAT workspaces show *Not checked* until the next owner check (every 24 h) followed by a report refresh.
+
+### 2026-12-24 · Background sign-in renewal no longer reloads the app at an old approval link; linked-request highlight replaced
+
+**What:**
+- `components/auth/auth-provider.tsx`: when a token can't be renewed silently, the API token provider no longer calls `acquireTokenRedirect`. It marks the session as needing renewal (`lib/auth/session-renewal.ts`) and returns no token.
+- New `components/auth/session-renewal-prompt.tsx`: *Your sign-in needs renewing. This page stays as it is.* with **Renew sign-in**. This uses a popup, and a redirect only if the browser blocks the popup. After renewal, counters and lists read again.
+- `lib/deep-link.ts`: on the first navigation, `view` and `item` are removed from the address (`history.replaceState`, no history entry). Any later page load then can't reopen the linked request.
+- `hooks/use-show-item.ts` and `app/globals.css`: the permanent `ring-2 ring-primary ring-offset-2` (the "double blue outline") is replaced. The visible surface (request card, article or table row cells) now gets a brief 8% brand tint and a 3 px brand accent, faded back to its own colours in about 6 s. Focus still moves to the request (brand focus outline for keyboard arrivals only). Reduced motion: held, then removed without a fade.
+- New `e2e/tests/deep-link-background.spec.ts` (both themes, two browser sessions).
+
+**Root cause:**
+1. Pages change in memory, so the address bar keeps the link a session started on, here `/?view=approvals&item=req-8a232b6ffc4c`.
+2. Every API call, background polls included (the bell polls every 60 s and on window focus), asked MSAL for a token. When Entra required an interaction, `apiToken` started `acquireTokenRedirect`. Entra signed the user straight back in, and MSAL (`navigateToLoginRequestUrl` default) returned to the address the redirect started from: the old approval link.
+   - This happens when the browser refresh token expires (24 hours for single-page apps) and the hidden-frame renewal is blocked by third-party-cookie rules.
+3. The page load read that link again: My Tasks › Approvals, the request focused and outlined.
+
+UAT evidence (request log):
+- 13:30:38: `/reports/guests/dashboard` and `/reports/status` arrived **without a token** (401). That only happens on this path.
+- About 40 s later: a fresh page load (notifications ×3, entitlements).
+- The same 401-then-reload pattern appears on 21, 23 and 24 December on other pages (`/me/entitlements`, `/notifications`, `/me/counters`), matching "outside the Reports page too".
+
+**The outline is the same defect:** `useShowItem` added the ring classes and never removed them. Each unintended reload re-applied the old link, so the request (Project Blackstone Ridge EXT, decided by then and listed under Completed approvals) was outlined again.
+
+**Rejected:**
+- Disabling or slowing the bell poll or focus refresh: the request ruled it out, and counters would go stale.
+- Keeping the redirect and pointing `redirectStartPage` at the current page: it would still reload the page without the person asking, losing tab, filters, search and sorting.
+- `navigateToLoginRequestUrl: false`: the page would still reload (to Home), and the email links' first sign-in needs that return.
+- Writing the current page into the address on every navigation: wider change; not needed once nothing reloads by itself.
+- A permanent highlight in a lighter colour: asked to be temporary.
+
+**Follow-ups:**
+- Signed-in UAT check 32.6 (renewal prompt) can only be done with Entra; the local build has no Entra sign-in.
+- Production has the same code path; fixing it there needs approval.
+
+### 2026-12-24 · Role-based access correction: AI & Platform for Service Administrators only; Access Governance by Workspaces Administrator scope (UAT)
+
+**What** (commit `3b0fbb2`, local only):
+- `hooks/use-entitlements.ts`: the *AI & Platform* administration page now needs the Service Administrator role. It was mapped to the Agents administrator.
+- New `GET /administration/ai-platform` (Service Administrator only) returns the sources and pricing that page shows. The page now reads that instead of the Agents service's endpoints, so it opens for a Service Administrator who holds no Agents service.
+- `GET /governance/access` (Access Governance):
+  - open in full to the provider administrator and to a tenant-wide Workspaces Administrator;
+  - narrowed to the workspaces in their scope for a scoped one (`workspace.inventory.manage` held at division, site or another non-own scope);
+  - refused (403, audited) for everyone else.
+  It used the legacy `_is_admin` check (provider account only) plus "workspaces you own". So a normal owner saw their own workspaces' guest access, and a Workspaces Administrator saw nothing.
+- Tests: `test_access_governance_follows_the_workspaces_administrator_scope`, `test_ai_platform_admin_access.py`; one expectation in `test_endpoints_respond` updated (a normal user now gets 403).
+
+**Why:** the product owner reported Aisha Rahman (Workspace User, Archive Requester, Migration Requester) seeing administrative pages.
+
+**Root cause:**
+- The screenshots were taken at `www.renorys.com`, which is **Production**: Vercel calling the Production API `func-polapi-perrm346wmhua`.
+- As recorded on 6 December, Production runs with entitlement enforcement off, the development licence mode and no role assignments. So the baseline grants give every signed-in user every service and every administrative page.
+- This is an enforcement-configuration cause, not a role-mapping one: Aisha's switches off in Users & Access are stored assignments that Production does not enforce.
+- On UAT, with enforcement on, the current code already hid Administration, Environments and Agents from Aisha, blocked the addresses, and refused the APIs.
+- Reviewing every menu item against effective access found the two code gaps above.
+
+**Rejected:**
+- Replacing all 13 uses of the legacy `governance_service._is_admin`: the others are on oversight writes already behind module or permission guards. Changing them would alter accepted behaviour beyond the request.
+- Restricting the AI governance self-service endpoints: not asked, and "do not redesign AI governance".
+- Closing the configuration reads that self-service screens use (catalogue templates and workspace types, policies, taxonomy, terms, features, directory search): the request form and guest pages need them. Every configuration write is already refused to non-administrators (checked).
+- Changing `GOVERNANCE_ADMINS` on UAT so the CloudAventa account stops being the provider administrator: a setting change, not approved.
+- Turning enforcement on in Production, or deploying there: needs separate approval.
+
+**Follow-ups:**
+- Signed-in UAT retest with Aisha, a Workspaces Administrator and the Service Administrator (checklist section 31).
+- Production needs both this release and enforcement turned on with real assignments. That needs a separate approval and plan.
+- Observation only: Archive Requester includes `archive.blobmove.execute`. The Training page offers "Create a Workspace" to a Service Administrator who holds no Workspaces service.
+
+### 2026-12-24 · Workspace Governance Report on CloudAventa UAT (0026–0028 applied); Guest User Governance dashboard (Phase 4)
+
+**What:**
+- Migrations 0026, 0027 and 0028 applied to CloudAventa UAT (`renorys_uat`), one at a time, after a fresh UAT-only dump and a rehearsal on a local copy of it. UAT now runs `1605179` (API `--0000065`, web `--0000060`).
+- Guest User Governance dashboard (`components/shared/administration/reports/guest-report.tsx`, commit `62ddec5`, local only):
+  - source and account filters; six tiles; coverage donut; sign-in activity with the 90/120/180-day threshold; renewal bars; two 12-month trends; configurable table; details panel; CSV and Excel exports;
+  - `GUEST_REPORT_READY` set to true on the branch. UAT still runs `1605179`, where the Guest tab shows "in preparation".
+- `Trend` (charts.tsx): line-end labels are pushed apart so equal values no longer overlap.
+- Guest lifecycle correction: the product owner confirmed keeping the starting grace period **only as an enforcement safeguard**. The creation or enrolment date is never a successful sign-in and never classifies a guest as inactive. That is how `366ad37` already works; no code change.
+
+**Why:**
+- The product owner wants to use the reports in customer demonstrations and asked for UAT as soon as possible.
+- The guest tiles follow the approved mock-up. Without sign-in data, Inactive and No sign-in recorded show "—" and can't be selected, so nothing is implied to be inactive.
+
+**Rejected:**
+- A Neon branch as the backup: it would include Production `neondb`. A UAT-only `pg_dump` was used.
+- `alembic upgrade head` in one step: one revision at a time, with a check after each, as the runbook requires.
+- Granting the Azure CLI consent to the UAT API to measure signed-in performance: that would be a permission change. UAT's request-timing log is used instead.
+- Deep-linking "Open in Guest Users" to one guest: the report holds the Entra object id, while that page opens on its own record id. It opens the page instead.
+
+**Follow-ups:**
+- Read `/api/v1/reports/*` timings from the UAT log after the product owner's first signed-in session and record them (acceptance test F1).
+- Deploy the Guest dashboard to UAT after approval (image only, no migration).
+- Merge `fix/guest-inactivity` only with approval.
+
+### 2026-12-24 · Governance Reports Phase 3: Workspace Governance dashboard; UAT rollback point; guest inactivity correction (separate branch)
+
+**What:**
+- *Administration › Reports* (`components/shared/administration/reports/`):
+  - page, Workspace Governance report, and SVG charts (donut, bar list, 12-month trend with crosshair);
+  - `lib/api/reports.ts`.
+- Registered in both themes' navigation and the view switch. `governance-reports` is added to `SERVICE_ADMIN_PAGES`, so only Service Administrators see it. The API enforces the same rule.
+- The Guest User Governance tab is shown disabled ("in preparation") behind `GUEST_REPORT_READY`, so the Workspace report can be released on its own.
+- New browser spec `e2e/tests/governance-reports.spec.ts`.
+- Rollback point: local tag `uat-rollback-pre-reports` on `27c8184`, the commit UAT runs.
+- Guest inactivity correction (approved), on branch `fix/guest-inactivity`, commit `366ad37`, built by a helper agent and reviewed.
+  - Only a recorded successful sign-in counts.
+  - Pending invitations, no sign-in recorded and unavailable data are never inactive.
+  - Disabled is reported separately.
+  - Thresholds, renewal policy and enforcement settings are unchanged; there is no never-signed-in rule.
+  - One addition for the product owner to confirm: the inactivity action still waits until a guest has been governed for the threshold, as before. Without it, guests enrolled with old sign-ins would be actioned sooner than today.
+
+**Why:**
+- The product owner asked for the Workspace report on UAT by 31 December, ahead of the Guest report.
+- They approved the lifecycle correction, on its own branch, before AuditLog.Read.All.
+
+**Found and fixed while testing:** the export menu crashed on open (Base UI menu labels must sit inside a group). The browser spec caught it.
+
+**Rejected:**
+- A chart library (none in the project; plain SVG is enough).
+- Hiding the Guest tab entirely: a disabled tab tells administrators what is coming.
+
+**Follow-ups:**
+- Phase 4: Guest dashboard, switching on `GUEST_REPORT_READY`.
+- UAT release after migration approval.
+- Merge `fix/guest-inactivity` after approval.
+- Check whether UAT has Reports.Read.All, without requesting it.
+
+### 2026-12-24 · Governance Reports Phase 2: report API (Service Administrators only); guest inactivity findings
+
+**What:**
+- `app/api/routes/reports.py`, registered like Administration: signed in, no module guard, and its own Service Administrator check on every route. Refusals are audited.
+  - Status, settings, manual refresh and run history.
+  - For each report: dashboard, rows (sort, search, drill-down), trends, export and details.
+  - Every data route returns 409 `notReady` while 0028 isn't applied.
+- `app/services/report_service.py`:
+  - row shaping and labels;
+  - configurable columns with defaults;
+  - CSV streamed in 2,000-row batches, with a BOM and formula-safe cells;
+  - Excel built with the repo's standard-library workbook writer (`xlsx_tables`); the complete export adds Summary and 12-month Trends sheets;
+  - settings validation and audit.
+- Guest rows report *Disabled* on its own and give the last successful sign-in only, never the creation date.
+- Findings and a proposed correction for the existing guest lifecycle's creation-date fallback, in `docs/reports/guest-inactivity-consistency-findings.md`. **No lifecycle or enforcement code changed.**
+
+**Why:**
+- Phase 2 of the approved plan.
+- The user asked for the lifecycle inconsistency to be investigated separately from the reporting work, without changing enforcement.
+
+**Rejected:**
+- Adding `openpyxl` or `xlsxwriter`: the existing writer is enough and requirements are kept small on purpose.
+- A module entitlement guard: the reports are central administration, as Administration is.
+- Fixing the lifecycle fallback now: it is an enforcement change, so it waits for approval.
+
+**Follow-ups:**
+- Phase 3: Workspace Governance dashboard, released to UAT first, per the user.
+- Lifecycle correction, if approved, on its own branch. It must be in place before AuditLog.Read.All is ever requested.
+
+### 2026-12-24 · Governance Reports Phase 1: report store, sources and refresh (branch `feature/governance-reports`)
+
+**What:**
+- `app/domain/reports.py`: one set of rules for the report states:
+  - guest activity (pending invitation, not available, no sign-in recorded, inactive, active);
+  - renewal buckets, scan and lock states;
+  - report settings (off by default) and the overnight window.
+- `app/store/reports.py`: `InMemoryReportStore` and `PgReportStore` over the 0028 tables, with:
+  - dashboards, pages, drill-downs and batched export iterators;
+  - daily counts (400 days);
+  - refresh runs (one running per tenant, stale after 30 minutes).
+- `app/providers/report_sources.py`: Graph sources (guest delta, sign-ins since a time, sponsors by `$batch`, the SharePoint usage report) and in-memory sources for tests and demo.
+- `app/services/report_refresh_service.py`: workspaces, guests, sign-ins, then daily counts.
+  - Each stage is recorded; the run is *partial* on failure.
+  - The guest change link is saved after every page.
+  - An expired link (410) leads to a full read.
+  - The sign-in watermark is re-read with a 48-hour overlap and advances only after a full read.
+  - A manual-refresh limit applies per tenant. Every run is audited.
+- `governance_service.open_violation_counts` (additive).
+- Container wiring, plus a lifespan loop that checks once a minute and does nothing while the schedule is off or 0028 is missing.
+
+**Why:**
+- To meet the approved requirements for refresh, accuracy and isolation; see `docs/reports/governance-reports-acceptance-tests.md`.
+
+**Found and fixed while testing:**
+- asyncpg returns -1 rows for multi-row executes, so changed-row counts were wrong. Upserts now send one `jsonb_populate_recordset` statement per 500 rows, which gives exact counts and one round trip.
+- `last_cursor()` skipped an empty cursor and so brought back an expired change link. The newest run's cursor is now authoritative.
+- A removed guest who reappeared unchanged stayed removed in the memory store. Fixed.
+- Reverse sorts broke ties differently in memory and Postgres. Postgres's order is now the reference: the tie-break stays ascending and missing values stay last.
+- No time-zone database on Windows dev machines. The schedule falls back to UTC there; the API image has tzdata. No new dependency.
+
+**Rejected:**
+- Adding the `tzdata` package (not needed in the image).
+- Reading lock state from the oversight row's display text (the lock record is used instead).
+- One directory lookup per guest for sponsor validity (one lookup per page instead).
+
+**Follow-ups:**
+- Phase 2 (API: Service Administrators only, exports).
+- Export iterators use offset batches; use keyset paging if Phase 5 timing at 30k needs it.
+- `sign_in_view` behaviour to raise with the user: it counts days since creation when no sign-in is recorded. This is pre-existing and unchanged here.
+
+### 2026-12-24 · Migrations approved for UAT after the demonstrations; scan states in the report; 0028 on its own branch
+
+**What:**
+- The draft 0028 `report_workspaces` gains `unique_detailed` and `permission_scan_state` (complete, capped, failed, running, not scanned).
+- The Workspace mock-up shows a scan-results chart, a column and the state in the details panel.
+- 0028 is prepared as an Alembic revision on `feature/governance-reports`, not on the demonstration branch.
+- New `docs/database-housekeeping-backlog.md`, with HK-1 for orphaned scan records.
+- New implementation-readiness runbook.
+
+**Why:**
+- The user asked for complete, capped, failed and unscanned results to be clearly distinguished. The workspace page already does this (Complete, Partial, Scanning, Last scan failed, Not scanned); the report needs the state stored.
+- Keeping 0028 off the demonstration branch means no `alembic upgrade head` there can apply it before the demonstrations.
+
+**Rejected:**
+- Deriving the scan state at query time from `permission_scans`: the dashboard must read only the report tables.
+- Committing 0028 to `feature/renspace-v1` now.
+
+**Follow-ups:**
+- Visual approval of the mock-ups.
+- Apply to UAT after the demonstrations, using the runbook.
+- HK-1 needs its own approval.
+- Isolate the sort route test from `DATABASE_URL`.
+
+### 2026-12-24 · Migration sequence 0026 → 0028 validated on a UAT copy; backup by dump, not Neon branch
+
+**What:**
+- The full sequence (0026, 0027 and the draft 0028) was validated against an isolated restore of the current UAT database: upgrade, idempotent rerun, downgrade to an identical 0025 schema, re-upgrade.
+- Scan-detail growth was measured with the application's own repository.
+- Mock-up tables changed from `<table>` to ARIA `div` tables.
+
+**Why:**
+- A Neon branch or point-in-time restore is branch-wide. It would include Production's `neondb`, so a `pg_dump` of `renorys_uat` is the only backup that cannot touch Production.
+- The mock-ups' table rows sit in `<sc-for>` and `<sc-if>`. A browser's HTML parser moves those out of `<tbody>` and `<tr>`, so the rows rendered empty when the boards were opened locally.
+
+**Rejected:**
+- A Neon branch as the backup.
+- A separate migration branch for 0028 (two heads).
+- Validating on synthetic data only: the user asked for the current UAT data.
+
+**Follow-ups:**
+- Final approval to apply, after the demonstrations.
+- A fresh dump immediately before applying.
+- Later: remove scan rows when a workspace is deleted (pre-existing behaviour).
+
+### 2026-12-23 · Governance Reports: Phase 1 migration checked; guest states separated; one filter set
+
+**What:**
+- Proposed migration 0028 (four `report_*` tables) written and tested on a throwaway local database. It is not committed as a migration file and not applied anywhere.
+- New `docs/reports/governance-reports-migration-safety.md`: safety, rollback, tenant isolation, performance, refresh robustness and decisions needed.
+- Specification Part 7, addendum B.
+- Mock-ups: report filters above the tiles drive every tile, chart, trend and the table; guest states separated.
+
+**Why:** the user approved the architecture and the migration in principle, subject to evidence. Measuring on a real Postgres schema at 15k and 30k workspaces gives that evidence without touching UAT.
+
+**Rejected:**
+- Applying 0028 alone on a separate migration branch: two heads to manage.
+- Counting pending invitations or "no sign-in recorded" as inactive: forbidden.
+- Per-chart filters: charts could then disagree with the table.
+
+**Follow-up:** the user decides migration order and timing (0026 → 0027 → 0028 after the demonstrations is recommended) and the UAT backup; visual approval of the mock-ups.
+
+### 2026-12-23 · Governance Reports: refresh design settled by validation; mock-ups refined
+
+**What:**
+- Specification Part 7, addendum A: the nine refinements, the sign-in validation results and the refresh design that follows from them.
+- Mock-ups updated with:
+  - the schedule setting;
+  - one refresh at a time, with a per-tenant manual limit;
+  - the last successful refresh time for locked workspaces;
+  - filtered or complete export, in CSV or Excel;
+  - compliance-percentage trends;
+  - the guest report without sign-in data.
+
+**Why:** `signInActivity` can't be used with `/users/delta`, which was verified. Filtering on `lastSuccessfulSignInDateTime` alone works. So sign-ins are read once a night as "signed in since the last run", and identity changes come from the delta query.
+
+**Rejected:**
+- A full nightly pass over every user's sign-in: unnecessary Graph load.
+- Combining the guest and sign-in filters: Graph rejects it.
+- Counting missing data as inactive: forbidden.
+
+**Follow-up:** in UAT, confirm an exact timestamp against a fresh guest sign-in before release.
+
+### 2026-12-23 · Governance Reports: requirements consolidated, clickable mock-ups (no implementation)
+
+**What:**
+- Recorded the product owner's design decisions as Part 7 of `docs/specs/RENSPACE-V1-SPECIFICATION.md`, covering:
+  - one Reports menu with two tabs;
+  - separate report permissions for Service Administrators, enforced by the API;
+  - every agreed field;
+  - Entra-only guests, for reporting only;
+  - last successful sign-in with a configurable 120-day threshold;
+  - a 02:00 UK overnight refresh with controlled manual refresh;
+  - incremental, database-backed reporting with p95 under 500 ms, validated at 15,000 workspaces and assessed to 30,000;
+  - no unnecessary recrawl; last-known data for locked workspaces;
+  - configurable columns, search, filters, sorting, CSV and Excel;
+  - 12 months of daily counts;
+  - dashboards from one pre-computed dataset.
+- Built clickable mock-ups of both tabs on a design canvas (https://claude.ai/artifact/UxoatJMHgYzwXBoSEyPJDL), with:
+  - clickable tiles, donut segments and bars that filter the table;
+  - trend lines with hover;
+  - column chooser, search, filters and sorting;
+  - drill-down panels;
+  - export and refresh states;
+  - a Modern/Classic theme switch.
+
+  The data is illustrative and labelled as such.
+- Charts use the dataviz reference categorical palette (blue, orange, aqua, yellow). The validator passes every hard check; the contrast warning is met with legends that show counts and percentages, and with the table.
+
+**Why:** the product owner asked for consolidated requirements and clickable mock-ups for approval before implementation.
+
+**Rejected:**
+- Implementing now: not approved, and the demonstration release must stay stable.
+- Showing missing sign-in data as inactive: forbidden by the requirement.
+- Offering actions on Entra-only guests: reporting only.
+
+**Follow-ups, each needing approval:**
+- the Phase 1 migration;
+- consent for `AuditLog.Read.All`;
+- in the tenant, checking that guests' sign-ins populate `lastSuccessfulSignInDateTime`;
+- testing `signInActivity` on `/users/delta`.
+
+### 2026-12-23 · Nominee approval message: display names, not addresses
+
+**What:** `notification_service.person` has a new `name_only` option, which returns "Aisha Rahman" rather than "Aisha Rahman (aisha.rahman@…)". The nominee approval message in `workspace_service._ask_for_decision` uses it for the requester and both owners. The address is still used when the directory records no name.
+
+**Why:** the product owner asked for display names, not email addresses, in this message.
+
+**Rejected:** changing `person` for every notification. Other notices keep "Name (address)", which was decided on 21 Dec and is not part of this request.
+
+### 2026-12-23 · Nominated-owner approval wording: who requested, who holds which role, what comes next
+
+**What:** `workspace_service._ask_for_decision` now has a clearer bell and email body under nominee approval, when the recipient holds a Primary or Secondary role.
+- **The requester nominated themselves:** "You requested X (type) and nominated yourself as its Primary Business Owner, with \<Secondary\> as its Secondary Business Owner. Please approve to confirm you accept the responsibility of Primary Business Owner. \<Secondary\> will then be asked to approve as Secondary Business Owner. The request moves forward once both Business Owners have approved."
+- **Someone else nominated you:** "\<Requester\> requested X and nominated you as its …". The Secondary is also told that the Primary has already approved.
+- **Requester's title:** "Your workspace request is awaiting your approval as Primary Business Owner".
+- **Unchanged:** the email greeting ("Hello \<first name\>,"), the button, the approval rules and order, and the wording for non-nominee stages.
+
+**Why:** the product owner found "Your request for … names you as its Primary Business Owner. Approve to accept the responsibility (both nominated owners approve…)" unclear. It didn't say that the reader made the request, nominated themselves, or who the other owner is.
+
+**Rejected:** changing the title to "Please approve …". Other wording and tests rely on "awaiting your approval", so the role was added to the existing title instead.
+
+**Follow-up:** the workspace *change* approval wording (`workspace_change_service`) was not changed; it was not reported. An email template customised in Customer Branding still controls the email layout; the message text is this wording.
+
+### 2026-12-23 · Production deployments keep hand-set app settings
+
+**What.**
+- `services/api/infra/main.bicep` takes `extraAppSettings` (secure object, name → value), added to the app's settings after the template's own.
+- `services/api/infra/deploy.sh` reads the live app's settings before deploying. The new `services/api/infra/keep_settings.py` passes every setting the template doesn't define into the parameters file (600-mode, deleted on exit), printing names only.
+- With no existing app, nothing is carried over.
+
+**Why.** The product owner does not want to lose the live Blob Archive or Microsoft 365 Archive & Restore through later work. The template's `appSettings` replace the app's whole list, so the next production deployment with `deploy.sh` would have removed `BLOB_ARCHIVE_ACCOUNTS` (set by hand today, approved) and `M365_ARCHIVE_ENABLED` (not in the template either), silently switching both features off.
+
+**Rejected.**
+- Adding each setting to the template by hand: the next hand-set setting would be lost the same way.
+- Refusing to deploy when a setting would be dropped: safe, but it leaves the deployer to restore values by hand.
+- Re-applying settings after the deployment: the app would restart without them in between.
+
+**Follow-ups.** None. Production was not deployed or changed by this.
+
+### 2026-12-23 · Blob Archive Demonstration Mode; Microsoft 365 Archive banner removed
+
+**What.**
+- New Service Administrator setting **Blob Archive mode** (Disabled, Demonstration Mode, Live Mode), `GET/PUT /governance/blob-archive-mode` and `POST …/reset-demonstration`, with the same rules as the other two modes (`blob_archive_mode_service`). Live Mode is Blob Archive as it is, with every control, including `BLOB_ARCHIVE_ACCOUNTS` failing closed. With nothing stored, the mode is Live where Blob Archive exists and Disabled where it doesn't, so **no deployment changes until someone chooses**. Health reports `blobArchiveMode`.
+- Every Blob Archive route takes its container from the mode (`blob_container`).
+- `blob_demo.Simulation` keeps `blob_archive_service` unchanged and swaps four parts:
+  - `blob_archive`: `DemoFiles` lists files with the existing read-only SharePoint browse, and never writes or removes anything; `DemoStore` stands in for Azure Blob storage and stores nothing (about 1.5 s per file, so progress can be followed). A file archived with "replace" counts as moved: it is left out of later archives and comes back on rehydrate, while SharePoint stays untouched.
+  - `records`: jobs and files in their own kinds (`blob-demo-job`, `blob-demo-file`), marked `simulated`.
+  - `settings`: the demonstration account and container (`renorysdemoarchive` / `renorys-demo-archive`) are the only ones allowed, so the approved-account control still applies and no real account is named.
+  - `audit`: entries prefixed `simulated: `.
+- Demonstration jobs that a restart stopped carry on (UAT scales to zero).
+- In Disabled, Blob Archive says it is turned off in Settings.
+- Front end (both themes): the Settings row and reset (`ModeRows`); a "Simulated: Demonstration Mode" note on the Blob Archive form; "Simulated" on the job, each archived file and the rehydrate page.
+- **Microsoft 365 Archive Demonstration Mode banner removed** from Archive & Restore in both themes, with its storage total, at the product owner's request. Simulated items and dialogs still say "Simulated".
+
+**Why.** The product owner asked for Blob Archive & Restore to be demonstrable through the existing interfaces, controlled in Service Administration settings, with simulated work clearly marked, live functionality unchanged and nothing written to real storage. They then asked for the archive page banner to be hidden.
+
+**Rejected.**
+- Real archiving to `polmigdstqhcnxibi` for demonstrations: the isolation steps are not approved, and it would write to SharePoint.
+- Creating real stubs or removing originals in Demonstration Mode: that would change customers' SharePoint content.
+- Hiding the "Simulated" labels too: simulated work has to stay distinguishable from real work.
+
+### 2026-12-23 · Migration Demonstration Mode: the real workflow on a simulated engine
+
+**What.**
+- New Service Administrator setting **Migration mode** (Disabled, Demonstration Mode, Live Mode), stored with the app settings and changed through `GET/PUT /governance/migration-mode` with a reason (10 characters or more); every change is audited. It reuses the Microsoft 365 Archive mode rules (`archive_mode_service`): Demonstration Mode only where `TESTING_DEMO_ENVIRONMENT=true` and never in production; Live Mode only where the migration engine is already connected. This setting can never connect an engine.
+- `migration_mode_service.scoped` gives every migration route its container: the real one (Live), a `Simulation` (Demonstration) or one without an engine (Disabled).
+- `migration_demo.Simulation` swaps four parts and keeps everything else real (workspaces, permissions, licensing, the approval rules):
+  - `migration_engine` → `DemoEngine`, the engine's own port (publish, receive, delete). A requested migration becomes a run in records; its status events (Enumerating, Compiling, AwaitingApproval when the plan needs approval, Copying with progress, Verifying, and the chosen ending) are derived from time and applied by the existing `sync_status`, exactly as live status messages are.
+  - `migrations` → simulated jobs in their own records, apart from real migration history.
+  - `audit` → the real audit log, each entry prefixed `simulated: ` and marked as Demonstration Mode.
+  - `settings` → a demonstration Azure Files account (`renorysdemofiles`, shares finance, hr-share, projects) added to the governed list in Demonstration Mode only.
+- The presenter picks each migration's ending in the form (`demoOutcome`): completes, needs a second person's approval (file shares), partly succeeds, fails part-way, or blocked by policy (file shares). Ignored outside Demonstration Mode.
+- SharePoint sources are listed with the existing read-only browse where Graph is configured; otherwise, and for file shares, the file list is illustrative.
+- `POST /governance/migration-mode/reset-demonstration` removes only the simulated migration records (audited).
+- Health reports `migrationMode`.
+- Front end (both themes): the Settings row and reset (the archive row is now one generic `ModeRows`, its test ids unchanged); a banner on New Migration and Migration History; a "Simulated" badge on each history row; the Simulated outcome picker in the form.
+
+**Why.** The product owner approved demonstrating the complete Azure File Share and SharePoint migration workflow (selection, configuration, submission, progress, completion, history), controlled by Service Administrators in the existing settings, with simulated work clearly told apart from real work, live functionality and history preserved, no new recurring cost, UAT only. UAT has no engine, and the real engine is connected to production with a single status reader, so it cannot be shared.
+
+**Rejected.**
+- Connecting UAT to the real engine or a second engine: a second status reader broke migrations before (27 Sep), and it adds recurring cost.
+- A separate demonstration page: the approval asked for the existing workflow.
+- Mixing simulated jobs into real history: they are kept apart and labelled.
+
+**Follow-ups.** Blob Archive & Restore Demonstration Mode next, on the same pattern.
+
+### 2026-12-23 · Workspace Sort menu: served in order, remembered per browser
+
+**What.**
+- `GET /me/workspaces` takes `sort`: `newest` (the default), `oldest`, `name`, `name-desc` or `active`.
+- Both inventory stores serve that order and page it with a keyset cursor that carries the sort, so Load more, search and every filter keep it.
+  - In Postgres, `inventory_sites` is left-joined to `workspaces` by primary key, for the RENORYS workspace's created date and its `last_activity_at`.
+  - The in-memory store reads the same through `workspace_dates`.
+- The registration date (`registered_on`) is the earlier of the administrator registration and the RENORYS workspace record, falling back to when RENORYS first recorded the site.
+- Recently active uses the existing background last-activity reading, with no new Microsoft Graph or SharePoint call. Sites without a reading come last.
+- `name` keeps the existing query and cursor.
+- A cursor made for another sort restarts from the top; it never skips rows.
+- Front end: `useWorkspaceSort` stores the choice in localStorage (`renorys-workspace-sort`) and keeps every list in step across tabs. `WorkspaceSortMenu` is a compact menu in My Workspaces (both themes; next to search) and in the list header of Manage Workspaces (both themes).
+- The My Workspaces table resets any column-header sort when the menu changes.
+- The CSV export uses the chosen order.
+
+**Why.** The product owner asked for newest first by default, oldest first, both name orders and recently active, on both lists and in both themes. It has to work with pagination, search and filters, be remembered between visits, and add no Graph calls.
+
+**Rejected.**
+- Sorting only the loaded rows in the browser: wrong beyond the first page.
+- Microsoft 365's own site creation date: it would need Graph reads.
+- A server-side per-user preference: a new setting and store for a convenience. The browser keeps it, as it does the theme.
+
+**Notes.**
+- Name order follows the database collation, as it always has. Postgres ignores the hyphen at the first comparison level, so "X-CONF" sorts among "Xc…".
+- Recently active covers RENORYS workspaces only, because registered existing sites have no activity reading.
+
+### 2026-12-22 · Email action button refined: compact 42 px, rounded, in every client
+
+- **Finding (UAT screenshot):** after `fbae769`, Outlook for Windows drew the button as an oversized square block. The padded table cell gained Word's own line spacing, and Word ignores `border-radius`.
+- **Change (`email_render.button_html`):** one button, two renderings.
+  - **Outlook for Windows (`<!--[if mso]>`):** a VML rounded rectangle, 42 px high, filled with the brand colour, label centred. Word draws it exactly. Its width follows the label.
+  - **New Outlook, Outlook on the web, Gmail, Apple Mail and the RENORYS preview:** a link 42 px high (`line-height`), with 24 px side padding, 6 px corners and no underline. Outlook for Windows hides it (`mso-hide:all`).
+  - Both open the same deep link. The page declares the VML namespace.
+- **Colour:** the Customer Branding colour, or RENORYS navy `#12233D` when none is set. White text where the contrast is at least 4.5:1 (WCAG AA); otherwise navy text, which covers a legacy colour saved before the contrast check. The contrast check now lives in `email_render` and is reused by `branding_service`, so it is one rule. There is no new setting.
+- **Unchanged:** the same renderer serves previews, test emails and notifications. Email content, deep links, the plain-text version and approval logic are unchanged.
+- **Alternatives rejected:**
+  - a separate button colour setting (not needed);
+  - an image button (blocked images, accessibility);
+  - keeping the table cell with a fixed `height` (Word still adds spacing, and the corners stay square).
+
+### 2026-12-22 · Approval badges read with the list; Outlook-safe email buttons
+
+- **Approval counters (UAT, LenovoProject: Approvals list 1, Approvals tab 0, My Tasks 4).** Release-blocking.
+  - **Established on UAT (read-only):**
+    - Replaying the request's pending state in the UAT container through the real code gives Approvals 1, My Tasks 5 for the Primary Business Owner, directly, inside a request scope and through `page_cache`. Both casings of the sign-in name agree. The counting rule (`my_work_service.open_decisions`) is correct and shared.
+    - The UAT request log shows the list and the badges being read at different times. Opening Approvals (14:41:23) and pressing its Refresh (14:43:49) read the list only; no `/me/counters` read followed.
+    - The badges are read once per page and then only on a change signal. The bell's change-stamp baseline was kept per bell instance, so a bell mounted again started a fresh baseline and could miss a change made meanwhile, while the badges stayed as they were.
+    - So a session whose badges were loaded before the request arrived (another browser, window or tab, or a missed signal) showed the fresh list beside old badges: 0 and 4 are the figures from before submission.
+  - **Change:**
+    - Opening Approvals, and its Refresh, now also re-read the badges (`forgetCounters`).
+    - The Access Reviews Refresh does the same.
+    - The bell's baseline is kept for the whole page (module level), so a remount never loses a change.
+    - No new timer, no new counting logic, no Microsoft Graph call.
+  - **Not the cause:** the sequential approval workflow, the counting rule and the server cache (all unchanged).
+  - **Alternatives rejected:**
+    - Polling the badges: no polling was a requirement.
+    - Counting on the page from the list: that would be a second rule.
+    - Shortening the cache: the server answer was already right.
+  - **Also seen:** a tab left open across a deployment keeps running the earlier web code until it is reloaded.
+- **Email action buttons (UAT: the delivered approval email showed a small highlighted, underlined link).**
+  - The button was a link styled `display:inline-block` with padding. Browsers, Gmail and the RENORYS preview show that as a button. Outlook for Windows (Word's engine) ignores padding on a link, which gives the small highlighted link seen.
+  - `email_render.button_html` now puts the colour and padding on a table cell (`bgcolor`, `mso-padding-alt`), with the link filling it: the usual email-client-safe button. It is used for every action label (Review & Approve, View Request, View Workspace, Review & Renew, Review & Certify, View Guest Users, View My Tasks, Open in RENORYS).
+  - The customer's brand colour is used. Saved colours are already checked for contrast with white, and an unexpected value falls back to the default.
+  - Deep links, template bodies, Terms of Use, the plain-text version and approval logic are unchanged.
+
+### 2026-12-22 · Microsoft 365 Archive & Restore Demonstration Mode (1A, 2A, 3A)
+
+- **What.** A Service Administrator setting, Microsoft 365 Archive mode: Disabled, Demonstration Mode or Live Mode (`archive_mode_service`, stored in the app-settings record as `m365ArchiveMode`, reason of 10+ characters, audited).
+  - **3A:** Live Mode is offered only where the deployment already has an archive provider, which `deps.build_archive` builds only with `M365_ARCHIVE_ENABLED`. The setting cannot switch live archiving on. With nothing stored the mode is the deployment's previous behaviour (Live where enabled, else Disabled), so production is unchanged.
+  - Demonstration Mode is offered only where Testing/Demo automatic approval is (`TESTING_DEMO_ENVIRONMENT=true` and not `ENVIRONMENT=production`); a stored Demonstration Mode is ignored anywhere else.
+- **How (reuse).** The archive routes (site archive, eligibility, reactivation, file archive, restores) take a scoped container (`get_archive_container`):
+  - Live: the real container, unchanged.
+  - Disabled: archive and file archive absent, so every route answers "not enabled", as before.
+  - Demonstration Mode: `archive_demo.Simulation`, a proxy that runs the **existing** `archive_service`, `restore_service` and `file_archive_service` code against simulated providers (`DemoSiteArchive`, `DemoFileArchive`), separate repositories (`OverlayWorkspaces`, `DemoRestores`, `DemoFileJobs`, all in `records` kinds `m365-archive-demo-*`) and an audit wrapper that prefixes "simulated: ". State transitions use the existing `next_state`, advanced at most every 3 s on request (the live reconciler's job).
+- **1A.** The real workspace's archive state is never read or written by the simulation; the real inventory is not updated (`archive_service._apply` returns early); restores notify no one (`restore_service._notify` returns early). Manage Workspace and the workspace lists keep `m365ArchiveConfigured` (false in Demonstration Mode), so only Archive & Restore shows simulated state, labelled "Simulated". Reset removes only the simulation records.
+- **2A.** Simulated site sizes (the site's real `Usage.Storage` where it can be read, else none) and file sizes, with the total archived, on Archive & Restore only: the banner total and a "Size (simulated)" column. `GET /archive-demonstration/inventory` (permission `archive.view`).
+- **UI.** `components/shared/archive-demonstration.tsx` (hook, banner, badge), used by both themes' Archive & Restore pages; Settings rows for the mode and the reset; the archive dialog says "Simulated" when the service does (`eligibility.simulated`). Archive & Restore polls the inventory every 4 s only while a site is mid-stage.
+- **Alternatives rejected.** Writing simulated state onto the real workspace (rejected by 1A: it would lock a real workspace in RENORYS); enabling `M365_ARCHIVE_ENABLED` with the mock provider in UAT (the mock is replaced by the Graph provider when credentials exist, and it would mark real workspaces); a separate storage panel (rejected by 2A).
+- **Limitations.** Accelerated timings (20 s, 3 min, 60 s; 1 s a file). A file job interrupted by a restart isn't resumed. Site facts, sizes and library contents are real Graph **reads** where credentials exist; no write reaches Microsoft 365. The Archive & Restore "Settings" tab placeholder is unchanged. Blob Archive and Migration unchanged.
+- **Follow-ups.** None required; a product owner may choose Demonstration Mode in UAT Settings.
+
+### 2026-12-22 · Entra group refresh; counts that follow decisions everywhere; RENORYS email footer
+
+- **Entra group details: Refresh.**
+  - A small icon-only Refresh button now sits beside the Owners and Members tabs. A SharePoint group has no tabs, so there it sits in the line above the members. It shows in every group dialog, not only with the enhanced group view.
+  - It calls the existing per-group read (`GET /workspaces/{id}/groups/{ref}?refresh=true`; the agent dialog uses its own `GroupApi`), so no workspace or directory scan.
+  - The icon spins (`aria-busy`). A second press, or a press while a change is being saved, does nothing. No polling.
+  - After add or remove: Microsoft Graph can list members a moment late. `group_service.with_added` and `without` (also used by `agent_registry_service`) make the answer show the change, list and counts. They drop the lagging read from the display cache (`access.forget`), so the next read asks Microsoft 365 again.
+  - Permissions, audit and the change itself are unchanged.
+- **Counts (UAT finding: Approvals 1 and My Tasks 5 after TalentRecognition completed, with nothing pending and 4 reviews).**
+  - Investigated both the cache and the counting.
+  - **Cache, the cause of the finding:**
+    - `page_cache` kept a person's badge figures. When working them out had taken 1.5 s or more (always on UAT: Microsoft 365 reads and a cold start), `invalidate()` after a change only marked them out of date, and the next read was served the old figures once more.
+    - The browser re-reads its counts once after its own change. It got that old "1", and nothing read them again until the page was reloaded.
+    - My Tasks (5) is approvals plus reviews, so it carried the same stale 1.
+  - **Counting:**
+    - The rule was written out three times: `home_service.counters` (badges, tab, sidebar), `renspace_service.summary` (summary counters and task list) and `my_work_service.my_approvals` (Home list).
+    - The Home list left out a nominee's own request they may approve; the other two counted it.
+    - All three now use `my_work_service.open_decisions`: only requests still awaiting a decision, and only while it is this person's turn. It covers all workflows: workspace creation, access, enrolment, Business Owner and guest-access changes, guest creation, sponsor changes.
+    - The Home KPI uses it too. Its own-open-requests part is now `home_service._own_open`.
+  - **Fix, server:**
+    - `invalidate()` drops every kept figure, so after any change the next read is worked out afresh. Showing old figures while a fresh set is worked out now applies only when they have aged past the TTL with no change known.
+    - A background refresh that spans a change is no longer kept.
+    - `page_cache.stamp()` (process start plus change counter) is returned on `GET /notifications`.
+  - **Fix, browser (approved proposal; reuses the bell's existing 60 s poll, no new timer):**
+    - When the stamp or the newest notification changes, `lib/work-changed.ts` signals.
+    - On that signal, the counters (`use-counters`), the RenSpace summary (`use-renspace`), Approvals, Access Reviews, guest renewals and My Requests read themselves again.
+    - Returning to the tab polls at once (at most every 15 s). A hidden tab defers to its return.
+    - Signals within 2 s are coalesced, and a re-read in flight is not repeated; a change during it is read once more.
+    - The browser's own changes still re-read through `onApiChanged`, and the bell takes the new stamp quietly, so the next poll doesn't repeat it.
+  - Neither the poll nor the stamp makes a Microsoft Graph call.
+  - Approval rules, sequence, access checks, scale-to-zero and AI governance (AI-ready included) are unchanged.
+- **Email footer.**
+  - Every email ends with a centred RENORYS footer, "Create. Govern. Protect." over "Sent by RENORYS | Powered by REN-IT" (`email_render.TAGLINE`, `SENT_BY`).
+  - It replaces "Sent by RENORYS on behalf of <company>".
+  - It applies to notifications, template previews and test emails, which all render through `email_render.render`. The plain fallback wrapper (`providers/mail.render_html`) and the Branding page preview match it.
+  - The customer's header, footer text and support contact are kept, above it.
+- **Alternatives rejected:**
+  - A separate counter poll: duplicate requests.
+  - Polling every list on a timer: unnecessary reads.
+  - Keeping stale-after-change for administrators only: the finding was exactly that path.
+  - A per-person change marker: finer, but needs stored state; the per-instance stamp costs at most one extra read.
+- **Follow-ups:**
+  - The stamp is per API instance; with several instances a poll may re-read once without need.
+  - Background jobs that change state without an API call show within the 30 s TTL and the next poll.
+  - Production unchanged until approved.
+
+### 2026-12-21 · Sequential approval visibility; email buttons by destination; dynamic fields from the record; Insert dynamic field
+
+- **Sequential approval (UAT finding, IT-ApprovalSC-CONF).**
+  - Two causes:
+    1. On submission `workspace_service._tell_owners_pending` told the Secondary Business Owner "A workspace request names you as an owner" (bell and email) before their stage opened.
+    2. `governance_service.approvals` listed every request naming the person, decidable or not. The Approvals page counts ("Awaiting approval", "Pending approvals (n)") counted that list, while the My Tasks badge counted only what they could decide, hence 1 against 0.
+  - Fix:
+    - Under nominee approval the advance notice is not sent; each nominee is notified when their stage opens, as before.
+    - For anyone but an administrator, Approvals' pending list holds only what they can decide now (or self-approve). The counters follow from it.
+    - Administrators keep oversight of all.
+  - Business Owner changes, Guest User creation and Guest Sponsor nominations already listed and notified only the current stage; their tests confirm it.
+  - Approval rules and order are unchanged. Notices already delivered in UAT are left as they are.
+- **Email button.**
+  - The label comes from the page the link opens (`notifications.action_label`): Review & Approve (Approvals), View Request (My Requests, Find & Request Access), View Workspace, Review & Renew (workspace and guest renewal), Review & Certify, View Guest Users, View My Tasks; otherwise "Open in RENORYS".
+  - The link is unchanged: it opens the item in RENORYS behind normal sign-in. Nothing is decided from an email, and Terms of Use, sequence and audit are unchanged.
+  - The approved email to the requester reads View Request and opens it in My Requests.
+- **Dynamic fields, all templates.**
+  - Root cause: the email read workspace fields only from the workspace record a notification points to. A workspace request's emails (awaiting, approved, rejected) are sent before the workspace exists, and some access-request notices have no workspace record, so `workspace.name` and `workspace.classification` came out blank. The template preview used samples and hid it.
+  - Fix: `email_template_service._about` resolves them from the record the notification concerns, when the email is sent (so retries and older notifications too):
+    - the workspace request (governed name and classification);
+    - an access request (its site name and address);
+    - then the workspace once it exists (which also gives `workspace.url`).
+  - Workspace requests also store name and classification with each notification.
+  - Guest name, role and due dates were already stored per notification (gap 6); now proven on real emails.
+  - Customised templates are used unchanged.
+- **Insert dynamic field (template editor, both themes).**
+  - The chips under the editor went to the subject even when the cursor was in the text.
+  - Now they insert where the cursor last was, subject or text, and keep it there (the chips don't take focus).
+  - The toolbar's Insert field menu shares the text's insertion, which now goes to the end when the text was never clicked.
+  - The heading reads "Insert dynamic field".
+- **Rejected:**
+  - hiding the item in the page only (the API would still count it);
+  - a separate "named, not yet your turn" list (not asked for);
+  - per-email fixes for each template (the cause is common).
+- **Follow-up:** none.
+
+### 2026-12-21 · Allowed classifications configurable per workspace template
+
+- **What:** in Administration → Templates, each template's details now has **Allowed classifications**.
+  - A Service Administrator ticks Internal, Confidential and/or Strictly Confidential for that workspace type, gives a reason (at least 10 characters) and saves. "Restore default" brings back the built-in list.
+  - Others see the list read-only.
+  - Every change is audited ("changed workspace template classifications", previous and new lists, reason).
+- **Defaults:** the built-in lists in `app/domain/specs.py` are unchanged and stay the default. Only a changed type is stored (`workspace-type-classifications` / `list` in the records store; no migration).
+- **One configuration for both checks:** `classification_service.effective_spec` gives the type's spec with the chosen list.
+  - `/catalog/workspace-types` serves it, so the creation conversation (Modern and Classic) offers exactly those.
+  - The policy check (`/workspaces/policy-check`) and submission (`workspace_service.submit` → `plan_request` → `policy.evaluate`) validate against it.
+  - The type's fallback label moves to the first chosen one if its default was removed.
+- **Unchanged:**
+  - The guest label (External Limited) follows the guest-access answer as before.
+  - External Collaboration's label is automatic, so it isn't configurable.
+  - Sensitivity label mapping, the Strictly Confidential internal-only sharing rule, guest and governance blocks: all key on the classification, not the type, so they apply to a Strictly Confidential Team as to any other.
+  - Approval rules, existing workspaces' classifications and other governance rules are not touched.
+- **Rejected:** editing `specs.py` per customer (needs a release for each change); putting the setting in Policies (it belongs to the template); letting the guest label be chosen (it is tied to guest access by rule).
+- **Follow-up:** none.
+
+### 2026-12-21 · Approval notifications say "Your request" to the requester; greeting by first name
+
+- **What:** Business Owner and Guest Sponsor approval notices, bell and email, now read per recipient.
+  - Recipient is the requester: "Your request for …", "Your guest request: …", "Your sponsor nomination …", "Your ownership change …"; the requester is never named in the third person.
+  - Someone else: the requester is named as "Display Name (sign-in name)" where the directory records a name (otherwise the sign-in name), plus the recipient's nominated role ("nominated you as its Secondary Business Owner", "as their Primary Guest Sponsor").
+  - Covers: workspace request approval (`workspace_service._ask_for_decision`, and the "names you as an owner" notice), Business Owner changes (`workspace_change_service._notify_approvers`), Guest User creation (`guest_lifecycle_service._notify_approvers`) and Guest Sponsor nomination (`_ask_sponsors`).
+  - The default email for the four approval-request templates now opens "Hello {{recipient.first_name}},", which reads "Hello," when the directory records no first name. Customised templates are used unchanged; they can use the same field.
+- **How:** the notices' `title`/`body` may be functions of the recipient; `notification_service.person` and `same_person` are shared. The role is the same `role_for` value as the `{{role}}` email field.
+- **Unchanged:** approval rules, who is asked, the Primary-then-Secondary order, Testing/Demo automatic approval, Service Administrator Override, other notifications' wording and default templates.
+- **Rejected:** a separate template for "your own request" (more templates for the same decision); naming the requester by address only (less readable where the directory has the name).
+- **Follow-up:** none.
+
+### 2026-12-21 · Nominee eligibility and exclusion list; directory search in four more pickers; renewal lock wording; gap 6 email templates and fields
+
+- **Eligibility, one check everywhere** (`services/nominee_service.py`):
+  - Applies to workspace creation, enrolment, Business Owner add and replace, and Guest Sponsor nomination, creation and replacement. It runs when choosing (the people searches return `nominationBlocked`, with the reason) and again on submission.
+  - Confirmed ineligible: an external guest, a disabled account, not in the directory, a technical ownership identity, or on the exclusion list. Groups and applications are never returned as people.
+  - Nothing is decided from a name, address, job title or licence. An account whose state can't be read stays available.
+  - Creation and enrolment now also refuse disabled and unknown accounts, as owner and sponsor changes already did.
+- **Nomination exclusion list:** record `nomination-exclusions`. Each entry holds the Entra object id, sign-in name, reason, who added it and when.
+  - Service Administrators only, a reason of at least 10 characters, and every change audited. Shown in Administration → Settings.
+  - It affects nominations only, never membership or group access.
+- **Existing owners and sponsors:**
+  - **Business Owners:** owner validity and workspace renewal now mark an excluded, guest or technical-identity owner with `flag`. Nothing is removed, and the validity state (which can lock a workspace) is unchanged by a flag.
+  - **Guest Sponsors:** an existing sponsor keeps the earlier validity rule (a member, enabled, in the directory).
+    - Excluded or technical-identity sponsors are flagged: `flag` in the renewal's sponsor checks, and a `sponsor-review` flag on the guest from the lifecycle pass.
+    - Renewal isn't blocked, nobody is notified to replace them, and nothing is removed.
+    - New nominations use the full check.
+- **Pickers:**
+  - Creation conversation (both themes): ineligible people are shown with the reason instead of being silently missing.
+  - The people and groups picker greys them out with the reason; the enrolment owner list and the default Primary sponsor leave them out.
+  - Search in four more pickers (enrolment owners, Create Environment, agents' person field, DMS people fields) now goes through the directory search, via `hooks/use-directory-search.ts`. Each picker's own eligibility filtering is unchanged.
+- **Renewal escalation wording:** "It is locked under the policy" only when the policy's action is to lock and carrying out locks is on. Otherwise it says the lock is recorded as pending and the workspace stays open.
+- **Gap 6:**
+  - **New notification kinds with their own templates:** `sponsor_nomination_awaiting` and `sponsor_nomination_decided` (previously sharing the guest creation kinds), and `owner_change_awaiting` and `owner_change_decided` (previously sharing the access request kinds). Guest creation keeps `guest_request_*`, relabelled "Guest User creation".
+  - **New fields:** `recipient.first_name`, `recipient.last_name`, `recipient.display_name`, `workspace.url`, plus `guest.name`, `due_date` and `role` where they apply.
+    - The editor offers, and saving accepts, only the fields that apply to that notification.
+    - Recipient names are read from the directory at send time, never from the address. A missing value is left out and the punctuation around it closes up.
+  - **Storage:** per-notification values are kept in the records store (`notification-fields`), so a retried email keeps them. There is no database change.
+  - **Preview and test email:** the preview also shows the email for a recipient without names; a test email uses the sender's own directory names.
+- **Not changed:** approval workflows, Testing/Demo automatic approval, the override.
+- **Alternatives rejected:**
+  - Marking existing owners invalid when excluded: it would trigger locks.
+  - New notification table columns: that needs a migration.
+  - A separate "nomination search" endpoint: the existing searches carry the reason, so each picker decides.
+- **Follow-ups:** none.
+
+### 2026-12-21 · Testing/Demo automatic approval; both owners approve every type; default Primary; editable answers; directory search; notification gaps 1–5
+
+- **Approval bypass corrected:** SharePoint Site, Microsoft Team and DMS Workspace were defined with `requires_approval=False` in `domain/specs.py`, so they went straight to provisioning. All six types now need the Primary, then the Secondary, then any configured governance approval. The creation interface and the requester being Primary make no difference.
+- **Testing/Demo automatic approval** (`services/auto_approval_service.py`; Administration → Settings):
+  - Available only with `TESTING_DEMO_ENVIRONMENT=true` and `ENVIRONMENT` not `production`; a stored value is ignored elsewhere. Off by default. Service Administrators only, with a reason, audited.
+  - Reuses the approval stages: each is completed at submission with basis "Testing/Demo – Auto-approved", then provisioning starts as after the last approval. New workspace requests only; policy, naming and guest checks still apply; waiting requests are untouched.
+  - The requester and both owners get a bell and email notice saying it was automatic and no manual action is required. That notice always uses the default email text, so a customised template can't hide it. No Terms of Use acceptance is recorded. Separate from Service Administrator Override.
+  - Rejected: keeping `requires_approval=False` as the switch (code, no history), and reusing the override (one person's justified decision, shown neutrally to users).
+- **Guests are never owners or sponsors:** `services/nominee_service.py` adds the server check to workspace creation and enrolment; pickers leave guests out. Owner change and sponsor nomination already refused them.
+- **Default Primary:** the signed-in requester is the Primary Business Owner or Primary Guest Sponsor, shown by name with Edit. The Secondary is still asked for. Not for a guest requester. The dialog that enrols existing guests is unchanged.
+- **Editable answers:** the request is always replayed from the answers (`lib/create-answers.ts`), so changing one keeps the other valid ones and rechecks name, URL and policy. Edit is beside each answer and in the summary; submission waits for the recheck. Rejected: restarting from the changed question.
+- **People search:** the picker searched only one unordered page of 25 people. It now searches the directory (display name, first name, surname, sign-in name, mail), and the opening list is ordered by name.
+- **Notification gaps 1–5:** Approvals is offered to anyone with an approval to give; the Secondary is asked when the Primary approves (its own event key); guest renewal wording follows the policy's enforcement; creation completed (name and URL) and failed notices; links open the request, task or workspace (`/?view=…&item=…`).
+- **Follow-ups:** eligibility filters await a decision (`docs/design/nominee-eligibility-findings.md`); gap 6 awaits review; four other pickers still list only a first page. Rolling the API back after new-kind notifications are stored could stop it reading them.
+
+### 2026-12-21 · Terms of Use built (phase 3); email on in UAT; guest CSV template
+
+- **What changed:**
+  - **Terms service:** `app/services/terms_service.py`, built on the records store with no migration.
+    - **Templates:** two, `workspace` and `guest`, each one record holding a draft and its versions (number, Published/Retired, title, cleaned HTML, SHA-256 of title and text, who, when, reason).
+    - **Administration:** publishing retires the previous version. Draft, publish and retire are for Service Administrators only, and they and any refusal are audited.
+    - **Acceptance records:** each acceptance is an append-only `terms-acceptance` record (person from the signed-in identity, role, template, version, hash, workspace or guest, request, context, time, tenant), and is also written to the audit log.
+  - **Where acceptance is asked:**
+    - **Nominee approvals:** checked only when the decider is the designated nominee of the current stage. This covers workspace creation (`workspace_service._decide`), Business Owner addition and replacement (`workspace_change_service.approve`, nominated kinds only), guest creation (`guest_lifecycle_service.approve`) and sponsor nomination (`decide_sponsor_change`).
+    - **Guest renewal:** `complete_renewal` asks for an acknowledgement of the Guest User Terms before any change.
+    - **Not asked:** with no published version, nothing changes. Rejection needs no acceptance.
+  - **Mismatch:** a missing or outdated `terms` gets a 409 (global handler in `main.py`) carrying the current terms.
+  - **Override:** the existing audit entry gains "Terms of Use not accepted by the nominated individual (…): … no acceptance was recorded on their behalf". No acceptance row is written.
+  - **API:**
+    - Administration: `GET /administration/terms`; `GET/PUT /administration/terms/{template}`; `DELETE …/draft`; `POST …/publish`; `POST …/retire`; `GET …/versions/{n}`; `GET /administration/terms-acceptances` (filters, `format=csv` with formula-safe cells).
+    - Reader: `GET /terms/{template}/current`, for any signed-in person: the terms plus branding for the card.
+    - Approve and renewal bodies take an optional `terms`.
+  - **UI:**
+    - The acceptance card (`components/shared/terms/terms-acceptance.tsx`) is built to the approved design. `useTermsGate` shows it when an approval comes back 409, then resends with the accepted version. Placeholders are filled with escaped values.
+    - It is wired into the workspace request approval card, the Business Owner change card, the guest request card, the sponsor change card and the guest renewal ("Acknowledge & Renew").
+    - Administration → Terms of Use has Workspace, Guest User and Acceptances tabs, with draft, preview as reader, publish or retire with a reason, version history and CSV export. It is in both themes, for Service Administrators only.
+  - **Guest CSV template:** the new guest request page has "Download CSV template" next to "From a CSV file".
+    - The file holds one header row: `Email,First name,Last name,Organisation`.
+    - Parsing is unchanged: columns are read by position, and the header row has no address so it is skipped.
+- **Why:** the product owner's Terms of Use decisions of 21 Dec 2026, and the request for a CSV template, so users know the supported columns.
+- **Alternatives rejected:**
+  - Fetching the terms before every approval to show the card first: one extra call per card, and it would duplicate the server's "is this person the nominee" rule in the browser. The 409-then-card flow keeps the rule on the server.
+  - Header-based CSV parsing: it would change how existing files are read. The template documents the existing positional order instead.
+  - Asking existing owners and sponsors to accept on publish: not approved.
+- **Follow-ups:**
+  - The retention of acceptance records, still to be clarified. Nothing is deleted.
+  - An administrator exception approval of a Business Owner change does not show the card; such an approver is not the nominee.
+
+### 2026-12-20 · Customer Branding and Email Templates built (phases 1–2); override and Terms of Use decided; Exchange Mail.Send scoping confirmed
+
+- **What changed:**
+  - **Customer Branding:**
+    - `app/services/branding_service.py` stores one record (`branding`/`tenant`, records store, no migration) holding the company name, a PNG or JPEG logo (≤256 KB, ≤600×200 px, size read from the file header, SVG refused), a brand colour (WCAG AA ≥4.5:1 against white), header and footer text, and a support contact (email or https).
+    - The record carries the tenant ID; a record from another tenant is ignored.
+    - Only an explicit Service Administrator can change it. Changes and refusals go to the administration audit with previous and new values, never the logo bytes.
+  - **Email Templates:**
+    - `app/services/email_template_service.py` offers every customer-facing `NotificationKind` (all except licence and subscription notices) with a code default (`{{notification.title}}` / `<p>{{notification.message}}</p>`).
+    - A customised template is a record per kind, and "Restore default" deletes it.
+    - Unknown fields are refused. Values are escaped, then the body is cleaned again.
+    - Preview uses sample values. A test email goes to the caller's own mailbox only (5 an hour), only when email is on, and is audited.
+  - **Formatted text:** `app/domain/rich_text.py` is an allow-list HTML cleaner (`p br h2 h3 strong b em i u ul ol li a`; links `https:`, `mailto:` or a `{{field}}` only). The output is rebuilt from parsed tokens, and the module also produces a plain-text version. The Terms of Use will reuse it.
+  - **Branded email:**
+    - `app/domain/email_render.py` builds a table-based HTML email: brand-colour header with the logo (inline `cid:` attachment), the body, an "Open in RENORYS" button, then a footer with the footer text, support contact and "Sent by RENORYS on behalf of {company}".
+    - `notification_service._email` now sends this for every notification, using the template.
+    - `GraphMailer` sends the rendered HTML and the inline attachment, still with `saveToSentItems: false`.
+    - The legacy wrapper footer "Sent by Polaris Workspace Governance." became "Sent by RENORYS." It is used only by commercial notices.
+  - **API:** `GET/PUT/DELETE /administration/branding`; `GET /administration/email-templates`; `GET/PUT/DELETE /administration/email-templates/{kind}`; `POST …/{kind}/preview`; `POST …/{kind}/test`. All are for Service Administrators.
+  - **UI:**
+    - Administration → Customer Branding and Email Templates (both themes; Service Administrators only), built to the approved designs.
+    - A reusable `RichTextEditor` provides text style, bold, italic, underline, lists, insert/remove link with an https/mailto check, and insert field.
+    - The preview is shown in a sandboxed iframe.
+- **Why:** the product owner asked for branding, email templates and email notification to be complete before consolidated UAT.
+- **Alternatives rejected:**
+  - Per-request fields (`requester.name`, `stage`, `waiting_for`, `due_date`): the notifications table has fixed columns, and migrations are not allowed. Storing the context elsewhere would touch every notification producer. These stay for later approval; `{{notification.message}}` already carries those details.
+  - A MIME `sendMail` with a plain-text part: it would save copies to the shared mailbox's Sent Items and change existing behaviour. Exchange produces the text part instead.
+  - A third-party sanitiser: a small allow-list rebuild avoids a new dependency.
+  - Rejecting `{{link}}`-less templates: every email ends with the button, so it isn't needed.
+- **Decisions recorded:**
+  - A Service Administrator's override is permitted where the nominee has not accepted the Terms of Use. It is recorded in the existing administrative audit log with the administrator, justification, comments and "Terms of Use not accepted by the nominated individual"; acceptance is never recorded on their behalf. This is for the Terms build.
+  - Branding scope taken from the approved designs: logo, one colour, header and footer text.
+- **Exchange investigation (read-only):**
+  - Mail.Send (application) is restricted by an application access policy to the group "RENORYS Mail Senders". Its only member is `renorys-notifications`.
+  - `Test-ApplicationAccessPolicy`: the notification mailbox is Granted; an administrator mailbox is Denied.
+  - UAT has no `NOTIFICATION_SENDER` and no pending email backlog.
+  - UAT steps are in section 11 of the design document.
+- **Follow-ups:**
+  - Approval to set `NOTIFICATION_SENDER` in UAT.
+  - The remaining Terms of Use decisions.
+  - Deploying these phases to UAT.
+
+### 2026-12-20 · UI designs for branding, email templates and Terms of Use approved (visual designs only)
+
+- **What changed:** the design document records the product owner's approval of the six UI designs. It also records that every applicable email template is available by default, and that Service Administrators select and customise individual templates. The two Terms of Use templates (Workspace, Guest User) are retained. No code changed.
+- **Why:** the product owner reviewed and approved the designs. They approved the visual designs only; the business-rule decisions (design section 9) and the implementation sequence (section 8) stay separate and unapproved.
+- **Follow-ups:** the open business-rule decisions; approval of a delivery phase before any build.
+
+### 2026-12-20 · Terms of Use simplified to two templates; UI designs for branding, email templates and terms (design only)
+
+- **What changed:** the design document `docs/design/customer-branding-email-templates-terms.md` and the documentation backlog, following the product owner's decisions. No code changed.
+  - Terms of Use are now exactly two templates, Workspace Terms of Use (Business Owners) and Guest User Terms of Use (Guest Sponsors), with no scoping by classification or workspace template. The scope-matching rule and its decision question were removed.
+  - Bodies are HTML with formatting and hyperlinks, sanitised on the server with an allow-list (`p br h2 h3 strong b em i u ul ol li a`; links `https:` / `mailto:` only). Email template bodies use the same editor and allow-list, for consistency.
+  - The Guest User Terms cover the sponsor's lifecycle responsibilities, including reviewing the requirements before renewing a guest.
+  - "Permanent" retention of acceptance records was removed: retention is to be clarified, and no deletion job is built until then.
+  - Where the Guest Sponsor accepts is proposed (the sponsor approval stage of a guest request and of a sponsor change) and left for confirmation. Showing terms again at renewal is not included, since it would be a new acceptance rule.
+- **UI designs:** an illustrative design canvas (private Claude artifact "RENORYS branding, email templates and Terms of Use: UI designs") with six screens: Customer Branding, Email Template editor, branded email preview, Terms editor (two templates, insert-link dialog), and the Business Owner and Guest Sponsor acceptance screens. Sample company "Northwind Group" and sample people are placeholders.
+- **Policies / Activity / Settings tabs (explained, not changed):** they are placeholders in `components/workspace/manage-workspace-page.tsx` (`available: false`, "Coming soon") from the 2026-09-29 Manage Workspace redesign; requirements traceability WG-42 lists them as "Partially implemented, decide if required for release". No backend exists for them.
+- **Alternatives rejected:** Markdown bodies (the product owner asked for HTML formatting); per-classification terms (replaced by intranet links, as decided).
+- **Follow-ups:** product owner review of the designs and the open questions in section 9 of the design document.
+
+### 2026-12-20 · Governance approval configurable per workspace template; a sole owner's replacement nominates a Secondary
+
+**Why.** Product owner decisions of 20 Dec 2026 ("Consolidated UAT Decisions"):
+- Make the additional governance approval configurable against workspace templates instead of hard-coding it.
+- Replacing a sole Business Owner must nominate a Secondary in the same request, so two valid Business Owners remain afterwards.
+- Override (all outstanding stages), third and subsequent owners (Primary, then the nominee), administrator exceptions, multiple-guest ordering and override visibility stay as they are.
+
+- **Governance approval by template:**
+  - New `governance_approval_service`. The `app-settings` record key `governanceApprovalTemplates` lists the workspace templates (types) that need a "Governance approval" stage after the Primary and Secondary Business Owners.
+  - Only a Service Administrator changes it. A reason of at least 10 characters is required, and each change is audited.
+  - Nothing is stored by default, which keeps today's behaviour.
+  - Applies to new requests. A waiting request keeps its stages.
+  - Decided by a delegated Workspace Approver whose scope reaches the request (as before `cfd0816`). The requester and a nominee who approved are refused (segregation of duties), and an administrator does not decide it as such.
+  - A configured template always waits for approval; the catalog reports `requiresApproval`.
+  - API: `GET/PUT /governance/governance-approval-templates`. Settings gains a "Governance approval by workspace template" row.
+  - `approval.nominee_based` now accepts nominee stages followed by governance stages, so the stage display shows "Awaiting Governance Approval" and waits for the delegated approvers.
+- **Sole owner's replacement:**
+  - `workspace_change_service.submit` takes `secondary`. Replacing a workspace's only Business Owner now requires it, and it is refused otherwise.
+  - The Secondary must be a different person from the new Primary and from the owner being replaced. They must be a member with an enabled account, and not a technical identity.
+  - Stages: the new Primary approves first, then the Secondary.
+  - Applied together: the replacement, then the Secondary's addition, each validated again at apply time.
+  - The request dialog shows a required "Secondary Business Owner" picker in that case.
+  - Record-only replacements (renewal and owner validation) and the Service Administrator remediation path are unchanged.
+- **Rejected:**
+  - Seeding the template list from `GOVERNANCE_APPROVAL_TYPES`. That would have brought the extra stage back for four templates without a decision.
+  - Letting the replaced owner be the Secondary. That is an addition, not a replacement; the user is told to ask for an addition.
+- **Proposed, not built:** Customer Branding, Email Templates and Terms of Use. The design is in `docs/design/customer-branding-email-templates-terms.md`, for review.
+
+### 2026-12-20 · Sequential nominee approval (Primary, then Secondary); one approval-stage display everywhere; override shown neutrally to users
+
+**Why.** The product owner's "Approval Workflow Corrections and UAT Findings":
+- Business Owner and sponsor approvals must be sequential: the Primary first, then the Secondary, never in either order.
+- Every view must show the same stage, each nominee's status and time, and who the request waits for.
+- An override must show users the normal result. It must not claim the nominee personally approved, and it must be recorded, stage included, in the administrators' audit log.
+
+- **Sequential rule (`app/domain/approval.py`):**
+  - `ApprovalState.waiting` returns only the current stage.
+  - A later nominee is refused with "Primary approval comes first (…); yours opens once they have approved." This applies to approving and rejecting, because the Secondary task is not actionable before the Primary approves.
+  - Guest requests order every Primary sponsor before every Secondary sponsor (`guest_lifecycle_service._nominees`).
+  - Notifications go to the current nominee only:
+    - At submission the Primary is asked.
+    - The Secondary is asked once the Primary approves. The sponsor-change path did not do this before; it now calls `_ask_sponsors`.
+    - On workspace creation, a nominated Secondary is told, for information, that their approval opens after the Primary's.
+  - Applies to workspace creation, Business Owner add and replace, guest creation, and sponsor changes.
+- **Stage display:**
+  - `approval.progress()` / `progress_of()` produce `approvalProgress`, which has three parts:
+    - the stage: Awaiting Primary Approval, Awaiting Secondary Approval, Approved – Processing, Completed, Rejected; "Awaiting Additional Business Owner Approval" for a third owner's nominee;
+    - each approver's role, name, status and time;
+    - `waitingFor`.
+  - It is returned by the governance approvals and request views, the guest request and sponsor change views, the nominated workspace changes, My Requests / My Approvals items (`stage`, `waitingFor`) and All Requests (row stage and detail).
+  - Frontend: a shared `ApprovalProgressPanel` (`approval-rules.tsx`) in the Approvals cards and pending-list header, ChangeCard, GuestRequestCard, SponsorChangeCard, request details and All Requests detail. My Requests rows show the stage and "Waiting for …".
+- **Override presentation:**
+  - User-facing views redact override stages (`redact_overrides`) and override history events (`redact_override_events`; access requests likewise). Such a stage shows as "Approved" with its time and no decider. It is never shown as the nominee's approval.
+  - The `override` field was removed from user views. The workspace "approved by override" notification is now the neutral "Workspace request approved".
+  - Service Administrators' All Requests detail shows "Approved by Override" per stage and an override record (who, when, justification, stages).
+  - Every override audit entry now names the stage overridden and that the approvals were recorded by override, not by the nominees (`override_summary`).
+  - The override still approves every outstanding stage, from whichever stage the request is at. The environment enable/disable settings are unchanged.
+- **Preserved:**
+  - Existing decisions and history. NonRenSpaceTeams `chg-fde548996cab` keeps John Smith's earlier Secondary approval and now waits only for the Primary.
+  - Nominee model, requester approval, administrator exceptions for owner remove and transfer: all unchanged.
+  - No unrelated approvers were added.
+- **Rejected:**
+  - Letting the Secondary see a disabled task early. The task appears when it becomes actionable, so nothing is shown that can't be acted on.
+  - Re-ordering or discarding an out-of-order decision already recorded. The history must be kept.
+  - A stage-only override. That is a rule change; it is offered to the product owner as a question.
+- **Follow-ups:** the product owner to decide whether the override should approve only the current stage.
+
+### 2026-12-20 · My Tasks → Approvals: one pending list with categories; counters count it; completed below
+
+**Why.** In UAT, CloudAventa had two pending approvals: one near the top, one at the bottom, with completed requests between them. Both counters showed 0, because they counted only workspace creation requests. The product owner asked for a UI organisation and counter consistency change only.
+
+- **What (`approvals-page.tsx`):**
+  - Every source is read together (workspace creation, access, enrolment, ownership and guest access changes, guest user requests, guest sponsor changes); one failing source never empties the others.
+  - All pending items are in one list at the top, oldest first. Each is labelled with its category (Workspace Creation, Workspace Access, Workspace Enrolment, Business Owner Change, Workspace Guest Access, Guest User Creation, Guest Sponsor Change) and keeps its own card and actions.
+  - "Awaiting approval" and "You can decide" count that list. "With blocking findings" stays for workspace requests.
+  - Completed decisions (workspace creation, access with Retry, enrolment from the last 30 days) are in one table below.
+  - There is a single "Nothing is waiting for your approval" note instead of one empty section per category. Failed workspace requests still appear only when there are some.
+- The per-category section components that only this page used were removed. `AccessApprovalCard` is now exported; `Figure` takes a test id.
+- No approval rule, permission or API changed.
+- **Rejected:** a new combined API (not needed: the page already reads each source, and the counters are now derived from the same list).
+
+### 2026-12-20 · Nominee approval: both nominated Business Owners or sponsors approve, the requester included
+
+**Why.** The product owner said the independent-approval implementation did not reflect their requirement. Independent approval means a second, distinct individual: the nominated Secondary (or the other of the two nominees). It does not mean an unrelated Workspace Approver or Workspace Administrator. A requester who is a nominee approves as that nominee. They also asked that a Service Administrator can always approve by override with an audited justification.
+
+- **The rule (`domain/approval.py`):**
+  - A new `nominee` stage, one per distinct nominee: `build_nominees`.
+  - Nominee stages wait together, decided in either order (`ApprovalState.waiting`, `stage_for`).
+  - The request completes only when every nominee has approved, and either nominee may reject.
+  - The requester is allowed on their own nominee stage, matched by UPN or by the object id from their token.
+  - Nobody else decides a nominee stage: not delegates, not administrators.
+- **Workspace creation (`workspace_service`):** the Primary and Secondary Business Owners named in the request approve. The extra "governance" stage for sensitive templates is gone, because it asked an unrelated approver. A legacy request saved without owners keeps its earlier routing, so it is not left with nobody to approve it.
+- **Guest creation (`guest_lifecycle_service`):** one stage per distinct sponsor of the request's guests. The "record my own approval" path is no longer used for these requests.
+- **Business Owner addition or replacement (`workspace_change_service`):**
+  - The two Business Owners the change results in approve it: the nominee, and the other of the Primary/Secondary pair (for an addition, the Primary). The requester is included when they are one of the two.
+  - The owner being replaced, and other owners, do not decide it.
+  - A sole owner replacing themselves leaves one resulting owner, so only the successor approves.
+- **Guest sponsor change (new):**
+  - The change is a request (`guest-sponsor-change`) instead of an immediate edit. Both nominated sponsors approve it, and the sponsors change only then.
+  - Routes: `/guest-sponsor-changes/…` for approve, reject, override and cancel.
+  - It appears on the guest's page, under My Tasks (Approvals and My Requests) and in All Requests.
+- **Administrator exceptions:** kept only for owner removal and for transfer of the Primary role, when no uninvolved owner or delegated approver can decide. They are never used for additions and replacements.
+- **Service Administrator override:**
+  - Extended from workspace and guest creation to every ownership change, sponsor changes and workspace access requests.
+  - The rules are unchanged: the setting, the Service Administrator role, a justification of at least 20 characters, audited.
+  - The override is offered from All Requests.
+- **Existing requests keep their history:**
+  - A waiting request under the earlier rules is moved onto nominee stages when next read (`renominate`). The earlier stages are kept in `approval.superseded`, and any approval a nominee already gave is carried over.
+  - For ownership changes, `workspace_change_service.reroute` does the same explicitly, records "Approval rules updated" and asks the nominees.
+- **Rejected:**
+  - keeping "one other approval is enough" (not the requirement);
+  - asking an administrator when an owner has no second owner (not genuine exceptional circumstances; the nominee is the second person);
+  - a new role for John Smith (Workspaces User already carries approval);
+  - recreating the NonRenSpaceTeams request (history would be lost).
+- **Follow-ups:**
+  - Email cannot be verified in UAT, because no sender is configured by design. In-app notifications are created.
+  - The owner-removal and transfer exception paths are unchanged.
+
+### 2026-12-20 · Guest invitation link (inviteRedeemUrl) and deleting never-created guest records
+
+**Why.** The UAT resend at 15:30 was accepted, but the email still did not arrive. The product owner asked for an authorised "Copy invitation link", protected and audited, as an alternative to the email. They also asked to confirm and implement manual deletion of unprovisioned guest records, with the audit history kept. The test Gmail guest must not be deleted, because its Entra account exists.
+
+- **Copy invitation link:**
+  - `POST /guests/{id}/invitation-link` asks Microsoft Graph afresh each time. It invites the same address again with `sendInvitationMessage: false`, so no email is sent, and returns `inviteRedeemUrl` once.
+  - The link is never stored in RENORYS. The response is `Cache-Control: no-store`.
+  - Authorisation:
+    - only a sponsor of the guest or a Workspaces administrator;
+    - anyone else gets "not found", and the refusal is audited;
+    - only while the account exists in Entra ID and has not accepted;
+    - only while invitations are on in the guest policy.
+  - Each issue is audited as "was given the invitation link of" with the Entra object id and the invitation id, never the link. It is also added to the guest's history.
+  - The link works only for the invited address: Microsoft requires the guest to sign in as that address to redeem it.
+  - Rejected:
+    - storing the link from the original invitation (it would sit in the records);
+    - showing it on screen by default (it is copied to the clipboard and shown only if copying fails);
+    - a new permission (User.Invite.All is enough).
+- **Delete record (never-created guests only):**
+  - `POST /guests/{id}/delete-record`, available to a sponsor or an administrator, with a reason of at least 10 characters.
+  - It is refused when the record has an Entra object id, when Entra ID holds any account for the address, or when Entra ID cannot be read (fail closed). The test Gmail guest is therefore protected by rule, not only by our care.
+  - Before the record is deleted, its details and its whole history are written to the audit log.
+  - The request that created the guest records "Record deleted (never invited)" and stays; a request whose other guests are done becomes Completed.
+  - Rejected:
+    - deleting guests that exist in Entra ID (deleting accounts is the lifecycle's job, and it is off);
+    - a soft-delete flag (it would leave a ghost row in every list).
+- **Ownership change for NonRenSpaceTeams (questions only; no change):** answered in the report, with the read-only UAT check in the Audit entry. Override Approval was not extended: it covers only new workspace and guest requests, as decided earlier.
+
+### 2026-12-20 · Guest invitation: record what Microsoft Graph answered, read the account back, allow resend
+
+**Why.** UAT reported "Invitation sent" at 15:00 for the test guest while the Account field said "Not created yet". The tester received no email in any folder. The product owner asked for the actual Graph response, the Entra object id and the delivery status, and said that the RENORYS history alone is not enough.
+
+- **Found (read-only, through the existing Azure CLI sign-in):**
+  - Entra holds the guest: object id `f4c0bd15-…`, `userType` Guest, `creationType` Invitation, enabled, `externalUserState` PendingAcceptance, created 2026-12-20 15:00:22 UTC.
+  - The Entra audit log shows "Invite external user", result success, initiated by the Polaris Workspace API app at 15:00:23 UTC, for the tester's address.
+  - So Graph accepted the invitation and created the account. Microsoft sends the email itself, from invites@microsoft.com. Neither Graph nor the audit log reports whether it was delivered, and the UAT test stays failed on delivery.
+  - "Not created yet" was a RENORYS defect: the invitation step never recorded the account's state, and the screens read "no state" as "not created".
+- **What:**
+  - `_invite` records Graph's answer (`graphInvitation`: invitation id, status, guest object id, time). It then reads the account back from Entra (enabled, invitation state). The event says exactly that, and says that delivery is not reported.
+  - The guest details show the Entra object id and the Graph answer.
+  - "Account" reads "Created in Entra ID; state not read yet" rather than "Not created yet" when an object id is known.
+  - "Resend invitation" (sponsor or administrator) is offered while the guest has not accepted. Microsoft Graph sends the invitation again when the same address is invited again, which needs User.Invite.All (already granted). Once the guest has accepted, it is refused.
+- **Rejected:**
+  - claiming delivery (not observable);
+  - storing or showing the redemption URL (a sign-in link best not kept in RENORYS records);
+  - sending a custom email (no sender is configured in UAT, by design).
+
+### 2026-12-20 · UAT feedback on 9dc0c65: Access Reviews context, ownership approvers, My Requests counter
+
+**Why.** The product owner's UAT feedback on 9dc0c65 raised three issues. Functionality already validated in that round was not revisited.
+
+- **Access Reviews keeps its list.**
+  - What: a workspace opened from My Tasks → Access Reviews passes `reviewScope` (the tab's state and search) through `ManageOptions`. Manage Workspaces then lists the same Access Reviews rows (`ReviewScopeList`, read from the existing `/governance/access-reviews/page`) instead of the inventory. "Show all workspaces" returns to the ordinary list. Opened any other way, nothing changes.
+  - Rejected: filtering the inventory list on the client (it is paged, so it would miss rows); a new endpoint (the Access Reviews list already answers this).
+- **Ownership change approvers: who, and never nobody.**
+  - Found: an ownership change is never decided by the requester, by the person it is about (the nominee), or by a person it replaces. This is segregation of duties, by design. So a nominee has no approval task, and in a single-owner workspace no other Business Owner can decide either.
+  - The route then goes, in order:
+    1. a delegated Workspace Approver for the division or workspace (escalation);
+    2. failing that, one administrator-exception stage, decided by a Workspaces administrator whose scope reaches the workspace. That is the deployment administrator (`GOVERNANCE_ADMINS`) or an assignment holding `workspace.inventory.manage` there.
+  - When the requester is the only such administrator, nobody can decide the request. Before this change it waited anyway.
+  - What:
+    - `workspace_change_service.deciders` names who may decide the current stage (people, groups, or none), by the same rules `_authority` applies.
+    - `submit` refuses (Conflict) a request that nobody could decide, and says what to do: assign a Workspace Approver for the division.
+    - The requester's view (`waitingOn`), the My Requests row and the change card show who can approve.
+    - Named administrators are now notified in-app of an exception waiting for them. Before, nobody was notified.
+    - `approval_authority.holders` lists assignments by permission and scope.
+  - Rejected:
+    - letting the nominee approve their own appointment (self-approval);
+    - letting the sole owner self-approve or use Override Approval for ownership (Override Approval is limited to Guest and Workspace Creation, by the earlier decision);
+    - creating any role assignment automatically.
+  - A request raised before this change stays open. It now shows who can decide it, or that no one is assigned.
+- **My Requests counter.** The My Tasks tab and the Workspaces home counted only Workspaces requests. The My Requests page's "Open requests" figure counted every module the person uses: environments and migrations as well. The page is the one My Requests list, so the summary now counts the same rows (`my_work_service.my_requests`). The difference in UAT (2 against 3) is consistent with one open environment or migration request. The UAT data was not read.
+
+### 2026-12-20 · One policy catalogue; two Business Owners mandatory (High); corrective actions from tasks and violations
+
+**Decided by the product owner** (after the UAT review): proposals 1–6, in UAT only.
+
+**What:**
+- **One authoritative catalogue.**
+  - `app.domain.policy.CATALOGUE` holds every policy: code, name, description, severity, applicability, remediation, the request-time rules and the live rules, whether it is switchable, and its kind (violation or question).
+  - `SWITCHABLE_POLICIES` is derived from it. The live evaluation (`governance_service.violations_for`) now honours the same switches (`live_rules_off`), so the request-time and live rule sets no longer diverge.
+  - `GET /governance/policies` returns the catalogue with its enabled status.
+  - Service Administration → Policies (both themes) shows it through the shared `PolicyCatalogue`, replacing the hardcoded mock list. The misleading "static preview… no effect" footnote is gone.
+- **POL-003, two valid Business Owners, for every classification.**
+  - `minimum_owners` is 2 everywhere.
+  - Missing Primary or Secondary, or an invalid owner (from the owner-validity record), is **High** and sorted first among High violations.
+  - It is not switchable (a stored "POL-003 off" is ignored).
+  - Removing one of two owners is now refused for Internal and External Limited too.
+- **Optional questions apart.** AI-ready and file archiving are catalogue "questions": `GET /governance/questions?workspaceId=` serves them, and the workspace shows them in a neutral panel, never as violations. AI-ready editing is deferred to the AI governance module.
+- **Severity presentation.** The workspace panel is red only when a High violation is open; Medium and Low are amber.
+- **Corrective actions.**
+  - Each violation carries an `action` (`nominate-owner` → Members tab with the ownership change open; `access`; `answer`; `control-gaps`; `recertify` → Workspace Renewal; `oversight` for a Workspaces Administrator who isn't an owner).
+  - Policy Violations and the workspace banner open the action directly.
+  - `openWorkspace` gained `{tab, action, returnTo}`. Manage Workspace (both themes) shows "Back to …" and returns automatically once an ownership change is sent.
+  - Workspace Renewal & Ownership opens on the target workspace, offers "Add a Business Owner" whenever fewer than two are recorded, and returns after a successful remediation.
+  - Access Review rows open the workspace (Access tab) with the way back. Renewal pages return to the My Tasks Access Reviews tab.
+- **Access Reviews duplicate removed.** The separate menu entry is gone (both themes); the `access-reviews` address opens My Tasks on that tab. Everyone the entry was offered to (`governanceOverview`) keeps the tab. Access Governance is unchanged as the administrators' overview.
+- **Workspace Administrators.**
+  - `governance_service.violations` includes the workspaces in their scope (tenant-wide or by division, read by division, not the whole estate), each with the `oversight` action. That path is the existing record-only remediation: no content access, and owners' own ownership changes still go through approval.
+  - They can't change rules (`may_configure`).
+- **Smaller fix.** The ownership summary no longer says "Primary and Secondary" when only one owner is recorded.
+
+**Why:** the product owner's decisions on the UAT review. Remediation reuses the ownership-change dialog, the oversight remediation and the renewal pages; no new engine, page or workflow.
+
+**Alternatives rejected:**
+- A second policy store, or a page per rule.
+- Keeping POL-003 switchable ("mandatory" was decided).
+- Treating Workspaces Administrators as owners. That would grant content access and bypass approvals.
+
+**Follow-ups:**
+- AI-ready editing, with the AI governance module.
+- No live single-owner workspace exists in the local E2E database, so the screen test injects one; the rule itself is unit-tested.
+
+### 2026-12-20 · Service Administration separated from Workspace Administration; guest inactivity, recovery and deletion
+
+**What (administration):** central configuration is now a Service Administrator's job, enforced in the API and mirrored in the UI.
+- One check, `app_settings_service.may_configure` (platform administrators, or an explicit Service Administrator: `platform.services.manage` through an explicit assignment), now gates Settings, the governance settings read, approval authority, the lifecycle policy (`PUT /lifecycle-policy`), the taxonomy term store, and Override Approval.
+- The module guard (`require_module`) gained a `CENTRAL` marker: central routes check the caller themselves instead of the Workspaces module. `CENTRAL_READS` (policy read and preview, term sets, coverage) are also allowed for Service Administrators.
+- Workspaces Administrators lost Taxonomy, Templates and Policies; they keep registration, ownership reconciliation, renewal and ownership, access governance and All Requests.
+- Audit is split by `admin_scope.audit_scope`: platform administrators, Service Administrators and auditors see everything; Workspaces Administrators see an operational audit with central-configuration events removed (`is_central_event`).
+- Navigation (both themes) groups central configuration first, then a "Workspace administration" heading. `use-entitlements` gates Templates, Policies and Taxonomy as `platform`, and Audit for either audience.
+- A Service Administrator does not inherit Workspaces Administrator access: the two are assigned separately.
+
+**What (guests):**
+- **Sign-in.** It is read on its own (`guest_directory.sign_in`, `$select=signInActivity`). A refusal means "unavailable", which is said in words and never treated as inactivity.
+- **Inactivity.** It counts from the later of the last sign-in and the last renewal, so a sponsor's renewal isn't undone on the next pass.
+- **Policy.** New guest fields `inactivityDays` (120, range 30–730) and `recoveryDays` (30, range 1–180), plus an `enforcement.guestDelete` switch, off by default. The guest deadline action defaults to `disable`; with the switches off this only records "Disable pending".
+- **Tick.**
+  - An inactive or overdue guest is disabled (pending while `guestDisable` is off).
+  - A disablement by RENORYS starts the recovery period and tells the sponsors.
+  - A valid renewal (`_restore`) ends recovery, withdraws pending flags and re-enables the account RENORYS disabled.
+  - When recovery expires, the account is deleted (`guest_directory.delete`: guests only, never protected ones, Entra recycle bin), or the deletion is recorded as pending.
+  - The RENORYS record, sponsors, history and audit are always kept, and a deleted guest can't be renewed.
+- **Notices and tasks.** Renewal notices and guest renewal tasks carry:
+  - last sign-in and days inactive, with an INACTIVE highlight;
+  - the workspace count and list, with an explicit coverage statement (`WORKSPACE_COVERAGE`: registered workspaces through group ownership or membership only, no tenant-wide discovery);
+  - sponsors, invitation status, the deadline and the recovery date.
+- **Scale.** The workspace lookup is now an index built once per pass. The 5,000-guest × 12,000-workspace test hung without it.
+
+**Why:** these are the requested separation of duties and guest lifecycle rules. Destructive steps sit behind the existing pattern: a policy switch (off), then a Graph permission (not granted).
+
+**Alternatives rejected:**
+- A new role or new settings page: the existing Service Administrator and Settings page were reused.
+- Taking sign-in from `$select` on the list call: a 403 there would fail the whole guest read.
+- Treating unknown sign-in as "never signed in".
+- Deleting immediately at the deadline: the 30-day recovery window was required.
+
+**Follow-ups:**
+- Graph permissions needed, not requested: AuditLog.Read.All (plus Entra ID P1/P2) for sign-in, User.EnableDisableAccount.All for disabling, User.ReadWrite.All for deleting.
+- The platform administrator (GOVERNANCE_ADMINS) still holds both roles as the provider's break-glass account.
+
+### 2026-12-20 · Guest and Workspace Creation: independent approval, requester's own approval, Override Approval
+
+**What:** one rule for both request types, in the shared approval engine (`app/domain/approval.py`):
+- The nominated stage lists every nominated Sponsor / Business Owner. Any nominee other than the requester
+  approves, and one such approval is enough (workspaces previously routed to one named owner only).
+- A requester who is a nominee may record their own approval (`endorse`: kept on the stage and in the
+  history, audited); it never completes the stage. A requester who isn't a nominee is still refused, and a
+  requester can't reject (they cancel). Older stored requests load unchanged (new fields default).
+- **Approved by Override** (`approval_override_service.py`, `POST /requests/{id}/override`,
+  `POST /guest-requests/{id}/override`): an authorised Service Administrator (platform administrator or
+  `platform.services.manage`; not a Workspaces Administrator) with a justification of at least 20
+  characters approves every outstanding stage; each is stored with the administrator, justification and
+  time, flagged `override`, shown as "Approved by Override", and audited. Only the approval is bypassed:
+  workspace requests have already passed policy to be waiting and provisioning runs its usual steps; guest
+  invitations still go through every invitation check.
+- **Setting** `approvalOverride` in the `app-settings` record (`GET/PUT /governance/approval-override`,
+  Settings page row, reason required, audited, changeable by a Service Administrator only). With nothing
+  stored it is **on outside production** (UAT runs `ENVIRONMENT=development`) and **off in production** —
+  no deployment setting changes.
+- Views: `outstanding` (stage and who may still approve, and whether the requester's own approval is
+  recorded), `canSelfApprove`, `canOverride` on workspace approvals, guest requests and the All Requests
+  detail; Approvals shows "Record my approval"; the override dialog is on approval cards, the guest request
+  card and All Requests.
+- Defaults: the workspace conversation lists the requester first as the default primary Business Owner
+  (changeable); secondary mandatory and different (existing policy rules POL two-owners / distinct). Guest
+  creation already proposed the requester as Primary sponsor. Explanatory text updated on both.
+
+**Why:** the product owner's approval workflow specification of 2026-12-20. This supersedes Part 6,
+addendum D, R1 ("nobody becomes an owner by default") and reintroduces a governed override in place of the
+retired `APPROVAL_ADMIN_OVERRIDE` (that setting stays retired and unused).
+
+**Rejected:** an environment variable for the override (would need a UAT settings change and is invisible
+to administrators); letting override skip only the owner stage (governance stages would still block
+demonstrations — override approves every outstanding approval stage, nothing else); pre-filling the owner
+answer in the conversation (the chat asks every question explicitly; the requester is listed first and
+marked "you (default)").
+
+**Follow-ups:** decide whether governance approval for sensitive workspace types should be excluded from
+override in production before it is ever switched on there.
+
+### 2026-12-20 · A later guest invitation is carried back to the request that created the guest
+
+**What:** `retry_invitation` (Guest Users → Invite, `POST /guests/{id}/invite`) now calls a new
+`_reconcile_request` in `guest_lifecycle_service.py`. When the guest record came from a request
+(`source = "request gr-…"`), that request's row for the guest gets the new status and result, an
+"Invitation: …" history entry is added, the request status is recomputed (Completed when every guest is
+Invited or Already a guest) and the outcome is audited under the request reference. Commit `75decc2`.
+
+**Why:** before this, inviting later updated only the guest record. The request stayed "Completed with
+exceptions / Invitation not sent" in My Requests and All Requests even after a successful invitation, so the
+request history the product owner asked to verify would have been wrong.
+
+**Rejected:** re-running the approval (would duplicate decisions); creating a new request (duplicate
+record); leaving the request untouched and pointing people to the guest record (inconsistent views).
+
+**Follow-ups:** none. Test `test_inviting_later_reuses_the_guest_and_closes_the_request`.
+
+### 2026-12-19 · All Requests (Administration): a central, read-only view of every request
+
+**What.**
+- New `services/api/app/services/all_requests_service.py`. It lists every request in the services the caller
+  oversees, reading each module's own records (the ones My Requests reads):
+  - workspace creation;
+  - workspace access;
+  - ownership, guest access and permission changes;
+  - guest creation and invitation;
+  - guest renewal;
+  - workspace renewal and recertification (open and completed);
+  - workspace registration;
+  - environments;
+  - migrations;
+  - file archive, site reactivation and Azure Blob archive jobs.
+- Each row gives the reference, type, service, requester, target, submitted, status (the My Requests
+  vocabulary, with the module's own status kept), current stage, pending approver, last updated and the
+  failure or exception reason. A closed request has no stage or approver.
+- Opening a request reads only its own source. It returns the approval stages and decisions (with
+  alternates), the record's own history, the execution (provisioning steps, each guest's result, renewals)
+  and the audit trail linked by correlation id.
+- Routes:
+  - `GET /administration/requests` (search, type, status, service, open/closed filters, paging);
+  - `GET /administration/requests/export` (CSV; the export is audited);
+  - `GET /administration/requests/{family}/{id}`.
+- Who may see it:
+  - a platform administrator or Service Administrator (`platform.services.manage`): every active service;
+  - a service's administrator: that service (Workspaces: tenant-wide `workspace.inventory.manage`);
+  - everyone else: 403.
+- Page: `components/shared/administration/all-requests-page.tsx`, under Administration after Audit, in both
+  themes. It reuses the existing page building blocks (GovernancePage, Figure, CountTabs, ListSearch, Table,
+  Dialog, `downloadCsv`). `canSeePage` offers it to the same people.
+- Tests:
+  - `test_guest_lifecycle.py` `RequestVisibilityTests`;
+  - `e2e/tests/all-requests.spec.ts`.
+
+**Why.** The product owner asked for a central administrative monitoring view of all requests, reusing My
+Requests, Approvals, My Tasks and Audit, without a new approval engine or duplicated records.
+
+**Alternatives rejected.**
+- *Copying requests into one table:* duplicates records, and they drift.
+- *Reusing each module's `get` for the details:* those show a request only to the people involved, so a
+  Service Administrator would be refused. The details are read directly, read only, behind the oversight check.
+- *Deciding from this page:* not wanted; "Open where it is handled" goes to the module's page.
+
+**Follow-ups.**
+- Site archive itself is immediate (no request record), so only reactivations are listed; the archive is in
+  the audit log.
+- Access reviews and certifications are campaigns, not requests, and stay on their pages.
+- The list reads every source on each load (about 1.2 s for about 500 requests locally). Paging the sources
+  is the next step if the estate grows.
+
+### 2026-12-19 · Guest creation requests: visible at once, and open while an invitation is outstanding
+
+**What.**
+- `my_work_service._guest_item`: a guest creation request that was approved but where a guest wasn't invited
+  (invitations switched off, User.Invite.All missing, or Microsoft 365 refused) stays **open** in My Requests.
+  The detail reads "Invitation not sent: <reason>". Before, it was "Completed with exceptions" under
+  Completed with "None" to do.
+- My Requests adds that status (warning tone and a pending action).
+- Guest Users gains "Your guest requests": the person's own requests, from `/guest-requests/mine`, whatever
+  their status. They open the existing guest request card (stages, decisions, each guest's result). Before,
+  Guest Users showed only guests the person sponsors, and only after approval.
+- Submitting refreshes the counters, so My Tasks shows the request at once.
+
+**Why.** In UAT the product owner submitted a guest request, received no invitation and couldn't see the
+request on Guest Users. The request was recorded and approved, but the invitation couldn't be sent, and
+nothing on Guest Users showed the request or why.
+
+**Alternatives rejected.** *A separate guest request history page:* My Requests and Guest Users already hold it.
+
+**Follow-ups.** Sending invitations needs User.Invite.All granted to the RENORYS app registration, and the
+guest policy's Invitations switch on (see the audit entry).
+
+### 2026-12-19 · Microsoft 365 Archive: "Coming soon" / "Preview" replaced by "Not enabled" wording
+
+**What.** Archive & Restore (both themes): where the deployment has Microsoft 365 Archive off
+(`/health` `m365ArchiveConfigured` false, i.e. `M365_ARCHIVE_ENABLED` not true), the card's badge now reads
+"Not enabled" (was "Coming soon"), its buttons "View details" (was "Preview"), the disabled actions' tooltip
+"Not enabled for this organisation" (the wording Manage Workspaces already uses), and the forms' notice says
+the feature isn't enabled and what turns it on. Where it is on, nothing changes: "Open" and the live forms.
+Out-of-date header comments corrected. No switch, licence (`archive` module) or permission
+(`archive.request`, `archive.restore.request`, `archive.blobmove.execute`) check changed.
+
+**Why.** The product owner asked why working archive functions were labelled "Coming soon". Review found site
+and file archive/reactivate built (Graph beta `archive`/`unarchive`) and passed live against the tenant on
+3 Oct 2026 (`3c8a5bd`; `docs/specs/m365-archive/tasks.md` T10, `docs/specs/m365-file-archive/tasks.md` F7);
+Azure Blob archive/rehydrate built and released (`b32b521`), with only a live configuration check recorded.
+The label came from UAT's `M365_ARCHIVE_ENABLED=false` (deliberate: no pay-as-you-go Archive calls in UAT),
+and "Coming soon" described that wrongly.
+
+**Alternatives rejected.**
+- *Removing the switch so the actions are always enabled:* the API refuses when Archive isn't configured, so
+  the actions would only fail; the switch stays.
+- *Turning `M365_ARCHIVE_ENABLED` on in UAT:* a UAT setting change with a pay-as-you-go cost; needs approval.
+
+**Follow-ups (genuine gaps).** No live run in UAT of any of the three; site restore tracking and email (S7)
+not proven live; Blob: modified date/author and versions lost on rehydrate (ARC-14), unique permissions not
+restored (ARC-15), integrity by size only (BLB-10), no retry (BLB-09), no approved storage account in UAT;
+Archive Settings tab and storage reporting not built; no Playwright archive tests; the traceability matrix
+rows ARC-01, ARC-02, ARC-11 don't cite the October live passes.
+
+### 2026-12-19 · Normal Workspaces users: simpler navigation; Taxonomy under Administration
+
+**What.**
+- `GET /me/renspace` gains the capability `governanceOverview`: administrators, or anyone holding
+  `workspace.inventory.manage`, `workspace.reports.view` (Workspaces Reviewer) or `platform.services.manage`
+  (Service Administrator). Access Reviews, Certifications and Policy Violations in the Workspaces group need it
+  (both themes); an owner's reviews, recertifications, guest renewals and owner replacements stay in My Tasks
+  (Approvals, Access Reviews and Renewals tabs, unchanged).
+- Taxonomy moved from the Workspaces group to Administration → Workspaces (after Policies), offered only to a
+  platform or Workspaces administrator or a holder of `workspace.taxonomy.manage`, the permission its API
+  routes already require (`ADMIN_PAGE_PERMISSION` now per page).
+- Administration is offered only with an administrative role, enforcement on or off (unchanged since the
+  previous entry; now covered by the tests with Taxonomy in it).
+- Tests: `test_renspace.py` (capability for administrator, reviewer, Service Administrator; not for an owner),
+  `guest-users-access.spec.ts`, `renspace.spec.ts` (normal user's order; administrator-only entries absent).
+
+**Why.** The product owner asked that normal users not see separate governance pages, that actions reach them
+through My Tasks, that Service Administrators keep the overview pages, and that Taxonomy be central
+configuration for authorised administrators only, in the UI and the API, regardless of enforcement.
+
+**Alternatives rejected.**
+- *Removing the governance pages:* their functions and history stay; deep links still open them, with data
+  scoped as before.
+- *A new role for the overview:* the existing permissions express it.
+
+**Follow-ups.** The governance pages' tenant-wide data scope still uses the deployment administrator list
+(`governance_service._is_admin`): an RBAC Workspaces Administrator or Service Administrator sees the pages but
+only their own workspaces' items. Question for the product owner. Under enforcement ON a Service Administrator
+without the Workspaces service has no Workspaces entries at all (by design: service entitlement is separate).
+
+### 2026-12-19 · Guest Access lists only workspaces that have guests
+
+**What.** `renspace_service.guests`: the list (and `total`, and paging) contains only workspaces with at least
+one guest or external user; the `totals` (workspaces scanned, with guests, guests, not checked yet) are
+unchanged. Guest Access figures now read "Workspaces with guests", "Guests", "Not checked yet"; the empty
+state explains whether the person owns no workspace or none has guests, and points to "Request guest access"
+on the workspace. Owner scoping (owners see their own; administrators all) unchanged. Tests:
+`test_renspace.py`, `renspace-closure.spec.ts`, `renspace.spec.ts`; the guest request flow test now starts
+from Manage Workspaces → the workspace's Guest access.
+
+**Why.** The product owner asked that Guest Access show only workspaces that currently contain guests, with
+the counters updated, reusing the existing page and RBAC.
+
+**Alternatives rejected.** *Filtering in the browser:* paging and counts would be wrong.
+
+**Follow-ups.** Workspaces never scanned are counted under "Not checked yet" but not listed.
+
+### 2026-12-19 · Users & Access shows deployment platform administrators; lifecycle policy changes follow RBAC
+
+**What.**
+- `user_access_service.list_users` and `detail` return `deploymentAdmin` (the UPN is in `governance_admins`);
+  Users & Access shows "Platform Administrator (deployment)" in the list and a read-only note in the panel.
+- `lifecycle_policy_service.may_change`: changing the policy needs `workspace.inventory.manage` at tenant scope
+  (`authz.permitted`, so platform administrators still pass); `GET /lifecycle-policy` `canChange` and `save` use
+  it. Before, only `app_settings_service.can_change` (the deployment list).
+- The Lifecycle policies section is also rendered on Administration → Workspaces → Policies (both themes); its
+  read-only note names the Workspaces Administrator role.
+- Tests: `test_user_access.py` (deployment administrator shown), `test_guest_lifecycle.py` (Service
+  Administrator and division-scoped Workspaces Administrator read only; tenant Workspaces Administrator saves).
+
+**Why.** The product owner wants Users & Access to be the one place to assign service access and administrative
+roles, and to configure UAT test users without code or database changes. Lifecycle policies could only be
+changed by people named in the deployment, and Cloud Aventa's platform administration was invisible on the page.
+
+**Alternatives rejected.**
+- *A new role or a new user management screen:* the Service Administrator switch and the Workspaces role
+  (User / Administrator) already exist; specialist roles stay under Advanced.
+- *Making `GOVERNANCE_ADMINS` editable on the page:* it is the deployment's recovery path, deliberately outside RBAC.
+- *Moving lifecycle policies out of Settings:* kept there for platform administrators; added to Policies.
+
+**Follow-ups.** None required. Removing Cloud Aventa from `GOVERNANCE_ADMINS` would be a UAT setting change
+and is not proposed.
+
+### 2026-12-19 · Administration pages follow RBAC with licence enforcement off
+
+**What.** `canSeePage` (`hooks/use-entitlements.ts`): an Administration page (the `ADMIN_PAGES` map) is offered
+to a platform administrator, a module administrator, or someone holding the permission the API requires
+(`ADMIN_PAGE_PERMISSION`: `workspace.inventory.manage` for the Workspaces pages), whether licence enforcement
+is on or off; before, enforcement off offered them to everyone. `EntitlementGate` shows "For administrators only"
+for such a page. New `e2e/tests/guest-users-access.spec.ts` (enforcement OFF and ON; administrator,
+Workspaces-only and Migration-only users; both themes).
+
+**Why.** The product owner asked that licence enforcement OFF never bypass RBAC or administrative
+restrictions. The API already refused non-administrators; the sidebar and pages didn't follow it.
+
+**Alternatives rejected.**
+- *Leaving the navigation as it was because the API refuses:* it offered pages that could only fail.
+- *Gating on `adminModules` alone:* with enforcement off it reflects licensing groups only, so a person given
+  an administrator role through RENORYS RBAC would lose the pages the API lets them use.
+- *Changing UAT's enforcement setting to test:* not needed; tested locally, and the setting is not changed.
+
+**Follow-ups.** `canSeePage` still shows pages while entitlements are unknown (loading, or the request failed);
+the API refuses either way. Agents' AI & Platform page has no permission mapped, so it is offered only to
+platform and Agents administrators.
+
+### 2026-12-19 · Guest Users in the sidebar, above Guest Access
+
+**What.** A `guest-users` entry (label "Guest Users") directly above Guest Access in both nav configs, with no
+capability gate; `guest-users`, `guest-renewal` and `workspace-renewal` added to the Workspaces module in
+`moduleOfPage` (`hooks/use-entitlements.ts`); on the page, the "Create Guest Users" button (larger), an
+Account column (`accountText`), the form titled "Create Guest Users", and texts that still described the
+retired policy-dependent second sponsor and guest approver corrected; the status filter's width fixed.
+
+**Why.** The product owner could not find Guest Users in UAT: it was reachable only from the Workspaces
+home, Guest Access and tasks. They asked for the entry above Guest Access, without restructuring the navigation.
+
+**Alternatives rejected.**
+- *Gating the entry on `guestOversight`:* that is the administrators' Guest Access; every Workspaces user may
+  register and sponsor guests (the API's `guestUsers` capability is already true for all).
+- *Merging Guest Users into Guest Access:* asked to keep Guest Access for the workspace access of existing guests.
+
+**Follow-ups.** None.
+
+### 2026-12-19 · Corrections: sponsors, simple workspace renewal, continuous owner validity, Workspace Renewal & Ownership (UAT)
+
+**What.**
+- Guest creation: the requester is proposed as Primary sponsor; a Secondary sponsor is always required (the
+  `secondSponsorRequired` and `approval` policy keys are retired and stripped from stored policies); one
+  "Sponsor approval" stage (`_route` in `guest_lifecycle_service.py`).
+- Workspace renewal (`workspace_renewal_service.py`, `workspace-renewal-page.tsx`) rewritten as one page with
+  no stages or saved progress: Business Owners with validity, people from the Members view (`members_view`,
+  site groups expanded, System Account hidden), classification; invalid people must be removed; invalid
+  Business Owners block completion; owner nomination is a record-only `OWNER_REPLACE`.
+- New `owner_validity_service.py` (daily check in the lifecycle pass, notices, tasks, escalation, lock reason
+  "owners"), `workspace_lock_service.py` (lock reasons owners, renewal and manual; unlocked only when none
+  remain), `providers/site_lock.py` (SharePoint site lock state through the tenant admin endpoint),
+  `workspace_oversight_service.py` and the `/workspace-oversight` routes, Administration → Workspace Renewal &
+  Ownership (`workspace-oversight-page.tsx`, both nav configs, `ADMIN_PAGES`).
+- Guest disable and re-enable (`guest_lifecycle_service.disable`/`enable`, `GraphGuestDirectory.set_enabled`).
+- Lifecycle policy: deadline action per schedule (workspaces record or lock with a lock mode; guests record or
+  disable) and an `enforcement` section (`workspaceLock`, `guestDisable`, both false by default).
+- `workspace_change_service.submit(record_only=...)` and `remediate_owner` for record-only owner changes.
+
+**Why.** The product owner's corrections to the previous delivery: simpler guest sponsorship, a simple
+renewal, continuous ownership validation independent of renewal, and a central administrator view.
+
+**Alternatives rejected.**
+- *Locking by removing permissions:* the requirement is to keep content and permissions; the SharePoint site
+  lock state does that and is reversible.
+- *Carrying out locks and disablement straight away:* site locking is unproven in this tenant (G7) and
+  disabling needs User.EnableDisableAccount.All (not held, G6); both sit behind switches that are off.
+- *Granting native ownership to replacement owners:* the instruction is not to assign SharePoint or Microsoft
+  365 group ownership to Business Owners automatically; the new flows are record-only. The existing ownership
+  change flow is unchanged and raised as a question.
+- *Paths under `/admin/...`:* that prefix belongs to the operator router; the routes are `/workspace-oversight`.
+- *A separate inventory for the portal:* the view reads the existing workspace records, review history, owner
+  validity and lock records.
+
+**Follow-ups.** Approval to switch on locking and to prove it on a disposable site (G7); User.EnableDisableAccount.All
+and the disable switch (G6); whether the existing ownership change flow should become record-only; the
+sidebar Guest Users entry; the duplicate "Certify … every" rows; scheduler availability (G4).
+
+### 2026-12-19 · Guest User Creation, Management and Renewal; Workspace Renewal and Recertification (UAT)
+
+**What.**
+- API: `guest_lifecycle_service.py` (requests, checks, approval stages with leave-out, inventory, enrolment of
+  existing directory guests, sponsor renewal, notices and escalation), `lifecycle_policy_service.py` (policies
+  per INT, CONF, SCONF, EXT and Guests, validation, timeline preview, versions), `workspace_renewal_service.py`
+  (guided renewal that signs off the access review), `lifecycle_tick.py` (one throttled pass in the existing
+  reconcile loop), `providers/guest_directory.py`, routes `guests.py` and `renewals.py`, `OPERATIONS` entries;
+  My Work, Home counters and the Workspaces summary include guest requests, approvals and renewals.
+- Web: `components/shared/lifecycle/` (Guest Users, guest request form, guest renewal, workspace renewal,
+  renewals table, guest request card and approvals, lifecycle policy section, shared step and decision parts),
+  `lib/api/lifecycle.ts`, `lib/lifecycle-target.ts`; the access review's scope fields and outcomes extracted
+  from `access-reviews-page.tsx` and reused by the workspace renewal.
+- Tests: `test_guest_lifecycle.py`; `e2e/tests/guest-lifecycle.spec.ts`; small expectation updates in
+  `renspace.spec.ts`, `renspace-governed-changes.spec.ts`, `test_renspace.py`.
+
+**Why.** The product owner asked for these four processes in this order, in UAT, reusing existing components,
+with the AvePoint screenshots as functional references only and the written requirements taking precedence.
+
+**Alternatives rejected.**
+- *One renewal workflow for guests and workspaces:* they govern different objects (an identity, a workspace)
+  with different owners and outcomes; only the parts are shared.
+- *New tables and migrations:* the records store holds requests, renewals and policy versions; no migration.
+- *Sending invitations through Graph:* needs User.Invite.All, which is not consented; the switch exists and
+  is off, and approved guests read "Approved: invitation not sent".
+- *Locking or removing access when overdue:* not approved; overdue renewals are recorded and escalated only.
+- *A sidebar entry for Guest Users:* proposed for approval instead; reached from the Workspaces home, Guest
+  Access and renewal tasks.
+- *Removing the existing "Certify … every" rows in Settings:* kept, as the policy mirrors them; removal is
+  proposed.
+
+**Follow-ups.** User.Invite.All consent and the invitations switch; the sidebar entry; removing the duplicate
+"Certify … every" rows; scheduler availability at minimum replicas 0 (G4); last sign-in (AuditLog.Read.All).
+
+### 2026-12-19 · Renewal implementation plan; answers on migrations, approvals, enforcement and AD groups (no code)
+
+**What.** New `docs/design/renewal-implementation-plan.md`: one plan covering Workspace Renewal and
+Recertification and Guest User Creation and Renewal. It includes:
+- renewal period, first-notice lead time, notice count and interval, grace period and escalation, set
+  independently for INT, CONF, SCONF and EXT;
+- the guest policy;
+- timing validation and a dry run;
+- lifecycle states and the seven-stage guided recertification;
+- locking by SharePoint lock state and Team archive, leaving every permission in place;
+- the guest identity record, creation, renewal and disablement;
+- the scheduler, delivery steps against the existing gates, and decisions P1 to P9.
+
+**Why.** The product owner asked for the combined plan before any renewal development, together with answers on
+migrations 0026 and 0027, R7, T1 to T9, O5, enforcement, and whether AD group changes can widen access.
+
+**Alternatives rejected.**
+- *Lock by removing members and restoring them later:* the instruction is to keep existing permissions, and a
+  restore could widen access.
+- *Microsoft 365 Archive as the lock:* it is billed, slow to reverse, and a different feature.
+- *Sponsors written to Entra ID:* needs User.ReadWrite.All; kept in RENORYS (P7).
+- *A new My Tasks tab or navigation entry:* the specification keeps three tabs.
+
+**Follow-ups.** Decisions P1 to P9; gates G1 to G7.
+
+### 2026-12-19 · Outstanding UAT fixes, Phase 1
+
+**What.**
+- People search (`GraphWorkspaceAccess.search`, `GraphDirectory.search`): the `startswith` filters are kept and
+  Graph `$search` (`ConsistencyLevel: eventual`) is added on users and groups; results merged, deduplicated by
+  id, prefix matches first. `search_words` strips quotes and backslashes.
+- Group dialog (both themes): a cached group is still shown once older than 60 seconds (`shown`) while it is
+  reloaded; `onChanged` lets the Access tab reload its group tree after an add or remove.
+- `lib/api/client.ts`: any successful non-GET call notifies `onApiChanged` listeners (debounced 400 ms);
+  counters and the RenSpace summary reload on it.
+- My Requests: "Open" and "Completed" headings over the same rows.
+- Sharing links: SharePoint's `SharingLinks.<item>.<type>.<id>` groups become `GrantKind.SHARING_LINK`, labelled
+  with their type; a specific-people link gets its recipient count (one read per link during the scan). Not
+  removable from RENORYS; a "Sharing links" filter.
+- Ownership card: Business Owners line points to the list below instead of repeating names. Group tree: a
+  direct row for a person also shown via the Microsoft 365 group claim is hidden and the claim row marked
+  "Direct"; AD group rows show the SharePoint group's level.
+
+**Why.** "RENORYS – Outstanding UAT Fixes and Next Development Requirements", Phase 1. John Smith's Entra
+surname field holds "John" (first name empty), so prefix search never matched "Smith"; UAT logs show his
+Visitors add returned 201 while the dialog had dropped its expired cache and showed "Loading members…".
+
+**Alternatives rejected.**
+- *Fix John Smith's directory record:* not ours to change, and others will have the same shape.
+- *Remove sharing links without recipients:* they are legitimate SharePoint objects; the instruction is not to
+  remove them. Labelled instead.
+- *Force Access Reviews and Manage Workspaces counts to match:* different data, as the instruction allows.
+- *Nested Open/Completed tabs in My Requests:* headings are enough and keep the existing rows and tests.
+- *Reading recipients for every link type:* only specific-people links have recipients.
+
+**Follow-ups.** Rescan to relabel existing sharing links; PO validation, checklist section 22; Phases 2 and 3
+design once Phase 1 is accepted.
+
+### 2026-12-13 · Simplified Members view; site administrators for administrators only; AD groups editable only by their Entra owners
+
+**What.**
+- Access tab (both themes): Business Owners once at the top, then only the SharePoint groups (collapsed, actual
+  level) and direct library assignments. The Microsoft 365 owners, Members, Technical owners and Site
+  administrators sections are gone; Microsoft 365 owners and members are shown inside the SharePoint group their
+  claim sits in, with the existing Revoke action there.
+- An AD group (in a SharePoint group, given directly, or nested) opens the existing group dialog with its
+  Owners and Members tabs, at its real `via` path (`GroupMembersDialog` gained a `via` prop; `GroupTree` an
+  `onOpenGroup` and `claimActions`).
+- Backend: `members_view` drops `SITE_ADMIN` entries (and `LIBRARY_OWNER` when administrator status couldn't be
+  read; `AccessSnapshot.site_admins_read`) from `GET /workspaces/{id}/access` for every caller.
+  `GET /workspaces/{id}/ownership` returns `siteCollectionAdministrators` only to callers with
+  `workspace.inventory.manage`; Administration → Ownership reconciliation shows them. `GET .../groups/{ref}`
+  no longer lists SharePoint's System Account (it stays locked in the service).
+- `directory_group_refusal`: the `sg-<workspace>-` name exception is removed; only the group's Entra owners may
+  change an AD group here. Dynamic, synced and mail-enabled groups stay read-only; nested groups the same.
+
+**Why.** The product owner's "Simplify Members and Permissions View" request with UAT screenshots showing the
+same people up to four times, and the instruction that RENORYS must not use its application permissions to let
+non-owners of an Entra group change it.
+
+**Alternatives rejected.**
+- *Hide site administrators in the UI only:* the instruction is backend enforcement too.
+- *Keep site administrators on the Access tab for administrators:* the instruction places them in
+  Administration; the existing Ownership reconciliation workspace view already lists them for standalone sites.
+- *Show a library owner whose administrator status couldn't be read:* it may be an administrator; it is left
+  out (read failures only).
+- *Keep the Microsoft 365 Members section so Revoke has a home:* Revoke is offered on the person's row inside
+  the SharePoint group instead, so nothing is listed twice.
+- *Expand AD groups in place, as before:* the request is the existing Owners/Members tabs.
+- *Change the Ownership card above the list:* not asked; it still names the Business Owners in its summary.
+
+**Follow-ups.** UAT visual acceptance (checklist section 21; signed-in screenshots are a manual step).
+
+### 2026-12-13 · Next delivery decisions: test proposal, recovery policy defaults, delivery sequence (no code)
+
+**What.**
+- The D4 test identities and workspaces were proposed from what the directory actually shows.
+- The D3 recovery defaults were written down as one versioned policy record, with nothing in code. A
+  customer-owned alternative route was added for when RENORYS can't run.
+- A consolidated delivery sequence with gates was written.
+
+**Why.** The product owner's "Ownership Corrections and Next Delivery Decisions" message.
+
+**Alternatives rejected.**
+- *Buy or move licences for the test users:* the product owner prefers existing users. The only licensed
+  non-administrator is John Smith, so he is offered as optional and only with confirmation, and the member-view
+  checks fall back to reading permissions.
+- *Use Cloud Aventa as a test Business Owner:* it would muddy the oversight tests (R5, D5).
+- *Use existing workspaces such as IT-TestSite01-INT for the access-changing tests:* the instruction is not to
+  modify existing business workspaces, so they are used for read-only checks only.
+- *Build the recovery policy settings now:* D3 is approved in principle, and the build waits on T7–T9 and O5.
+- *Keep the background loops for monitoring and reminders with minimum replicas at 0:* they don't run while UAT
+  is idle. A scheduled job is proposed under its own approval gate (G4) instead.
+
+**Follow-ups.** N11, N12 (O5) and N13 (G1).
+
+### 2026-12-12 · Part 6 addendum E: ownership and governance corrections R1–R6
+
+**What.**
+- **R1:** the Create flow (both themes) asks for the Primary Business Owner explicitly. Nothing is pre-filled from the signed-in person.
+- **R4:** enrolment approval needs a chosen primary and secondary owner. Microsoft 365 owners are suggestions only, and site administrators are excluded.
+- **R3:** a library-root owner user row is "Site collection administrator" when SharePoint lists the person as one (`SharePointSiteAdminReader`, a GET only), otherwise "Owner of the document library (Full Control)". Neither is revocable, and System Account is skipped.
+- **R5:** `_can_review` no longer includes governance administrators, except for a review whose last outcome is "Escalated". Administrator rows carry `oversight`. Counters, Home, My Work and the dashboard's pending actions count only role-based tasks.
+- **R2:** `deploy-uat.sh` sets `SITE_COLLECTION_ADMINS` empty instead of copying production's value, and the setting is deprecated in `config.py`.
+- **R6:** the UAT administrator is a required `RENORYS_UAT_ADMIN`.
+- **Group view:** the claim headings are flattened into rows with badges.
+- **Policy Violations badge:** it excludes AI agent findings, matching the page.
+
+**Why.** Addendum E approved D1, D2 (UAT only), D5, the D3 design and the D4 preparation.
+
+**Alternatives rejected.**
+- *Admins keep sign-off but aren't counted:* it still leaves unrestricted sign-off authority, which the approval rules out.
+- *Hide the panel's Microsoft 365 owners and members sections to remove the duplicate headings:* that loses the revoke actions there. The heading inside the group view was the redundant one.
+- *Read site administrators from the scan:* that needs a rescan and gives stale results. A per-panel GET is current and uses the existing permission.
+- *Unify the administrator source onto RBAC now:* deferred to the RBAC enforcement work (O6). Enforcement stays off this phase.
+
+**Follow-ups.**
+- Live tests T1–T9 need approval.
+- O4–O7 need decisions.
+- Ownership & Recovery is to be built after those.
+- R7 still needs separate approval.
+
+### 2026-12-12 · Part 6 addendum D: Cloud Aventa's Full Control and break-glass (investigation and proposal, no code)
+
+Instruction: "Unexplained Full Control Assignments and Break-Glass Configuration" (saved verbatim as addendum D). Investigation first, then a proposal; nothing changed. Full account: `docs/design/full-control-investigation-and-break-glass.md`.
+
+- **Finding: three mechanisms, and one mislabel.**
+  - The creator is always the Primary Business Owner: `live-create-flow.tsx` pre-fills `ACTING_USER` and asks only for the secondary owner.
+  - `SITE_COLLECTION_ADMINS` makes a standing site collection admin on every new site (added 2026-10-13; UAT copies production's value).
+  - `GOVERNANCE_ADMINS` is Cloud Aventa in UAT.
+  - The access panel maps a library-root `owner` user row to a revocable "Document library permission · Full control" row, with no check for site administrators or system principals.
+- **Why no code yet:** the addendum says to complete the investigation before proposing remediation, and asks for approval.
+- **Proposed** (R1–R7, D1–D5):
+  - ask for the Primary owner explicitly;
+  - retire standing site collection admin in favour of time-bound break-glass;
+  - show administrators as administrators;
+  - enrolment stops deriving Business Owners from Full Control;
+  - one eligibility rule for tasks, notifications, counters and sign-off;
+  - no hardcoded account in `deploy-uat.sh`;
+  - a separately approved per-workspace clean-up.
+- **Rejected:**
+  - Removing Cloud Aventa now: forbidden by the addendum, and a removal must go through ownership change requests.
+  - Keeping `SITE_COLLECTION_ADMINS` as the recovery mechanism: it is standing, unreviewed and outside the governed model.
+  - Reusing the tenant's Global Administrator emergency-access accounts as workspace recovery accounts: the two should stay separate.
+
+### 2026-12-12 · Part 6 addendum C: AD groups and scalable Unique Permissions
+
+Instruction: "Additional clarification — AD Groups and Scalable Unique Permissions" (saved verbatim as Part 6 addendum C of the specification). This builds on the existing displays rather than replacing them; there is no new permission engine. Status: **Implemented — Pending UAT Acceptance**. Full account: delivery report P6.15.
+
+- **Indexed detail in a new table, `permission_scan_scopes` (migration `0027`).** It holds one row per unique item, with library, path, depth, kind, change counts, principal kinds, search text and the item as JSON. Indexes: path (`text_pattern_ops`) and depth order.
+  - What it changes: the scan record keeps a 500-item preview plus every guest-bearing item, so Guest Access and the group checks see what they did; the routes page, filter, search and walk the tree in SQL.
+  - Why: the scan was one JSON record per workspace, capped at 500 detailed items. Paging, searching and a lazy tree over 50,000 items can't come from decoding one record per request.
+  - Rejected: raising the cap without a table, because every read would decode the whole record; and a separate search service, which would be new infrastructure.
+  - **Without `0027`** (UAT today) the code falls back to the record, as before. The scanner cap stays 500 by default (`PERMISSION_SCAN_MAX_DETAILED`, up to 50,000) and should be raised only after `0027` (decision N9).
+- **Inventory routes**, all mapped to `workspace.view` in `operation_permissions.py` and governed like the scan:
+  - `permission-scan/overview` gives figures, completeness, last success and age.
+  - `items`, `tree` and `item` read the store only.
+  - `export` builds an xlsx from stored data and is audited.
+  - Rejected: putting figures on the existing scan route, which would have grown every scan read.
+- **Last results kept on a failed rescan** (`last_complete_at`).
+  - Why: the user asked for the age and completeness of the data. A failure used to blank the panel.
+  - A payload stored before the field existed treats a complete scan as its own last success.
+- **Group membership snapshots** go in the existing generic record store, kind `group-snapshot`, so no migration is needed.
+  - They are written only when a group is displayed (best effort, up to 5,000 members), and read only by the export.
+  - Why: the user asked for reusable snapshots and exports without new reads.
+  - **Snapshots never authorise.** Opening a group still goes through the live path check, and a test asserts it.
+  - Rejected: a dedicated snapshot table, because it needs a migration for a reporting-only use.
+- **Group view search and paging**: `q`, `offset` and `limit` on the group and effective-members routes, applied only when given, so existing callers are unchanged.
+  - The existing group view with its 30 s cache and in-flight de-duplication is reused; it is not a new resolver.
+  - Owners are shown with the existing `GroupOwners` (Contact kept), apart from members.
+  - The rule that Business Owners can't change a shared security group is unchanged and now tested.
+- **One Unique Permissions implementation for both themes.**
+  - The Classic file now wraps the shared one (`theme="classic"`): Classic badges, plain icons, a smaller button.
+  - Why: two near-identical 500-line copies would have needed the same new behaviour twice.
+- **Two performance fixes from the local benchmark:**
+  - Inventory calls read only the scan header (`payload - 'scopes'`) when the detail is indexed. Before, each call decoded the whole record, about 300–450 ms a call at 50,000 items.
+  - The workbook escapes cells with C string methods instead of per character, with identical output (checked on 50,000 random strings). It is built in a worker thread so other requests are not held up.
+- **Follow-ups:**
+  - apply `0027` to UAT and raise the cap (N9);
+  - a background export, if 100,000-item exports should not be a synchronous download;
+  - the missing "Excel reporting specification" (none in the repository);
+  - signed-in validation on the CloudAventa UAT workspaces (checklist section 19).
+
+### 2026-12-12 · Workspaces V1, Part 6 Phase 1: stabilisation and performance at scale (`2a3cbc8`, `cf9de04`)
+
+Instruction: "RENORYS — Consolidated Workspaces V1 Stabilisation and Lifecycle Governance Delivery Specification" (received 10 December 2026; saved verbatim as Part 6 of the specification). Only Phase 1 (section B) was worked on. Phases 2–5 have a reuse and gap analysis only; no lifecycle code was written. Status stays **Implemented — Pending UAT Acceptance**. Technical ownership enforcement stays OFF. Full account: delivery report, Part 6.
+
+- **The design is unchanged (B1).**
+  - No change to: navigation, icons, names, My Tasks tabs, My Requests, the four My Workspaces tabs, themes, or the inventory scope.
+  - The performance changes below are API-only. The one web change is the addendum A display correction (last entry).
+- **Fewer database round trips for a page.**
+  - **Ping only when idle.** `pool_pre_ping` was replaced by a ping only for connections idle for 10 s or more (`session.py`, `PING_AFTER_IDLE_SECONDS`). A failed ping still discards the connection and opens a new one.
+  - **Single-statement page.** The My Workspaces page reads its rows, its total (first page only, a window count) and the person's grants in one statement (`inventory.py`, `with_total`).
+  - **Owners alongside workspaces.** Workspace owners are read as a subquery of the workspace read (`repositories.py`).
+  - **Parallel reads.** Independent reads run side by side (`asyncio.gather`) in the inventory page, Home, the counters and the access queue.
+  - Why: each statement and each pooled checkout is a round trip. Pages made 7–26 of them one after another; at Neon's latency that was most of the time.
+  - Rejected: a longer cache TTL. Caching does not make the first visit quicker, and figures would lag behind access changes.
+- **A person's Home reads only their own workspaces.**
+  - What: Home's workspace and archive modules, the restore list, `/home/kpis` and the non-administrator `/dashboard/metrics` use `governance_service.workspaces_for(…, admin=False)`, which the PostgreSQL store answers from the owners table. Before, they read and filtered the whole estate (`workspaces.list()`).
+  - Why: at 10,000 workspaces, Home took about 4 s even for someone who owns nothing.
+  - The answers are the same: a new test compares them with the whole-list filter for three people and fails if `list()` is called.
+- **Connection pool 20 (was 5).**
+  - Why: Home reads about 20 things at once. With 5 pooled connections, the rest were opened and closed on every request, each paying the TLS and SCRAM handshake. cProfile showed 41,000 HMAC calls for one Home.
+  - Neon's pooler accepts far more client connections.
+  - Rejected: fewer parallel reads (slower on every page).
+- **The counters are worked out once when asked for twice at once.**
+  - What: `/dashboard/metrics` now uses the same cached counters as `/me/counters`, under the same key and entitlement fingerprint. `page_cache.cached` shares a computation already running for the same key.
+  - An answer worked out across a change (`invalidate`) is returned to its caller but not kept. This closes a race that existed before.
+  - Nothing in the cache decides access: keys are per tenant, person and whole entitlement.
+- **Request timing (B2).**
+  - What: `app/request_timing.py` logs, for each `/api/` request, the method, route template, status, duration in ms and number of SQL statements. It sends `Server-Timing: app;dur=N`. `REQUEST_TIMING=off` switches it off.
+  - No user, tenant, query string or identifier is logged; a test checks this.
+  - Why: UAT timings can then be read from Log Analytics or the browser, without a debugger and without a new permission.
+- **Scale benchmark.**
+  - `renspace_pg_bench.py` gained a person reached through a nested group, Home and the administrator landing calls, and medians and 95th percentiles of 10 warm and 10 uncached samples.
+  - `renspace_pg_groups_seed.sql` adds SharePoint-group, Entra-group, nested-group and Everyone grants (52,207 grants at 10,000 workspaces).
+- **Not done, deliberately.**
+  - Administrative enrolment (N5): proposal only, awaiting approval.
+  - Min replicas (N6): cost estimate only.
+  - Migration `0026`: plan only. It is not needed by this code.
+  - Nithish's role: product-owner steps; unverified.
+  - Administrators' uncached counters at 10,000+ workspaces remain a pass in Python (median 1.7 s, P95 2.1 s locally at 10,000). Moving them into SQL needs real date columns: that is the Phase 2 migration (D4).
+- **Ownership and group membership display (addendum A, received 11 December).**
+  - What:
+    - People and groups lists the RENORYS Business Owners (Primary, Secondary) from the RENORYS record, apart from Microsoft 365 group owners.
+    - SharePoint Owners shows at Full control (`AccessRole.FULL_CONTROL`, read only, never granted). Graph's `owner` role had been read as Edit.
+    - Groups open inline (`components/shared/workspace-access/group-tree.tsx`), on demand, with nested groups, Direct and "Through this group" marks, an on-request "Everyone", and explicit empty, "Not shown" and "Not resolved" states. This applies in Manage Workspaces (both themes), the unique permissions sheet and the access review dialog.
+    - System Account and the Owners and Members claims are locked in the real provider, not just the demo.
+  - Why: the UAT screenshots of FA-TrudoProject-INT showed Business Owners conflated with Microsoft 365 owners, Owners at Edit, and dialog-in-dialog group tabs.
+  - Rejected:
+    - Resolving every group at page load: the addendum forbids it, and it would be slow on large sites.
+    - A new resolution engine: the existing group endpoints and service are reused.
+    - A redesign of the panel: the addendum asks for a targeted correction.
+  - FA-TrudoProject-INT was not read live (no credential or session available); the causes come from the code and recorded tenant shapes. No ownership, membership or permission change was made; enforcement stays OFF.
+- **Addendum B (automated recertification)** is mapped onto Phase 3 (D4, D5, D12) in the specification. No code, because Phase 2+ awaits approval.
+- **Follow-ups:** signed-in UAT timings (acceptance checklist section 18); decisions N5, N6, `0026`; Phase 2 approval.
+
+### 2026-12-09 · Workspaces V1, Part 5: final targeted UAT refinements (`7f0c77d`, `5f72fb9`)
+
+Instruction: "RENORYS — Workspaces V1: Final Targeted UAT Refinements" (saved verbatim as Part 5 of the specification). Continues from UAT `556f374`. Status stays **Implemented — Pending UAT Acceptance**. Technical ownership enforcement stays OFF. Full account: delivery report, Part 5.
+
+- **"Workspaces" is the customer-facing name again; only strings changed.**
+  - What: `RENSPACE.name`, the sidebar group (plain text, no lettering component), landing page, Administration and licensing labels, built-in role display names (Workspaces User, Workspaces Reviewer, Workspaces Administrator) and API messages.
+  - Why: §2 restores the name and forbids renaming internal services, endpoints, entities, routes or permission identifiers.
+  - Rejected: renaming files, components (`renspace/*`), the `RENSPACE` constant or the module id `workspace` (internal; churn with no customer effect). Role names live in code (`rbac.BUILTIN`), so no migration.
+- **Staging navigation, with headings that follow visibility.**
+  - What: both `nav-config.ts` files reordered to the §3 arrangement; Access Reviews moved back to a governance entry (`?view=access-reviews` opens the governance page again); new `shown()` in `nav-visibility.ts` carries a section heading to its first visible entry and drops it when the whole section is hidden.
+  - Why: §3 requires Operations to disappear when neither Migration nor Archive & Restore is available, without a redesign. Before, a heading sat on its first entry and vanished with that entry even when the rest of the section was visible.
+  - Rejected: separate collapsible groups for each section (a sidebar redesign, which §3 forbids); hard-coding the Operations case.
+  - Icons: none changed (checked entry by entry against `452b842`).
+- **My Requests is one list; details are read on opening.**
+  - What: `my-requests-page.tsx` shows `/me/requests` only, with "Open" on each row; the new `request-details.tsx` reads the request's own record through the endpoint its page uses (access request, workspace request with its approval stages, enrolment, ownership or guest change) and shows the existing enrolment and change cards. `WorkItem.family` (API `my_work_service.py`) says which record to read. Approvals and the enrolment approver list leave out the person's own requests.
+  - Why: §4 found the same request in the list, the nested tabs and the sections below; it asks for each request once and for the request's facts in one place, from the same authoritative records.
+  - Rejected: a combined details endpoint (a second read model of every request type); loading every request's details with the list (cost on every visit for rows nobody opens); keeping the nested tabs hidden.
+- **My Tasks waits for the capabilities instead of loading My Requests first.** Found in the performance investigation: the page drew the My Requests tab (five calls) before it knew whether the person had Approvals, then drew Approvals as well.
+- **Default theme Modern.**
+  - Found: the theme is per browser (local storage); a browser with no saved choice got Classic. That was the whole "longer and different on another computer" report: the page's code, calls and data were identical across 14 captures.
+  - What: default `modern` in `ui-theme.tsx` and the first paint in `app/layout.tsx`; Classic's start box no longer fills the window.
+  - Rejected: storing the theme on the server per account (new setting and API, outside the scope); forcing Modern for everyone (removes a choice people have made).
+- **Performance: measured, not assumed.** Production builds of `452b842` and `556f374` (and of this release) against the same local database; cold start separated from warm; UAT cold starts measured from Log Analytics. No change was made to caching, security checks or tenant isolation. Min replicas for UAT recommended, not changed (cost and configuration need approval).
+- **Enrolment authority: investigated, recommendation only.** No change to who may approve, no role granted, no self-approval path. The administrative enrolment route in the delivery report (P5.4) needs product owner approval before any work.
+- **Follow-ups:** signed-in UAT retest (acceptance checklist, section 17); the decision on administrative enrolment; the decision on UAT min replicas; `/me/home` is about 26 sequential queries and misses 2 s in both releases.
+
+### 2026-12-08 · RenSpace V1, Part 4: consolidated UAT findings and targeted refinement (`58951e5`, `76f834b`, `556f374`)
+
+Instruction: "RenSpace V1 Consolidated UAT Findings and Targeted Refinement" (saved verbatim as Part 4 of the specification). A refinement of the Part 3 baseline, not a new cycle. Status stays **Implemented — Pending UAT Acceptance**. Technical ownership enforcement stays OFF. Full account: delivery report, Part 4.
+
+- **My Workspaces has four tabs; the rest are filters.**
+  - What: views `all`, `owned`, `shared`, `favourites` in the existing inventory store (both stores), split by the person's highest role, so a workspace is in Owned by Me or Shared with Me and never both. Filters for type, governance, role, division, sensitivity and needs attention. The five earlier view ids still resolve (`resolveInventoryView`) to a tab plus a filter, so landing cards and old addresses keep working.
+  - Why: UAT found seven tabs hard to read, with "Manage My Other Sites" the least understood.
+  - Rejected: keeping the old views as hidden tabs (two definitions of the same rows); a second query path for the new tabs (the instruction forbids a parallel inventory, and the existing page query already takes a view and filters).
+- **Navigation of four entries; My Tasks is a container, not a rewrite.**
+  - What: `MyTasksPage` renders the existing My Requests, Approvals and Access Reviews pages as tabs, through an `EmbeddedPages` context that only removes their own page heading. `my-requests`, `approvals` and `access-reviews` remain valid addresses and open their tab.
+  - Why: the instruction asks to preserve the workflows, history, deep links and authorisation rules. Re-using the pages keeps all four by construction.
+  - Rejected: merging the three lists into one new list (new code for accepted behaviour); redirecting the old addresses (breaks notifications that link to them).
+  - Decided: the Approvals and Access Reviews tabs follow the same capability rule the navigation entries did. The API decides every request either way.
+- **Guest access is contextual for owners.** `WorkspaceGuestAccess` in the workspace's access panel uses the existing guest request, approval and expiry. The tenant-wide page is kept for administrators. No second guest workflow.
+- **Access sources: stored where grants already are, resolved live only in the details.**
+  - What: `Grant` gained `via` and `name`; several sources for one grantee are kept as a JSON list in the existing `site_grants.source` column. The list shows "Access via" from stored data. The details add the chain and nesting from `membership_paths`, bounded to 4 seconds and 12 groups.
+  - Why: the instruction says extend the model minimally, invent nothing, and add no expensive scanning to the ordinary journey.
+  - Rejected: a new table and migration (a migration needs separate approval, and the column already holds the source); resolving group names for every row of the list (a Microsoft 365 call per row).
+  - Consequence, stated in the report: a workspace last verified before this release shows a generic source in the list until it is verified again. Nothing is guessed in the meantime.
+  - Duplicate "Microsoft 365 group owner — Full Control": one owner recorded under two keys (sign-in name and object id) is now one line.
+- **Team membership comes from the Microsoft 365 group only.** A Visitor of a Team's site is "site only" and is not offered Open Teams; the Team link endpoint refuses them. A licence is never treated as access. The permission engine was not changed: the instruction says not to treat the UAT observation as a confirmed engine defect.
+- **Enrolment approval: the cause was a screen that was never connected.**
+  - Found: the list and decide endpoints had no caller in the UI; the requester is excluded by design; approval left the row in onboarding for good.
+  - What: `enrolment_service.py` (request, describe, list, approve, reject, request information, answer, onboarding plan). Approvers are resolved by the existing RBAC with the same rules as the permission check, so nobody is named who would then be refused. Approval needs the onboarding details, creates the governance record and only then marks the row Managed. Nothing in Microsoft 365 is changed.
+  - Decided: when nobody but the requester is eligible, say so with the remedy; grant nothing automatically. The pending `NonRenSpaceTeams` request in UAT was not read, approved or changed.
+  - Rejected: letting an administrator approve their own request to unblock the test (a bypass of separation of duties); making every administrator an approver; marking Managed at approval and collecting details later (governance applied without the information it needs).
+- **Three times, not one.** "Last refreshed by you", "last inventory synchronisation" and "last membership check" are separate values. Manual Refresh is unchanged. The five-minute target is reported as met for membership and not met for site-level permission changes at this scale; no Graph change notifications or delta queries were added (a design change, not a refinement).
+- **Access Reviews paged on the server.** `access_reviews_page` (50 a page, 200 at most) with search, state filter and counts; the unpaged list is kept for callers that only count, which now ask for a slim answer. 18 MB to 30 KB at 15,000 workspaces. Left open: the server still builds the page from every workspace in scope.
+- **Found by the browser tests and fixed in `556f374`: opening My Tasks was slower than it needed to be.**
+  - Found: a trace showed about a dozen calls at once, with `/me/requests` asked twice (once only for the tab's count) and the enrolment list re-checking authority for every decided request, and for other people's requests even on My Requests.
+  - What: the tab count comes from the summary the navigation already loads; `GET /inventory/enrolments?mine=true` reads only the caller's own; a decided request is described without an authority check; one list reads each site once; requests decided more than 30 days ago are left out (the page already hid them).
+  - Measured locally: the approver's enrolment list 2.9 s to 0.5 s.
+- **Not done, deliberately:** database-side counting for an administrator's landing figures (reaches into the landing and policy services); applying migration `0026` to UAT (needs separate approval); a dark-mode switch (the product has two themes, Modern and Classic, and no such switch); anything on the six separate blockers named in the instruction.
+- **Follow-ups:** signed-in UAT retest (acceptance checklist, section 16); a second eligible enrolment approver in UAT if Cloud Aventa is the only one; migration `0026`; database-side paging of Access Reviews and counting for the administrator's landing view; a completion path for rows approved under the old enrolment flow, if any exist.
+
+### 2026-12-08 · RenSpace V1, Part 3: final closure and UAT acceptance preparation (`6ff0eb5`, `452b842`)
+
+Instruction: "RenSpace V1 — Final Closure and UAT Acceptance Preparation" (saved verbatim as Part 3 of the specification; it was cut off at the end of section 10). Status stays **Implemented — Pending UAT Acceptance**.
+
+- **Refusals by the service-entitlement guard are audited (`6ff0eb5`).**
+  - What: `denial_audit.py`; the guard in `routes/entitlements.py` records every refusal branch, then answers 403 as before. Actor, tenant, operation (method and route template), reason code, time, correlation id.
+  - Why: the Part 2 review found the guard refused silently. A person probing services left no trace.
+  - Decided: the route **template** is stored, never the URL, so nothing typed into an address is kept. One event per person, operation and reason per 10 minutes, with a count of what was suppressed. The audit write can't change the answer.
+  - Rejected: auditing in a middleware on every 403 (it would record refusals that are already audited deeper in, twice, and would see the raw URL); a database-backed throttle (a write per refused request is what the throttle exists to avoid).
+  - Follow-up: the throttle is per API instance. Two instances can each record the same refusal once per window.
+- **Single-owner workspaces: an administrator exception as the last approver (`6ff0eb5`).**
+  - What: when a Business Owner change has no eligible Business Owner and no delegated approver, it is routed to one `administrator-exception` stage. Only `workspace.inventory.manage` at a scope that reaches the workspace may decide; a justification of at least 20 characters is mandatory; never the requester or the person concerned; the minimum-owner rule is re-checked when applied.
+  - Why: such a workspace could not change its owner at all (decision D2 of Part 2).
+  - Decided: precedence is structural, not a preference. The exception stage is created only when the first two have nobody, so an administrator is not an approver while an owner or delegate exists. Guest requests are not routed this way.
+  - Rejected: making every administrator an approver of every ownership request; switching on `RENORYS_ADMIN_OWNERSHIP_CHANGES` (a change with no request and no decision record).
+- **Standalone SharePoint site ownership is in V1 (`452b842`).**
+  - What: `domain/standalone_ownership.py` (the rule), `providers/standalone_sites.py` (SharePoint REST and an in-memory stand-in), `services/standalone_ownership_service.py` (preview, reconcile, rollback), wired into the existing ownership routes and page.
+  - Model: the technical identity in the site's Owners group; Business Owners in the Members group; a Business Owner's direct Full Control removed. Site collection administrators are shown and never changed.
+  - Decided: privilege RENORYS doesn't change (a Business Owner who is a site collection administrator, groups holding Full Control, other people) is reported as an exception and stops the site being called "Separated". A run that leaves such exceptions is "completed with exceptions".
+  - Decided: the technical identity is **not** made a site collection administrator. That would be more privilege than the model needs.
+  - Rejected: removing site collection administrators automatically (the instruction forbids it without an approved plan); expanding groups in the Owners group (it would need directory reads per site and could not be changed here anyway).
+  - **Not verified:** `SharePointStandaloneSites` has never run against a tenant. It is exercised only through the stand-in. Scenario S1 of the validation plan is its first real run.
+- **Technical ownership identity by UPN or object ID (`452b842`).**
+  - What: `GET /ownership/technical-identities` and a box on Ownership Reconciliation: for each configured identity, how it was supplied, whether the directory has it, and any problem. An object ID is resolved to a sign-in name before SharePoint is asked.
+  - Decided: the proposed UAT account `RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com` was not looked up, created or configured. The check exists so that its existence is observed, not assumed.
+  - Limitation: directory roles are not read (RENORYS does not hold that permission, and none was requested). "No administrator role" is confirmed by the owner in Entra.
+- **Teams channels deferred to V2.** Recorded in the register. A Team's preview now says that private and shared channels are not governed by reconciling the Team.
+- **Performance at 30,000 registered workspaces (`452b842`).**
+  - Found by measuring, not by reading: the administrator's landing page and sidebar counters did not finish. The cause was not in RenSpace: the AI-agent rule context asked for every workspace's permission scan one at a time (one query per registered workspace) on every page that counts policy violations.
+  - Fixed: that context reads the list of scans once; it is not built when there is no agent. The daily inventory refresh reads its rows once instead of once per workspace. Approvals no longer reads every workspace to build a history nobody asked for. Certification dates are parsed once per distinct text.
+  - Guest Access: PostgreSQL now filters, counts and pages (`scope_page`, `scope_counts`), from only the scans that mention a guest (`with_guests`). The old code built every row and cut the list.
+  - Non-administrators: figures are worked out from the person's own workspaces (`list_for_person`), not from the estate.
+  - Cache: `page_cache.py`. Landing figures and badge counts are kept per tenant, person and exact permission set, for 30 seconds, and go out of date on any successful change through the API. Figures that were slow to work out are shown once more while a fresh set is worked out.
+  - Decided: the cache key includes a fingerprint of the whole entitlement, so a change of role is a different entry by construction.
+  - Decided: invalidate everything on any change. Working out which person's figures a given change affects is where such caches go wrong; dropping all of them is cheap and can't be wrong.
+  - Rejected: a shared cache (Redis) for one page; caching the workspace list across requests (stale reads after a write on another instance); materialised counters (a schema change, and a second source of truth for figures that already have one).
+  - Migration `0026`: one index on `workspace_owners (lower(upn), workspace_id)`. Index only; images before and after run against a database with or without it. **Not applied to UAT**: the image-only deployment runs no migration.
+  - The administrator's Ownership Reconciliation list is found, counted and paged by PostgreSQL for a tenant-wide administrator (`scope_page` with `short_name` and `archived`). A scoped administrator still gets the per-workspace check: their scope is not expressible as one SQL filter here, and a wrong shortcut would show workspaces outside it.
+  - Measured before and after on the previous release as well, bounded to 90 seconds a page: the unbounded baseline never returned.
+  - Open: the administrator's first view after a restart is still slow at this scale, and the administrator's Access Reviews list returns every workspace in one response. Both are in the delivery report with their numbers.
+- **UAT deployment script: controlled retirement plan.** Written into the security document, section 7.4 (P-0 to P-7). Nothing was changed in Azure for it. The steps that change production RBAC or credentials are marked as needing separate approval. The shared container registry is called out as the one place where "UAT-only" is not automatic.
+- **Found by the suites, fixed before commit.** The new technical-identities route was not in the permission map; a search on the paged administrator list failed on PostgreSQL. Both are recorded in the audit entry.
+- **Follow-ups:** database-side counting for the administrator's landing figures; paging for the administrator's Access Reviews list (36 MB at 30,000 workspaces); a shared cache and throttle if more than one API instance is run; applying `0026` to UAT; the first live run of `SharePointStandaloneSites` (scenario S1).
+
+### 2026-12-07 · RenSpace V1, Part 2: outstanding implementation and UAT acceptance (`b3617cf` to `4c3cff3`)
+
+- **Why:** the owner's "Outstanding Implementation and UAT Acceptance" instruction, saved verbatim as Part 2 of `docs/specs/RENSPACE-V1-SPECIFICATION.md` (`8919003`). Status of everything below: **Implemented — Pending UAT Acceptance.** Not production-ready.
+- **Navigation and labels (`b3617cf`):**
+  - Migrations and Archive & Restore are back where they were before RenSpace, under their "Operations" heading.
+  - Administration now says "RenSpace" for the service and its roles. Display names only: role ids, entitlement ids, routes, tables and assignments are untouched.
+  - **Rejected:** renaming the identifiers. They are commercial and contractual keys, and the instruction says to keep them.
+- **Ownership and guest changes by request and approval (`8748895`, `385f711`):**
+  - One service, `workspace_change_service.py`, for add, replace, remove and transfer of Business Owners and for adding or removing a guest. It reuses the approval engine and the approval-authority policy.
+  - Nothing is applied until the last approval; the workspace is re-checked at that moment.
+  - The requester, the person being added or removed, and the person being replaced can't approve. With no one else left it goes to a delegated Workspace Approver, or is refused at submission.
+  - Direct owner grants and revocations through the access panel are closed, and refusals are audited.
+  - The administrator exception exists but is off (`RENORYS_ADMIN_OWNERSHIP_CHANGES`).
+  - Guest requests are for guests already in the directory. RENORYS never invites and never changes a sharing setting.
+  - Guest removal applies at once: it only reduces access, and waiting for approval would leave an unwanted guest in place.
+  - **Rejected:** a separate approval mechanism for ownership (a second engine to secure and audit); letting an administrator approve by default (business approval belongs to owners; administrators have the audited exception); inventing an extra approval stage for Confidential guest requests (not in the configured policy, so removed).
+  - **Known consequence:** a workspace with one owner and no delegated approver can't change its owner. Owner decision D2.
+- **Access reviews (`694506c`):** a review now asks for a decision on each kind of access present, and lists what it can't review with the reason. Completion is refused while a mandatory decision is missing.
+  - **Rejected:** hiding kinds RENORYS can't read. The instruction says not to exclude them silently.
+- **Ownership preview, rollback, standalone assessment, administrator page (`439d8ca`, `385f711`):**
+  - Preview changes nothing and shows the rollback actions. Each run stores its steps and the state before it; rollback restores Business Owners' native ownership before removing the technical identity.
+  - Standalone sites get an assessment only. They are not treated as group-connected.
+  - **Rejected:** bulk or scheduled reconciliation (too much blast radius before a single live run has been proven).
+- **Enforcement stays off everywhere.** The Microsoft 365 validation plan is written in `docs/design/renspace-ownership.md` and has not been run: it needs the UAT technical identity and test workspaces from the owner.
+- **Old UAT deployment script (`731840f`):**
+  - `deploy/uat/deploy-uat.sh` reads production secrets. Recorded as a high-severity finding in `docs/security/credential-rotation-procedure.md`, section 7, with a retirement proposal.
+  - It now refuses to run unless `RENORYS_UAT_ALLOW_PRODUCTION_SECRET_READ=owner-approved`.
+  - **Rejected:** deleting it now (it is the only way to rebuild UAT's settings until UAT-only credentials exist); rewriting it to read UAT-only credentials (they don't exist yet, and creating them needs approval).
+  - The guard is not an access control. The control is removing UAT deployers' right to read production settings (R-2).
+- **Scale (`731840f`):** with 30,000 registered workspaces an administrator's Guest Access answer was 13.5 MB. It is now bounded to 100 workspaces with a server-side search; the totals still cover everything.
+  - **Rejected:** paging in the browser only (the answer would still be 13.5 MB).
+- **Teams channels:** assessed and documented. Private and shared channel owners are not read or changed; adding that needs new Graph permissions and approval.
+- **Follow-ups:**
+  - Owner: D1 technical identity and test workspaces; D2 single-owner workspaces; D3 retirement of the old script; D4 standalone sites and channels.
+  - Audit refusals made by the shared entitlement guard (today 403 without an audit entry; in a frozen area).
+  - Cache or count the administrator's landing figures before production (1.5 s at 30,000 registered workspaces, in memory).
+  - Run the 27 Postgres-only tests in CI.
+  - `tests/test_repositories.py` still needs Postgres to run; the live external-collaboration browser test remains opt-in and unrun.
+
+### 2026-12-07 · RenSpace V1: branding and navigation, landing page, ownership model, requests and reviews (`8fff5e0`, `25da678`, `e5d34a0`)
+
+- **Why:** the RenSpace V1 specification (`docs/specs/RENSPACE-V1-SPECIFICATION.md`). RenSpace is the customer-facing name of the workspace governance service inside RENORYS; not a new platform, database or licence.
+- **What stays as it is:** the module id `workspace`, every route, table, entitlement and role id, and everything under SaaS Administration V1. Administration still says "Workspace Governance" for the service and its roles.
+  - **Rejected:** renaming the service and role labels in Administration. They are the commercial identifiers the frozen licensing and role screens are built on, and the specification says not to reopen them. Listed as an owner decision.
+- **Palette (stage 1):**
+  - The approved colours are tokens under `:root[data-service='renspace']` in `app/globals.css`. `hooks/use-service-scope.ts` sets `data-service` on `<html>` for RenSpace pages, so portalled dialogs and menus are themed too.
+  - Home, Administration and every other service keep their tokens. The shared sidebar surface is left alone.
+  - **Rejected:** changing the global tokens (it would restyle the frozen Administration design), and a wrapper element around the page (dialogs render outside it).
+  - **Contrast, measured:** four approved pairs fail WCAG AA as text: muted text on the page background (4.39:1), Security Risk Red on its tint (4.41:1), Success Teal (3.74:1) and Pending Amber (3.19:1) on white. The approved colours are kept for fills, dots and borders; *text* in those roles uses a darker shade of the same hue (`#b91c1c`, `#0f766e`, `#b45309`) and muted text uses Secondary Text. The ratios are in a comment beside the tokens.
+- **Navigation (stage 1):**
+  - The group is "RenSpace", in the specified order. The group header is the landing page (no separate Home entry). Templates, policies and the other administration entries are unchanged.
+  - Manage Workspaces, Certifications, Policy Violations and Taxonomy sit under a "Governance" heading in the same group: the specification's list doesn't mention them and removing them would lose function.
+  - Migrations and Archive & Restore move out to a new "Operations" group. They are other services and can't sit under the RenSpace name.
+  - My Requests stays cross-service. If someone has no RenSpace it moves beside Home rather than disappearing (`nav-visibility.ts`).
+  - Classic's header subtitle changes from "Workspace Governance" to "Cloud Governance"; the browser title becomes "RENORYS | Microsoft 365 Governance".
+- **Landing page and capabilities (stage 2):**
+  - `GET /me/renspace` (`renspace_service.summary`) returns the person's own figures, lists and responsibilities, built from the same services as the sidebar badges and My Requests, so a card and the page it opens agree.
+  - Approvals, Access Reviews and Guest Access are offered only to someone who holds that responsibility (owner, delegated approver, accountable reviewer, administrator). A counter for a responsibility the person lacks is omitted, not sent as zero. The navigation hides those entries until the server has confirmed them.
+  - "Workspaces I Own" is two cards (Sites I own, Teams I own): each opens My Workspaces on exactly that view. One combined card would have opened a view that doesn't exist.
+  - **Rejected:** computing capabilities in the browser from role names. The API already knows who may decide what.
+- **Guest Access (stage 2):** read-only: guests on the workspaces a person owns, from RENORYS's record and the latest stored permission scan. No Microsoft 365 call and no scan is started.
+  - The specification's Guest Access section was not received. **Rejected:** building invitation, removal or expiry on a guess.
+- **Ownership model (stage 3):** see `docs/design/renspace-ownership.md`.
+  - `RENORYS_OWNERSHIP_MODEL` (default `native`), `RENORYS_TECHNICAL_OWNERS`, `RENORYS_OWNERSHIP_PILOT_WORKSPACES`. Identities only; no credential is configured or stored.
+  - Enforced only when the model is `business` and a technical owner is configured. Otherwise the API and the panel say native ownership is not separated. An unknown model value is `native`.
+  - When enforced: a new workspace's group is created with the technical identities as owners and the Business Owners as members; granting Owner adds a member. If a technical identity can't be resolved, provisioning fails rather than quietly making the Business Owners native owners.
+  - Existing workspaces are never changed by deployment or by reading. `ownership_service.reconcile` runs only for an administrator, only for a designated workspace, and adds and confirms the technical owner before removing any Business Owner's native ownership. Each step is audited; a failure stops it.
+  - The last-owner and minimum-owner rules count Business Owners under either model (`ownership.present`), and a technical owner doesn't count towards the minimum.
+  - **Rejected:** removing native owners from existing workspaces when the setting is switched on (the specification forbids it); a hardcoded technical account; a scheduled or bulk reconciliation in V1; a service principal as the technical owner (Teams and SharePoint don't treat it as an owner consistently).
+  - **Defect fixed on the way:** `access_service.grant` and `revoke` returned a snapshot ruled on the workspace as it was before the change. Harmless under the native model, wrong under the business model.
+  - **Known limit:** the Reconcile button appears where the person can open the workspace. An administrator who isn't one of its owners doesn't see it in Manage Workspaces (the frozen inventory is per person) and uses the API route.
+- **Requests, approvals, reviews (stage 4):** engines untouched. My Requests gains Service, Submitted and Pending action; Access Reviews gains Classification and Review due; the approval card's three decisions wrap on a narrow screen (Approve ran off the card at 390 px).
+  - "Ask for more information" was checked at 1280, 820 and 390 px in both themes: no overlap, text readable, the count and buttons reachable. No change was needed to the dialog itself.
+- **Browser tests changed, and why:**
+  - `personalised-access.spec.ts`: Migrations is now under Operations.
+  - `find-access.spec.ts`: the second "ask for information" round switched user before the question had been saved. It now waits for the question to appear, as the first round always did.
+- **UAT deployment:** a new `deploy/uat/deploy-uat-image.sh` replaces the two images and nothing else. It reads no secret and no production resource.
+  - **Why:** `deploy-uat.sh` copies production's secrets into the operator's shell on every run, which is the weakness the credential isolation workstream exists to remove. RenSpace V1 adds no setting, so there is no reason to handle them.
+  - **Rejected:** changing `deploy-uat.sh` to UAT-only credentials here. That needs the owner's Neon role and Entra registration (isolation steps I-1 and I-2), which are not approved.
+- **Follow-ups (owner decisions):**
+  - The rest of the specification: section 14 after "Where supported, review:", Guest Access, and anything after it.
+  - The service and role names in Administration.
+  - A technical ownership identity and designated test workspaces for UAT, to validate the ownership model against Microsoft 365.
+  - An ownership-change request workflow (My Requests lists "Ownership changes"; none exists today: an owner adds or removes a Business Owner directly, audited and protected by the minimum-owner rule).
+  - Standalone (non-group) SharePoint sites and channel owners under the ownership model.
+
+### 2026-12-07 · SaaS Administration V1 finalisation: items A–I (`7f2256a`), feature register, baseline
+
+- **Why:** the user's "Finalise, Freeze and Progress" instruction. Complete only items A–I, freeze what is done, record it in `docs/FEATURE-COMPLETION-REGISTER.md`, and establish a development baseline before RenSpace V1.
+- **A. Provider/customer separation:**
+  - `platform.services.manage` joins `EXPLICIT_ONLY` (`rbac.SERVICES_MANAGE`), so `deployment_grants` (`GOVERNANCE_ADMINS`) no longer carries it.
+  - `is_service_admin` no longer short-circuits for deployment administrators.
+  - `entitlement_service.resolve` keeps an explicit Service Administrator grant for a deployment administrator who is also appointed. Without that, UAT would have lost its only Service Administrator: Cloud Aventa is in both.
+  - Customer threshold notices go to Service Administrators only. The UI's `isServiceAdmin` uses `serviceAdmin` only.
+  - **Rejected:** removing Cloud Aventa from UAT's `GOVERNANCE_ADMINS`. That's a deployment decision for the owner, and the code no longer depends on it.
+  - **Test change, required by the new rule:** `ActivationOverHttpTests` encoded the old rule (deployment administrator = Service Administrator). It now has Tom, an explicit Service Administrator, switch the service off. It asserts the deployment administrator isn't a Service Administrator, and the same "switched-off service refuses its administrators" assertion is kept.
+- **B. Self-assignment:** `rbac_service._plan` refuses when a Service Administrator assigns themselves, or a group they belong to, any role carrying a module. Another Service Administrator can. Existing assignments are untouched and can be removed by their holder.
+- **C. Database-level protection:** `records.lock(name)`.
+  - Postgres takes `pg_advisory_xact_lock(hashtextextended('renorys:<tenant>:<name>'))` in its own transaction for the block. It is transaction-scoped because Neon's `-pooler` endpoint is transaction-pooled, where session locks are unsafe.
+  - In memory it is an asyncio lock.
+  - The Service Administrator removal (re-read, authority, last-administrator check, delete) runs under it.
+  - **Rejected:** a SQL-only count-and-delete. It would duplicate the validity rules (status, start, end) in SQL.
+- **D. Home's workspace card:** `/workspaces?mine=true`, which Home uses in both themes, now returns the RENORYS workspaces in the person's registered inventory (`inventory_service.workspace_ids`, All Workspaces, every page). If the inventory can't be read it falls back to the old relationship filter, which is never broader. No UI change and no discovery.
+- **E. Directory refresh:**
+  - `directory_service.sync_if_due` runs every 15 minutes from `main.py`. It syncs when the last completed sync is older than `RENORYS_DIRECTORY_SYNC_HOURS` (default 6), with Graph only, under `records.lock('directory-sync')`, and is audited.
+  - Refresh directory is unchanged, and Service Administrators already hold `platform.directory.sync`.
+  - **Rejected:** delta sync. It's an architectural enhancement, so it goes to the backlog.
+- **F. Provisioning race:** `workspace_service._execute` no longer saves a Completed request before the workspace exists. `_register_completed` saves the workspace, tracks it into the inventory, then saves the request. If registration fails the request is saved anyway, and the error is logged and raised.
+- **G. Pagination:** `useInventoryList` loads every page, 100 at a time, up to 2,000 rows, so rows equal the counter. Load more remains only beyond that. The API and counters were already complete.
+- **H. Commercial recipients:**
+  - `Settings.commercial_recipient_list` validates syntax, de-duplicates and applies the optional `RENORYS_COMMERCIAL_RECIPIENT_DOMAINS`. The policy reports `configuration: pending | configured` and a count of rejected recipients, never addresses.
+  - `deploy-uat.sh` takes `COMMERCIAL_RECIPIENTS` from the operator at run time and stores it as a Container App secret (`secretref`).
+  - The Licensing page reads "configuration pending (REN-IT)".
+- **vercel.json:** `git.deploymentEnabled` is false for `feature/licensing-entitlements`, so pushing the branch starts no Vercel build. No other Vercel setting changes.
+- **Tests:** 13 new: 12 in the default API run (1238 → 1250), plus one real-Postgres two-engine lock test. 1250 passed and 27 skipped. Browser tests: 30 of 30 administration and regression.
+- **Pre-existing, not fixed (backlog):** `test_repositories.py::test_the_approval_stages_round_trip` (Postgres-only) still passes `admin_override`, which `addaf62` removed.
+
+### 2026-12-07 · SaaS Administration V1: security review fixes (`53baebb`)
+
+- **Why:** the user asked for every outstanding security investigation to be completed before manual acceptance. An independent review of `e27d0b1..3c5dbce` found the following, and each was confirmed in the code.
+- **High: saving reveals a person to anyone.** `PUT /administration/principals/{kind}/{id}` had no administration check of its own. With no change in the body it returned the person's full detail: department, roles, assignment ids and effective access. That worked for any signed-in user.
+  - **Fix:** the route and `user_access_service.save` now call `require_service_admin` before reading anyone. Someone without the right also no longer gets the 409 confirmation text.
+- **Medium: an RBAC Administrator could use Users & Access.** Saving relied on `rbac_service`'s own authority, so a tenant RBAC Administrator could switch services on, which allocates licences. Reads also admitted anyone holding `platform.identity.view` at any scope, including the exports and directory search.
+  - **Fix:** every administration route needs a Service Administrator. The only exception is the administration audit, which also admits a *tenant-wide* Auditor.
+  - **Rejected:** keeping Auditor read access to the users list and exports. The specification restricts RENORYS Administration to Service Administrators.
+  - The UI already showed these pages only to Service Administrators, so no UI change was needed.
+- **Medium: CSV formula injection.** Names come from Entra ID. Export cells starting `= + - @ tab CR` are now prefixed with `'`.
+- **Medium: the last Service Administrator could be lost in a race.** Two administrators removing each other at the same time could both succeed.
+  - **Fix:** a Service Administrator removal now runs under one lock: re-read the assignment, check authority, check it isn't the last one, delete.
+  - **Limit:** the lock is per process. UAT runs a single API replica. Several replicas would need a database-level guard, which is a follow-up.
+- **Low: a refused save wasn't atomic.** It added roles before finding that the remove of the last administrator was refused. The last-administrator check now runs before anything is saved.
+- **Low: bootstrap with no tenant configured.** It now fails closed ("tenant unknown") instead of skipping the tenant check.
+- **Low: commercial confidentiality.**
+  - The message no longer carries subscription status or renewal date, matching the documented fields (organisation, service, purchased, used, threshold).
+  - Delivery failures record only the error kind. The provider's text can name recipients, and customers can read this audit.
+- **Left for the owner** (recorded in the remediation plan and the report):
+  - `GOVERNANCE_ADMINS` counts as Service Administrator, which combines provider and customer privileges if provider staff are listed there.
+  - A Service Administrator can give themselves service access.
+- **Tests:** 8 new API tests in `SecurityReviewTests` and `CommercialConfidentialityTests` (`test_user_access.py`), plus a bootstrap test in `test_service_admin.py`. No existing assertion was changed.
+- **Production remediation plan:** `docs/reports/production-security-remediation-plan.md`. Each step needs approval, and nothing was done in production.
+
+### 2026-12-07 · SaaS Administration V1: Service Administrator, service activation, Users & Access, Licensing, licence notifications
+
+- **Why:** the user's "Final SaaS Administration Implementation Specification" (stages 1–6), after a UAT report that John Smith (a new directory user with no RENORYS role) could use every module.
+- **Root cause of John Smith's access (confirmed, read-only):**
+  - John Smith signed in to **production**, not UAT. His `principals` row was created 2026-12-06 22:08 UTC.
+  - Production runs with entitlement enforcement off, in development licence mode, with 0 role assignments. So `baseline_grants` gives every signed-in user every licensed module. That is the documented pre-enforcement behaviour, not a code defect. It is reported to the user as a production security concern, and nothing was changed in production.
+  - UAT has enforcement on and the API denied him every module. A secondary UAT defect was fixed in stage 2: the navigation failed open when the entitlements read failed (it showed every page, and the failure was cached).
+  - Identity → Users didn't list him because the directory index is only synchronised manually (last 2026-12-04).
+- **Stage 1 (`4ac5b5d`):** one governance vocabulary ("Managed by RENORYS", "Not managed by RENORYS", "Enrolment pending") in Find & Request Access and the inventory API.
+- **Stage 2 (`7dc4344`):**
+  - **Role:** a built-in Service Administrator role (`builtin:service-administrator`, permission `platform.services.manage`, tenant scope, users only, no end date). It manages RENORYS only: no module and no Microsoft 365 content permission.
+  - **Last administrator:** removing the last valid Service Administrator is refused and audited.
+  - **Onboarding bootstrap:** `RENORYS_INITIAL_SERVICE_ADMIN` (`<tenant id>:<object id>`). It runs once at start-up, checks the tenant, writes a marker record, and never re-creates the role after a removal. There is no endpoint, no first-user rule, and nothing based on Microsoft 365 roles.
+  - **Service activation:** a `service-activation` record per service. A switched-off service is refused by `require_module` ("… is disabled for your organisation"), removed from entitlements and navigation, and its background work pauses.
+  - **Navigation fails closed:** it shows nothing until entitlements are known, and retries.
+- **Stages 3–5, API (`9f9fc1c`):** `app/api/routes/administration.py`, `app/services/user_access_service.py`, `app/services/licence_monitor.py`.
+  - **Users & Access:**
+    - A list of people who hold a RENORYS role, with filters, CSV export and directory search.
+    - A per-person and per-group panel. Service switches map to the existing built-in roles: no new RBAC framework, and specialist roles are untouched.
+    - Workspace Governance role is User (`workspace-user`, own scope) or Administrator (`workspace-administrator`, tenant scope).
+    - Every change goes through `rbac_service.assign_many` / `remove` (same checks and audit). Removals and administrator changes need confirmation.
+    - Capacity is checked under a lock before any licence is allocated; at 100 % the change is refused and audited.
+  - **Licensing:** subscription, per-service utilisation, entitlements, consumption (CSV), and the customer's threshold settings (75/85/95/100 %).
+  - **Licence monitor:** runs every 15 minutes and after access changes. Each threshold notifies once per episode and re-arms 5 % below. Lifecycle notices cover renewal at 90/60/30 days, trial end at 14/7/1 days, expiry, a new entitlement and a capacity increase.
+  - **Commercial notifications** (85/95/100 %) go only to `RENORYS_COMMERCIAL_RECIPIENTS`, a deployment setting the customer can't see or change. They contain only the organisation, service, purchased, used and threshold. They are queued in an outbox with retry (5 attempts, exponential back-off) and stay off unless `RENORYS_COMMERCIAL_NOTIFICATIONS` is true.
+  - **Audit:** events under correlations `administration`, `identity`, `licensing` and `commercial`, with previous value, new value and outcome; refusals are audited.
+- **Stages 3–5, UI (`c09d943`), shared by both themes** (`components/shared/administration/`):
+  - RENORYS Administration overview (four rows);
+  - Service Management (counters, five rows with the approved service artwork, green switches, a lock for services outside the subscription, a confirmation before switching off);
+  - Users & Access (list, Groups tab, Add user or group, the access panel);
+  - Licensing (subscription, capacity monitoring with 75/85/95 marks and a Capacity reached card, entitlements, consumption, Licence notifications);
+  - Audit → Administration tab.
+  - The approved screenshots for Service Management, Users & Access and the user panel were not supplied in this session, so those pages follow the specification text and the existing design system. They need the user's visual sign-off.
+- **UAT deploy settings (`d7e56a5`):** `RENORYS_INITIAL_SERVICE_ADMIN` for Cloud Aventa, plus the customer name and plan for display. Commercial notifications are off and no commercial recipients are set in UAT.
+- **Alternatives rejected:**
+  - Making the deployment's `GOVERNANCE_ADMINS` the Service Administrator: provider configuration would then grant customer privileges, and those can't be audited or removed in the product.
+  - A bootstrap endpoint: publicly reachable.
+  - Separate per-service licence records: duplicates the licence.
+  - Letting customers edit the commercial recipients: forbidden by the specification.
+- **Follow-ups:**
+  - Production still has enforcement off; the user must decide on enabling it.
+  - In UAT, Cloud Aventa is also a deployment administrator (`GOVERNANCE_ADMINS`), which was kept to preserve existing behaviour. Separating provider-level from customer-level privileges needs that setting reviewed.
+  - The directory index is synchronised manually.
+  - Home's workspace card still summarises RENORYS workspace records.
+
+### 2026-12-06 · Manage Workspaces: one registered-workspace list, the same seven views as My Workspaces
+
+- **Why:** the user saw "RENORYS workspaces (0)" next to "All Workspaces (1)" in Manage Workspaces. That entry, the page's default, was the pre-inventory list: it read `/workspaces`, the RENORYS workspace store, not the registered inventory (`/me/workspaces`). So it had its own counter, and the inventory views sat under a separate "My sites and Teams" heading. The inventory simplification had changed My Workspaces but left this picker.
+- **What changed (UI only, both themes):**
+  - `components/shared/my-workspaces/inventory.tsx`:
+    - `ManageSourcePicker` and the `renorys` source are replaced by `ManageViewPicker`: the seven `INVENTORY_VIEWS` with their `/me/workspaces/counts` counters, and no heading or separator.
+    - New `useManageInventory`: opens on All Workspaces; or on a view and site (a My Workspaces row); or on a RENORYS workspace id (`openWorkspace` from Home, Needs attention, Archive…), which stays selected until another row is picked.
+    - `GovernanceBadge` and `governanceOf` moved here from `my-workspaces-panel.tsx`. Every Manage Workspaces row and the site detail now show the same Managed / Not managed / Enrolment pending badge as My Workspaces' Governance column. `NotManagedBadge` is removed, and so is its "Not Managed by RENORYS" spelling.
+  - `components/workspace/manage-workspace-page.tsx` and `components/classic/workspace/manage-workspace-page.tsx`:
+    - the left pane is only the inventory;
+    - `/workspaces` is still read, only to give a managed row its existing workspace detail;
+    - the "Sites discovered… / tenant inventory" line is replaced by the same Refresh and "Synchronised" stamp as My Workspaces;
+    - the permission chips (All / Unique perms / Not scanned) and Scan all stay. The chips lost their counters, which counted the old list;
+    - the modern search placeholder says "by name or URL", which is what the inventory search matches.
+- **Unchanged:** no API, RBAC or data change, and no new view or filter. The rows, counters and the management check come from the same server-side inventory as My Workspaces, so ownership and visibility are enforced as before. No tenant-wide discovery or scanning.
+- **Effect for administrators:** for a platform administrator, the old list showed every RENORYS workspace (`/workspaces` is unscoped for them). The views show only workspaces they own or can open, as everyone's do. They still open any workspace through Home's workspace card (`openWorkspace`, kept), and they register sites in Workspace Registration.
+- **Alternatives rejected:**
+  - Keeping a "RENORYS workspaces" entry with an inventory-based count: still a second category for the same thing.
+  - Making All Workspaces unscoped for administrators: the counters would then differ from My Workspaces.
+- **Review of other categories:**
+  - Home's workspace card (both themes) still has its own "Managed by RENORYS / Owned by me / Needs attention" tabs over `/workspaces`. It is a summary of managed workspaces and is labelled as such, so it was left for the user to decide.
+  - Find & Request Access spells "Not Managed by RENORYS" (from the API's `managedLabel`); not changed, because that text comes from the API.
+  - The app has no dark colour mode (no dark tokens, `colorScheme: 'light'`). The change uses theme tokens only, and is verified in the Modern and Classic themes.
+
 ### 2026-12-05 · My Workspaces reads each page's workspaces once
 
 - **What changed:** `inventory_service.page` reads the page's RENORYS workspaces with one `workspaces.list()` (two queries), plus a `get` only for an archived one, which `list()` leaves out. Each record is passed to `authority(..., ws=...)`. Before, every row read its workspace twice: once for the management check and once for the governance columns.
@@ -7460,6 +10963,4136 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-21 · Eligibility, exclusion list, four pickers, renewal wording, gap 6 (UAT only)
+
+**Prompt:** product owner approved:
+1. Consistent eligibility checks across Business Owner and Guest Sponsor nominations.
+2. A Service Administrator-managed nomination exclusion list. Nothing is excluded by name; undetermined accounts stay available; existing owners and sponsors are flagged, not removed.
+3. Directory search in the four other pickers, preserving their eligibility rules.
+4. Correct the renewal lock wording.
+5. Gap 6 (separate templates and fields).
+6. Terms retention stays pending.
+
+A follow-up message stressed: genuine users must not be excluded; confirmed ineligible accounts only; the same check at selection and submission; nominations only.
+
+**Actions:**
+- Code and tests as under Decisions. A helper agent changed the four pickers (front end only).
+- An order-dependent test failure (`test_notification_gaps` after `test_workspace_approval`) exists in `ecfc852` too. The test now measures its own change.
+- Docs: design document section 6, the eligibility findings status, documentation backlog, this log.
+
+**Tests:**
+- Back end: 1606 passed, 36 skipped. Type check clean.
+- Browser tests:
+  - First pass (10 files, both themes): 94 passed.
+  - After the existing-sponsor change, with the local API restarted: 8 more files, 44 passed. `renspace-evidence` selects no tests in this project and was not counted.
+  - New: `nomination-exclusions.spec.ts`. `create-edit-answers` updated: the picker now names an external guest instead of saying nothing matches.
+
+**Deployment (UAT only):** commit `5039ebd` (with the approval wording entry below), local and not pushed.
+- `deploy/uat/deploy-uat-image.sh 5039ebd`: API `ca-renorys-uat-api--0000053`, web `ca-renorys-uat-web--0000048`, both images `:5039ebd`, both Healthy, minReplicas 0.
+- Settings unchanged: `ENVIRONMENT=development`, `TESTING_DEMO_ENVIRONMENT=true`, `NOTIFICATION_SENDER` set (value not recorded). UAT enforcement unchanged; no migrations.
+- Smoke: `/health` 200; API without sign-in 401; web 200.
+- Read-only data check (container exec): 6 workspace requests, 1 guest request, `req-4a881089dc92` Completed.
+- Production not touched. Authenticated UAT testing by the product owner is still to do.
+
+### 2026-12-21 · Teams classification question (answered, no change); approval wording by recipient (UAT only)
+
+**Prompt 1:** during UAT, Microsoft Teams offers only Internal and Confidential. Is it configurable in Administration → Templates or Policies, can a Service Administrator enable Strictly Confidential for Teams, and can classifications be set per template? Confirm before any change.
+- Read-only investigation, no change:
+  - `services/api/app/domain/specs.py` fixes each workspace type's allowed classifications in code; Microsoft Team is Internal and Confidential.
+  - `domain/policy.py` enforces that list on submission.
+  - The catalogue route only adjusts the deal code and approval requirement; no setting, template or policy changes the list.
+  - Answer: hardcoded; a Service Administrator can't enable Strictly Confidential for Teams; classifications are not configurable per template. A change needs a product decision.
+
+**Prompt 2:** approval notifications to recognise when the recipient is the requester ("Your request"), otherwise name the requester and the recipient's nominated role; Business Owner and Guest Sponsor approvals, email and in-app; first-name greeting in the email; templates and sequential approval kept.
+- Code: `workspace_service.py`, `workspace_change_service.py`, `guest_lifecycle_service.py`, `notification_service.py`, `email_template_service.py`. See the Decisions entry.
+- Tests: new `services/api/tests/test_approval_wording.py` (9). `test_branding_email_templates` now expects the greeting default for an approval template.
+- Back end: 1616 passed, 36 skipped.
+- Browser tests (local API restarted with this code): notification-links, approval-rules, guest-lifecycle, renspace-governed-changes, branding-email-templates, create-workspace: 39 passed.
+- Released together with the eligibility entry above.
+
+### 2026-12-21 · Allowed classifications per workspace template (UAT only)
+
+**Prompt:** make allowed sensitivity classifications configurable per workspace template under Administration → Templates, including Strictly Confidential for Microsoft Teams. Keep the existing lists as the default. Apply the configuration in both creation interfaces and on the server. Existing label, sharing and security controls stay; existing workspace classifications and unrelated rules unchanged; UAT only.
+
+- Code (back end):
+  - new `services/api/app/services/classification_service.py`;
+  - `domain/policy.py` and `domain/provisioning.py` accept an effective spec;
+  - `services/workspace_service.py` (submit);
+  - `api/routes/catalog.py`, `api/routes/workspaces.py` (policy check);
+  - `api/routes/governance.py`: GET `/governance/template-classifications`, PUT `/governance/template-classifications/{type}`.
+- Code (front end):
+  - new `components/shared/administration/template-classifications.tsx`, used in both themes' Templates page details;
+  - `lib/api/governance.ts`.
+- Tests:
+  - new `services/api/tests/test_template_classifications.py` (7);
+  - new `e2e/tests/template-classifications.spec.ts` (3: Service Administrator only; both themes add Strictly Confidential to Teams, see it offered in the conversation and accepted by the service, then restore the default).
+- Results:
+  - back end 1623 passed, 36 skipped;
+  - type check clean;
+  - browser tests with the local API on this code: template-classifications 3, plus create-workspace, create-edit-answers, administration, approval-rules and guest-users-access 29; all passed.
+  - The first browser run failed on a test step (a Team isn't asked about guests); the test was corrected, not the product.
+- The UAT check leaves Teams on its default list: the browser test restores it, and nothing was changed in UAT.
+- **Deployment (UAT only):** commit `4b82377`, local and not pushed.
+  - `deploy/uat/deploy-uat-image.sh 4b82377`: API `ca-renorys-uat-api--0000054`, web `ca-renorys-uat-web--0000049`, both images `:4b82377`, both Healthy, minReplicas 0.
+  - Settings unchanged: `ENVIRONMENT=development`, `TESTING_DEMO_ENVIRONMENT=true`, `NOTIFICATION_SENDER` set (value not recorded). UAT enforcement unchanged; no migrations.
+  - Smoke: `/health` 200; API without sign-in 401; web 200.
+  - Read-only data check (container exec): 7 workspace requests (6 at the previous release; the new one was not raised by this work, whose tests ran against the local API only), 1 guest request, `req-4a881089dc92` Completed, no classification setting stored (Teams on its default list until a Service Administrator changes it).
+  - Production not touched.
+
+### 2026-12-21 · Sequential approval visibility, email buttons, dynamic fields, Insert dynamic field (UAT only)
+
+**Prompts:**
+1. UAT finding on IT-ApprovalSC-CONF: John Smith, the Secondary Business Owner, was notified and saw Pending approvals (1) and Awaiting approval (1), while the Approvals tab badge showed 0, before the Primary approved. Make counters, tasks, email and in-app notices follow the sequence in all four workflows.
+2. Email: buttons worded for their destination, opening the task (not acting from email); `workspace.name` and `workspace.classification` blank in the real approval email; validate on real emails.
+3. Same blank fields in the Workspace Request Approved email; fix the cause across all templates. The approved email's button should read View Request and open the request in My Requests.
+4. Template editor: insert dynamic fields at the cursor in subject or text, rename the heading, the toolbar menu to work too, both themes.
+
+- Read-only UAT check of the request was attempted with the container console, but the console returned 404 four times (Azure side). The cause was established from the code and reproduced in tests; no UAT data was changed.
+- Code:
+  - back end: `governance_service.py`, `workspace_service.py`, `domain/notifications.py`, `domain/email_render.py`, `email_template_service.py`;
+  - front end: `components/shared/administration/branding-pages.tsx`, `rich-text-editor.tsx`.
+- Tests:
+  - new `tests/test_sequential_and_email_actions.py` (5) and `tests/test_workflow_emails.py` (2: a workspace request from submission to creation, and a guest request through sponsor nomination and renewal, reading the emails actually sent through one customised template that uses every field);
+  - new `e2e/tests/email-template-fields.spec.ts` (both themes).
+  - Updated to the agreed sequence or wording: `test_request_notifications`, `test_workspace_approval`, `test_notification_gaps` (Gap1, Gap2), `test_approval_wording`, `test_branding_email_templates`; `e2e/tests/approval-rules.spec.ts` (the Primary approves before James is expected to see it), `notification-links.spec.ts`, `branding-email-templates.spec.ts`.
+- Results:
+  - back end 1630 passed, 36 skipped; type check clean.
+  - Browser tests with the local API on this code:
+    - 8 files: 52 passed, 1 failed (approval-rules still expected the old early visibility; the test was corrected);
+    - then approval-rules, email-template-fields, branding-email-templates, notification-links: 17 passed.
+- **Deployment (UAT only):** commit `04d9295`, local and not pushed.
+  - `deploy/uat/deploy-uat-image.sh 04d9295`: API `ca-renorys-uat-api--0000055`, web `ca-renorys-uat-web--0000050`, both images `:04d9295`, both Healthy, minReplicas 0.
+  - Settings unchanged: `ENVIRONMENT=development`, `TESTING_DEMO_ENVIRONMENT=true`, `NOTIFICATION_SENDER` set (value not recorded). UAT enforcement unchanged; no migrations.
+  - Smoke: `/health` 200; API without sign-in 401; web 200.
+  - Read-only data check: 7 workspace requests, 2 guest requests (1 at the previous release; not raised by this work, whose tests ran locally), `req-4a881089dc92` Completed.
+  - The IT-ApprovalSC-CONF record check failed: the container console returned 404 again (intermittent, Azure side).
+  - Notices already delivered to John Smith stay in his bell. His Approvals list now holds the request only once the Primary has approved.
+  - Production not touched.
+
+### 2026-12-22 · Approval task delay and the AI-ready field: investigation (no change)
+
+**Prompt:** (1) the approval task for IT-TalentRecognition-CONF took time to appear in My Tasks → Approvals; investigate, it should update promptly without a manual refresh. (2) Explain "AI-ready: No" in the approval details: what it represents, where it comes from, whether anything enforces it. Report before changing anything.
+- Read-only code review; no code, configuration or UAT data changed. The UAT request's own timings were not read: the container console had been failing intermittently, and the cause is in the code.
+- **(1) Causes found:**
+  - **Browser:** the sidebar badges and My Tasks tab counts (`hooks/use-counters.ts`) are read once per page load. They are read again only after a change made in the same browser, never for another person's change. Unlike the notification bell (every 60 s), there is no timer and no re-read when the tab regains focus.
+  - **Server:** `services/api/app/services/page_cache.py` keeps a person's figures 30 s. After any change, figures that took 1.5 s or more to work out are shown once more while new ones are worked out in the background; quick ones are dropped.
+  - **UAT start-up:** UAT scales to zero, so the first request after idle waits for the API to start.
+  - Not causes: the request and its approval notice are recorded at submission, and the Approvals list itself is read when the page opens.
+- **(2) AI-ready:**
+  - A recorded attribute only. The creation question is hidden (`NEXT_PUBLIC_AI_READY_QUESTION_ENABLED`, default off, not set in UAT), so every request records "No".
+  - The policy rule "ai-ready-declared" only requires an answer.
+  - A "Yes" would record "ROT cleanup: Monthly" and a first assessment date, but no job carries out an assessment.
+  - Nothing restricts or enables Copilot, agents, labels or Microsoft 365 settings from it.
+  - Left for the Govern AI module, as agreed.
+
+### 2026-12-22 · Teams classifications: existing configuration confirmed, Teams limitations (no change)
+
+**Prompt:** Microsoft Teams creation still offers only Internal and Confidential. Make classifications configurable per workspace type in Administration → Templates; confirm the proposed implementation and any Microsoft Teams technical limitations before making changes.
+- No code or UAT change.
+- Confirmed: this is already built and deployed to UAT: commit `4b82377` (Administration → Templates → template details → Allowed classifications), live since API revision `--0000054`, now `--0000055`.
+- Teams still shows Internal and Confidential because the default is kept until a Service Administrator changes it. The read-only data check after the last deployment found no classification setting stored.
+- Read the labelling path for Teams: the label goes on the Microsoft 365 group, through the site or through Exchange Online. It is the same path the group-backed SharePoint Site and deal-site types already use for Strictly Confidential; nothing is type-specific.
+- Recorded Microsoft-side limitations for the reply:
+  - the Purview label must be published with Groups & sites scope and mapped in RENORYS;
+  - container labels don't encrypt Teams chats or meetings;
+  - the label's own privacy and guest settings apply.
+
+### 2026-12-22 · Group refresh; My Tasks, approval and counter refresh; approval count finding; email footer (UAT only)
+
+**Prompts:**
+1. Add a small Refresh icon next to the Owners and Members tabs in every Entra group details window. Refresh automatically after add and remove. Read only that group. Show a loading indicator with no duplicate requests and no polling. Keep permissions and audit. UAT only.
+2. Approved: implement the proposed refresh for My Tasks, approval lists and counters, reusing the notification polling, without duplicate requests or extra Graph calls. Keep UAT scale-to-zero. Leave AI-ready and AI governance unchanged. Test both themes, update the log and backlog, UAT only.
+3. UAT finding: after the TalentRecognition request completed, Approvals showed 1 and My Tasks 5, with nothing pending and 4 access reviews. Investigate caching and counting; fix across all approval workflows and both themes; UAT only.
+4. Add the RENORYS tagline to the standard email footer, centred and consistent across templates, previews and test emails, keeping the customer's header branding.
+
+**Actions:**
+- Code and tests as under Decisions.
+- New `tests/test_refresh_and_counts.py`. Updated `test_page_cache.py` and `test_branding_email_templates.py`.
+- End-to-end:
+  - new group-refresh check in `manage-workspace.spec.ts` (both themes);
+  - new "decision made elsewhere" test in `approval-rules.spec.ts` (both themes);
+  - tagline checks in `branding-email-templates.spec.ts`.
+- Read-only UAT check for the finding: `az containerapp exec` returned a 404 handshake twice, also after waking the app with `/health` (200). No UAT data was read; the cause was found in the code, as above. Nothing in UAT was changed by the check.
+
+**Tests:**
+- Back end: 1638 passed, 36 skipped. Type check clean.
+- Browser tests (local API and web), first pass:
+  - The web server wasn't running, so it was started and the API restarted.
+  - The second pass showed two real issues, both fixed:
+    - the bell's busy guard skipped its baseline read after React's development double mount, so the "decision made elsewhere" test failed in Modern;
+    - the group-refresh test also counted a late directory-search request.
+  - Two knock-on failures followed from those.
+  - Re-run on a fresh API: `manage-workspace` and `approval-rules`, 19 passed (both themes). `branding-email-templates` and `notification-links` passed in the second pass.
+  - `my-requests.spec.ts` fails, also alone on a fresh API: Find & Request Access returns nothing for "fin", because the demo site Finance Legacy 2015 isn't in the local search results. The search code is untouched by this change; not re-run on the previous commit.
+
+**Deployment (UAT only):** commit `6e3bbd7`, local and not pushed.
+- `deploy/uat/deploy-uat-image.sh 6e3bbd7`: API `ca-renorys-uat-api--0000056`, web `ca-renorys-uat-web--0000051`, both images `:6e3bbd7`, minReplicas 0, maxReplicas 1.
+- Settings unchanged: `ENVIRONMENT=development`, `TESTING_DEMO_ENVIRONMENT=true`, `NOTIFICATION_SENDER` set (value not recorded). UAT enforcement unchanged; no migrations.
+- Smoke: `/health` 200; API without sign-in 401; web 200.
+- Read-only data check (container exec, now working):
+  - 11 workspace requests, 2 guest requests, 1 classification setting stored; `req-4a881089dc92` Completed.
+  - The TalentRecognition request (`req-1e377a42dc5f`) is Completed. On the deployed code, `open_decisions` finds nothing open for its requester or either administrator, in any workflow, so their Approvals count is 0.
+  - Nothing written.
+- Production not touched. Authenticated UAT testing by the product owner is still to do.
+
+### 2026-12-22 · Microsoft 365 Archive Demonstration Mode: review before build (no code change)
+
+**Prompt:** implement a configurable Microsoft 365 Archive Demonstration Mode.
+- A Service Administrator setting: Disabled, Demonstration Mode or Live Mode.
+- Demonstration Mode only in Development, UAT or authorised demonstration environments, never live operations or charges.
+- Use the registered SharePoint workspaces.
+- Demonstrate submission, stages, completion, inventory, restoration and storage statistics.
+- Separate simulation records, with an administrator-only reset; audited.
+- No change to approval rules, eligibility, licensing or production; keep live Archive and Blob Archive.
+- Review site-level and file-level support first.
+- Report limitations and decisions rather than assume.
+
+**Actions:** read-only review of the code (a helper agent mapped the user interface). No code, setting or UAT change.
+
+**Findings:**
+- **Site-level archive** (`archive_service`, `providers/archive.GraphSiteArchive`) is built on Microsoft Graph beta (`/sites/{id}/archive`, `/unarchive`) and is supported.
+- **File-level archive** (`file_archive_service`, `GraphFileArchive`) is built on Graph beta (`/drives/{d}/items/{id}/archive`), file by file; folders aren't archived as a whole.
+- **RENORYS Blob Archive** is separate and already has its own simulated mode when there are no credentials.
+- **Switch:** both Microsoft 365 levels are switched only by `M365_ARCHIVE_ENABLED` (off in UAT). UAT has Graph credentials, so turning that on would archive real sites and incur charges. There is no Settings option today; the page's Settings tab is a disabled placeholder.
+- **Coupling:** the live workflow writes archive state onto the real workspace record (`workspaces.set_archive`, which also changes the workspace status). That state:
+  - is read in 17 places in other services: it blocks membership, group and other changes while archived;
+  - drives the inventory and My Workspaces;
+  - sends restore notifications and emails.
+  - A simulated provider plugged into the live workflow would therefore make real UAT workspaces appear archived and block changes to them.
+- **Storage statistics** don't exist in RENORYS, live or otherwise. `components/dashboard/storage-overview.tsx` is an unused placeholder ("Not reported yet"), and the Overview says reporting will come once Archive is enabled.
+- **Licensing:** archive features are gated by the "archive" module entitlement (`require_module("archive")`, `canSeePage`).
+
+**Outcome:** design proposal and decisions put to the product owner before building; see the report of this date.
+
+### 2026-12-22 · Archive Demonstration Mode: decisions restated (no change)
+
+**Prompt:** restate the three outstanding decisions with recommendations. Keep the agreed requirements; add no functionality and change no existing archive capability unnecessarily; don't implement until confirmed.
+- **Actions:** restated the decisions in the reply:
+  1. whether a simulated archive affects the real workspace;
+  2. storage statistics;
+  3. what Live Mode in Settings may do.
+- No code, setting or UAT change.
+
+### 2026-12-22 · Archive & Restore, Migration and Blob Archive: history investigation (no change)
+
+**Prompt:** these were previously working or available for demonstration. Establish:
+- how they worked;
+- whether demonstrations were real, simulated or sample data;
+- what changed (code, configuration, licensing, permissions, module availability);
+- whether demo functionality was removed or hidden;
+- whether existing configuration alone can restore it;
+- what works now in Development and UAT.
+
+Give evidence and recommendations. No code, chargeable service, permission or deployment change.
+
+**Actions (all read-only):**
+- Two helper agents reviewed git history and this log.
+- I verified the key commits, `deploy/uat/deploy-uat.sh` and `deploy/uat/README.md`, and the code.
+- Read UAT API setting names and values, with secrets left unread: `M365_ARCHIVE_ENABLED=false`; no `BLOB_ARCHIVE_ACCOUNTS`; no migration engine settings; `GRAPH_ENABLED=true`; licence all modules, archive=25 and migration=25 seats.
+- Listed Azure resource names (not settings): the migration engine (`func-polmig-…`, request and status Event Grid topics, status queues) exists in `rg-polaris-migration`.
+- Read role assignments: the UAT app registration (shared with production, per the README) holds Storage Blob Data Contributor on `polmigdstqhcnxibi` only.
+- The UAT container console (`az containerapp exec`) returned 404 twice, also after waking the app (`/health` 200), so the UAT database check (active modules, job and record counts) was not done.
+- Production settings not read.
+
+**Findings:**
+- None of the three was removed from the code or navigation.
+- UAT was created on 2026-12-04 (`7218d3f`) deliberately without:
+  - Microsoft 365 Archive (charges);
+  - the migration engine (production's status queue must keep one reader);
+  - live file-share migration.
+- Blob Archive has refused every account since `e9c0b62` (2026-12-04) unless `BLOB_ARCHIVE_ACCOUNTS` is set. The `config.py` comment still says an empty list allows any account; it is out of date.
+- Earlier demonstrations:
+  - Archive: a real tenant run through scripts with in-memory records (`3c8a5bd`, 2026-10-03).
+  - Migration: real production jobs (2026-09-27) and, locally, 9 seeded sample jobs.
+  - Blob Archive: in-memory simulated mode locally only. No live run is recorded.
+- The only in-built simulated modes are local, with no Graph credentials: `MockSiteArchive` and `MockFileArchive` (only with `M365_ARCHIVE_ENABLED=true`), and the Blob Archive in-memory mode. There is no mock migration engine.
+
+### 2026-12-22 · Microsoft 365 Archive & Restore Demonstration Mode built (UAT only)
+
+**Prompt:** findings accepted; build the agreed Demonstration Mode with 1A, 2A and 3A, reusing the local simulation; site and file archive and restore with stages, completion and history; Blob Archive and Migration unchanged; test and deploy to UAT only; production untouched.
+
+**Actions:**
+- Back end: new `archive_mode_service.py`, `archive_demo.py`; scoped container on the archive, file archive and restore routes; mode and reset routes in `governance.py`; `/health` reports `m365ArchiveMode`; `ArchiveEligibilityOut.simulated`; guards in `archive_service._apply` and `restore_service._notify`; `archive.view` permission for the inventory route.
+- "Live allowed" is the existing provider test (an archive provider exists only with `M365_ARCHIVE_ENABLED`), so existing archive tests keep their behaviour.
+- Front end: shared Demonstration Mode hook, banner and badge; both Archive & Restore pages; archived sites list size column; archive dialog label; Settings mode and reset rows.
+- Tests: `test_archive_demonstration.py` (9); full API suite 1647 passed, 36 skipped (one failure on the first run: the new route missing from the permission map; fixed). `tsc` clean; design check reports nothing in the changed files.
+- E2E (local API with `TESTING_DEMO_ENVIRONMENT=true`): new `archive-demonstration.spec.ts`, 4 passed (both themes: Settings → Demonstration Mode, archive a site, stages, Simulated label and size, reactivate, restore job, reset; file job by rule with sizes, history and total; non-administrator refused). With `auto-approval.spec.ts` and `administration.spec.ts`: 12 passed.
+- Restarted my own local API (started earlier by my scratchpad script) to load the new code.
+- Docs: acceptance checklist section 25, feature register row 42, documentation backlog.
+- No Azure, Microsoft 365, permission or production change; no migration; `M365_ARCHIVE_ENABLED` and `BLOB_ARCHIVE_ACCOUNTS` not set.
+
+### 2026-12-25 · Requests on behalf of another internal user (UAT)
+
+**Prompt:** extend Find & Request Access so internal licensed users can request workspace access on behalf of another internal user.
+- "Requested for": Myself (default), Another internal user, Existing Guest User (EXT only).
+- Use the existing approval and validate governance restrictions against the recipient.
+- Record the requester and the recipient in requests, approvals and audit logs; grant access to the recipient only.
+- Retain the guest, classification and sharing restrictions. UAT only.
+
+**Actions:**
+- Code as under Decisions; commit `8f4f592` (local, not pushed).
+- Tests:
+  - Back end: 1854 passed, 38 skipped, including the new `InternalOnBehalfTests` (4); the guest tests now send `recipientType`.
+  - Type check clean.
+- Browser tests (local, both themes; the local API and web rebuilt and restarted on the new code):
+  - `find-access-guest`, `find-access` and `renspace-governed-changes`: 25 passed.
+  - The new internal test runs end to end with no stubs. Tom asks for Priya Nair: the guest-free picker, the request raised, "For Priya Nair" on My access requests, and Sofia sees the card "for Priya Nair" and rejects it. Nothing is left open.
+- **Deployment (UAT only):** `deploy/uat/deploy-uat-image.sh 8f4f592`.
+  - API `ca-renorys-uat-api--0000081` (Healthy), web `ca-renorys-uat-web--0000076`, lifecycle job image `8f4f592`.
+  - Smoke: `/health` 200, options without sign-in 401, web 200.
+- No settings, permissions, migrations or Production changes.
+- Signed-in UAT validation by the product owner is still to do.
+
+### 2026-12-25 · Requests on behalf of an existing guest (EXT only); guests-only guest picker (UAT)
+
+**Prompt:**
+1. Under Find & Request Access, allow internal licensed users to request access on behalf of an existing guest for EXT workspaces only, keeping Myself as the default and using the existing workspace access approval process.
+2. For dedicated guest access requests, restrict the people picker to existing Entra guests, without restricting the general internal membership and group picker.
+
+Preserve existing sharing policies and approval requirements. UAT only.
+
+**Actions:**
+- Code as under Decisions; commit `38933be` (local, not pushed).
+- Tests:
+  - Back end: 1850 passed, 38 skipped, including the new `GuestOnBehalfTests` (5).
+  - Type check clean.
+- Browser tests (local, both themes; the local API and web restarted on the new code):
+  - New `find-access-guest.spec.ts`: 8 passed. The local demo has no active External Collaboration site, so the spec adds the `guest` block to the real options response and stubs the guest eligibility for the dedicated dialog. The guest search and the request itself use the real local API; the server refused it because the site isn't External Collaboration.
+  - `find-access` and `renspace-governed-changes`: all passed (23 in total with the new spec).
+- **Deployment (UAT only):** `deploy/uat/deploy-uat-image.sh 38933be`.
+  - API `ca-renorys-uat-api--0000080` (Healthy), web `ca-renorys-uat-web--0000075`, lifecycle job image `38933be`.
+  - Smoke: `/health` 200, the guest search without sign-in 401, web 200.
+- Read-only UAT query: the active External Collaboration workspaces are FA-ProjectBlackstoneRidgeEXT-EXT and FIN-HisWays-EXT (External Limited, Approved Domains, guests allowed).
+- No settings, permissions, migrations or Production changes.
+- Signed-in UAT validation by the product owner is still to do.
+
+### 2026-12-25 · Recipient of a request for another internal user needs no RENORYS licence (UAT)
+
+**Prompt:** remove the recipient's RENORYS licence validation from the access request and provisioning process. The requester still needs a licence; the recipient may be unlicensed. Don't allocate a licence automatically. Keep every other check. Highlight that RENORYS itself needs a licence while SharePoint access is independent and subject to the site owners' approval. UAT only.
+- Code: `services/api/app/services/access_request_service.py` (`_recipient`, `_revalidate`, recipient notification, module doc); `components/shared/access/find-access.tsx` (hint text); `services/api/tests/test_access_requests.py` (2 tests).
+- Tests: API suite 1855 passed, 38 skipped; `tsc` clean; web rebuilt; local API restarted (my own scratchpad script); e2e find-access-guest, find-access and renspace-governed-changes 25 passed.
+- Commit 34124bf (local only, not pushed).
+- UAT deploy (`deploy/uat/deploy-uat-image.sh 34124bf`): API `ca-renorys-uat-api--0000082`, web `ca-renorys-uat-web--0000077`, lifecycle job image 34124bf. Health 200; signed-out options 401; web 200.
+- Signed-in UAT validation not done.
+- No Production, Microsoft 365, Entra, permission or licence change; no migration.
+
+### 2026-12-25 · Guests listed in the workspace add control; guest access can't be requested on the UAT EXT workspaces (UAT)
+
+**Prompt:** "i am still seeing non guest in the guest access area" (screenshot: the workspace's general add control under the Guest access card); then "i am unable to add guest user through guest access" (screenshot: a guest refused by the general add control; the Guest access card says RENORYS holds no list of approved domains).
+- Investigation: the picker was the general add control, not the guest request. The server refuses guests there by design.
+- Read-only UAT queries (`provisioning_requests`, payload keys only): both EXT workspaces have `externalSharing` Approved Domains, `externalGuestAccess` true and `guestDomains` empty.
+- Code (19e6e64): `components/workspace/principal-picker.tsx`, `components/classic/workspace/principal-picker.tsx` (`noGuests`); both `workspace-access-panel.tsx` (heading, hint, placeholder); e2e test in `find-access-guest.spec.ts`.
+- Tests: `tsc` clean; web rebuilt. e2e find-access-guest, manage-workspace, renspace, renspace-governed-changes and find-access: 50 passed, 1 failed. The failure is a stale "Reclassify" menu-item check in `manage-workspace.spec.ts`: Reclassify is now a button. It is not caused by this change and was left as is. A first run also failed on my heading text matching an existing heading check; the heading was renamed.
+- UAT deploy: API `ca-renorys-uat-api--0000083`, web `ca-renorys-uat-web--0000078`, job image 19e6e64; health 200, signed-out options 401, web 200.
+- Not changed, pending the user's decision: the guest rule for Approved Domains with an empty partner-domain list.
+- No Production, Microsoft 365, Entra, permission or data change; no migration; nothing pushed.
+
+### 2026-12-25 · Guest access domain restriction configurable in Settings; UAT uses tenant policies (UAT)
+
+**Prompt:** make the guest access domain restriction configurable by Service Administrators in Settings: Microsoft 365 tenant policies only, or approved domains. UAT uses the first. Guests stay existing Entra guests on EXT workspaces only, with the existing approval and Microsoft 365 policies. No Microsoft 365, Conditional Access or sharing change. UAT only.
+- Code (93b9b60): `config.py`, `app_settings_service.py`, `workspace_change_service.py`, `access_request_service.py`, `renspace_service.py`, routes `workspace_changes.py` and `governance.py`; `lib/api/governance.ts`, `settings-page.tsx`, `workspace-guest-access.tsx`. Tests: 2 in `test_workspace_changes.py`, 1 in `test_access_requests.py`, 1 e2e in `workspace-governance.spec.ts`.
+- Tests: API suite 1858 passed, 38 skipped; `tsc` clean; web rebuilt; local API restarted (my scratchpad script). e2e workspace-governance, find-access-guest, renspace-governed-changes and renspace: 48 passed.
+- UAT deploy (`deploy-uat-image.sh 93b9b60`): API `--0000084`, web `ca-renorys-uat-web--0000079`, lifecycle job image 93b9b60.
+- UAT configuration: plain environment value `GUEST_DOMAIN_POLICY_DEFAULT=tenant` set on `ca-renorys-uat-api` (new revision `ca-renorys-uat-api--0000085`, Healthy) and on job `caj-renorys-uat-lifecycle`. Not a secret.
+- Checks: health 200, signed-out features 401, web 200. Read-only query: no `guestDomainPolicy` stored in UAT `app-settings`, so the tenant default applies.
+- Signed-in UAT validation not done.
+- No Production, Microsoft 365 tenant policy, Conditional Access, sharing setting, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-28 · Taxonomy divisions as single source; short codes; Deprecate, Reactivate, Delete permanently (CloudAventa UAT)
+
+**Prompt:** RBN offered in Create Workspace while deprecated in Taxonomy. Make Taxonomy the single source (active terms only for new assignments, no redeploy, deprecated kept on existing workspaces, explicit Deprecate and Reactivate, UI and API validation, cache invalidation); check the other term sets; add a mandatory unique upper-case Division Short Code, "Name (CODE)" everywhere, duplicate-code handling with reactivation, no renaming on a code change, reconciliation of existing records, and a permanent delete. Both themes. UAT only.
+- **UAT reads (read-only `uatq2.sh`):** the `taxonomy-termset` records (division terms carry "Division code X" descriptions and no code; `division:rbn` is "Redburn", deprecated), workspaces by division code (RBN 2 live), the other term sets (none deprecated). Nothing changed in UAT by hand.
+- **Code:**
+  - API: `domain/divisions.py` (live registry), `domain/taxonomy.py` (code, former codes, reconciliation), `taxonomy_service.py`, route `taxonomy.py` (deprecate, reactivate, usage, delete; 409 on a code or name conflict), `operation_permissions.py`, `catalog.py`, `schemas.py`, `policy.py`, `workspace_service.py`, route `workspaces.py`, `enrolment_service.py`, `inventory_service.py`, `information_barrier_service.py`, `initial_approval_service.py`, `controlled_ownership_service.py`, `db/repositories.py` (`ensure_divisions`), `db/bootstrap.py` (seed no longer overwrites names), `store/memory.py`, `main.py`.
+  - Web: `taxonomy-terms.tsx`, `lib/api/taxonomy.ts`, `lib/api/types.ts`, `lib/api/client.ts`, `hooks/use-division-label.ts`, `workspace-report.tsx`, both `manage-workspace-page.tsx`, `my-workspaces-panel.tsx`, `agents-common.tsx`, `workspace-registration-page.tsx`, `identity-parts.tsx`, `enrolment-requests.tsx`.
+  - No schema migration: terms are JSON records and the `divisions` table already exists.
+- **Tests:**
+  - new `tests/test_division_taxonomy.py` (7); `test_taxonomy.py` now expects 409 for a duplicate name;
+  - new e2e `taxonomy-divisions.spec.ts` (6, four themes); screenshots in `docs/design/screenshots/taxonomy-divisions-2026-12-28/`.
+- **Results (local):**
+  - API suite 2026 passed, 38 skipped; `tsc` clean; web rebuilt (build60); Taxonomy e2e 6 passed.
+  - Regression (create-workspace, create-edit-answers, enrolment-request-status, settings-redesign, workspace-registration, controlled-ownership-access): controlled-ownership-access passed on rerun. create-edit-answers fails intermittently while the wizard waits for its catalogue. The same failure reproduces with the Taxonomy backend stashed (API on the previous code, api50).
+  - Local latency: under sustained e2e load every route slows on both the baseline and this change (baseline `/me/renspace` median 28 s against 4.8 s here). Quiet timings: `/divisions` 9 ms, `/me/entitlements` 4 ms, `/me/renspace` 6–30 ms, `/me/workspaces` about 0.2 s.
+  - Added the 10-second reuse window for display reads after seeing `/divisions` and the policy check read the term set on every call.
+  - Local e2e data: three leftover test divisions were deprecated and permanently deleted through the API.
+- **Design note:** `docs/design/taxonomy-divisions.md`. **Register:** TAX1–TAX9.
+- **On UAT, the first read after deploy reconciles the division terms (codes filled from their descriptions, RBN from its id) and writes one `taxonomy.division.codes-reconciled` audit event; the `divisions` table takes the Taxonomy names (RBN becomes Redburn). Existing workspace names, URLs, groups and division codes are untouched.**
+- **Commit and UAT deploy:** `8655f7b`, pushed to `feature/information-barriers`. `deploy-uat-image.sh` (deploy26): API `ca-renorys-uat-api--0000112`, web `ca-renorys-uat-web--0000104`. Health ok; `/divisions` and `/me/workspaces` 401 signed out; web 200.
+- **UAT after deploy (read-only `uatq2.sh`):** all eight division terms carry their codes (COMP, FIN, FA, GA, HR, IT, RBN, WM); the generated "Division code X" descriptions are cleared; `division:rbn` is Redburn, deprecated, its own description kept. The `divisions` table shows RBN as Redburn. One `taxonomy.division.codes-reconciled` audit event by RENORYS at 18:08 UTC. One query failed first (wrong column name), nothing read.
+- **Signed-in UAT validation (TAX1–TAX9) not done.** No Production, Microsoft 365, permission or schema change.
+
+### 2026-12-28 · Mercury View / Multiple sources investigation and fix; Members Refresh (CloudAventa UAT)
+
+**Prompt:** a guest added in Members wasn't visible (asked for a Refresh). Why is IT-ProjectMercury-EXT View while CA is the owner? Investigate View versus Manage and "Owner — Multiple sources (2)" against Phoenix and Orion. Management must rest on registered Business Ownership. Do not elevate native permissions or weaken Controlled Ownership. Root cause first; all templates and four themes.
+- **UAT reads (read-only `uatq2.sh`, UPNs masked):**
+  - `workspace_owners`: CA is Owner, Aisha is Secondary.
+  - `inventory_sites`: Mercury `unresolved`, "Microsoft 365 doesn't show every owner and member RENORYS recorded yet", the only unverified RENORYS workspace.
+  - `site_grants`: native owners are only the Technical Owner; CA and Aisha appear as provisional `renorys-owner` rows only.
+  - `audit_events`: at creation (27 Dec) the Business Owners were added as members (Edit, no Full Control); the guest was added 28 Dec at 15:10.
+  - One query failed (no `data` column), nothing read.
+- **No Graph call, no use of the app's credentials, nothing changed in Microsoft 365 or the database.**
+- **Code:**
+  - `inventory_service.py` (`authority`, `_expected`, `business_owner_label`, page validity);
+  - route `my_workspaces.py` (detail `businessOwner`);
+  - `access-sections.ts`, `group-tree.tsx` (`fresh`), both `workspace-access-panel.tsx` (Refresh, reload), `workspace-guest-access.tsx` (onDone tells the panel);
+  - `my-workspaces-panel.tsx`, `inventory.tsx`, `lib/api/my-workspaces.ts`.
+- **Tests:**
+  - new `tests/test_controlled_ownership_management.py` (6; 5 of them fail on the old code);
+  - one assertion in `test_inventory_tracking.py` updated to the new rule;
+  - new e2e `controlled-ownership-access.spec.ts` (5, four themes);
+  - screenshots in `docs/design/screenshots/controlled-ownership-access-2026-12-28/`.
+- **Results (local):**
+  - API suite 2019 passed, 38 skipped; `tsc` clean; web rebuilt (build58).
+  - Regression across 9 specs: 65 passed, 9 failed. All 9 are pre-existing: 4 reproduced identically with this change stashed (build57, API on the previous commit), the rest are the known SiteFromAdminPanel and enrolment data dependencies.
+- **Register:** COA1–COA5 added.
+- **Commit and UAT deploy:** `4b62090`, pushed to `feature/information-barriers`. `deploy-uat-image.sh` (deploy25): API `ca-renorys-uat-api--0000111`, web `--0000103`. Health ok, `/me/workspaces` and `/workspaces/x/access` 401 signed out, web 200. Signed-in UAT validation not done.
+
+### 2026-12-28 · Renewal personal tasks, groups, button states, navigation and owner change (CloudAventa UAT)
+
+Prompt: three pasted blocks with four screenshots:
+1. personal tasks only for valid Business Owners, plus a proposal for a Service Administrator override;
+2. Keep / Remove for security groups during renewal;
+3. renewal usability and navigation (Keep contrast, Complete renewal, FIN-HisWays-EXT, disabled reasons,
+   breadcrumbs and Back, Home View all, changing owners during review).
+
+Actions:
+- Backend:
+  - `governance_service.personal_owner` and `_owner_validity`; `access_reviews` lists personal rows only;
+  - `workspace_renewal_service`:
+    - `tasks()` uses `personal_owner`;
+    - group rows via `_group()`, with `GROUP_SERVICE_DESK`;
+    - `complete()` handles group keys, audits each removed group and records `groupsRemoved`;
+    - the `r.get("valid")` fix;
+    - `nominate_owner()` handles valid owners (governed `OWNER_REPLACE`; a non-owner gets 403).
+- Front end:
+  - `KeepRemove` states and reasons; permission decision states;
+  - disabled reasons on the renewal page and the guest renewal page;
+  - View only in Access Reviews;
+  - `components/shared/detail-nav.tsx` (new), `lib/list-state.ts` (new);
+  - `lib/lifecycle-target.ts`: origins; a new target clears the old origin;
+  - openers switched to `openDetail`: Access Reviews, Certifications, Policy Violations, both Manage Workspace
+    pages, Guest Users;
+  - Back bar and leave guard on the workspace and guest renewal pages;
+  - Home Needs attention without View all; the personal Home's reviews figure opens the `renewal` filter;
+  - `ReturnLink` uses the shared Back button style; Workspace Renewal & Ownership shows it when opened on a
+    workspace.
+- Tests:
+  - new `tests/test_renewal_groups_and_owner_change.py` (8 passed); `PersonalTasksTests`;
+  - updated `test_admin_oversight.py` and `test_my_requests.py`;
+  - full API suite: 2013 passed, 38 skipped;
+  - `tsc` clean; web rebuilt; local API restarted;
+  - e2e: new `renewal-navigation.spec.ts` plus the updated `renewal-findings.spec.ts`: 13 passed, 1 skipped (no new
+    finding for the owner in the data set);
+  - regression run (14 specs): 100 passed, 3 failed. Two were `renewal-recertification.spec.ts` expecting the old
+    "Read only" title; the spec now expects the View only banner and passes. One was
+    `my-workspaces.spec.ts` "other sites…", the known data dependency: SiteFromAdminPanel is out of scope until
+    registered. This batch didn't touch My Workspaces;
+  - all local only.
+- Docs:
+  - `docs/design/renewal-navigation-and-groups.md` (new);
+  - `docs/design/sa-renewal-override-proposal.md` (new; proposal, not implemented);
+  - register RNG1–RNG11;
+  - screenshots in `docs/design/screenshots/renewal-navigation-2026-12-28/`.
+- Earlier result, not logged before: commits `966e931` and `a1a1208` were deployed in deploy23 as API
+  `ca-renorys-uat-api--0000109` and web `ca-renorys-uat-web--0000101`. Health OK; findings-review without a token
+  → 401; web 200.
+- Commit `11e3538`, pushed. Deployed to UAT (deploy24): API `ca-renorys-uat-api--0000110`, web
+  `ca-renorys-uat-web--0000102`, lifecycle job image `11e3538`. Image only; environment settings unchanged.
+  - Health `ok` (`controlledOwnership: ok`, `authMode: required`).
+  - Without a token, access-reviews, renewal tasks and the renewal page → 401. Web 200.
+  - Signed-in UAT validation not done: RNG1–RNG11 are for the user.
+- No Microsoft 365, Graph, permission or tenant changes. No group or membership changed. No migration. No
+  Production access.
+
+### 2026-12-28 · Controlled Ownership outstanding items; governance findings vs renewal status (CloudAventa UAT)
+
+Prompts:
+1. Controlled Ownership outstanding items: impact preview, workspace picker, fail-safe reads, enable for new
+   SharePoint / Teams / External Collaboration in all divisions, rollback kept. Mid-turn addition: an explicit "All
+   divisions", including future divisions.
+2. Keep the early governance alerts but separate them from renewal status.
+3. Branding refinements across the four themes (recorded in its own entry).
+
+Actions:
+- Controlled Ownership backend:
+  - fail-closed loading (503 `ControlledOwnershipUnavailable`, `require_loaded` in the API lifespan and the
+    lifecycle job, a 10-minute stale grace, `/health` `controlledOwnership`);
+  - preview endpoint with fingerprint;
+  - `allDivisions`.
+- Controlled Ownership front end: All divisions radios, searchable workspace picker (base-ui Combobox), approver from
+  the directory, impact panel gating Save, status banner.
+- Tests:
+  - `test_controlled_ownership_config.py`: 27 passed;
+  - full API suite: 1995 passed, 38 skipped;
+  - `settings-redesign.spec.ts`: 12 passed (local only).
+- Docs updated: `controlled-ownership.md` §2, the rollout plan §3 and D1, the IA document §10, register SET11–SET16.
+- Commit `2ad5b72`, pushed. Deployed to UAT (deploy22): API `ca-renorys-uat-api--0000108`, web
+  `ca-renorys-uat-web--0000100`.
+  - `/health` shows `controlledOwnership: ok`; preview without a token → 401; web 200.
+  - Image only; environment settings unchanged.
+- **Not done:** saving the UAT Controlled Ownership configuration (mode New workspaces; SharePoint Site, Microsoft
+  Team, External Collaboration; All divisions). It needs a signed-in Service Administrator. I have no SA sign-in for
+  the RENORYS API, and using the app's credentials isn't approved. Left as SET14 for the user. The UAT record still
+  says Named workspaces only.
+- Governance findings:
+  - new `governance_findings_service.py`;
+  - `access_reviews` and `certifications` reworked;
+  - `findings-review` route, mapped to `workspace.view` with the owner / reviewer check in the service;
+  - Home counters `m-findings` and `m-renewals`;
+  - Access Reviews and Certifications pages and the Home figure;
+  - tests updated: `test_governance.py`, `test_my_requests.py`, `home-indicators.spec.ts`, `renspace.spec.ts`;
+  - new tests: `test_governance_findings.py` and `renewal-findings.spec.ts`. Locally the e2e specs passed (renewal
+    findings 7, related specs 48); the screenshots of all four themes are in `e2e/test-results/renewal-findings/`.
+- Governance findings committed as `966e931`.
+- Branding:
+  - one brand block (`RenorysBrand`) in the Classic and Modern sidebars (Signature already used it), the sign-in
+    card and the Home welcome line;
+  - `--brand-accent` added to `app/globals.css`; the footer taglines changed to capitals;
+  - `e2e/tests/branding-themes.spec.ts` passed in all four themes (local only);
+  - screenshots copied to `docs/design/screenshots/branding-2026-12-28/`, and the renewal screenshots to
+    `docs/design/screenshots/renewal-findings-2026-12-28/`.
+- No Microsoft 365, Graph, permission or tenant changes. No migration. No Production access.
+
+### 2026-12-28 · Settings redesign (S1–S5) and Controlled Ownership configuration (D1) built and deployed (CloudAventa UAT)
+
+Prompt: approval of S1–S5 with the additional requirements (main navigation unchanged, SA-only in UI, by address
+and by API, section Save and Discard, unsaved-changes warnings, four themes, no automatic conversion, UAT only).
+
+**Code (local)**
+- API: Controlled Ownership configuration (`domain/ownership.py`, new `services/controlled_ownership_service.py`,
+  `GET`/`PUT /governance/controlled-ownership`, load and 60 s refresh in `main.py`); decision recorded at submission
+  (`workspace_service`, `runner`, `providers/base|graph|mock`); ownership, standalone and access scoping updated
+  (`ownership_service`, `standalone_ownership_service`, `api/deps.py`).
+- API: Service Administrator-only reads (`_central_read`) on every configuration `GET` in `routes/governance.py`
+  and `routes/guests.py` (lifecycle policy and preview); new `GET /governance/runtime-flags`;
+  `certificationMonths` refused on `PUT /governance/features` (422).
+- Web: Settings page rebuilt with its own navigation and sections; `controlled-ownership-section.tsx`;
+  `lib/unsaved-guard.ts` and guards in both shells; `lib/settings-section.ts`; `lib/deep-link.ts` also forgets
+  `section`; lifecycle policy `part` prop; Policies pages show the policy read-only; access-policy and lock
+  sections gained Discard and dirty reporting; flag readers moved to runtime flags; Theme row removed.
+- No database migration. No Graph permission. No Microsoft 365 or tenant change.
+
+**Tests (local only)**
+- API: new `tests/test_controlled_ownership_config.py` (15 tests); six existing tests changed to read
+  configuration as a Service Administrator and expect 403 otherwise. Full suite: 1983 passed, 38 skipped.
+  One test first failed (the preview body lacked the required `reason`); fixed in the test.
+- Browser: new `e2e/tests/settings-redesign.spec.ts`, 12 passed (all four themes, narrow layout, unsaved-changes
+  dialog, Discard, Controlled Ownership save converts nothing, Policies read-only, three non-SA roles refused in
+  the interface and by API). Eleven existing Settings specs updated for sections: 69 passed, 3 failed on the old
+  expectation that a non-SA could read configuration; changed to expect 403; all 3 then passed.
+- Visual check of screenshots in Signature Dark, Classic and the narrow layout.
+
+**Documentation**
+- `docs/design/settings-information-architecture.md` §10 (implemented), `controlled-ownership.md` §2 and §12,
+  `controlled-ownership-rollout-plan.md` §3 and D1 (configuration built; impact preview and bulk rollback not built),
+  `UAT-OUTSTANDING-TEST-REGISTER.md` SET1–SET10.
+
+**Commit, push, deploy**
+- Commit `e8be4e1` on `feature/information-barriers`, pushed to origin.
+- Deployed to CloudAventa UAT with `deploy/uat/deploy-uat-image.sh` (image only; environment settings kept):
+  API revision `ca-renorys-uat-api--0000107`, web `ca-renorys-uat-web--0000099`, lifecycle job image `e8be4e1`.
+- Checks: API health ok (database ready); web 200 (first request 504 while the new revision started, then 200);
+  signed out, `/governance/controlled-ownership`, `/runtime-flags`, `/features` and `/lifecycle-policy` all 401.
+- Read-only database check: the configuration was seeded at startup (mode named; the four UAT names; the three
+  piloted templates; updated by "RENORYS (seeded from RENORYS_OWNERSHIP_PILOT_WORKSPACES)"); controlled list =
+  IT-ProjectOrion-INT, IT-ProjectPhoenix-CONF, IT-ProjectMercury-EXT; one audit event "seeded the Controlled
+  Ownership configuration … Nothing in Microsoft 365 was changed." IT-ProjectAtlas-CONF is included but not
+  controlled (no matching workspace).
+- No Production change, no tenant or Microsoft 365 change, no permission change, no migration.
+- Signed-in UAT validation not yet done (register SET1–SET10).
+
+### 2026-12-28 · Settings reorganisation: proposed information architecture and layout (UAT; no code change)
+
+**Prompt:** reorganise Administration › Settings with a secondary navigation and dedicated sections, including
+Controlled Ownership. Requirements:
+- Save and Discard per section, and a warning on unsaved changes;
+- keep Ownership Reconciliation separate;
+- Service Administrators only, including direct URLs and API calls;
+- the same in all four themes;
+- present the information architecture and layout before implementation;
+- no main-sidebar expansion, no duplicates.
+
+**Actions:**
+- Read the code: `settings-page.tsx`, `lock-settings-section.tsx`, `access-policies-section.tsx`,
+  `certification-demo-section.tsx`, `lifecycle-policy-section.tsx`, both `nav-config.ts`,
+  `hooks/use-entitlements.ts` (`canSeePage`), `api/operation_permissions.py`, `routes/governance.py`,
+  `routes/guests.py` (`/lifecycle-policy`), `app_settings_service.py` and `lifecycle_policy_service.py`.
+- Checked each settings `GET` route's guard. 12 return configuration without `may_configure`; listed in the design
+  §5.
+- Created a private design canvas, "RENORYS Settings: proposed information architecture" (claude.ai artifact
+  `9cx9GMXg3A5keoQm5jJkuF`):
+  - an interactive mock in Signature Dark, Signature Light, Modern and Classic;
+  - the information-architecture map.
+- Wrote `docs/design/settings-information-architecture.md`. Committed and pushed.
+- No application code, configuration, permission, tenant, database, deployment or Production change.
+
+### 2026-12-28 · Controlled Ownership signed-in results, remaining scenarios, rollout plan (CloudAventa UAT)
+
+**Prompt:** the product owner tested Controlled Ownership signed in on SharePoint, Teams and External
+Collaboration. Business Owners cannot add users through the native Microsoft 365 interfaces. They asked me to:
+- record this in the register, the specification and the log;
+- identify the remaining scenarios (sharing links, unique permissions, owner replacement, guest access, Technical
+  Owner security);
+- propose a rollout plan for all templates (adoption, exceptions, reconciliation, rollback) with configuration in
+  Service Administration.
+
+No wider enforcement and no Production change.
+
+**Actions:**
+- UAT database (read-only):
+  - Orion `req-897bde327168`, Phoenix `req-2aac6d0ea6a1` (completed on retry, 23:32Z) and Mercury
+    `req-45004a8856a6` (23:37Z) are Completed, each with a securing step confirming 4, 5 and 4 controls;
+  - workspaces by template: 31 Active.
+- Graph (Azure CLI administrator, read-only): on the three pilot groups the owners are the Technical Owner only,
+  the members are the 2 Business Owners, and there are no guests. Technical Owner sign-ins: 0.
+- Read the code: `domain/ownership.py` (policy from environment settings), `services/app_settings_service.py`
+  (the `app-settings` record) and `domain/specs.py` (all 6 templates are group sites or Teams).
+- Docs:
+  - register: results note; CTL5, NPG1, NPG9 (interface), TOI7 and TOI8 marked Pass; CTL8 note; new rows
+    CTL11–CTL17; Phoenix known issue marked resolved;
+  - specification: status, §2 pilot list, §7 sign-in, §8 table, new §10 results and §11 remaining scenarios, §12
+    Code renumbered;
+  - new `controlled-ownership-rollout-plan.md`.
+- Committed and pushed.
+- No configuration, tenant, permission, database, deployment or Production change. The pilot list is unchanged.
+
+### 2026-12-27 · Question: classification for IT-ProjectMercury-EXT (no change)
+
+**Prompt:** "is there a clasification for ProjectMercury-".
+
+**Actions (read-only):**
+- Read `domain/specs.py`, `domain/enums.py` and `domain/provisioning.py`. The External Collaboration type sets its
+  classification automatically: `auto_sensitivity`, with External Limited as the default and guest label. The
+  request form doesn't ask for it, and the name suffix EXT comes from it.
+- UAT database: the three existing EXT workspaces (RBN, FIN, FA) are all External Collaboration and External
+  Limited, and Active.
+- No code, tenant, database or Production change.
+
+### 2026-12-27 · Approved: sign-in log export, alert, P1 seat, live sign-in test (CloudAventa UAT)
+
+**Prompt:** "yes approved". This approved three things:
+- export the Entra sign-in logs and alert on any Technical Owner sign-in;
+- a P1 seat for the Technical Owner;
+- the administrator's live blocked sign-in test.
+
+**Actions:**
+- Read the CLI identity's roles (CloudAventa; the token is not printed). It is a Global Administrator. Read the
+  workspaces, action groups and alert rules: no alert rules existed.
+- The `az monitor` commands failed: an Azure CLI extension metadata file wasn't readable (permission denied). I used
+  the ARM REST API instead.
+- Created resource group `rg-renorys-security-uat` (UK South, tagged).
+- Created Log Analytics workspace `log-renorys-signin-uat` (PerGB2018, 90-day retention).
+- Created Entra diagnostic setting `renorys-signin-to-law-uat` (SignInLogs, NonInteractiveUserSignInLogs). Read it
+  back: the workspace ID is correct, and it is the only setting.
+- Created action group `ag-renorys-technical-owner-uat`, which emails the signed-in administrator's address (not
+  recorded here).
+- Alert rule:
+  - first attempt rejected (`LinkedInvalidPropertyId`): Git Bash had rewritten the resource path;
+  - recreated with path conversion off: `sqr-renorys-technical-owner-signin-uat` is enabled, severity 1, every 5
+    minutes over a 15-minute window.
+- Licence: no free P1 seat exists, and buying one isn't possible through the API. The Technical Owner's usage
+  location is empty (the tenant's country is GB). Not changed yet; it will be set when the seat is assigned.
+- The live sign-in test is left to the administrator, as approved. No password was set by me.
+- Docs §7 and register TOI5 and TOI6 updated; this log. Committed and pushed.
+- No Conditional Access, user, permission, RENORYS app, database or Production change.
+
+### 2026-12-27 · Technical Owner configuration verified (read-only); Phoenix retry ready (CloudAventa UAT)
+
+**Prompt:** the administrator completed the configuration manually: policy On, targeting only the Technical
+Owner, all resources, Block; What If confirmed; account Enabled; no roles or methods added. They asked me to:
+- verify enforcement, licensing and sign-in monitoring;
+- refresh the RENORYS directory data;
+- confirm when Phoenix can be retried;
+- document this as an onboarding prerequisite.
+
+No further tenant changes are authorised.
+
+**Actions (all read-only; tokens explicitly for subscription 4c7e4347-…, tenant d28b88dd-…):**
+- Graph: read the Technical Owner account. Enabled; no memberships; no active roles; no licence; password
+  unchanged since creation; owns 2 objects.
+- Graph: read Conditional Access policies. One policy, `f24a8da2-…`, enabled, scope as described, grant Block.
+- Graph: read sign-ins for the account: 0.
+- Graph beta `conditionalAccess/evaluate` (What If, read-only) for Graph, SharePoint and Teams Services: applies,
+  Block. A fourth attempt with a non-GUID application value was rejected as BadRequest.
+- Graph: read subscribed SKUs. Business Premium has 1 seat, 1 consumed. There is no spare P1.
+- ARM: read Entra diagnostic settings: 0. An earlier read had used the default subscription's account (another
+  tenant) and returned that tenant's settings; that output was disregarded and not recorded.
+- Could not read eligible roles or authentication methods (the CLI token lacks the scopes).
+- UAT database (read-only):
+  - the last directory sync was the scheduled one at 22:37:23Z, which still shows the account disabled; the next
+    is about 04:37Z;
+  - Phoenix `req-2aac6d0ea6a1` failed at `enable_team`, with steps 4–11 pending;
+  - Mercury has not been requested.
+- The directory refresh was not triggered. `POST /directory/sync` needs a signed-in administrator, and
+  provisioning reads Graph live, so the retry doesn't depend on it.
+- Docs: `technical-owner-identity.md` (§3, §6, §7) and the register TOI rows. Log entries written. Committed and
+  pushed.
+- No tenant, Conditional Access, user, licence, permission, Azure, database or Production change.
+
+### 2026-12-27 · Technical Owner configuration: feasibility and interactive Graph sign-in started (CloudAventa test tenant)
+
+**Prompt:** the user authorised, in the CloudAventa test tenant only:
+- creating a dedicated Conditional Access policy targeting only RenSpace-TechnicalOwner-UAT and blocking all
+  resources;
+- validating its scope before activation;
+- enabling the account only after the policy is active;
+- verifying that access stays blocked.
+
+Not to touch existing policies, device compliance, application permissions or emergency access accounts.
+
+**Actions:**
+- Read-only probes:
+  - The Azure CLI holds a CloudAventa Graph token for the Polaris account, which has Global Administrator. The
+    earlier device-compliance refusal didn't recur.
+  - The token's scopes have no `Policy.ReadWrite.ConditionalAccess`: the Azure CLI app can't be given it. So the
+    policy can't be created with the CLI.
+  - Microsoft Graph PowerShell 2.39 is installed.
+- Technical Owner read through the CLI token:
+  - `accountEnabled` false, Member, cloud-only, no licences;
+  - `memberOf` empty, 0 active role assignments.
+  - Eligible roles not readable with that token.
+- Started `Connect-MgGraph` (official Microsoft interactive sign-in), asking for these delegated scopes for the
+  administrator's own session: Policy.Read.All, Policy.ReadWrite.ConditionalAccess, User.ReadWrite.All,
+  UserAuthenticationMethod.Read.All, RoleManagement.Read.Directory. They are consented to Microsoft's first-party
+  "Microsoft Graph Command Line Tools", not to the RENORYS app. The user is advised to leave "Consent on behalf of
+  your organisation" unticked.
+- Browser sign-in failed three times: Graph PowerShell 2.39 forces the Web Account Manager window, which needs a
+  window handle, even with `DisableLoginByWAM`. That setting was saved for this Windows user.
+- Switched to Microsoft's device code sign-in, for the user to complete in the browser on this computer. Device
+  compliance still applies.
+- The device code sign-in timed out: Graph PowerShell allows 120 seconds, and the code can only reach the user
+  after the turn ends.
+- Graph option `DisableLoginByWAM` restored to False.
+- Wrote a sign-in script, `sign-in-renorys-admin.ps1` in the session scratchpad, for the user to run in a visible
+  PowerShell window. The cached session (CurrentUser) then lets the configuration run from here.
+- Nothing in the tenant has been changed yet.
+
+### 2026-12-27 · Phoenix retried at 22:22: the new fail-fast message confirmed (read-only check)
+
+**Prompt:** screenshot of the 22:22 Phoenix retry failing with the new explanation.
+
+**Actions:**
+- Read-only UAT queries:
+  - `audit_events`: retried 22:21:58, failed 22:22:01;
+  - the `enable_team` step ran 22:21:59–22:22:00: one attempt, about 1 s, against about 75 s of retries before;
+  - the technical owner is still `account_enabled` false (last sync 16:32).
+- Phoenix's group is unchanged.
+- No change made. Waiting for the Entra administrator to complete `technical-owner-identity.md` §5 (TOI1–TOI6)
+  before the next retry.
+
+### 2026-12-27 · Deployed Home consistency and Signature changes to UAT
+
+**Actions:**
+- Deployed b688422 (contains f19a46f) to UAT, image only: API `--0000106`, web `--0000098`.
+- The pilot list setting was kept.
+- Checks:
+  - health 200;
+  - web 200;
+  - `/brand/renorys/mark-gold.webp` 200;
+  - `/me/counters` signed out 401.
+- Signed-in UAT validation not done (register rows H1–H9, UP1–UP2).
+
+### 2026-12-27 · Technical Owner hardening approved: research, requirement and runbook (UAT only)
+
+**Prompt:**
+- Confirm the Teams enabled-owner requirement, the Conditional Access licensing, and the scale limits.
+- Document the onboarding requirements.
+- Prepare a dedicated blocking policy, validated in Report-only and What If; keep the account disabled until it is
+  active and verified.
+- Make the non-interactive rule mandatory in the architecture and onboarding documents.
+- Then run the Phoenix and Mercury tests.
+
+**Actions:**
+- Microsoft Learn searches:
+  - Teams limits;
+  - Microsoft 365 Groups and Entra limits;
+  - Conditional Access licensing;
+  - Graph create-team requirement.
+- Code check for credential use: none found.
+- Docs: `technical-owner-identity.md` written; `controlled-ownership.md` §7 updated; register rows TOI1–TOI8.
+- Not done, and not possible from here:
+  - creating the policy, What If, enabling the account, reading sign-in logs. This session has no Conditional
+    Access or user-management permission, and Graph is blocked from this machine by device compliance. An Entra
+    administrator does these steps, following §5.
+- Nothing changed:
+  - existing Conditional Access policies;
+  - break-glass accounts;
+  - other users;
+  - Production.
+
+### 2026-12-27 · Advice: technical owner versus break-glass account (no change)
+
+**Prompt:** could "RenSpace Technical Owner (UAT)" be a break-glass account, with a Conditional Access policy on its
+sign-in, and how would it then work as break-glass?
+
+**Actions:** advice only. Recommended keeping the two identities separate: a break-glass account must be able to
+sign in and is excluded from Conditional Access, while the technical owner should never sign in (blocked). Emergency
+changes to a controlled workspace are made by an administrator through the admin centres.
+- No Entra, Conditional Access or UAT change.
+- Awaiting the user's decision.
+
+### 2026-12-27 · Phoenix failure; Signature shield and banner; Home consistency local tests (UAT only)
+
+**Prompts:**
+1. The Signature shield and the banner's two lines in golden yellow; fix the faded banner image.
+2. IT-ProjectPhoenix-CONF failed ("must have one or more owners with an enabled account"): find the cause and fix it,
+   or find a way.
+
+**Actions:**
+- Read-only:
+  - UAT database: Phoenix's `request_steps`, `provisioning_requests` and `audit_events`. Failed at 22:03; retried by
+    the user at 22:06; failed again at 22:07.
+  - `principals` for the technical identity: `account_enabled` false, display name "RenSpace Technical Owner (UAT)".
+  - UAT API setting `RENORYS_TECHNICAL_OWNERS` (value not printed).
+- Code:
+  - golden shield asset and `RenorysMark` gold tone; Signature brand and sign-in;
+  - banner gold lines and Signature fade styling (`app/globals.css`);
+  - Graph fail-fast for controlled Teams (commit e7fa222, pushed) and its tests.
+- Tests:
+  - `test_controlled_provisioning` 28 passed;
+  - local build;
+  - screenshots in Classic, Modern, Signature Light and Signature Dark, as administrator and owner;
+  - new e2e `home-indicators.spec.ts`: 6 passed (administrator and Business Owner × Modern, Signature Light,
+    Signature Dark) after correcting two of the test's own assumptions (owner Home is the personal Home; navigation
+    doesn't change the address).
+- Deployed e7fa222 to UAT, image only; the pilot list was kept.
+- Not done:
+  - no Entra, Conditional Access, permission or Production change;
+  - Phoenix's group left as it is;
+  - nothing retried or discarded.
+
+### 2026-12-27 · Apollo investigation; division project-name rule; Phoenix and Mercury pilot set-up (UAT only)
+
+**Prompts:**
+1. Investigate why IT-ProjectApollo-CONF doesn't show Controlled Ownership behaviour; report the root cause
+   before modifying it.
+2. Make project names unique within a division regardless of suffix or template; replace IT-ProjectHorizon-EXT
+   with IT-ProjectMercury-EXT.
+3. Check that IT-ProjectPhoenix-CONF and IT-ProjectMercury-EXT are available, add them to the UAT pilot list,
+   and confirm readiness.
+
+**Actions:**
+- Read-only:
+  - UAT API settings `RENORYS_OWNERSHIP_MODEL`, `RENORYS_TECHNICAL_OWNERS` (identity masked in output) and
+    `RENORYS_OWNERSHIP_PILOT_WORKSPACES`;
+  - UAT database: `workspaces`, `provisioning_requests`, `request_steps`, `audit_events` and `app_records` for
+    Apollo; Orion's steps for comparison;
+  - Phoenix and Mercury looked up in `workspaces`, `provisioning_requests`, `inventory_sites` and
+    `entra_groups`: no matches.
+- No live Graph read: blocked by Conditional Access for the CLI; the app credentials weren't used.
+- Code (commits 8ef677f, 0066238):
+  - project-name rule;
+  - tests for the rule and for Phoenix and Mercury secured at provisioning (mock);
+  - a template-classifications test given its own project name;
+  - Apollo root-cause document;
+  - UAT register (pilot list note, CTL5, CTL8, NPG columns, NR1–NR5).
+- Tests: the full suite on a clean worktree of the commit, 1,952 passed and 1 failed. The failure was that test,
+  fixed in 0066238 and re-run passing.
+- Pushed to origin `feature/information-barriers`.
+- Deployed 0066238 to UAT, image only: API `--0000103`, web `--0000096`.
+- Changed one UAT API setting, `RENORYS_OWNERSHIP_PILOT_WORKSPACES`, to IT-ProjectOrion-INT,
+  IT-ProjectAtlas-CONF, IT-ProjectPhoenix-CONF, IT-ProjectMercury-EXT. This created revision `--0000104`
+  (Healthy, 100% traffic, image 0066238).
+- Checks: health 200, web 200; `RENORYS_OWNERSHIP_MODEL` still `business`.
+- Signed-in UAT validation of the naming rule not done from this session (user to run NR1–NR5).
+- Not changed:
+  - IT-ProjectApollo-CONF, or any other existing workspace;
+  - permissions, tenant policies, Conditional Access, Graph consent or Production.
+- The Home consistency work stays uncommitted and isn't deployed.
+
+### 2026-12-27 · Home indicators investigation (read-only)
+
+- **Read:** the Modern and Classic Home code, the Policy Violations page, `home_service.counters`, the dashboard
+  metrics, `page_cache` and the approvals flow.
+- **UAT, read-only:**
+  - container settings (names and values of non-secret flags only);
+  - the workspaces table: 34 records, 5 seeded ones Deleted.
+- **Unchanged:** nothing.
+
+### 2026-12-27 · Unique permissions: code investigation of dashboard, views and scan refresh (read-only)
+
+- **Read:** front-end and API code for:
+  - Home Needs attention;
+  - the Access Governance central tab;
+  - Manage Workspaces filters;
+  - the Governance Report snapshot;
+  - the workspace Unique permissions panel;
+  - `permission_scan_service`;
+  - the inventory store.
+- **Unchanged:** Microsoft 365, permissions, settings and the database.
+- **Docs:** updated the findings document and this log.
+
+### 2026-12-27 · PermCheck live permission comparison (read-only, user-approved)
+
+- **Script:** wrote scratchpad `diag/perm_diag.py`. GET requests only.
+- **Run:** with the user's approval for the exact command, using the API's app-only identity. The certificate was
+  loaded from the UAT container secrets into the process environment and never printed or written to disk.
+- **Read on PermCheck:** site grants, subsites, all lists including hidden ones, unique items, sharing-link groups,
+  and the RENORYS scanner. The result matches the stored scan.
+- **Database:** read-only UAT query of `permission_scan_scopes` for PermCheck. A follow-up audit query failed: wrong
+  column name, nothing read.
+- **No permissions were changed.**
+
+### 2026-12-27 · Signature themes deployed to UAT; Reclassify test; unique permissions investigation
+
+- **Approval:** the user approved deploying Signature Light and Signature Dark to UAT only, separately from
+  controlled ownership.
+- **Deployment contents:** since the last UAT deployment (cfd162d), the only code is the theme change. The other
+  commits are documentation.
+- **Azure CLI subscription:** the default had been switched to another tenant's subscription ("Infrastructure
+  Services Subscription"). I did not change the default. The deploy ran through a PATH wrapper that adds
+  `--subscription` for Subscription Polaris (CloudAventa).
+- **Deployment:** `deploy/uat/deploy-uat-image.sh` with HEAD 3f2c766 succeeded:
+  - API `ca-renorys-uat-api--0000102`;
+  - web `ca-renorys-uat-web--0000095`;
+  - lifecycle job image 3f2c766.
+
+  API health 200 and web 200. The served page contains the Signature theme script. The ownership settings and
+  `M365_ARCHIVE_ENABLED=false` are unchanged. Production was not touched.
+- **Reclassify test:** an existing defect in the test, not in the product. Commit cba1508 (25 December) renamed the
+  actions menu item "Reclassify" to "Change classification…" and enabled it for Business Owners. The test
+  `manage-workspace.spec.ts:144` still expects a disabled "Reclassify". It has failed since 25 December and is
+  unrelated to the themes. The test was not changed.
+- **Unique permissions investigation:**
+  - Read-only UAT database queries (permission_scans) through a helper pinned to the Polaris subscription.
+  - An az CLI SharePoint token got 401, and an az CLI Graph read was refused by Conditional Access (device
+    compliance), so neither could read the site.
+  - A read-only comparison script using the API's app identity was **blocked by the session's permission check**
+    and was not run.
+  - Findings were written up; there was no code change.
+- **Not done, as instructed:** no controlled ownership changes, no new scans, permissions or Graph consent.
+
+### 2026-12-27 · Signature themes built; controlled ownership review written (nothing deployed)
+
+- **Signature themes:**
+  - Code edits as in Decisions.
+  - Stopped my local web server (task br2g4oaek), rebuilt the web app twice (exit 0) and restarted it locally
+    (now task byf9bq5c7).
+  - Took Playwright screenshots in all four themes. Modern and Classic were unchanged; Signature Light and Dark
+    were checked on Home, Manage Workspaces and the account menu.
+  - TypeScript was clean. ESLint couldn't run: the repo has no `eslint.config.*`.
+- **Local e2e:**
+  - `manage-workspace` and `create-edit-answers` in both existing themes: 15 passed, 1 failed.
+  - The failure: "tabs, actions menu and key information" expects a "Reclassify" menu item that isn't in the
+    actions menu. The theme change doesn't touch that menu; it wasn't re-run on the previous build.
+- **Controlled ownership review:** wrote `docs/design/controlled-ownership-review.md` (documentation only).
+- **Changed nothing in:** Microsoft 365, Azure, the UAT database, settings or Graph consent.
+- **No deployment**, per the user's instruction.
+- **Commit:** see the git log for this entry.
+
+### 2026-12-27 · Guidance: which pilot workspaces to create next
+
+- Question only; no code, Azure, Microsoft 365 or deployment changes.
+- Tried a read-only check of the latest UAT provisioning requests; the query helper's own safety guard stopped it (the database address it resolved was not recognised as the UAT database). Nothing was read or changed; the guard was not bypassed.
+- Advised: retry IT-ProjectOrion-INT first, then create IT-ProjectAtlas-CONF (Microsoft Teams, Confidential) and IT-ProjectHorizon-EXT (External Collaboration), one at a time.
+
+### 2026-12-27 · Bounded membership verification built and deployed to UAT
+
+- Edited:
+  - `providers/graph.py` (bounded member re-check, then the owner check);
+  - `services/ownership_service.py` ("not released" audit for membership and owner failures);
+  - `tests/test_controlled_provisioning.py` (6 tests).
+- Tests: controlled provisioning 22 passed; full API suite **1946 passed, 38 skipped**.
+- Confirmed `retry` resumes only the steps that didn't succeed and sends no notification itself.
+- Docs:
+  - `docs/design/controlled-ownership.md` 9.7: membership verification, the owner check, retry without
+    duplicates;
+  - register row NPG17 (retry IT-ProjectOrion-INT).
+- Commit cfd162d, pushed.
+- First deploy attempt failed early: an Azure CLI connection reset. Nothing changed; UAT stayed on 2d5a210.
+- Re-ran it: API `--0000101` (image cfd162d), web `--0000094`; health 200; ownership settings unchanged.
+- IT-ProjectOrion-INT request (req-897bde327168) left Failed, for the user to retry.
+- IT-ProjectAtlas-INT left unchanged, as instructed.
+- No Production, tenant-wide, permission or consent change.
+
+### 2026-12-27 · Owners in the unique-permissions sheet; IT-ProjectOrion-INT provisioning failure investigated
+
+**Owners in the sheet:**
+- Edited `group-tree.tsx`, `unique-permissions.tsx` and `manage-workspace.spec.ts`.
+- TypeScript clean.
+- Local e2e "unique permissions" passed 2/2 (Modern, Classic). A screenshot confirmed the owners section opens.
+- Commit 2d5a210, pushed. Deployed: API `--0000100`, web `--0000093`; health 200.
+
+**Investigation (read only: UAT DB and Graph via Azure CLI; nothing changed):**
+- Request req-897bde327168, IT-ProjectOrion-INT, Failed at 16:08:57.
+  - Steps 0 to 7 succeeded, including group and site creation, label, template and "only people in the
+    organisation" sharing.
+  - Step 8, `secure_controlled_workspace`, failed.
+- Audit for 16:08:52 to 16:08:56:
+  - members' sharing, access requests, default link (existing access) and organisation links were set;
+  - all five controls were then confirmed by reading them back.
+  - So the admin route accepted `DefaultLinkToExistingAccess` and `DisableCompanyWideSharingLinks` app-only,
+    under the existing permission.
+- The membership check failed 0.7 s after the adds. The `POST .../members/$ref` calls raised no error.
+- Graph now:
+  - owners are RenSpace-TechnicalOwner-UAT only (sign-in disabled);
+  - members are CloudAventa and aisha.rahman;
+  - the group is Private, created 16:08:10.
+- **Root cause:** the adds succeeded. The single, immediate `GET /groups/{id}/members` read didn't yet reflect
+  them, because Microsoft Graph is eventually consistent. This is a defect in the new step: it verifies once
+  with no bounded retry. It is not a security failure.
+- **Retry is safe.** It resumes at step 8, finds the controls in place (nothing re-applied), treats "already
+  exist" on the adds as success, then reads the members, which are now present. Earlier steps are not re-run.
+  The group is reused, so no duplicate is created.
+- Also found: req-f0aaa19ca828 completed at 16:01 as **IT-ProjectAtlas-INT** (classification Internal, not
+  Confidential). That name isn't in the pilot list, so it was provisioned with native ownership: owners are
+  CloudAventa and aisha.rahman, and there was no securing step. Nothing was changed on it.
+- No code change for the failure yet: the user asked for the root cause first.
+
+### 2026-12-27 · Controlled ownership G1 to G3 built, tested and deployed to UAT (three pilots only)
+
+- Read the provisioning runner, plan building, the Graph and mock provisioners, the ownership service and the
+  native controls. Then built G1 to G3 (see Decisions).
+- Tried to read the site properties of one UAT site (`itsaviprojectint`, read only) with an Azure CLI token for
+  the SharePoint admin host. SharePoint refused the token (`invalid_request`). Nothing was read or changed. So
+  the two properties could not be checked in advance: the first pilot proves the route.
+- Tests:
+  - `tests/test_controlled_provisioning.py`: 16 passed.
+  - Ownership and standalone suites: 53 passed.
+  - Full API suite: **1940 passed, 38 skipped**.
+  - No front-end change: the controls render generically.
+- Commit e171682 (G1 to G3, specification, register), pushed.
+  - **Mistake:** `services/api/app/store/demo_rename.py`, an untracked local file on the do-not-commit list, was
+    included by `git add services/api/app`.
+  - It holds no secrets and nothing imports it.
+  - Removed from the repository in bacb3d3 (kept locally, untracked), pushed.
+- Deployed bacb3d3 with `deploy/uat/deploy-uat-image.sh`:
+  - API `--0000099`, web `--0000092`, lifecycle job bacb3d3;
+  - health 200;
+  - ownership settings unchanged (model `business`, the technical identity, the three pilot names);
+  - the startup log names the three pilots.
+- UAT DB, read only: no workspace named IT-ProjectOrion-INT, IT-ProjectAtlas-CONF or IT-ProjectHorizon-EXT
+  exists yet.
+- Edited `docs/design/controlled-ownership.md`:
+  - section 9 statuses and the Microsoft limitation, reported for review;
+  - new 9.7: the provisioning flow, failure means not released, rollback, permissions;
+  - sections 3 and 4 and the code table.
+- Edited `docs/UAT-OUTSTANDING-TEST-REGISTER.md`: NPG1 now checks the securing step; "needs G…" notes removed;
+  CTL5 and CTL6 updated; CTL5 to CTL10 now "Not run (ready to request)".
+- No change to the existing workspaces, tenant-wide policies, Graph consent, permissions or Production. No
+  database migration.
+
+### 2026-12-27 · No native permission granting: specification and gap assessment (UAT pilots)
+
+- Read `providers/site_sharing.py` and `domain/specs.py` to place the controls and a provisioning step. No change.
+- Delegated a read of Microsoft Learn: `Set-SPOSite`, change-default-sharing-link, change-external-sharing-site,
+  shareable-links, sharepoint-admin-role.
+  - Two pages returned 404.
+  - Microsoft doesn't document whether owners-only sharing blocks "Specific people" links to people who already
+    have access. That is left as gap G5, to verify.
+- Edited `docs/design/controlled-ownership.md`:
+  - new section 9 (requirement, controls, gaps G1 to G12, limitations and privileged exceptions, verification,
+    what needs approval);
+  - Code renumbered to section 10;
+  - section 3, section 4 and the status note updated.
+- Edited `docs/UAT-OUTSTANDING-TEST-REGISTER.md`: rows NPG1 to NPG16 with Orion, Atlas and Horizon result columns,
+  all Not run.
+- No code change, no deployment, no Microsoft 365, Azure or permission change, no tenant-wide change and no
+  Production change.
+- Committed and pushed to `feature/information-barriers`.
+
+### 2026-12-27 · Controlled ownership Phase 2 configured on UAT for three test workspaces
+
+**Prompt:** the product owner approved Phase 2 in UAT only:
+- avoid the "CO-Pilot" wording;
+- use three new test workspaces: IT-ProjectOrion-INT (SharePoint Site), IT-ProjectAtlas-CONF (Microsoft Teams) and
+  IT-ProjectHorizon-EXT (External Collaboration);
+- configure controlled ownership exclusively for them, with Business Owners keeping their RENORYS responsibilities
+  but holding native Edit or Member;
+- show the preview before changes and keep rollback;
+- no change to the existing 24, tenant-wide policies or Production, and no additional Graph permissions;
+- update the specification, log and register.
+
+**Actions**
+- **Checks before the change (read only):**
+  - The UAT database has no workspace with these names. It has older GA-ProjectOrion-SCONF (Deleted),
+    GA-ProjectAtlas-CONF (Deleted) and GA-ProjectHorizon-CONF (Active).
+  - Graph has no group with any of the three display names.
+  - `derive_identity` gives exactly these names for division IT with "Project Orion" (Internal), "Project Atlas"
+    (Confidential) and "Project Horizon" (External Limited).
+- **Code and tests:**
+  - New test `test_the_uat_pilot_names_match_only_the_three_new_workspaces`.
+  - "CO-Pilot" example names in `test_ownership.py` renamed.
+  - The startup log wording in `api/deps.py`.
+  - Ownership and standalone suites: 64 passed.
+- **UAT API settings** (`az containerapp update --set-env-vars`), giving revision `ca-renorys-uat-api--0000097`
+  on the same image `1594b99`:
+  - `RENORYS_OWNERSHIP_MODEL=business`;
+  - `RENORYS_TECHNICAL_OWNERS=RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com`;
+  - `RENORYS_OWNERSHIP_PILOT_WORKSPACES=IT-ProjectOrion-INT,IT-ProjectAtlas-CONF,IT-ProjectHorizon-EXT`.
+
+  Health 200. The startup log shows the business model.
+- **The existing 24 workspaces, verified after the change (read-only Graph):** native owners re-read for all 24
+  and compared with the 27 December read. No change. The technical identity owns none of them.
+- **Commit** `4a0dd16`, pushed.
+- **UAT deployment:**
+  - API `ca-renorys-uat-api--0000098`, web `ca-renorys-uat-web--0000091`, lifecycle job `4a0dd16`;
+  - the image update kept the three settings;
+  - health 200, preview route 401 signed out, web 200;
+  - the startup log reads "enforced only for the pilot workspaces: IT-ProjectOrion-INT, IT-ProjectAtlas-CONF,
+    IT-ProjectHorizon-EXT".
+- **Docs:**
+  - `controlled-ownership.md`: status, the settings table, section 8 rewritten with the three workspaces and how
+    each runs, and the identity row.
+  - Register: rows renamed CTL1–CTL10; CTL5–CTL10 now "Not run (request the three workspaces first)".
+- **Not done:**
+  - creating the three workspaces (needs a signed-in Business Owner and approver);
+  - any preview or reconcile (needs a signed-in Workspaces administrator);
+  - any Graph permission;
+  - any tenant, Production or existing-workspace change.
+
+### 2026-12-27 · Controlled ownership and permission management, Phase 1 built and deployed to UAT (off by default)
+
+**Prompt:** the product owner approved Phase 1 of controlled ownership and permission management, in UAT only and
+switched off by default until pilot validation:
+- a dedicated, secured technical ownership identity;
+- owners-only sharing, access requests off, and members unable to create private channels on controlled pilot
+  workspaces;
+- unique permissions discovered at list, library, folder and item level, recertified at renewal, remediated
+  through the existing Service Desk instructions, and never removed automatically;
+- three new disposable pilot workspaces, with the existing 24 not converted;
+- the Graph permissions for channels documented, without consent;
+- no tenant-wide, Production or unrelated change.
+
+Two clarifications followed. First, private channel creation is already restricted by the tenant Teams policy,
+which isn't to be changed. Second, the Team-level restriction is kept as an extra safeguard, and both controls are
+to be validated in the pilot.
+
+**Actions**
+- **Code:**
+  - Pilot scoping of the business model: `domain/ownership.py`, `api/deps.py`, `providers/workspace_access.py`,
+    `providers/graph.py`, `providers/mock.py`, `services/ownership_service.py`,
+    `services/standalone_ownership_service.py`, `services/access_service.py`,
+    `services/workspace_change_service.py`, `services/review_scope_service.py`, `services/governance_service.py`.
+  - Native controls: `domain/native_controls.py`, `providers/native_controls.py`, ownership read, preview,
+    reconcile and rollback, and the schema field `nativeControls`.
+  - List scanning: `providers/sharepoint_permissions.py`, `domain/permission_scan.py`, `db/repositories.py`
+    (statistics query only; no schema change), the kind filter in `routes/permissions.py`.
+  - Renewal recertification: `services/permission_recertification_service.py`,
+    `services/workspace_renewal_service.py`, `routes/renewals.py`.
+  - Service Desk wording: `services/review_scope_service.py`.
+  - Front end, both themes: `components/shared/lifecycle/workspace-renewal-page.tsx`,
+    `components/workspace/unique-permissions.tsx`,
+    `components/shared/administration/ownership-reconciliation-page.tsx`, `lib/api/*.ts`, `lib/icons.ts`.
+- **Tests:**
+  - New: `PilotScopeTests` and `NativeControlsTests` (`test_ownership.py`), list scanning (`test_permissions.py`),
+    Service Desk wording and the direct Full Control exception (`test_review_scope.py`),
+    `test_permission_recertification.py` (6), and `e2e/tests/renewal-unique-permissions.spec.ts`.
+  - Updated for the intended change to "outside the pilot": two tests in `test_ownership.py` and one in
+    `test_standalone_ownership.py`.
+  - Full API suite: 1923 passed, 38 skipped. TypeScript: clean.
+  - Local e2e: the renewal recertification spec and the new spec pass in both themes (4/4); screenshots checked.
+    The selected "Still appropriate" button was too faint and was restyled. `renspace-refinement` fails 4 tests
+    because the local database still holds yesterday's enrolment of SiteFromAdminPanel; this is data state, not a
+    product fault.
+- **Microsoft 365 (CloudAventa UAT tenant), through the Azure CLI's existing Global Administrator sign-in, as
+  approved:**
+  - Read the tenant domains.
+  - Confirmed `RenSpace-TechnicalOwner-UAT` didn't exist.
+  - Created the cloud-only member user `RenSpace-TechnicalOwner-UAT@CloudAventa.onmicrosoft.com` ("RenSpace
+    Technical Owner (UAT)", object ID `bc8f6a21-a55f-490e-bfbf-e9661b7dc139`).
+  - Then set `accountEnabled=false`, so sign-in is blocked.
+  - Verified: member account, sign-in blocked, no licences, no group or role membership.
+  - The password was random, generated in memory, never displayed, logged or stored. Nobody holds it.
+  - The first attempt was refused by the CLI (`--account-enabled` isn't a create option) and created nothing.
+  - Not changed: Conditional Access, any tenant policy, any workspace, any permission or sharing setting.
+- **Read only:** Microsoft Learn Graph API pages for the channel and team permissions, through a web-fetch agent.
+  No consent was requested.
+- **Commits:**
+  - `cf01b5f` (pilot scoping, native controls);
+  - `18bc7ea` (list scanning);
+  - `27044ff` (renewal recertification back end);
+  - `1594b99` (renewal page, preview, specification, register).
+
+  Pushed to `origin/feature/information-barriers`.
+- **UAT deployment** (`deploy/uat/deploy-uat-image.sh` with `git rev-parse HEAD`):
+  - API `ca-renorys-uat-api--0000096`, web `ca-renorys-uat-web--0000090`, lifecycle job image `1594b99`;
+  - signed-out checks: health 200, renewal and technical-identities routes 401, web 200;
+  - API image confirmed as `renorys-uat-api:1594b99`;
+  - `RENORYS_OWNERSHIP_MODEL`, `RENORYS_TECHNICAL_OWNERS` and `RENORYS_OWNERSHIP_PILOT_WORKSPACES` confirmed not
+    set, so the model is off on UAT.
+- **Docs:**
+  - New `docs/design/controlled-ownership.md`.
+  - Status note added to `controlled-ownership-feasibility.md`.
+  - The pilot setting row updated in `renspace-ownership.md`.
+  - Register rows CO1–CO10 in `UAT-OUTSTANDING-TEST-REGISTER.md`.
+- **Local only:**
+  - Restarted my local API (task `b212oj76t`) and web (task `b3fqeogf3`) on the new code.
+  - Stopped the previous ones (`bwbfyr3h6`, `b1ik71qbf`, `by3z85j4w`).
+- **Not done (needs approval or the signed-in owner):**
+  - The pilot settings on UAT.
+  - Naming the identity in `RENORYS_TECHNICAL_OWNERS`.
+  - Creating the three pilot workspaces.
+  - Any reconciliation.
+  - Channel consent.
+  - Signed-in validation. Nothing is reported as ready on local tests alone.
+
+### 2026-12-27 · Controlled ownership and permission management: feasibility review (no change made)
+
+**Prompt (two pastes):**
+- Business Owners must not bypass RENORYS through native Microsoft 365 interfaces: Edit and Member, not Full Control and Owner; a technical identity holds native ownership.
+- Investigate the SharePoint, Teams and Microsoft 365 routes and the seven questions.
+- Clarification: preserve unique permissions; BAU may make approved changes outside RENORYS; RENORYS discovers them down to document level; Business Owners recertify them at renewal and remediate through the Service Desk; nothing is removed automatically.
+- Findings and plan before any change.
+
+**Actions (all read only):**
+- **Code and design:** read `renspace-ownership.md`, `ownership-and-recovery.md`, `full-control-investigation-and-break-glass.md`, `uat-live-ownership-tests.md`, `config.py`, `providers/graph.py`, `providers/sharepoint_permissions.py`, `review_scope_service.py`, `governance_service.sign_off_block`.
+- **UAT API settings** (`az containerapp show`, plain values only): no ownership setting is set, so the model is `native`.
+- **UAT database** (read-only helper):
+  - 24 active governed workspaces, all group-connected;
+  - Business Owners per workspace;
+  - latest permission scans: 6 of 24 scanned, 1 with unique permissions.
+- **Microsoft Graph** (Azure CLI's existing sign-in, GET only):
+  - group owners of the 24 groups: both Business Owners are native owners in all 24, no other owners;
+  - tenant `Group.Unified` settings: `AllowToAddGuests` true;
+  - `memberSettings` of the 11 Teams: private channel creation allowed;
+  - RENORYS app's application permissions: `Group.ReadWrite.All`, `Sites.FullControl.All` (Graph and SharePoint), among others.
+- **Refused reads, reported as such; no consent requested:**
+  - channel lists (`ChannelSettings.Read…` scope not held);
+  - SharePoint tenant settings (`accessDenied`).
+- **Microsoft Learn**, via a fetch agent, to check: members' sharing options, access requests, the per-group guest block, private and shared channels, and the permissions for `PATCH /teams`.
+  - Correction it found: only team owners can create shared channels.
+- **Document:** wrote `docs/design/controlled-ownership-feasibility.md` (findings, the control for each route, the plan, the UAT test plan T1–T18, the approvals needed).
+- **No change** to code, Microsoft 365, UAT settings, permissions, sharing or Production.
+
+### 2026-12-27 · NonRenSpaceTeams enrolment request: "Approved / Being set up" corrected to Completed
+
+**Prompt (paste with screenshot):** the request summary showed "Approved" and "Being set up" while the enrolment card showed Enrolled / Managed. Asked: is this a status mapping issue or an incomplete state transition? Which other completed enrolments are affected? Make My Requests, All Requests and the details consistent in both themes. Don't re-enrol or change governance or permissions. UAT only.
+
+**Investigation:**
+- `enrolment_service.decide` runs `_onboard` before it saves "Approved", in the same call. If onboarding fails, the request stays Pending. So the back-end transition is complete.
+- `my_work_service._ENROLMENT` mapped "Approved" to "Approved", which the list shows as "Being set up" and counts as open.
+- All Requests reuses that map, and the details summary reuses the list row. **Conclusion: a status mapping fault.**
+- Read-only UAT query (`app_records`, kind `enrolment-request`): one approved enrolment, NonRenSpaceTeams (decided 9 December, linked to its workspace). It is the only record affected and was left untouched.
+
+**Actions:**
+- **Code:** 45293e6 (map "Approved" → "Completed"; regression assertions in `test_my_workspaces.py`; new e2e `enrolment-request-status.spec.ts`).
+- **Tests:**
+  - The regression test fails on the old mapping and passes on the new.
+  - API suite: 1904 passed, 38 skipped.
+  - e2e:
+    - `renspace-refinement` and `all-requests`: 15 passed.
+    - New spec, both themes (My Requests, request details, All Requests): 5 passed.
+    - Screenshots checked.
+- **Local environment problem:**
+  - The first e2e run failed because the restarted local API couldn't reach the local Docker Postgres over IPv6 (`::1`, WinError 64). It silently fell back to empty in-memory storage.
+  - I restarted it from a scratchpad copy of the start script that uses `127.0.0.1`.
+  - The local e2e database now holds SiteFromAdminPanel as managed. This is the local test database only.
+- **UAT deploy:** `C=$(git rev-parse HEAD)` → `deploy-uat-image.sh "$C"`. Image 45293e6; API `--0000095`, web `--0000089`, lifecycle job updated.
+  - Health 200, `/me/requests` and `/administration/requests` 401 signed out, web 200, image confirmed.
+- No record, workspace, governance or permission change, and nothing re-enrolled. No Production change.
+- **Pending:** signed-in UAT check that NonRenSpaceTeams shows Completed in My Requests, All Requests and the details, in both themes.
+
+### 2026-12-26 · Manual renewal escalation removed (approved); temporary unlock clarified
+
+**Prompt (paste):**
+- Approved: remove the manual Escalate button, its API route and the Escalated outcome, and the administrator's ability to complete a renewal for the Business Owners.
+- Keep automatic overdue escalation, notifications and locking by the lifecycle policies.
+- Temporary unlock clarified:
+  - a Service Administrator, against a Service Desk ticket, with an audited justification;
+  - permissions unchanged; normal authorised access for the configured period, not restricted to Business Owners;
+  - owners remain responsible for the renewal;
+  - stays unlocked after renewal when no other lock reason exists; locked again if not renewed in time.
+- Keep the audited ownership-remediation overrides. Update the spec, log and register; test both themes; UAT only.
+
+**Actions:**
+- **Code:** 65a9d86 (back end, front end, tests, spec Part 10 section 3, register).
+- **Checked against the clarification:** `workspace_lock_service` already behaves exactly as described (unlock by a Service Administrator with a ticket and justification, audited; temporary while a reason is outstanding; permissions kept; re-lock on expiry; renewal resolves the reason, and the site stays unlocked only when no other reason is held). No change needed.
+- **Tests:**
+  - API suite: 1904 passed, 38 skipped.
+  - `tsc` clean.
+  - e2e, after restarting the local API and web server (both mine) on the new code: `renewal-recertification`, `workspace-governance`, `renspace-governed-changes` and the workspace-locking specs, both themes: 30 passed.
+  - Screenshots checked (scratchpad `shots-rr2`).
+- **UAT deploy:** `C=$(git rev-parse HEAD)` → `deploy-uat-image.sh "$C"`. Image 65a9d86; API `--0000094`, web `--0000088`, lifecycle job updated.
+  - Health 200, signed-out 401, web 200, image confirmed.
+  - The escalate route now returns 404 (route removed).
+- **Docs:** spec Part 10 section 3 rewritten; register RR5 and RR6 replaced, RR8 and RR9 added (overdue → lock → temporary unlock → renew, and expiry).
+- No Production change, no migration, no Graph permission, no tenant change.
+
+### 2026-12-26 · Manual renewal escalation questioned: origin explained, removal proposed (no change made)
+
+**Prompt:**
+- The product owner doesn't recall asking for a manual escalation that hands certification to a governance administrator, and doesn't need it.
+- The intended flow: not renewed → locked → the owner raises a service request → temporary unlock → the owner renews → fully unlocked.
+- Explain when the manual escalation was introduced and why. No new escalation workflows or email templates until clarified.
+
+**Actions (investigation only, no code change):**
+- `git log -S'"Escalated"'`: the outcome first appears in 83e01b5 (7 Oct 2026, the first build of the governance pages), as one of four sign-off outcomes in the Access Reviews dialog. It was a design choice in that build, not a specific request.
+- c47e939 (13 Dec, Part 6 addendum E, correction R5) restated it: administrators "sign off only escalated reviews, as today".
+- b841f55 (26 Dec) moved it to the renewal page. I read "Retain the existing escalation capability" as this manual outcome; the product owner meant the automatic escalation of an overdue renewal. That was my misreading.
+- Checked `workspace_lock_service`:
+  - a temporary unlock restores the site's normal access (SharePoint lock state Unlock) for a set number of days;
+  - completing the renewal keeps it unlocked; otherwise the scheduled pass locks it again;
+  - SharePoint locks are site-wide (NoAccess or ReadOnly) and never remove permissions.
+- UAT has no access-review records, so no escalated reviews exist to handle.
+- **Proposed, awaiting approval:** remove the manual escalation (the renewal page's Escalate, `POST …/renewal/escalate`, administrator completion, and the "Escalated" outcome). Keep the automatic deadline escalation and the lock, temporary unlock and renewal flow unchanged. Clarify what "access limited until review" means.
+
+### 2026-12-26 · Information barrier membership cache correction (approved); escalation behaviour explained
+
+**Prompt (paste):**
+- Approved: validate current Entra membership (nested included) immediately before granting, for both the restricted groups and the group being added. Don't rely on the 10-minute cache for enforcement; refuse when membership can't be verified; keep caching for non-enforcement where appropriate.
+- Assess performance at 1,000, 5,000 and 10,000 members, including paging and throttling. Document the remaining Entra propagation limits.
+- Explain why Business Owners can't complete a renewal after escalating it, and whether the administrator who completes it takes over the certification responsibility. **No workflow change asked for.**
+- Update the spec, log and register; deploy to UAT only.
+
+**Actions:**
+- **Reviewed:** every use of the barrier cache (`ib._members`: barrier group checks and the template access restriction), the Graph provider's `effective_users` paging (999 a page) and its retry loop (`_send`: 429/5xx retried three times, `Retry-After` up to 30 s, then an error that refuses).
+- **Code:** d2f7028 (two services, a new test file, spec Part 9, register).
+- **Tests:**
+  - New tests: 8 passed. The two regression tests fail when run against the previous service code (checked by temporarily restoring it, then putting the new code back).
+  - Full API suite: 1905 passed, 38 skipped. It took 16 minutes instead of about 4: the machine was busy with the local API, the web server and the benchmark, not slow tests (the new file runs in under a second).
+- **Benchmark:** scratchpad `bench_ib.py`; results in Decisions.
+  - A live Graph read of the CloudAventa GA Bankers test group with `az rest` (read-only) took about 2 s, but that is mostly Azure CLI start-up, so it isn't used as a page latency.
+- **UAT deploy:** `C=$(git rev-parse HEAD)` → `deploy-uat-image.sh "$C"`. Image d2f7028; API `--0000093`, web `--0000087`, lifecycle job updated. Health 200, signed-out 401, web 200, image confirmed.
+- **Escalation behaviour:** explained in the reply. Nothing changed.
+  - The owner is held back by `complete_review`'s rule that a clean sign-off after "Escalated" is the governance administrator's to give. That is approved correction R5, kept when escalation moved to the renewal page.
+  - The administrator who completes it is recorded as the reviewer of that certification. The workspace's Business Owners don't change and remain responsible for the next cycle.
+- **Docs:** spec Part 9 section 1 (live membership, performance, propagation limits); register IB12–IB14.
+- No Production change, no migration, no Graph permission, no tenant change.
+
+### 2026-12-26 · Workspace Renewal & Recertification consolidation (approved); 10-minute cache question
+
+**Prompt (paste):**
+- Approved: one renewal and recertification process; retire the Certification Due / Overdue templates; keep the customised renewal templates, content and branding.
+- Keep the Certifications page for oversight, with Review & Renew opening the full renewal. Remove the standalone sign-off loophole. Keep escalation.
+- No separate "Changes requested" outcome: issues are resolved within the renewal, which stays outstanding (date not reset, not certified) until then.
+- Lifecycle policies, intervals, classification changes, owner remediation, locking, temporary unlocking and the Service Desk stay unchanged.
+- Confirm whether the 10-minute security group membership cache concern has been addressed.
+- Update the spec, the log and the register. Test both themes. UAT only.
+
+**Actions:**
+- **Reviewed:** `governance_service` (`complete_review`, `certifications`, `remind_certifications`), `workspace_renewal_service`, `email_template_service`, `tenant_sync`, the Certifications, Access Reviews and renewal pages, and `information_barrier_service` caching.
+- **UAT read-only queries** (database URL from the Container App secret, never printed):
+  - `access-review` records: none, so no legacy "Changes requested" to migrate.
+  - `email-template` customisations: 24. None for the certification kinds. Workspace renewal due, overdue and escalation are customised and keyed by kind, so they are left as they are.
+- **Code:** b841f55 (back end, front end, tests, spec, register, review status).
+- **Tests:**
+  - API suite: 1896 passed, 38 skipped, after updating the template-catalogue test.
+  - `tsc` clean.
+  - e2e: local API restarted on the new code (scratchpad `start-api-at.sh`); the local `next start` I had started earlier was stopped and restarted on a fresh build with the CI settings.
+    - `renewal-recertification` (new), `workspace-governance` and `renspace-governed-changes`, both themes: 23 of 24 passed.
+    - The one failure was the Modern ownership-change approval test (Approvals page, not touched here). It passed on re-run in both themes.
+  - Screenshots of the escalated renewal (owner, Modern; administrator, Classic) checked (scratchpad `shots-rr`).
+- **UAT deploy:** `C=$(git rev-parse HEAD)` then `deploy-uat-image.sh "$C"`. Image b841f55; API `--0000092`, web `--0000086`, lifecycle job updated. Health 200, signed-out 401 (including the new escalate route), web 200, image confirmed.
+- **10-minute cache: not addressed. Reported; no change made, as security enforcement needs approval.**
+  - `information_barrier_service._members` keeps a barred group's transitive members for 600 s per API instance (`CACHE_SECONDS`).
+  - Used only when a **group** is added or nominated: someone newly added to a barred group (or to the GA Bankers access-restricted group) could pass inside a group for up to 10 minutes after a previous read.
+  - Person checks (direct additions, access requests, owner nominations, final provisioning) read Entra live with `checkMemberGroups`. Saving the barrier configuration clears the cache.
+- **Docs:** spec Part 10; register section RR1–RR7 and L2 reworded; the review document marked approved and implemented.
+- No Production change, no migration, no Graph permission, no tenant change.
+
+### 2026-12-26 · EXT access restriction for GA Bankers (configurable), combined refusal message, conflict review
+
+**Prompt (paste and mock-up):**
+- GA Bankers are restricted from creating **and accessing** EXT workspaces, whatever the division.
+- Barriers and template restrictions are evaluated independently; the message names both when both apply.
+- The restriction is configurable by Entra group beside the creation restrictions.
+- Enforce it on direct additions, groups (nested), access requests, owner nominations and final provisioning.
+- Review conflicting existing access and report it without removing anything. Update the spec and register. UAT only.
+
+**Actions:**
+- **Reviewed:** `information_barrier_service.refusal`, `creation_restriction_service`, and every barrier call site (`access_service`, `group_service`, `access_request_service`, `workspace_change_service`, `workspace_service` submit and `_execute`).
+- **Code:** 231e0ce (back end, front end, tests).
+- **Tests:**
+  - API suite: 1893 passed, 38 skipped. New `test_access_policies.py` (9), plus an access-request template test; five assertions updated for the new message format.
+  - `tsc` clean.
+  - e2e, after rebuilding the web with the CI settings: `access-policies`, `create-workspace`, `find-access-guest` and `approval-rules`, 38 passed.
+  - Screenshots of the laid-out message in both themes checked against the mock-up (scratchpad).
+- **Deploy mistake:** my first deploy command named a non-existent commit (`43ebe5f`), for the second time today. The script stopped at `git rev-parse` before building. I redeployed with the id taken from `git rev-parse HEAD`.
+- **UAT deploy:** image 231e0ce; API `--0000091`, web `--0000085`. Health 200, signed-out 401, web 200.
+- **UAT configuration:** scratchpad `uat_cr_access.py`, using the service's validation and audit; database URL from the Container App secret, never printed. It proceeded only because the saved rule matched the agreed creation-only rule exactly.
+  - Saved RENORYS-TEST-IB-GA-Bankers: may not create and may not access External Collaboration.
+  - Verified the record and the `uat-configuration` audit entry.
+- **Existing-access review (read-only):**
+  - restricted users from Graph `transitiveMembers`: GA Bankers (ib.ga.banker, ib.ga.banker.nested), FA (ib.fa, ib.fa.rbn), RBN (ib.rbn, ib.fa.rbn);
+  - the 7 relevant workspaces (GA, FA and RBN divisions and every External Collaboration workspace, including RBN-SIVAMANBE-EXT): Business Owners, 37 scanned site grants, and live Microsoft 365 group members and owners;
+  - result: no conflicting access. Nothing removed.
+- **Docs:** spec Part 9 section 2 (creation and access restrictions, combined message); register rows CR2–CR8.
+- No Production change, no migration, no Graph permission, no tenant change.
+
+### 2026-12-26 · Information barriers panel UI simplification
+
+**Prompt (two pastes):**
+- Add column headings; replace the division buttons with a multi-select dropdown and blue badges; align the columns.
+- Order the sections Segments, Rules, Effective Matrix; keep the matrix read-only and the green/red badges.
+- UI only, both themes, UAT only. Keep all agreed requirements, tested and documented.
+
+**Actions:**
+- **Code:** 1105a4a. `tsc` clean.
+- **e2e:** `access-policies.spec.ts` updated to choose divisions from the dropdown; it also checks the blue badges, the column headings and the section order. 8 passed (both themes).
+- **Screenshots:** both themes checked (scratchpad, not committed).
+- **Deploy mistake:** my first deploy command named a non-existent commit (`0eae1b3`). The script stopped at `git rev-parse` before building anything; UAT was confirmed still on 186df8e.
+- **UAT deploy:** `deploy-uat-image.sh 1105a4a`. API `--0000090`, web `--0000084`. Health 200, signed-out 401, web 200.
+- **Configuration check:** the three governance-config records are unchanged (`updated_at` as saved earlier today).
+- **Docs:** spec Part 9 panel layout; register row IB0a.
+- **Not done:** the creation-nominee re-check and the Renewal & Recertification consolidation. Their approval is still to be confirmed explicitly.
+- No Production change; no configuration, mapping or enforcement change.
+
+### 2026-12-26 · Creation restriction and initial approval in UAT; barrier timing; Renewal vs Certification review
+
+**Prompt (paste plus text):**
+- Save the GA Bankers EXT restriction and the WM initial approval in UAT.
+- Confirm the barriers are enforced at submission and immediately before access is granted.
+- Update the register.
+- Review Workspace Renewal vs Certification (five questions) and recommend, without implementing.
+- No new functionality; no Production change.
+
+**Actions:**
+- **UAT configuration:** scratchpad script `uat_cr_ia_config.py`; database URL from the Container App secret, never printed. Both saved first time. Verified three governance-config records and three `uat-configuration` audit entries; the barriers are unchanged.
+- **Read:** `access_request_service` (`submit`, `_revalidate`, `provision`, `_add`), `information_barrier_service` caching, `workspace_change_service._apply`, `workspace_service.submit`/`approve`, `workspace_renewal_service`, `governance_service` (`complete_review`, `remind_certifications`, `next_certification_due`), notification kinds, email template catalogue, workspace repository (no reviewer column).
+- **Tests:** two added to `test_access_requests.py`. `test_access_requests.py` and `test_information_barriers.py`: 50 passed.
+- **Read-only UAT query:** count of certification and renewal notifications (0 and 0).
+- **Docs:**
+  - register: CR1 and IA1 now name the saved configuration; new row IB11 (membership change during approval); intro updated;
+  - new review `docs/reviews/renewal-vs-certification-2026-12-26.md`.
+- No Production change, no deployment (UAT runs 186df8e; the new tests and docs don't change the image), no tenant change.
+
+### 2026-12-26 · RBN division, barrier matrix, UAT barrier configuration, mixed groups
+
+**Prompt (two pastes and a reference image):**
+- Add RBN as a division (prefix RBN) if it doesn't exist.
+- Configure GA Bankers ↔ FA and GA Bankers ↔ RBN, both ways, and FA ↔ RBN unrestricted, each segment mapped to its group and division.
+- Create mixed-membership groups that show direct and nested breaches.
+- Keep the creation restrictions and initial approvals unchanged.
+- Add a dynamic, read-only Allowed/Blocked matrix to the Information barriers page (both themes), with the agreed note.
+- Update the spec, log and register. UAT only.
+
+**Actions:**
+- **Reviewed:** the division list (code plus start-up seeding), templates' division locks, and UAT records (all three configurations empty; no RBN division). All read-only.
+- **Code (186df8e):**
+  - RBN added to both division lists;
+  - `barrier-matrix.tsx`, rendered in the Information barriers panel;
+  - API test `test_rbn_mapped_to_its_own_division`;
+  - e2e: matrix assertions after the UI save, and a per-theme matrix test (GA/FA/RBN layout, badge colours, note).
+- **Local checks:**
+  - API suite: 1881 passed, 38 skipped;
+  - `tsc` clean;
+  - `access-policies.spec.ts`: 8 passed, after rebuilding the web with the CI e2e settings;
+  - matrix screenshots in both themes checked against the reference (scratchpad, not committed).
+  - A first suite attempt used an unsupported `-n` option and didn't run.
+- **UAT deploy:** `deploy-uat-image.sh 186df8e`. API `--0000089`, web `--0000083`. Health 200, signed-out 401, web 200. `divisions` now holds RBN.
+- **CloudAventa:**
+  - created security groups RENORYS-TEST-IB-Mixed-Direct (`5f2eded7-…`), -Mixed-Nested (`e10b1396-…`) and -FA-RBN-Compatible (`f389117e-…`), with memberships from the existing IB test users and the GA-Bankers-Desk group;
+  - verified with Graph `transitiveMembers`;
+  - no other object changed.
+- **UAT configuration:**
+  - saved the information barriers with the scratchpad script `uat_ib_config.py`, which uses the service's validation, records store and audit; the database URL was read from the Container App secret and never printed;
+  - first two attempts failed before writing (import path; synchronous URL scheme). The third saved, then failed only when printing "↔" on the console;
+  - verified: one record and one audit entry ("changed the information barriers", actor `uat-configuration`, was: none);
+  - creation restrictions and initial approvals not touched.
+- **Docs:** spec Part 9 (RBN division, UAT configuration, matrix); register rows IB0, IB7–IB10 and IB1–IB6 with named test users; identities document (mixed groups).
+- No Production change, no migration, no Graph permission or consent, no existing user or group changed.
+
+### 2026-12-26 · Information barrier test identities created in CloudAventa
+
+**Prompt:** "yes and add users with clear DIV so we can test this". This approves creating the GA Bankers, RBN, FA and nested test groups and entering the UAT configuration.
+- Read-only: `az ad user list` (existing users; no departments set); UAT API plain settings (licence mode `development`); UAT workspaces by division (read-only query): GA 5, FA 4, no WM.
+- **Tenant changes (CloudAventa, as `CloudAventa@…`):**
+  - created 5 cloud-only security groups and 7 users;
+  - set department, job title and usage location on the new users only;
+  - added the memberships, including the Desk group nested in GA-Bankers;
+  - no licence assigned; no existing object changed; passwords random, not printed or stored, change forced at first sign-in.
+- **Verified:** transitive `checkMemberGroups` for all 7 users gave the expected results.
+- **Not done:**
+  - Configuration entry by API: `az account get-access-token` for the RENORYS API failed with AADSTS65001 (no consent). I did not grant consent. The product owner enters the configuration in UAT Settings (steps in the report).
+- Docs: `docs/design/renorys-test-identities.md` (new section).
+- No Production change, no code change, no deployment.
+
+### 2026-12-26 · Information Barrier Phase 1 (information barriers, creation restrictions, initial approval)
+
+**Prompt (two pastes):** configure information barriers with Entra groups (dynamic and nested included) mapped against divisions, and apply them to access requests, direct grants and Business Owner nominations. Service Administrators configure which groups may not create which workspace types (GA Bankers: no EXT). They also configure an initial governance approval by division prefix, template or both, decided by an AD group, before the Primary and Secondary approvals. GA Bankers are separated both ways from FA and RBN; FA and RBN are compatible. Everything is configurable and the three configurations are independent. Review existing functionality first; feature branch and UAT only; no Production change.
+- Reviewed: approval model (`domain/approval.py`), `workspace_service` submit/approvers, `access_service`, `group_service`, `access_request_service`, `workspace_change_service`, provider group reads, divisions, Settings sections, both create flows.
+- Read-only `az ad group list` on CloudAventa: no GA Bankers, RBN or FA security groups exist. No group was created.
+- Code: commits 4ea580a (barriers), 824f9f9 (creation restrictions), 3bb021a (initial approval), d7d1fce (Settings UI, create flow, e2e), a1f37bb (spec Part 9, register rows IB1–IB6, CR1, IA1, IA2, classic e2e fix). New tests: 21 API tests and 6 e2e tests.
+- Checks:
+  - API suite: 1880 passed, 38 skipped;
+  - `tsc` clean;
+  - `access-policies.spec.ts`: 6 passed.
+- Regression e2e:
+  - The first run gave 8 failures. Cause: my local web build lacked `NEXT_PUBLIC_POLARIS_DEV_USER`, which the CI e2e workflow sets. Rebuilt with the CI values, then the create-workspace, create-edit-answers and approval-rules specs passed: 24 passed in that run.
+  - Remaining failure: `auto-approval.spec.ts:40` (modern), an ambiguous "Save" locator clashing with the Service Desk lock settings Save (9445f19, already in the UAT baseline). Pre-existing; not changed.
+  - My classic non-administrator test waited for a Settings heading that Classic doesn't show. Fixed to wait for the page.
+- UAT deploy: `deploy/uat/deploy-uat-image.sh a1f37bb`. API `ca-renorys-uat-api--0000088`, web `ca-renorys-uat-web--0000082`, lifecycle job image `a1f37bb`. Smoke: health 200, signed-out governance read 401, web 200, `GUEST_DOMAIN_POLICY_DEFAULT` still `tenant`. All three configurations are empty in UAT.
+- Branch `feature/information-barriers` pushed (Vercel builds off for it; no workflow runs for feature branches).
+- No Production setting read or changed; no merge; no migration; no Graph permission; no Entra group created; no configuration saved in UAT.
+
+### 2026-12-26 · Baseline before Information Barrier Phase 1 (spec, register, commit, tag, push, branch)
+
+**Prompt (paste):** update the specification, development log and outstanding UAT test register. Commit everything. Confirm the branches and the UAT and Production deployment configuration. Verify that a push won't deploy Production. Tag the UAT baseline, push to the development branch, and create an Information Barrier feature branch. Keep the two environments; no merge to Production; confirm before starting Phase 1.
+- Docs (4fdc2d8): specification Part 8; new `docs/UAT-OUTSTANDING-TEST-REGISTER.md` (rows G1–G7, F1–F5, L1–L7, C1–C2, J1, E1, plus the earlier pending items).
+- Commits: f6a4c35, untracked tooling scripts (`e2e/perf/*`, `services/api/scripts/bench/site_inventory_*`; demo identities only); 0aa1057, `vercel.json`. `next-env.d.ts` and `tsconfig.tsbuildinfo` were restored, since they are build-generated.
+- Read-only UAT check:
+  - API `ca-renorys-uat-api--0000087`, web `ca-renorys-uat-web--0000081`, job `caj-renorys-uat-lifecycle`, all on image `248e43e`.
+  - `git diff 248e43e` shows only docs, tooling and `vercel.json`.
+- Secret scan of the 194 unpushed commits: only local development database defaults (`localhost`) found. No credential.
+- Tag `uat-baseline-2026-12-26` (annotated) at 4fdc2d8.
+- Pushed `feature/governance-reports` (new remote branch, tracking set) and the tag to `origin`.
+- After the push:
+  - `gh run list`: no workflow started; only the daily scheduled Production check, before the push.
+  - Vercel (read-only): no deployment for the branch. The latest is the existing Production build of `master` (`addaf62`).
+- Branch `feature/information-barriers` created from `feature/governance-reports` and pushed. No Information Barrier work started.
+- No merge to `master`; no Production setting read or changed; no deployment.
+
+### 2026-12-26 · Information barriers between divisions (GA / RBN): feasibility review (no change)
+
+**Prompt (paste):** bar one division's workspaces from another division's Entra group (thousands of members, dynamic), and refuse a security group that contains barred members, nested groups included. Practical? The paste recommends a feasibility review before implementing anything.
+- Read: `config.py` (`INFORMATION_BARRIERS_ENABLED`), `providers/graph.py`, `domain/readiness.py`, the sample Policies screen (`policy-builder.tsx`, `sample-policies.ts`), the membership reads in `providers/workspace_access.py`, the workspace `division_code`, and every access-granting path.
+- Finding: no barrier enforcement exists. The Policies screen is sample data; the flag only records a control gap. The membership reads and held Graph permissions are enough, so no new permission is needed.
+- Wrote `docs/reviews/information-barriers-feasibility-2026-12-26.md`. It covers the checks and their Graph cost, the grant paths to cover, what can't be prevented outside RENORYS, Purview Information Barriers, the decisions needed and the phases.
+- No code, configuration, UAT, Production, Entra, Purview or permission change.
+
+### 2026-12-25 · Business Owner adds a guest without approval (UAT)
+
+**Prompt:** "if i am the site owner and i want to add Guest user i should be able to add straight away no need for any approval".
+- Code (248e43e): `services/api/app/services/workspace_change_service.py`; UI wording in 5 components; tests in `services/api/tests/test_workspace_changes.py` and `e2e/tests/find-access-guest.spec.ts`.
+- A first scripted test edit removed unrelated tests by mistake. I restored the file with `git checkout` and redid the edit before committing.
+- Tests: API suite 1859 passed, 38 skipped; `tsc` clean; web rebuilt; local API restarted (my scratchpad script, new background task); e2e find-access-guest, renspace-governed-changes, workspace-governance and renspace: 48 passed.
+- UAT deploy (`deploy-uat-image.sh 248e43e`): API `ca-renorys-uat-api--0000087`, web `ca-renorys-uat-web--0000081`, lifecycle job image 248e43e. `GUEST_DOMAIN_POLICY_DEFAULT` still `tenant`.
+- Checks: health 200; signed-out features 401; web 200.
+- Signed-in UAT validation not done.
+- No Production, Microsoft 365 tenant policy, Conditional Access, sharing, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-25 · Existing guest refused as "not in the directory" when requesting guest access (UAT)
+
+**Prompt:** screenshots: Dhanush Priyan exists in Entra as a guest, yet Request guest access says "No person 'dhanush.priyan_gmail.com#EXT#@CloudAventa.onmicrosoft.com' in the directory." Why?
+- Cause: `workspace_access.GraphWorkspaceAccess.principal` put the sign-in name into the Graph URL without encoding, so `#EXT#…` was cut off and Graph answered 404.
+- Code (a49329b): `services/api/app/providers/workspace_access.py`, plus a test in `services/api/tests/test_directory_search.py`.
+- Tests: API suite 1859 passed, 38 skipped.
+- UAT deploy (`deploy-uat-image.sh a49329b`): API `ca-renorys-uat-api--0000086`, web `ca-renorys-uat-web--0000080`, lifecycle job image a49329b. `GUEST_DOMAIN_POLICY_DEFAULT` still `tenant`.
+- Checks: health 200; signed-out features 401.
+- Signed-in UAT validation not done.
+- No Production, Microsoft 365 tenant policy, Conditional Access, sharing, Entra or permission change; no migration; nothing pushed.
+
+### 2026-12-25 · External sharing restricted to the EXT template in definitions and backend validation (UAT)
+
+**Prompt:** enforce that external sharing is permitted only through the External Collaboration template, in the type definitions and backend validation, not only by hiding the guests question. Change no other sharing, classification or governance policy. Keep the email branding and footer. UAT only.
+
+**Actions:**
+- Read the request rules, the type definitions, the guest rule and the front end's choices (which are derived from the type definitions).
+- Read-only UAT query of workspace sharing by type.
+- Changed `specs.py`, `policy.py` (external-boundary) and `guest_rule`. Updated the unit tests and `renspace-governed-changes.spec.ts`.
+- Tests:
+  - full API suite 1845 passed, 38 skipped;
+  - e2e: create-workspace, renspace-governed-changes (10 passed after the update), guest-users-access, live-external-collaboration and workspace-locking all passed, 1 skipped;
+  - the first run of governed-changes failed 4 tests that expected guest requests on the seeded deal site, as the rule now forbids;
+  - the email template tests are unchanged and pass.
+- Restarted my own local API.
+- Committed 257ce68. Deployed to UAT (images only): API `--0000079`, web `--0000074`, lifecycle job `257ce68`. `/health` ok.
+- No Production change, no permission change, no migration, no email layout change.
+
+### 2026-12-25 · Sharing review and correction for classification changes; email branding check
+
+**Prompt:**
+- No new external sharing rules were approved.
+- Identify which sharing behaviour existed before and which this development added, and separate what labels enforce from what RENORYS changes.
+- Add no sharing, guest-eligibility or downgrade restrictions, and give findings before correcting.
+- Then: external sharing belongs to the EXT template only, and classification changes must not change sharing; review and correct, UAT only.
+- During the work: confirm that every email template keeps the RENORYS branding, the footer and the common layout.
+
+**Actions:**
+- Compared the code with the pre-development commit 9a34f16 (sharing, guest and label paths). Findings are in the Decisions entry.
+- Read-only UAT query: no classification-change request exists.
+- Removed the Strictly Confidential sharing change, the RENORYS sharing flip and the read-back failure. Removed `internal_only` from the Graph and mock providers. Made the guest check follow POL-001. Excluded External Collaboration workspaces. Corrected the dialog wording.
+- Tests:
+  - classification tests 12 passed;
+  - full API suite 1843 passed, 38 skipped;
+  - `tsc` clean;
+  - `workspace-locking.spec.ts` 6 passed (both themes).
+- Restarted my own local API and web.
+- Committed 2e8d935 and deployed it to UAT (images only): API `--0000078`, web `--0000073`, lifecycle job image `2e8d935`.
+- Email: confirmed the single rendering path. Added a test covering all 52 templates (12 passed in that file). No change to the layout or footer.
+- No Production change, no permission change, no migration. Template sharing definitions (`specs.py`) left as they were.
+
+### 2026-12-25 · UAT lifecycle job created; concurrency and duplicate safeguards; run audit; classification clarifications
+
+**Prompt:** approved creating the UAT lifecycle job, every 30 minutes. Scheduled and API processing must never cause duplicate notifications or concurrent lock and unlock operations; job runs are audited and failures reported. Clarify how partly applied classification changes are recorded and recovered, whether all classification-specific SharePoint settings are applied, and whether the 14-day classification remediation period is configurable independently. UAT only.
+
+**Actions:**
+- Reviewed the pass lock, per-workspace locks and notification dedupe. Found three check-then-act gaps (renewal and ownership lock decisions, owner-validity record writes, reconcile's bulk read) and fixed them. See the Decisions entry.
+- Added the run history, audit and failure report, `GET /governance/lifecycle-runs` and the Settings status.
+- Added the classification partial-failure record and report, and the sharing read-back.
+- Tests:
+  - new `ConcurrencyTests` and `RunAuditTests`; classification tests updated;
+  - full API suite 1842 passed, 38 skipped;
+  - `tsc` clean;
+  - `workspace-locking.spec.ts` 6 passed (both themes);
+  - Postgres `try_lock` checked across two connections on the local database;
+  - the job's entry point run against local Postgres (exit 0).
+- A stray untracked file (`services/api/app/store/demo_rename.py`) was swept into the local commit. Removed by amending that unpushed commit; the file is untouched on disk.
+- Deployed 9c2f199 to UAT (images only): API `--0000077`, web `--0000072`.
+- Created `caj-renorys-uat-lifecycle` in `rg-polaris-api` with `deploy/uat/create-lifecycle-job.sh`. Secrets were copied from the UAT API without being printed or written to disk.
+  - The first attempts failed on secret references; the job was finished with an ARM PATCH of its template.
+  - Two executions (one scheduled, one manual) failed with `ModuleNotFoundError` because a carriage return was in every plain setting value. The settings were corrected from the API's JSON.
+  - Manual execution `caj-renorys-uat-lifecycle-nij4urd`: Succeeded. Its run was recorded in `lifecycle-runs` and audited as "RENORYS (scheduled job) · ran the lifecycle pass". Read-only UAT queries were used to check this.
+- Restarted my own local API and web processes to load the new code.
+- No Production change, no permission or consent change, no migration. Enforcement switches unchanged. No Purview functionality.
+
+### 2026-12-25 · Locking and unlocking, Business Owner remediation, Service Desk, email templates and classification change: built, tested, deployed to UAT
+
+**Prompt:** proceed with the approved locking and unlocking design, the Business Owner remediation, the Service Desk configuration, the additional email templates and the classification-change enhancements. Test in both themes and deploy to CloudAventa UAT only, with no Production change and no Purview exclusion. A correction followed: when the new classification's interval has already passed, keep the workspace active, create a certification task, show "Certification required – Classification changed", and apply a configurable remediation period before the overdue policies.
+
+**Actions:**
+- Five phases committed locally: 414fecd (locking), aaed253 (Business Owner remediation), 9445f19 (Service Desk and lock display), e415b60 (email templates), cba1508 (classification change). See the Decisions entry.
+- New `e2e/tests/workspace-locking.spec.ts`, run against the local API (Postgres, mock Microsoft 365) in Modern and Classic. It covers Settings, the Business Owner lock card with Service Desk instructions, a Business Owner unlock refused (403), the Service Administrator unlock with ticket and justification, and a classification change request with approval.
+  - It found three problems: a classification change wasn't stored in Postgres; the inventory list kept the old name; a lock held in RENORYS only didn't show the Service Desk instructions. All three were fixed in 959e922, with a new unit test.
+  - Final run: 6 passed.
+- Regression checks:
+  - `certification-demo`, `guest-lifecycle` and `renspace-governed-changes` end-to-end specs: 25 passed;
+  - full API suite: 1836 passed, 38 skipped;
+  - `tsc` clean.
+- Stopped and restarted my own local API and web processes, the ones started by my scratchpad scripts, to load the new code.
+- Prepared `deploy/uat/create-lifecycle-job.sh`, a UAT Container Apps job running `python -m app.jobs.lifecycle_once` every 30 minutes. **Not run:** it is new scheduled infrastructure, so it waits for approval.
+- `deploy-uat-image.sh` now also updates that job's image once the job exists.
+- Deployed 959e922 to UAT with `deploy-uat-image.sh` (images only; no secret read, no setting changed, no migration):
+  - API `ca-renorys-uat-api--0000076`, Healthy, 100% traffic;
+  - web `ca-renorys-uat-web--0000071`, HTTP 200;
+  - `/health` ok, database ready.
+- Not done: signed-in UAT validation (real SharePoint lock and unlock, temporary unlock and re-lock, classification change on a UAT-created workspace, email delivery). It needs an interactive sign-in and is for the product owner.
+- No Production change. No Graph permission or consent change. No database migration (new data is in `app_records`; existing `workspaces` columns are used). Enforcement switches unchanged. No Purview functionality.
+
+### 2026-12-25 · Locking design agreed; email templates review for approval (no code change)
+
+**Prompt:** proceed with the agreed locking and unlocking design:
+- Service Administrators only;
+- temporary unlock: default 3 days, maximum 14;
+- seven-day Business Owner remediation with a High violation;
+- external lock and unlock reconciliation;
+- Service Desk instructions in Settings, with HTML;
+- free-text ticket reference;
+- UAT only.
+
+A second message asked that, before implementing, the existing email templates under Customer Branding be reviewed (configurable vs fixed wording, recipients, triggers, missing notices), with no duplicate templates and no new email functionality until the findings are reviewed.
+
+**Actions:**
+- Read the email template catalogue and every sender of the certification, renewal, owner-validity, lock and guest-lifecycle notification kinds.
+- Read-only UAT query: 11 customised templates, none in these families.
+- Wrote `docs/reviews/email-templates-lifecycle-2026-12-25.md`. Findings:
+  - four kinds are shared between unrelated situations;
+  - two overlapping certification streams;
+  - `workspace_locked` is never sent;
+  - no unlock, re-lock, guest-disabled, guest-deleted or guest-re-enabled templates;
+  - the current owner lock is immediate and releases itself, unlike the agreed design.
+  It also proposes the changes.
+- Held the locking implementation, because it depends on the template decisions (the second message asked for the review first).
+- No code, configuration, UAT or Production change.
+
+### 2026-12-25 · Unlock design revised: Service Administrators only; external lock and unlock reconciled (no change)
+
+**Prompt:** every unlock, whatever the lock reason, is restricted to Service Administrators in RENORYS; Business Owners and Workspaces Administrators must not unlock. Customers may instead have their SharePoint support team unlock the site directly in Microsoft 365. RENORYS should detect and reconcile lock and unlock changes made outside it, without marking an overdue workspace as certified. An authorised unlock of a lock for overdue recertification must not clear the outstanding certification requirement. Incorporate this into the design.
+
+**Actions:** revised proposal sent to the product owner. It covers:
+- unlock restricted to Service Administrators, with a ticket reference;
+- no automatic unlock from renewal completion, Certifications sign-off or owner replacement while the site is locked;
+- unlocks of renewal locks are always temporary, with the certification requirement kept;
+- reconciliation of external lock and unlock from SharePoint's live lock state, never touching certification dates or reviews.
+
+Open questions were listed. No code, configuration, UAT or Production change.
+
+### 2026-12-25 · Temporary unlock by service ticket: review of the current implementation and proposal (no change)
+
+**Prompt:** when a workspace is locked for an overdue renewal, Business Owners must raise a service ticket. Only Service Administrators may authorise and unlock. Requested:
+- propose a temporary unlock for a configurable period, so the Business Owners can complete the full recertification, with an automatic re-lock if they don't;
+- require a ticket reference and justification, and audit every unlock and re-lock;
+- Business Owners must not bypass the lock by signing off on the Certifications page;
+- review the current implementation and explain the proposed changes before implementing.
+
+**Findings (code read only):**
+1. Signing off on Certifications releases the renewal lock (`governance_service.complete_review`, added in `54f9f4b` today, UAT only). That is the bypass the requirement forbids.
+2. Completing the renewal (`workspace_renewal_service.complete`) is allowed while locked, and releases the lock. Nothing asks for a ticket or an administrator.
+3. The administrator unlock (`workspace_oversight_service.unlock`, `POST /workspace-oversight/{id}/unlock`):
+   - is allowed to Workspaces Administrators (`workspace.inventory.manage`), not only Service Administrators;
+   - takes a reason only (no ticket);
+   - refuses while the renewal is overdue;
+   - releases every lock reason permanently.
+4. Removing the renewal reason would not last: the lifecycle pass re-locks any workspace past its deadline that has no renewal reason, at its next run (15 minutes, while the app is awake). A temporary unlock has to be a state of the lock, not a removal.
+5. No ticket field exists anywhere.
+
+**Actions:** code and the dev log read; proposal sent to the product owner with open questions. No code, configuration, UAT or Production change.
+
+### 2026-12-25 · Real SharePoint locking and unlocking through the Certification Demo Controls (UAT only)
+
+**Prompt:** enable a real Microsoft 365 lock and unlock through the Certification Demo Controls in UAT:
+- confirm the selected workspaces were created in UAT and are not managed by Production;
+- an overdue certification triggers a real SharePoint NoAccess lock;
+- Business Owners completing certification automatically unlocks the site, without changing permissions;
+- Service Administrators can restore dates and release demonstration locks;
+- show the actual SharePoint lock status; audit everything; reuse the existing logic.
+
+Also: don't change global lifecycle policies or affect unselected workspaces; deploy to UAT only; no Production changes; no Purview policy exclusions.
+
+**Actions:**
+- Read-only UAT checks:
+  - setting names `SHAREPOINT_CERT_PEM`, `SHAREPOINT_KEY_PEM`, `SHAREPOINT_HOST`, `GRAPH_ENABLED` and `AZURE_TENANT_ID` are present (values not read);
+  - UAT database, read only: 22 of 23 active workspaces have a completed UAT provisioning request (`NonRenSpaceTeams` does not).
+- Production: nothing read or changed.
+- Code (Decisions entry above), committed locally as `54f9f4b`.
+- Tests:
+  - back end 1,792 passed, 38 skipped;
+  - `test_certification_demo.py`: 24, including the real-lock, certification-unlock, restore-unlock, switch-off-unlock and lock-state-query tests;
+  - one timing-dependent failure in the first full run: the test counted tenant-sync certification reminders for the unselected workspace. Fixed by checking renewal notices only; three repeat runs and a full run passed;
+  - `tsc` clean;
+  - e2e (local CI-like build, in-memory SharePoint lock): 18/18 across the certification-demo (including the real-lock journey in both themes), auto-approval and workspace-governance specs.
+- Screenshots: the lock confirmation wording was wrong ("RENORYS only" for a real lock). Fixed to read from the real-lock count, and e2e now checks it.
+- Restarted my local API and web processes.
+- Deployed to CloudAventa UAT only (`deploy/uat/deploy-uat-image.sh 54f9f4b`): API `ca-renorys-uat-api--0000075`, web `ca-renorys-uat-web--0000070`, both Healthy at 100%.
+  - Health 200; demo routes refuse unsigned calls (401); web 200.
+  - Afterwards the lifecycle policy enforcement was still all off, with 0 demonstration holds and 0 locks.
+- No site was locked by me. No database migration, policy, permission or Production change.
+- Not done: the first real SharePoint lock and unlock, which needs the product owner's signed-in run.
+
+### 2026-12-25 · Certification Demo Controls (UAT only)
+
+**Prompt:** add a UAT-only Certification Demo Controls section under Administration → Settings, for Service Administrators. It should:
+- search and select workspaces;
+- adjust next certification dates (upcoming, due, overdue);
+- trigger the existing certification processing for the selected workspaces only;
+- send real emails to Business Owners with the existing templates;
+- restore the original dates.
+
+Also: confirm before processing, especially where locking may occur; audit everything; leave unselected workspaces and global policies alone; no dummy notifications; no Production changes.
+
+**Actions:**
+- Read-only UAT checks:
+  - Container App setting names and the non-secret values `ENVIRONMENT=development` and `TESTING_DEMO_ENVIRONMENT=true`; `NOTIFICATION_SENDER` is set (value not read).
+  - UAT database, read only: lifecycle policy enforcement all off; every classification's deadline action is "record"; 23 Active workspaces; no locks held.
+- Code (Decisions entry above), committed locally as `72a3fc4`:
+  - new service, routes, API client and Settings section;
+  - `tick(only=, by=)` and the hold in the renewal pass and `remind_certifications`;
+  - tests: `test_certification_demo.py` (9) and `e2e/tests/certification-demo.spec.ts` (both themes, plus a non-administrator check).
+- Tests:
+  - back end: 1,777 passed, 38 skipped;
+  - `tsc` clean;
+  - e2e against a local CI-like build (API with `TESTING_DEMO_ENVIRONMENT=true`): 3/3 passed;
+  - confirmation dialog and both themes checked from screenshots.
+- Restarted my local API and web processes with the new code.
+- Deployed to CloudAventa UAT only (`deploy/uat/deploy-uat-image.sh 72a3fc4`, image only): API `ca-renorys-uat-api--0000074` (Healthy, 100%), web `ca-renorys-uat-web--0000069` (100%).
+  - Health 200; new routes refuse unsigned calls (401); web 200.
+- No database migration, policy, setting, permission or Production change. No emails sent from UAT by me.
+- Not done: signed-in UAT validation (product owner).
+
+### 2026-12-24 · Certifications page: Classification column, filter, sorting; "Certified" with "Never" investigated and fixed (UAT only)
+
+**Prompt (with a UAT screenshot of the Certifications page):**
+- Add a Classification column with the colour-coded badges, and the configured frequency beneath each badge.
+- Add a Classification filter, and sorting by classification and by next certification date.
+- Frequency must come from the Service Administrator settings. Keep calendar months and the actual days remaining.
+- Investigate "Last certified: Never" shown as "Certified": distinguish a first certification without marking it overdue.
+- Keep all columns, actions, permissions and rules. Both themes. UAT only.
+
+**Actions:**
+- Investigation: `governance_service.certifications` state rule. Root cause and change are in Decisions.
+- Code: `governance_service.py`, `lib/api/governance.ts`, `certifications-page.tsx`.
+- Tests:
+  - `test_governance.py`: the existing state test updated to the corrected rule, plus 2 new tests (clean review turns Awaiting into Certified; never-certified past its date is Overdue, within the window Due). 40/40, then the full back end 1768 passed, 38 skipped;
+  - e2e `workspace-governance.spec.ts`, new test in both themes: frequency matches the settings, "Never" is never "Certified", both sorts, the filter. 10/10 against a CI-like build. In one rerun, the unrelated Classic Settings test timed out while the back-end suite ran at the same time; it passed when run alone.
+  - `tsc` clean.
+- Visual check (local screenshots, both themes, 1440 px): the first version pushed the actions off-screen in Classic, so the Due cell was made two lines (date, then days). Rechecked: every column and action is visible.
+- Local processes: the API and web were restarted and rebuilt (CI-like) three times.
+- Commit `b869935` (local, not pushed).
+- Deployed to UAT with `deploy-uat-image.sh b869935`: API `--0000073`, web `--0000068`, both Healthy at 100%. `/health` 200; certifications unsigned 401; web 200.
+- Not done: signed-in UAT check (product owner). No settings, permissions, migrations or Production changes.
+
+### 2026-12-24 · Corrections 1–5 approved: identity isolation (API and front end), place across sign-in, duplicate archive jobs, View archived files, Simulated labels (UAT only)
+
+**Prompt:** corrections 1–5 approved. Identity isolation is a critical requirement, enforced on every request including in the API. Keep working state on renewal for the same identity only. Refuse duplicate archive submissions, add *View archived files*, and label simulated archive and reactivation throughout. Item 6: investigate a temporary always-on UAT around demonstrations only. Report the prerequisites, costs and safeguards for a temporary live Microsoft 365 Archive in UAT, without enabling it. Test automatically, then signed in. Production untouched. Then freeze.
+
+**Actions:**
+- Code (see Decisions):
+  - `deps.py` session check;
+  - `window-identity.ts`, `kept-place.ts`, `sign-in.ts`;
+  - `auth-provider.tsx`, `identity-interruption.tsx`, `session-renewal-prompt.tsx`, `sign-in-gate.tsx`, both top bars, both app shells, `themed-app.tsx`;
+  - `client.ts`, `ai.ts`, `identity.ts`;
+  - `file_archive_service.py` duplicate guard;
+  - `file-archive.tsx`, `archive-site.tsx`, `restore-jobs.tsx`, `archive-demonstration.tsx`, both Archive & Restore pages.
+- Tests added:
+  - `test_auth.py` (+5) and `test_identity_consistency.py` (3);
+  - duplicate-job tests: 3 service, 1 demonstration. All four fail with the guard disabled (checked, then restored);
+  - Node unit tests `e2e/unit/window-identity.test.mts` (7) and `kept-place.test.mts` (6);
+  - e2e: `identity-isolation.spec.ts` (API refusal; window stops in place in both themes, driven by the bell's poll with Playwright's clock) and `archive-demonstration.spec.ts` (+2 file-journey tests in both themes, +1 concurrent API submission).
+- Results:
+  - back end 1766 passed, 38 skipped;
+  - `tsc` clean;
+  - unit tests 13/13;
+  - new and changed e2e specs all pass;
+  - full e2e suite against a CI-like production build (local API with `TESTING_DEMO_ENVIRONMENT=true`): 186 passed, 2 failed, 12 not run, 3 skipped.
+- The 2 e2e failures:
+  - `administration.spec.ts` setup: GOV is refused role assignment by the local database's RBAC data. The calls carry no window header, so the new check doesn't apply.
+  - `approval-rules.spec.ts` guest test: 14 pending "Ada Rules" requests are left in the local database from earlier runs, and the test approves `.last()`, which is an old one. It passed in the first run.
+  - Both depend on accumulated local data (CI starts from a clean database). Neither is caused by this change.
+- Found along the way:
+  - The e2e double-click check also passes with the form's own guard removed (the button disables in time). The server refusal is what is proven.
+  - The first full run used a dev server started without `NEXT_PUBLIC_POLARIS_DEV_USER`, which caused the create-workspace failures. That dev server (started by me) was stopped, and the suite rerun against `next build` and `next start` as in CI.
+- Local processes: the API restarted twice (new code; then `TESTING_DEMO_ENVIRONMENT=true`). The production web server is running on port 3000.
+- Commit `4cd3727` (local only, not pushed).
+- Deployed to UAT with `deploy/uat/deploy-uat-image.sh 4cd3727` (image only):
+  - API `ca-renorys-uat-api--0000072` and web `--0000067`, both Healthy at 100%;
+  - `/health` 200; `/api/v1/me` unsigned 401, also with the header; web 200;
+  - CORS preflight allows `x-renorys-session`.
+- Item 6 (read only): both UAT apps are Consumption, 0.5 vCPU and 1 GiB, `minReplicas 0`, `maxReplicas 1`, cooldown 300 s. **The API also scales to zero**, not only the web. The temporary procedure and costs already in the checklist ("Keeping UAT responsive on demonstration days") still apply. Nothing changed.
+- Live Microsoft 365 Archive in UAT (read only):
+  - UAT API has `M365_ARCHIVE_ENABLED=false`, `GRAPH_ENABLED=true`, `TESTING_DEMO_ENVIRONMENT=true`;
+  - the UAT Graph app registration already holds `Sites.FullControl.All`;
+  - live mode is offered only when `M365_ARCHIVE_ENABLED` is on (`archive_mode_service.live_allowed`).
+  - Nothing enabled or changed.
+- Docs: checklist section "Session stability and identity isolation: signed-in UAT checks" (S1–S9); documentation backlog entry.
+- Not done:
+  - signed-in UAT validation (needs the product owner). The session issue is **not** declared resolved;
+  - no Production, setting, permission, migration or scale change.
+
+### 2026-12-24 · CRITICAL report: archive "missing" in Archived Items; app reloaded to Home with `#code=` (investigation, no change yet)
+
+**Prompt:** signed-in UAT as Aisha Rahman. Two files archived in GA-Neo-SCONF did not appear in Archived Items. While preparing another archive, the app reloaded to Home with `#code=` in the address. Trace the archive through logs, database and job history; find the root cause of the reload across all sign-in, renewal, API-error and redirect paths; keep page and operation state; no weakening of security; test multiple users, sessions and both themes; feature work suspended. A follow-up asked to verify the files under GA-Neo-SCONF and, if present, add a *View archived files* button that selects the workspace.
+
+**Actions (all read only on UAT):**
+- Log Analytics (`4582aa9a-…`), 16:30–18:50:
+  - API request log: 1 archive job, polled to completion;
+  - 401s: only my own 3 unauthenticated checks after deploys;
+  - web container and system logs: scale to zero and wake-ups.
+- UAT database, read-only transaction (connection string from the Container App secret, not printed): `audit_events` 18:15–18:50, `file_archive_jobs` and items (none: Demonstration Mode keeps its own), and the `m365-archive-demo-*` records.
+- Code review of every path that can leave the page: `sign-in-gate.tsx` (`loginRedirect` on click), `session-renewal-prompt.tsx` (popup, redirect only if the popup is blocked), `top-bar.tsx` (`logoutRedirect`), `notification-bell.tsx` and `inventory.tsx` (explicit link clicks), `auth-provider.tsx`, `msal-config.ts` (`localStorage` cache, `redirectUri` = site root), and MSAL 3.30 and msal-react 2.2 behaviour.
+- Experiment: a local production build (`next build`, `next start` on port 3100, against the local API) with the web server cut off after the page loaded, while the app was used. Result: no requests to the web server and no reload. The build and server were stopped and the experiment file removed.
+
+**Findings:**
+1. The archive succeeded, in Demonstration Mode:
+   - one job `fa-862c7d0118b6`, 18:25:33 to 18:25:37, "2 archived, 0 skipped, 0 failed";
+   - both files are recorded as archived under `ws-37c2d1cf466d` (GA-Neo-SCONF);
+   - Archived Items opens with no workspace selected, and no archived-files request was made, so the list was never loaded for GA-Neo-SCONF.
+2. The reload was not the token renewal path fixed on 24 December: no request went without a token, so the renewal prompt could not have shown.
+3. The UAT web front end scales to zero after 5 idle minutes (`minReplicas 0`). Running the app needs no web requests, so scaling down doesn't reload it. A page load, however, waits about 20–28 s for a cold start: here 18:26:06 down, 18:26:08 woken, 18:26:26 started, app started on Home at 18:26:36.
+4. The `#code=` address means a full-page Microsoft sign-in returned to the site root; the app then starts on Home. RENORYS only starts one on a click: *Sign in with Microsoft* on the sign-in screen, or *Renew sign-in* when the popup is blocked.
+5. Every InPrivate window shares one sign-in cache and one "active account". Signing in or out as another persona in one window changes the identity, or removes the account, under the other windows. After that, the next screen in the affected window is the sign-in screen, and signing in returns to Home. This fits the screenshots (two InPrivate windows) and three personas active within 10 minutes.
+6. Not proven from server logs: what removed the account or started the sign-in in Aisha's window. That needs a signed-in reproduction with the browser's sign-in log.
+
+No code, setting, permission, data or deployment changed. Proposals and approvals are in the reply to the product owner.
+
+### 2026-12-24 · Race between a full refresh and instant updates fixed (UAT only)
+
+**Prompt:** stop an older full-refresh result from overwriting a newer instant update; keep it lightweight; confirm background updates don't affect navigation, filters, sorting or performance; test and deploy to UAT only; no further enhancements; Production untouched.
+
+**Actions:**
+- Code as under Decisions (the refresh race entry): `app/store/reports.py` and `app/services/report_refresh_service.py`.
+- Tests:
+  - 4 new in `tests/test_report_rows.py`. The three race tests fail with the fix disabled and pass with it. A test wrapper first recursed, and the guest test first ran its stand-in twice; both fixed so the tests show the race.
+  - A guard section added to `tests/test_reports_pg.py`; passes against the local `polaris-bench` PostgreSQL.
+  - Back-end suite: 1,754 passed, 38 skipped.
+  - New e2e test (both themes): a background update keeps the address, filter, drill-down, sort and scroll.
+  - `governance-reports.spec.ts` and `deep-link-background.spec.ts`: 14 passed. The first run, straight after restarting the local API, had one failure, and 4 tests after it in the same group didn't run. Its details were overwritten by the rerun, so the failing test is not known. The rerun passed in full.
+  - `tsc` clean.
+- Benchmark at 15k and 30k (throw-away tenant on `polaris-bench`, deleted afterwards):
+  - instant workspace row: 105–126 ms median;
+  - instant guest row: about 107 ms;
+  - workspace dashboard: 224–229 ms median (one earlier run read 295 ms at 30k; a rerun gave 229 ms; the query is unchanged).
+- Restarted my local API twice, on the e2e database.
+- Not done: the change to keep each report tab's filters when switching tabs (not approved).
+- Docs: checklist 34.9–34.10; this log.
+- Commit `e75c262` (local, not pushed). Deployed to UAT, image only: API `ca-renorys-uat-api--0000071` and web `ca-renorys-uat-web--0000066`, both Healthy at 100%. `/health` 200; `/reports/status` 401 without sign-in; web 200.
+- Not changed: Production; Graph permissions; UAT settings; database schema; enforcement rules.
+
+### 2026-12-24 · Race between a full refresh and instant updates; 30-second check behaviour (investigation, no change)
+
+**Prompt:** investigate how a full refresh can overwrite a newer instant update, and propose a lightweight fix using existing timestamps or versions. Confirm that the 30-second check runs only while Reports is visible, stops on leaving the page, makes no Graph calls, and keeps filters, sorting, drill-downs and scroll. No new features or architecture without approval; Production untouched. Next focus: consolidated UAT, stability, demonstration readiness.
+
+**Actions:**
+- Read `report_refresh_service` (`refresh_workspaces` and `refresh_guests` build rows from data read after `started`, then upsert with `now = started`), `store/reports.py` (both upserts overwrite on any difference, with no time comparison), `report_row_service`, `reports-page.tsx`, `workspace-report.tsx`, `guest-report.tsx`, `views.tsx` and `report_service.status`.
+- Findings are in the reply to the product owner: the cause, a proposed guard on the existing `row_refreshed_at`, the 30-second check confirmed, and one gap found (switching report tabs resets that tab's filters, a behaviour that predates these changes).
+- Updated my working notes on project priorities.
+- No code, setting, permission, data or deployment changed.
+
+### 2026-12-24 · Phase 1 approved and built: validity per person, refresh followed to its end (UAT only)
+
+**Prompt:** A–E approved with conditions:
+- Phase 1 (A–D): consistent validity for owners and sponsors; Valid / Invalid / Missing / Not checked kept distinct; original time and source kept; no stale or previous person's result; enforcement unchanged.
+- Phase 2 (E): incremental report updates for workspaces and RENORYS-managed guests.
+- No new Graph permissions, extra calls or full rescans; tenant isolation and 15k/30k targets kept; migrations need approval; phased UAT deploys; Production untouched.
+
+**Actions (Phase 1):**
+- Code and tests as under Decisions (Phase 1 entry).
+  - Back end: `app/domain/validity.py` (new), `nominee_service`, `owner_validity_service`, `workspace_service`, `enrolment_service`, `guest_lifecycle_service`, `report_refresh_service`, `report_service`, `domain/reports.py`, `store/reports.py`, `api/routes/reports.py`.
+  - Front end: `lib/api/reports.ts`, `reports/validity.tsx` (new), `workspace-report.tsx`, `guest-report.tsx`, `reports-page.tsx`.
+- Tests (local; the local API on the `renorys_e2e` database):
+  - back-end suite: 1,739 passed, 38 skipped;
+  - new `tests/test_report_validity.py`: 22 passed;
+  - the PostgreSQL report parity test against the `polaris-bench` container: 1 passed;
+  - `tsc` clean;
+  - `governance-reports.spec.ts`: 10 passed, both themes.
+  - The new refresh test first failed: Playwright matched the test's catch-all header route ahead of its stubs. Fixed by adding the stubs last.
+- Screenshots reviewed (both themes): panel *Each owner*, the finished-refresh message, tiles. The owners tile sub-text was cut off and now wraps.
+- Migrations: none needed for Phase 1. Phase 2 may propose an optional `0029`, not applied.
+- Docs: checklist section 33, documentation backlog (validity states), this log.
+- Commit `a1eefb2` (local, not pushed). Deployed to UAT, image only: API `ca-renorys-uat-api--0000069` and web `ca-renorys-uat-web--0000064`, both Healthy at 100%. `/health` 200; `/reports/status` 401 without sign-in; web 200.
+
+**Actions (Phase 2):**
+- Code and tests as under Decisions (Phase 2 entry).
+  - Hooks in `workspace_service`, `enrolment_service`, `access_service`, `owner_validity_service`, `workspace_lock_service`, `governance_service` and `guest_lifecycle_service`.
+  - `report_service.status` gains `rowsUpdatedAt`; the page shows both times and checks status every 30 s.
+- Tests:
+  - new `tests/test_report_rows.py`: 11 passed;
+  - back-end suite: 1,750 passed, 38 skipped;
+  - `tsc` clean;
+  - `governance-reports.spec.ts`: 10 passed, both themes, against the local API restarted on the new code.
+- Local benchmark at 15k and 30k rows on `polaris-bench` (throw-away tenant, deleted afterwards); results under Decisions.
+- Migrations: none.
+- Commit `979d64a` (local, not pushed). Deployed to UAT, image only: API `ca-renorys-uat-api--0000070` and web `ca-renorys-uat-web--0000065`, both Healthy at 100%. `/health` 200; `/reports/status` 401 without sign-in; web 200.
+- Not changed: Production; Graph permissions; UAT settings (overnight refresh still off, automatic guest disabling and deletion still off); enforcement rules; database schema.
+- Not changed: Production; Graph permissions; UAT settings; enforcement rules; existing UAT data (existing workspaces get results at the next daily owner check).
+
+### 2026-12-24 · Investigation: report refresh delay, "Not checked" owners, refresh status, sponsor validity (no code change)
+
+**Prompt:** UAT findings on the Workspace Governance Report:
+1. The update from 17 to 21 workspaces took minutes.
+2. New workspaces show owner validity "Not checked" although their owners were validated and approved.
+3. Reuse existing validation results without extra Graph calls.
+4. Distinguish valid, invalid, missing and not-checked owners.
+5. Refresh status must be accurate.
+6. Check the guest report's sponsor validity.
+
+Investigate and report before architectural changes; UAT only.
+
+**Actions (read only):**
+- UAT database (`renorys_uat`, read-only queries; counts and dates only):
+  - `report_refresh_runs`: two manual runs, 13:03 and 16:27, 15 s each, both succeeded.
+  - `report_workspaces`: 14 valid, 7 unknown.
+  - `owner-validity` records: 14. The last estate owner check was 23 Dec 19:51. All 7 unknown workspaces were created after it and have no record.
+  - `report_guests`: 2 governed (sponsors valid), 2 Entra only.
+- UAT API request log (Log Analytics): after `POST /reports/refresh` at 16:27:42 there was one status read and no polling. The report data was read again only at 16:30:08.
+- Code read: `report_refresh_service.py`, `owner_validity_service.py`, `workspace_oversight_service._row`, `nominee_service.problem`, `workspace_service` submission check, `reports-page.tsx`, `store/reports.py` counts, guest `SponsorCheck`, `guest_lifecycle_service` sponsor pass.
+
+**Findings:**
+1. **Delay.** The run itself took 15 s. The page missed its end:
+   - the run record is created inside the background task, after a readiness query;
+   - the page reads status once, straight after starting;
+   - if that read comes first, `running` is false, nothing polls, and the report isn't reloaded until the page is opened again (2.5 minutes here).
+   - Separately, the report changes only when a refresh runs. Workspace rows come from RENORYS's own data (plus one Microsoft 365 usage report call per refresh), so a new or changed workspace could be written into the report on the event, without Graph.
+2. **"Not checked".** Owner validity is written only by the daily estate check (every 24 h), by opening a workspace in Administration, or by owner replacement and renewal. The submission check (`nominee_service.owner_problems`: in directory, member, enabled, not technical, not excluded) is not stored. Provisioning writes no validity record, so a new workspace shows "Not checked" for up to 24 h.
+3. **States.**
+   - `_assess` returns *valid* when one owner is valid and the other couldn't be checked; the report then says "Both valid".
+   - A single recorded owner who is valid is also *valid*, so *missing* isn't distinguished.
+   - "Not checked" is correctly not counted as invalid or valid in the report's tiles.
+4. **Status message.** "Refresh started…" stays on screen. No finished, partial or failed message replaces it; the alert appears only for partial runs, and only after a reload.
+5. **Sponsors.**
+   - The report checks sponsors against RENORYS's directory index, so a sponsor missing from the index (for example a stale index) counts as **invalid**.
+   - A single named sponsor counts as "one invalid" instead of missing.
+   - The guest lifecycle pass checks sponsors separately (directory lookups) and stores only an *invalid* flag, without a checked time, so the report can't reuse it.
+   - UAT's 2 governed guests show valid today.
+
+No code, setting, permission or data changed. Proposed changes are listed in the report to the product owner, awaiting approval.
+
+### 2026-12-24 · Unexpected return to My Tasks › Approvals and the lasting request outline (UAT only)
+
+**Prompts:**
+1. The Guest report page jumped to `/?view=approvals&item=req-8a232b6ffc4c`, repeatedly over several days. Find the root cause across polling, counters, sign-in renewal, focus events, retained links and navigation state; fix without disabling background refresh; add regression tests (both themes, several sessions); UAT only.
+2. Why the completed Project Blackstone Ridge EXT approval keeps a double blue outline; whether it is related; replace it with a subtle temporary highlight in the brand colour; keep keyboard access; both themes.
+
+**Actions:**
+- Read the code paths: `lib/deep-link.ts`, both shells' navigation, `notification-bell.tsx` (60 s poll plus focus), `work-changed.ts`, `auth-provider.tsx`, `msal-config.ts`, `use-show-item.ts`.
+- Queried UAT API logs in Log Analytics (read only), 5 days of 401s and the minutes around 13:30 today. Recorded counts and routes only.
+- Code and test as under Decisions.
+- Local tests (local API on the `renorys_e2e` database, `polaris-bench` container):
+  - new spec: 2 passed;
+  - against the old code it fails twice, at the ring check and at the address check (the address still held the approval link after navigating);
+  - related specs (`notification-links`, `find-access`, `my-requests`, `approval-rules`, `guest-lifecycle` and the new one): 31 passed;
+  - `tsc` clean; design check: no findings in the changed files (28 existing elsewhere).
+- Stopped my local API on the UAT copy (task `bwlxy6h9d`) and started it on the e2e database.
+- Docs: acceptance checklist section 32; this log.
+- Commit `dfaa8f3` (local, not pushed). Deployed to UAT, image only: API `ca-renorys-uat-api--0000068`, web `ca-renorys-uat-web--0000063`, both Healthy at 100%. `/health` 200; API 401 without sign-in; the live web bundle contains the renewal prompt.
+- Not changed: Production; Entra app registration and its permissions; UAT settings; poll intervals.
+
+### 2026-12-24 · Guest User Governance deployed to UAT; role-based access correction (UAT only)
+
+**Prompts:**
+1. Workspace report UAT testing complete; deploy the Guest User Governance Report to CloudAventa UAT. Overnight refresh, automatic guest disabling and deletion stay off; AuditLog.Read.All deferred; Production untouched.
+2. Role-based access correction: Aisha Rahman sees administrative pages; restrict central configuration to Service Administrators; keep Workspace Registration and Access Governance for Workspaces Administrators in scope; enforce at navigation, page and API; find the root cause; UAT only.
+
+**Actions:**
+- Deployed `58d9c33` to UAT (`deploy/uat/deploy-uat-image.sh`, image only): API `ca-renorys-uat-api--0000066`, web `ca-renorys-uat-web--0000061`, Healthy. `/health` 200; reports endpoints 401 without sign-in.
+- Read-only UAT checks:
+  - report schedule `enabled=false`;
+  - one refresh run (the product owner's);
+  - Alembic 0028.
+- Read UAT request timings from Log Analytics (product owner's session). Recorded in the readiness document and acceptance test F1.
+- Took a read-only UAT dump for local testing: `renorys_uat-20261224-rbac-check.dump` in the UAT backups folder. Restored to local container `renorys-uatcopy`. Its entitlement settings were not changed.
+- Read UAT settings and role assignments (read only; no values recorded beyond role names). Resolved `www.renorys.com` to Vercel and its API address to Production; no Production setting was read.
+- Browser probes (`e2e/perf/rbac_probe.mjs`, `rbac_api_probe.mjs`) against a local API on the UAT copy, as Aisha, a Workspaces Administrator and the Service Administrator, in both themes, before and after the change.
+- Code: commit `3b0fbb2` (see Decisions).
+- Tests: API suite 1715 passed, 38 skipped; targeted 33 passed; `tsc` clean.
+- Deployed `3b0fbb2` to UAT, image only: API `ca-renorys-uat-api--0000067`, web `ca-renorys-uat-web--0000062`, both Healthy at 100% traffic. `/health` 200; `/administration/ai-platform` and `/governance/access` 401 without sign-in; web 200.
+- Docs: acceptance checklist section 31; documentation backlog (access matrix); readiness document (Guest UAT checklist, UAT timings); acceptance tests F1; this log.
+- Not changed: Production; UAT settings, role assignments and enforcement; Graph permissions (AuditLog.Read.All not requested); migrations; Archive & Restore.
+
+### 2026-12-24 · UAT approved: 0026–0028 applied and the Workspace report deployed; Guest dashboard built
+
+**Prompt:**
+- Approved: deploy the Workspace Governance Report to CloudAventa UAT as soon as possible.
+  - fresh UAT-only backup; 0026, 0027, 0028 in sequence; validate integrity and existing functionality; deploy;
+  - give the menu path and a short checklist; measure UAT performance;
+  - overnight refresh off, first refresh started manually by the product owner;
+  - keep the rollback point, preferring an application rollback or tested downgrade over losing data.
+- Guest inactivity: keep the starting grace period purely as an enforcement safeguard; the creation or enrolment date is never a successful sign-in and never makes a guest inactive.
+- Continue the Guest dashboard. Auto-disable and deletion stay off. No additional Graph permissions. Production untouched.
+
+**Actions:**
+- **UAT backup:** read the UAT database URL from the `database-url` secret of `ca-renorys-uat-api` (not printed; checked for `/renorys_uat?`). `pg_dump -Fc` into `C:\Users\renjp\RENORYS-UAT-backups\uat-20261224\` with alembic version (0025) and per-table row counts and checksums (36 tables, 3,291 rows). `pg_restore --list` read 37 table-data entries.
+  - The first attempt ran no dump: a quoting mistake meant `psql` got no URL and the script stopped.
+- **Rehearsal (local only):** restored the dump into a new container `renorys-uatcopy` (postgres:18, port 5434). 0026 → 0027 → 0028, downgrade to 0025 (data and schema identical), re-upgrade. All passed.
+- **UAT migration:** `alembic upgrade 0026`, `0027`, `0028`, checked after each; now `0028`. Row counts unchanged; 0 invalid indexes. Two checksums changed because of UAT's own reconciliation running at the same time (see Decisions).
+- **UAT deploy:** `deploy/uat/deploy-uat-image.sh 1605179` (ACR runs `db71` and `db72`). API `ca-renorys-uat-api--0000065` and web `ca-renorys-uat-web--0000060`, Healthy, 100% traffic. No setting, secret or scale change.
+- **UAT checks:**
+  - `/health` 200; report endpoints 401 without a token;
+  - start-up log clean;
+  - no `report-settings` record and no refresh runs (refresh off; none started).
+- **Read-only checks that failed:** `az account get-access-token` for the UAT API scope failed with AADSTS65001 (no consent for the Azure CLI). Left as is.
+- **Rollback compatibility (local only):**
+  - worktree `C:\Work\git\polaris-rollback-check` at `27c8184`;
+  - ran `27c8184` and `1605179` in-process against the migrated copy with header sign-in and no Microsoft 365 credentials;
+  - the CloudAventa administrator account (gov.admin holds no role on UAT data) over 16 read-only pages; same statuses and item counts;
+  - to exercise the module pages, set `entitlement-config.enforced` to false **in the local copy only**.
+- **Guest dashboard:** as under Decisions.
+  - `npx tsc --noEmit` clean.
+  - `governance-reports.spec.ts`: 8 passed, twice (once before and once after the label and tile polish). Screenshots reviewed in both themes.
+  - Commit `62ddec5` (local).
+- **Guest timing (local `renorys_reports_check`, temporary tenants deleted):**
+  - 15k: dashboard p95 232 ms, table pages 64–105 ms;
+  - 30k: dashboard p95 251 ms, table pages 70–128 ms, complete export read 4.2 s.
+- **Documents:** UAT deployment record, checklist, menu path and rollback order in `governance-reports-implementation-readiness.md`; acceptance tests E1–E7 and F1–F3.
+- **Clean-up:** removed the rollback-check worktree and the `renorys-uatcopy` container. The UAT dump is kept.
+- **Not done:**
+  - no refresh started on UAT;
+  - no Graph permission requested or granted;
+  - automatic guest disabling and deletion untouched;
+  - no push or merge;
+  - no Production or Neon project change.
+
+### 2026-12-24 · Lifecycle correction approved; Workspace report for UAT by 31 December; rollback point
+
+**Prompt:**
+- Phase 2 accepted.
+- The guest lifecycle correction approved on a separate branch: successful sign-in only; pending, missing or unavailable never inactive; disabled distinguished; threshold, renewal and auto-disable/delete settings unchanged; no never-signed-in policy; done before AuditLog.Read.All.
+- Continue both reports.
+- Prepare the Workspace report for UAT by 31 December, subject to testing and migration approval.
+- Keep a reliable rollback point. Production untouched.
+
+**Actions:**
+- Created worktree `../polaris-guest-inactivity`, branch `fix/guest-inactivity` from `feature/renspace-v1`.
+  - A helper agent implemented the correction there and committed `366ad37` locally.
+  - Its backend suite: 1690 passed, 37 skipped. Typecheck clean.
+  - I reviewed the diff.
+- Phase 3 front end as under Decisions. `npx tsc --noEmit` clean. ESLint isn't configured in the repo, so it wasn't run.
+- Local only:
+  - stopped and restarted the local API (port 8000) with the new code;
+  - migrated the local throw-away e2e database `renorys_e2e` (container `polaris-bench`) from 0027 to 0028. This is not UAT.
+  - `governance-reports.spec.ts`: first run, 2 passed, 1 failed (export menu crash), 2 didn't run; after the fix, 5 passed, twice.
+- Read-only UAT checks:
+  - `ca-renorys-uat-api` and `ca-renorys-uat-web` run `:27c8184` (revisions `--0000064` and `--0000059`);
+  - both images are present in the registry.
+- Created local tag `uat-rollback-pre-reports` on `27c8184`.
+- Timed the Workspace report on the throw-away local database `renorys_reports_check`, with seeded rows in temporary tenants that were deleted afterwards:
+  - 15k workspaces: dashboard p95 229 ms, table pages p95 66–154 ms;
+  - 30k workspaces: dashboard p95 316 ms, table pages p95 66–191 ms, complete export iteration 1.5 s.
+  - All are under the 500 ms target. Neon latency on UAT is still to be measured.
+- UAT release plan and rollback added to `governance-reports-implementation-readiness.md`. Acceptance tests and documentation backlog updated.
+- Not done: no UAT migration, deployment, push, merge, Graph permission or Production change.
+
+### 2026-12-24 · Phase 2 approved and built; guest lifecycle inconsistency investigated; Workspace report first to UAT
+
+**Prompt:**
+- Phase 1 accepted. Continue the remaining phases.
+- Investigate whether the creation-date fallback can disable or delete guests, and propose a consistent rule, without changing enforcement.
+- Release the Workspace Governance Report to UAT as soon as it is ready, subject to migration approval, without waiting for the Guest report.
+- Give a timeline per dashboard and the earliest date for signed-in UAT.
+- Preserve the demonstration release and Production.
+
+**Actions:**
+- A read-only helper agent traced the guest lifecycle. Its key lines were re-checked by hand: `sign_in_view`, `_inactive_for_enforcement`, the tick, the policy defaults and the enforcement gates.
+  - Result: with the defaults, a guest who never signed in would be *recorded* as inactive and then *Disable pending* and *Deletion pending*, with sponsor notices, once sign-in data becomes readable. A real disable or delete also needs the enforcement switches and further Graph permissions.
+  - The path is dormant today: AuditLog.Read.All isn't granted.
+- New `docs/reports/guest-inactivity-consistency-findings.md`. No lifecycle code changed.
+- Phase 2 code as under Decisions. New `tests/test_reports_api.py`: 8 tests.
+- Acceptance tests updated: A1, A4, C6, D7 and F3, plus E5 at API level.
+- Timeline per dashboard added to `governance-reports-implementation-readiness.md`. Earliest signed-in UAT for Workspace Governance is 31 December 2026, subject to the demonstrations being completed and the migration approved.
+- Not done (by instruction): no UAT migration, deployment, push or Production change; demonstration branch unchanged.
+
+**Tests:**
+- Full back-end suite: 1714 passed, 38 skipped.
+- These are local automated results only.
+- Phase 2 committed locally on `feature/governance-reports`.
+
+### 2026-12-24 · Governance Reports: designs approved; Phase 1 (data and refresh) implemented locally
+
+**Prompt:**
+- The product owner approved the Workspace and Guest User Governance designs.
+- They asked for the phased implementation on `feature/governance-reports`, keeping every agreed requirement, and for a timeline.
+- They asked to be asked before migrations reach UAT, with AuditLog.Read.All deferred and Production untouched.
+- They asked for the development log, acceptance tests and documentation backlog to be updated.
+
+**Actions:**
+- Timeline given: about 6–7 working days across five phases. Then stop for confirmation before applying 0026–0028 to UAT.
+- Phase 1 code as under Decisions. New tests:
+  - `tests/test_reports_refresh.py`: 25 tests.
+  - `tests/test_reports_pg.py`: Postgres parity, two tenants. It runs only with `REPORTS_PG_URL`.
+- Local throw-away database `renorys_reports_check` on the `polaris-bench` container (port 5433). Migrated 0001 → 0028 there for the parity test. This is not UAT or Production.
+- New `docs/reports/governance-reports-acceptance-tests.md`, with separate columns for automated (local) and signed-in UAT results.
+- Documentation backlog: Phase 1 notes added.
+- Not done (by instruction): no UAT migration, deployment, push, merge, Graph permission or Production change. The demonstration branch is unchanged.
+
+**Tests:**
+- Full back-end suite: 1706 passed, 38 skipped. This includes the 25 new refresh tests.
+- Postgres parity on the local throw-away database: passed.
+- These are automated local results only. Signed-in UAT validation waits for the UAT migration.
+- Phase 1 committed locally on `feature/governance-reports`; not pushed.
+
+### 2026-12-24 · Migrations approved for UAT after the demonstrations; implementation prepared
+
+**Prompt:**
+- 0026–0028 approved for CloudAventa UAT after the customer demonstrations, on conditions: a fresh UAT-only dump, Production and shared Neon untouched, rollback kept, refresh off by default, no `AuditLog.Read.All`.
+- Confirm Unique Permissions reporting distinguishes complete, capped, failed and unscanned results.
+- Record orphaned scan records for housekeeping.
+- Verify the 403 test separately.
+- Prepare the implementation. Don't apply anything now; Production needs separate approval.
+- The demonstrations focus on Workspace Governance, Guest User Governance and Archive & Restore. The Migration module stays as it is.
+
+**Actions:**
+- **Scan states:**
+  - Read `permission_inventory_service._completeness` and `components/workspace/unique-permissions.tsx`: the existing page already shows Complete, Partial (capped), Scanning, Last scan failed and Not scanned.
+  - Added `permission_scan_state` and `unique_detailed` to the draft 0028 (scratchpad).
+  - Workspace mock-up: scan results chart with drill-down, a "Permission scan" column, the state in the details panel. Design canvas `UxoatJMHgYzwXBoSEyPJDL` updated (private).
+  - That update went on top of a newer version (`1798099228-191a`) that I hadn't made; only `Main.dc.html` was replaced.
+  - Screenshots W11–W13 added and the others re-rendered.
+- **403 verification:**
+  - Created a throwaway database `renorys_403check` in the local `polaris-bench` container and migrated it to head (0027).
+  - Re-created the local `renorys-uatcopy` container from the 23 Dec UAT dump.
+  - Single-session requests: 403 NOT_ASSIGNED on the UAT copy (entitlements enforced, unassigned test user); 200 for all five sorts and 422 for `size` on the fresh database.
+  - The test's 500 on a fresh database is the engine being reused across event loops (test-harness limit).
+  - Suites `test_entitlements`, `test_rbac`, `test_denial_audit`, `test_licence_seats` and `test_inventory_sort`: 118 passed, 1 skipped.
+  - Both throwaway databases and the container were removed afterwards.
+- **Docs:** `docs/database-housekeeping-backlog.md` (HK-1), `governance-reports-implementation-readiness.md` (runbook, plan, 403 note), migration-safety §14, screenshot index, documentation backlog, this log.
+- **Branch:** `feature/governance-reports` created locally with Alembic revision `0028_governance_reports.py`. Not pushed, not applied.
+- **Not changed:** the UAT database (still `0025`), UAT deployment, settings, permissions, Production, the demonstration release, the Migration module.
+
+### 2026-12-24 · Migrations 0026–0028: details, growth, backup and validation on a UAT copy; mock-up screenshots
+
+**Prompt:**
+- Explain what 0026 and 0027 introduce, why they were deferred and their impact.
+- Explain scan-detail storage, refresh, retention and growth at 15k–30k workspaces.
+- Confirm the backup and recovery don't affect Production.
+- Validate the sequence on an isolated copy of UAT.
+- Keep refresh disabled and `AuditLog.Read.All` deferred. Don't apply the migrations.
+- Follow-up: screenshots of both dashboards, including the drill-down panels.
+
+**Actions:**
+- **Read UAT only:** the `database-url` secret of `ca-renorys-uat-api` (not printed; checked to contain `/renorys_uat`). No Production setting read.
+- **UAT backup (read-only):** `pg_dump -Fc` of `renorys_uat` with a `postgres:18` container. Saved to `C:\Users\renjp\RENORYS-UAT-backups\uat-20261223\` (outside Git): `renorys_uat-20261223-pre-0026-0028.dump`, `alembic.txt` (`0025`) and `pre-row-estimates.txt`.
+- **Isolated copy:**
+  - New local container `renorys-uatcopy` (`postgres:18`, port 5434), database `renorys_uat_copy` restored from the dump.
+  - Ran 0026 → 0027 → 0028 and back, using a scratch Alembic tree with the draft 0028.
+  - The first two attempts failed before validating anything: the draft 0028 ran as one multi-statement string, which asyncpg rejects, and the script had a path bug. Fixed by splitting the statements; the copy was re-restored before each rerun.
+  - App Postgres tests: 27 of 28 passed. The one failure was environmental (UAT role data → 403); the same test passes against its usual test store.
+  - Growth probe on a temporary tenant, removed afterwards.
+- **Mock-ups:**
+  - Tables converted to ARIA `div` tables in both boards. Design canvas `UxoatJMHgYzwXBoSEyPJDL` updated (private to the owner).
+  - 19 screenshots rendered locally with Playwright and the canvas runtime, saved to `docs/reports/governance-reports-mockups/`.
+- **Docs:** `governance-reports-migration-safety.md` §10–13 and the backup decision, documentation backlog, this log.
+- **Not changed:** the UAT database (still `0025`), UAT deployment, settings, permissions (no `AuditLog.Read.All`), Production, application code.
+
+### 2026-12-23 · Governance Reports: architecture approved; migration safety confirmed on a throwaway database
+
+**Prompt:**
+- architecture and refresh approved, subject to mock-up visual approval;
+- keep all agreed fields, charts, filters, exports and drill-down;
+- incremental sign-in refresh must handle delays, failures, retries and pagination;
+- separate pending invitations, unavailable data and confirmed inactivity;
+- all charts and statistics from one dataset, following the same filters;
+- Phase 1 migration approved in principle, subject to safety, rollback, isolation and performance;
+- refresh off by default; no `AuditLog.Read.All` yet;
+- preserve the demonstration release; UAT only after migration approval; production untouched.
+
+**Actions:**
+- **Migration test (local only):**
+  - throwaway database `renorys_report_bench` in the local `polaris-bench` container;
+  - alembic 0001–0027 applied, then the proposed 0028 SQL (scratchpad);
+  - upgrade, idempotent rerun, downgrade, re-upgrade;
+  - tenant isolation and one-refresh-per-tenant checks;
+  - query timings at 15k and 30k workspaces.
+  - The database was dropped afterwards. Results are in `docs/reports/governance-reports-migration-safety.md`.
+- **Mock-ups:** both artboards of the Design canvas `UxoatJMHgYzwXBoSEyPJDL` updated (private to the owner).
+- **Docs:** migration-safety report, specification Part 7 addendum B, proposal §11, documentation backlog, this log.
+- **Not changed:** application code, migrations in the repository, UAT database, settings, permissions (no `AuditLog.Read.All` request), UAT deployment, production.
+
+### 2026-12-23 · Governance Reports: refinements, sign-in validation, mock-ups updated
+
+**Prompt:**
+- configurable schedule (02:00 default);
+- no concurrent refreshes; per-tenant manual limit;
+- last successful refresh shown for locked workspaces;
+- Entra-only guests for reporting only;
+- export of filtered and complete results;
+- 12 months of counts and compliance percentages;
+- database-only reporting;
+- the guest report works without `AuditLog.Read.All` or the licence;
+- validate sign-in accuracy, timestamps and delta support.
+
+No new permissions and no implementation before the mock-ups are approved. CloudAventa UAT only; no production changes.
+
+**Actions:**
+- **Read-only Graph checks** in the CloudAventa tenant with the operator's delegated Azure CLI access. No application permission granted or changed; output kept to counts, no guest names:
+  - guests with `signInActivity`;
+  - the sign-in logs for the two guests with data;
+  - `/users/delta` with and without `signInActivity`, in v1.0 and beta;
+  - filtering on `lastSuccessfulSignInDateTime`.
+  - Results are in specification Part 7, addendum A.
+- **Mock-ups:** updated both artboards of the Design canvas `UxoatJMHgYzwXBoSEyPJDL` (private to the owner); boards resized to 2400 px tall.
+- **Docs:** specification Part 7 addendum A, proposal §10, documentation backlog, this log.
+- **Not changed:** code, settings, permissions, database, UAT deployment, production.
+
+### 2026-12-23 · Governance Reports: design decisions, Microsoft requirements, clickable mock-ups
+
+**Prompt:** two instructions.
+1. Proceed with the design decisions (reports menu with two tabs, separate permissions, fields, Entra-only guests, last sign-in with a 120-day threshold, 02:00 refresh, performance, locked workspaces, columns, search, filters, sorting, CSV and Excel, 12-month counts, clickable mock-ups). No enforcement rules, Graph permissions or migrations without approval. Update the specification, development log and documentation backlog.
+2. Add visual dashboards to the mock-ups: donut charts, bar charts, trends, clickable tiles and segments, counts, percentages, legends, refresh time, both themes, one pre-computed dataset, no Graph calls.
+
+**Actions:**
+- **Confirmed Microsoft's requirements for last sign-in** from Microsoft Learn: `AuditLog.Read.All` plus `User.Read.All`, Entra ID P1/P2, data from 1 Dec 2023 with no backfill, up to 24 h lag, 500 per page. The earlier read-only check found `AuditLog.Read.All` not granted. **No consent was requested; no permission changed.**
+- **Mock-ups:** created a Design canvas artifact (private to the owner) with two interactive artboards, `Main.dc.html` (Workspace Governance) and `Guests.dc.html` (Guest User Governance). Illustrative data.
+- **Docs:**
+  - specification Part 7;
+  - `docs/reports/governance-reports-proposal.md` §9 (decisions);
+  - documentation backlog (Governance Reports, planned);
+  - this log.
+- **Not changed:** code, settings, permissions, database, UAT, production.
+
+### 2026-12-23 · Workspace and Guest User Governance Reports: findings and proposed design (review only)
+
+**Prompt:** review the previously agreed Workspace Governance Report and Guest User Governance Report requirements, covering:
+- existing reporting: dashboards, records, background refresh and exports;
+- non-RENORYS Entra guests, for reporting only;
+- the agreed performance requirements to keep;
+- reusable parts, gaps, permissions and phases;
+- a proposed UI design for review before any implementation.
+
+The demonstration release must not be destabilised.
+
+**Actions:**
+- **Searched:**
+  - this log, the documentation backlog, the specification and earlier requirement messages. No requirement exists under these two names.
+  - The nearest agreed requirements: spec §13–14, the 19 Dec §21 and corrections §4, and the 22 Nov Phase 11 performance rules.
+- **Code read:**
+  - workspace oversight, owner validity, locks, lifecycle pass, page cache, group snapshots, guest lifecycle, directory sync, guest directory provider;
+  - exports (`administration.py`, `office_export.py`), RBAC report permissions, migrations 0001–0027, `function_app.py` timers.
+- **Read-only Graph check:** the RENORYS app registration's granted Microsoft Graph application permissions. `AuditLog.Read.All` (guest last sign-in) is not held; everything else the proposal needs is.
+- **Written:** `docs/reports/governance-reports-proposal.md` (findings, gaps, permissions, data and refresh design, wireframes, phases, seven decisions for the product owner).
+- **Not changed:** code, settings, permissions, database, UAT, production.
+
+### 2026-12-23 · Display names in the nominee approval message (UAT)
+
+**Prompt:** screenshot of the new approval email. "Can we have this as display name than with email ids."
+
+**Actions:**
+- **Code:** `27c8184`, as under Decisions.
+- **Tests:** `test_approval_wording.py` updated (no "@" in the message); full API suite 1681 passed, 37 skipped.
+- **Deployed to UAT** with `deploy-uat-image.sh`: API `--0000064` (`/health` 200), web `--0000059`.
+- **Not changed:** production, settings, approval rules.
+
+### 2026-12-23 · Where UAT-created sites live, and whether Production shows them (question, read-only)
+
+**Read:**
+- `deploy/uat/deploy-uat.sh`: UAT uses the separate `renorys_uat` database on the same Neon server, production's tenant id and Graph credentials, and `GRAPH_ENABLED=true`.
+- `inventory_service` docstring: the scope is registered workspaces only, and RENORYS never lists the tenant's sites.
+- `tenant_sync` docstring: it checks only the workspaces that RENORYS itself lists.
+
+**Answer:**
+- UAT creates real SharePoint sites, Teams and Microsoft 365 groups in the same CloudAventa tenant.
+- UAT's records of them are only in the UAT database.
+- Production RENORYS doesn't list them unless an administrator registers one there.
+- Members still see them in Teams and SharePoint.
+
+**Not changed:** code, settings, production.
+
+### 2026-12-23 · Approval message unclear when the requester nominated themselves (UAT)
+
+**Prompt** (screenshot of the bell notification): CloudAventa requested GA-ProjectHorizon-CONF, named themselves Primary and Jon Smith Secondary. The message should say plainly that "you requested this and nominated yourself as Primary …".
+
+**Actions:**
+- **Code:** wording change as under Decisions (`715edfe`).
+- **Tests:**
+  - updated the expectations in `test_approval_wording.py`;
+  - `test_workflow_emails.py` now picks the "approved" email without matching the new "once both Business Owners have approved" sentence;
+  - full API suite: 1681 passed, 37 skipped.
+- **Deployed to UAT** with `deploy/uat/deploy-uat-image.sh` (image only; no setting or secret changed). API is at `ca-renorys-uat-api--0000063` (`/health` 200), web at `--0000058`.
+- **Not changed:** production, settings, permissions, approval rules, Microsoft 365. No migration was run.
+- **Not yet done:** signed-in UAT check by the product owner. Notifications already sent keep their old wording; only new requests use the new text.
+
+### 2026-12-23 · UAT "the whole UI refreshes" when going back to the window (question, investigation)
+
+Prompt: while demonstrating on UAT, clicking back into the window sometimes refreshes the whole UI.
+
+- **Code read:**
+  - the return-to-window re-read (`useOnWorkspacesRefreshed`, `REVISIT_RELOAD_MS` 30 s) and the notification bell's focus re-read;
+  - `auth-provider.tsx`: `acquireTokenRedirect` when Microsoft refuses a silent renewal; `redirectUri` is the site root;
+  - `notification-bell.tsx`: a notification that opens a page other than a workspace loads that page in full;
+  - in-app navigation: no URL change and no web-server request.
+- **Local test** (temporary Playwright spec against the local API and Next dev, deleted afterwards): after 31 s away, a focus and visibility event led to:
+  - 0 page loads;
+  - the page structure kept (8 of 8 nodes);
+  - no loading skeletons;
+  - five background reads (notifications, workspace counts and lists).
+  - So the return-to-window re-read is not the cause.
+- **Entra sign-in logs** (read-only Graph `auditLogs/signIns`, for the app registration the UAT front end uses), last 3 days:
+  - 21 interactive sign-ins to "Polaris Workspace API", some in bursts (four within 14 s at 15:57 today);
+  - 138 silent renewals: 137 succeeded, 1 failed with 70008 (refresh token expired after inactivity).
+  - An interactive sign-in to the API is either a hidden background renewal or the full-page sign-in redirect; the log does not say which.
+- **Answer given:** the likely cause is the Microsoft sign-in redirect, or a notification click; the window re-read is not it. Possible fix proposed for approval: a "Continue" prompt in place of the automatic redirect, and returning to the same page afterwards. Demo-day work-around: sign out and back in shortly before a demo; don't open notifications mid-demo.
+- **Not changed:** code, Azure, Microsoft 365, settings, production.
+
+### 2026-12-23 · Configuring the "site reactivated" email (question, read-only)
+
+Prompt: Production's restore email ("<workspace> is back") is plain. Can it be configured like UAT's branded "Workspace created" email?
+
+- **Read:**
+  - `app/domain/notifications.py` (`_words`: the restore wording);
+  - `app/services/restore_service.py` (`_notify` → `notification_service.notify`, which renders through `email_template_service.for_notification`);
+  - `email_template_service.CATALOGUE`, where the "Archive" family is editable: Archived site restored, Site restore taking longer than expected, Site restore failed.
+- **Answer:** in the UAT build, these emails take the brand header, colour and button and can be edited in Customer Branding → email templates. Production runs an older build without the template system, so its restore email can't be configured until a production release. Simulated restores in Demonstration Mode send no email.
+- **Not changed:** code, settings, production.
+
+### 2026-12-23 · If the UAT code went to Production: archive and migrations (question, read-only)
+
+Prompt: would archive and migrations still work if everything in UAT were deployed to Production?
+
+- **Read:**
+  - the mode defaults (`archive_mode_service`, `migration_mode_service`, `blob_archive_mode_service`: Live wherever the feature is set up; Demonstration Mode only with `TESTING_DEMO_ENVIRONMENT=true`);
+  - the earlier log entries: Production's database at `0025`, the same level UAT runs this code on (UAT has neither `0026` nor `0027`);
+  - the branch distance from `master`: 182 commits;
+  - the `RENORYS_LICENCE_MODE` default (development).
+- **Answered** with the conditions: deploy with `infra/deploy.sh` (it now keeps the hand-set settings); Migration and Archive entitlements for the people who use them; no Service Administrator switching a mode to Disabled; a post-deploy check.
+- **Advised** against a full production release before the demonstrations.
+- **Not changed:** code, settings, production.
+
+### 2026-12-23 · Keep the live Blob Archive and Archive & Restore whatever UAT work follows
+
+Prompt: "whatever we do in the UAT development I do not want to lose this feature in the Prod that I currently have."
+
+- **Checked:**
+  - `deploy/uat/deploy-uat-image.sh` updates only the UAT apps' images.
+  - `services/api/infra/deploy.sh` (the production deployment) deploys `main.bicep`, whose `appSettings` list replaces all the app's settings. Neither `BLOB_ARCHIVE_ACCOUNTS` nor `M365_ARCHIVE_ENABLED` is in it, so the next production deployment would have removed both.
+  - The mode defaults keep live behaviour (tests `test_blob_demonstration.py`, the archive and migration demonstration tests).
+- **Code** as under Decisions: `main.bicep`, `deploy.sh`, new `keep_settings.py`.
+- **Tests:** `az bicep build` succeeds. `keep_settings.py` was run against made-up settings: it kept `BLOB_ARCHIVE_ACCOUNTS` and `M365_ARCHIVE_ENABLED` and recognised the template's 22 settings.
+- **Docs:** "Protecting the live features" in `docs/DEMONSTRATION-ACCEPTANCE-CHECKLIST.md`.
+- **Not changed:** Production (no deployment, no setting), UAT.
+
+### 2026-12-23 · PRODUCTION: BLOB_ARCHIVE_ACCOUNTS set on the live API (approved)
+
+Prompt: "approved". The product owner approved setting `BLOB_ARCHIVE_ACCOUNTS=polmigdstqhcnxibi` on the live production API (`func-polapi-perrm346wmhua`), with no other production change.
+
+- **Read first (no settings read):** the resource type (`Microsoft.Web/sites`, Functions on Container Apps), its host and state (Running); health 200 before the change.
+- **Changed:** `az functionapp config appsettings set … --settings BLOB_ARCHIVE_ACCOUNTS=polmigdstqhcnxibi -o none`, so no setting values were printed. This is the only production change.
+- **Checked after the restart:**
+  - Health 200 with `databaseReady`, `graphConfigured`, `migrationEngineConfigured` and `m365ArchiveConfigured` all true, as before. The live Microsoft 365 Archive and the migration engine are unaffected.
+  - Only that one setting was read back: `BLOB_ARCHIVE_ACCOUNTS=polmigdstqhcnxibi`.
+  - `/api/v1/blob-archive/config` answers 401 without sign-in, as expected.
+- **Effect:** Blob Archive on the live service may archive only to `polmigdstqhcnxibi`, in the default container `sharepoint-archive`. No permission, code, Azure resource or other setting changed.
+- **Undo:** remove the setting; Blob Archive then refuses again, and archived files stay in storage.
+- **Not verified by me:** an archive signed in on the live service (the product owner is testing it).
+- **Open caveat (unchanged):** an Archive & Restore administrator can still name another container in that account; the code checks the account, not the container.
+
+### 2026-12-23 · What the BLOB_ARCHIVE_ACCOUNTS setting does (question)
+
+Prompt: the product owner asked what setting `BLOB_ARCHIVE_ACCOUNTS=polmigdstqhcnxibi` on the live API would do. Explained from `blob_archive_service.start` and `config`. **Not approved, not applied**; nothing changed.
+
+### 2026-12-23 · Live Blob Archive refuses: no approved storage account (question, read-only)
+
+Prompt: on the live service, archiving to blob answered "No archive storage accounts are approved (BLOB_ARCHIVE_ACCOUNTS)".
+
+- Cause, from the code and earlier entries: `e9c0b62` (4 Dec, security fix B5) made Blob Archive fail closed when `BLOB_ARCHIVE_ACCOUNTS` is empty. Before it, an empty list allowed any account, which is why it worked earlier. The live API has no `BLOB_ARCHIVE_ACCOUNTS` (checked by setting name only on 4 and 23 Dec; not read again now).
+- Fix proposed, **not applied** (a production setting change needs explicit approval): set `BLOB_ARCHIVE_ACCOUNTS=polmigdstqhcnxibi` on the live API, keeping the default container `sharepoint-archive`. Alternative for demonstrations: Blob Archive Demonstration Mode on UAT.
+- No code, setting, deployment or production change.
+
+### 2026-12-23 · Blob Archive form: choosing the path (question, read-only)
+
+Prompt: on the live service, the product owner couldn't start "Archive to blob". Their screenshot showed the path picker open on Documents > Confidential Documents.
+
+- Read `components/shared/blob-archive.tsx`. "Archive to blob" is enabled only once a library and a path are chosen (`ready`). The "Finance/2023" in the path field is the grey example text (placeholder), not a value. A path is set by clicking "Use this folder" in the picker, clicking a file, or typing the path.
+- Answered with the steps. No code, setting, deployment or production change; production settings not read.
+
+### 2026-12-23 · Final demonstration preparation (documentation and read-only checks)
+
+Prompt:
+- Treat failing guest invitation email delivery as a suspected Microsoft issue (it also fails from Microsoft's admin centre). Keep all guest functionality and record it as an external dependency.
+- Keep all live functionality and the new UAT Demonstration Modes; the product owner will complete signed-in UAT.
+- Prepare the demonstration dataset from existing workspaces, accounts and documents.
+- Recommend how to keep UAT responsive on demonstration days.
+- Keep the live Archive & Restore, Syntex, the API and the migration engine; defer shutdown and cost work.
+- After UAT acceptance: stable release, versions and rollback, final checklist, log and backlog.
+- No new features; Production untouched.
+
+- **No code change; no deployment.**
+- **Guest invitations:**
+  - Confirmed from the code and the 20 December entries that User.Invite.All is granted in UAT. Graph accepts the invitation and creates the account; only Microsoft's email delivery fails.
+  - Corrected the demonstration checklist, which wrongly said invitations were not sent.
+  - Recorded the email as an outstanding external dependency, with Copy invitation link as the workaround, in `docs/DEMONSTRATION-ACCEPTANCE-CHECKLIST.md` and the main acceptance checklist.
+  - No permission, workflow or lifecycle setting changed.
+- **UAT read-only inventory**, run inside the UAT API container (`az containerapp exec`; SELECT-only SQL and Graph GETs; nothing written apart from the temporary script files in the container's `/tmp`):
+  - 13 active governed workspaces; file archiving is on for most.
+  - 2 governed guests, 7 completed access requests, no open approvals and no open review cycle.
+  - IT-ProjectAlpha-INT is the only workspace site with documents: 6 files in Finance, Meeting Records and Confidential Documents.
+  - The first upload attempt lost a chunk while UAT was scaling up and the exec then hung; I stopped my own task and re-uploaded with retries, checked by MD5.
+- **UAT scale settings read:** both apps have min 0, max 1, 0.5 vCPU and 1 GiB. `deploy-uat-image.sh` changes only the image.
+- **Demonstration dataset:** mapped to existing items in the demonstration checklist, with four steps made live on the day (approval, access request, review; renewal only with agreement). Nothing was created in UAT or the tenant.
+- **Recommendation written:** keep one replica per UAT app on demonstration days only (`--min-replicas 1`, then back to 0), about £0.60–1 a day. **Not applied**; it needs approval per day.
+- **Docs:** `docs/DEMONSTRATION-ACCEPTANCE-CHECKLIST.md`, `docs/RENSPACE-V1-ACCEPTANCE-CHECKLIST.md`, `docs/documentation-backlog.md`.
+- **Waiting for UAT acceptance:** the stable release tag, recorded versions and final checklist.
+- **Not changed:** Production, live Archive & Restore, Syntex, the API, the migration engine, UAT settings and modes, and permissions.
+
+### 2026-12-23 · Demonstration readiness and stabilisation: Blob Archive Demonstration Mode, consolidated checklist
+
+Prompt: complete Blob Archive & Restore Demonstration Mode and keep the Microsoft 365 Archive and Migration Demonstration Modes. No infrastructure optimisation, suspension, architectural changes or unrelated features before the demonstrations. Keep the API and migration engine available. Prepare a consolidated end-to-end demonstration checklist; identify cold starts, intermittent failures, unfinished functionality and dependencies; set up a stable release with a rollback point and a demonstration dataset once UAT is accepted. Readiness only on signed-in UAT validation. Production untouched.
+Two further messages during the work:
+- Hide the Microsoft 365 Archive Demonstration Mode banner and its storage total.
+- The product owner successfully tested the live Microsoft 365 Archive & Restore on `renorys.renit.co.uk`. Keep it, the Syntex billing link and the supporting infrastructure unchanged, defer suspension and cost optimisation, and record the validation.
+
+- **Code** as under Decisions.
+  - Back end: new `app/services/blob_archive_mode_service.py`, `app/services/blob_demo.py`; `app/services/blob_archive_service.py` (Disabled message; `simulated` and `disabled` in config); `app/api/routes/blob_archive.py`, `governance.py`, `health.py`; `app/api/schemas.py`.
+  - Front end: `lib/api/blob-archive.ts`, `lib/api/governance.ts`, `lib/api/types.ts`; `components/shared/blob-archive.tsx`; `components/shared/governance/settings-page.tsx`; both themes' `archive-restore-page.tsx` (banner removed).
+- **Tests:**
+  - New `tests/test_blob_demonstration.py`: 4 passed. Full backend suite: 1,681 passed, 37 skipped. `tsc` clean.
+  - New `e2e/tests/blob-demonstration.spec.ts` (local API with `TESTING_DEMO_ENVIRONMENT=true`): 2 passed (both themes: Settings → Demonstration Mode; archive a folder through the form, Simulated job and files, rehydrate with the permissions hold, no real history, reset).
+  - `archive-demonstration.spec.ts` updated: no banner is expected and the totals check is removed. Re-run with `migration-demonstration.spec.ts`: 4 passed (archive and reactivate, both themes; migration, both themes). The file-archive job test failed again on the same local data (file archiving off for the local test workspace; code not changed here); the last test did not run after it.
+  - Restarted my own local API on the new code.
+- **UAT read-only timing (no sign-in):** web cold start 21.2 s, then 0.1 s; API 0.4–0.6 s (already awake).
+- **UAT deploy:** `1ac2a8f` via `deploy/uat/deploy-uat-image.sh` → API `ca-renorys-uat-api--0000062`, web `ca-renorys-uat-web--0000057` (previous: `bb57e7a`, `--0000061` / `--0000056`, the rollback point). Read-only check: `/health` reports `blobArchiveMode: live` (UAT's default, unchanged; with no approved accounts it still fails closed), `migrationMode: disabled`, `m365ArchiveMode: demo`; the new `/governance/blob-archive-mode` route answers 401 without sign-in; web 200 (21.7 s cold start). No settings changed; production untouched. Not tested signed in on UAT.
+- **Docs:**
+  - New `docs/DEMONSTRATION-ACCEPTANCE-CHECKLIST.md`: every capability, local evidence apart from a signed-in UAT column; warm-up; cold starts, intermittent failures, unavailable functions, dependencies; freeze and rollback; dataset.
+  - Acceptance checklist: §25 updated for the banner; new §29 Blob Archive Demonstration Mode; new §30 records the product owner's live Microsoft 365 Archive & Restore validation.
+  - Feature register row 45; documentation backlog.
+- **Not changed:**
+  - The live Microsoft 365 Archive & Restore implementation, the Syntex billing link and `polaris-spmt-poc` (SPMT clean-up deferred until after the demonstrations).
+  - The API and migration engine (always-ready kept); environment suspension deferred.
+  - Production, permissions, storage, `BLOB_ARCHIVE_ACCOUNTS`, `M365_ARCHIVE_ENABLED`; no database migration.
+- **Not done yet:** the stable release tag and the demonstration dataset wait for UAT acceptance. Nothing in this entry was validated signed in on UAT.
+
+### 2026-12-23 · Migration Demonstration Mode (UAT only); budgets; SPMT and Blob checks; Start/Suspend investigation
+
+Prompt: build Migration Demonstration Mode (Azure File Share and SharePoint), then Blob Archive & Restore Demonstration Mode, reusing the archive pattern in Service Administration settings. Confirm Blob test isolation on `polmigdstqhcnxibi` before any real testing. Keep the migration engine always-ready. Create the agreed budgets and alerts. Complete the SPMT dependency and recovery checks and get confirmation before deleting. Investigate a Start/Suspend Environment mechanism (report only). UAT only; production untouched; no new recurring cost.
+
+- **Code (Migration Demonstration Mode)** as under Decisions.
+  - Back end: new `app/services/migration_mode_service.py`, `app/services/migration_demo.py`; `app/api/routes/migrations.py`, `governance.py`, `health.py`; `app/api/schemas.py`.
+  - Front end: new `components/shared/migration-demonstration.tsx`; `lib/api/types.ts`, `lib/api/governance.ts`; `components/shared/governance/settings-page.tsx`; both themes' `new-migration-page.tsx` and `migration-history-page.tsx`.
+- **Tests:**
+  - New `tests/test_migration_demonstration.py`: 15 passed (modes and who may change them, production refusal, stages for each outcome, approval, cancellation, separate history, simulated audit, reset).
+  - Full backend suite: 1,677 passed, 37 skipped.
+  - `tsc` clean.
+  - New `e2e/tests/migration-demonstration.spec.ts` (local API with `TESTING_DEMO_ENVIRONMENT=true`): 2 passed (both themes: Settings → Demonstration Mode, SharePoint migration from the form to Succeeded with the Simulated badge, file-share migration to AwaitingApproval, real history untouched, reset). `archive-demonstration.spec.ts` re-run after the settings refactor: both themes' Settings → archive and reactivate tests passed. The file-archive job test failed on local data ("File archiving is turned off for this workspace" for the first workspace Eleanor owns locally); that code path is not changed here; the last test did not run after it.
+  - Restarted my own local API on the new code.
+- **Azure budgets (created, as agreed; monitoring only, no cost):** `Microsoft.Consumption/budgets`, monthly, alerts at 50%, 80% and 100% actual and 100% forecast to the subscription Owner contact role.
+  - `renorys-subscription` (subscription) £110; `renorys-migration` (`rg-polaris-migration`) £30; `renorys-uat` (the two UAT container apps) £30; `renorys-production-api` (the production API, monitoring only) £55.
+  - £110 and £30 replace the earlier £90 and £10 because the always-ready migration engine is kept (R2 withdrawn).
+  - Resource filters use lowercase resource IDs, as billed.
+- **Migration engine always-ready:** unchanged.
+- **SPMT resource group `polaris-spmt-poc` (read-only checks):** no locks, peerings, snapshots or code references; no VM activity in 90 days. **It also holds `Syntex` (`Microsoft.Syntex/documentProcessors`), the Microsoft 365 pay-as-you-go billing link used by Microsoft 365 Archive**, so the resource group must not be deleted as a whole. The API app registration holds VM Contributor and Network Contributor on the group. Nothing deleted; awaiting confirmation.
+- **Blob isolation (read-only checks on `polmigdstqhcnxibi`):** shared keys disabled, no public access, TLS 1.2. The API app registration has Storage Blob Data Contributor at account scope; the migration identity has file-only roles. Containers `demo`, `finance`, `sharepoint-archive`. The code restricts the account but not the container. Production has no `BLOB_ARCHIVE_ACCOUNTS` (fails closed). Nothing created or changed; remedy awaiting approval.
+- **UAT deploy:** `bb57e7a` via `deploy/uat/deploy-uat-image.sh` → API `ca-renorys-uat-api--0000061`, web `ca-renorys-uat-web--0000056`. Read-only check: `/health` reports `migrationMode: disabled` (the default until a Service Administrator chooses Demonstration Mode), the database is ready and the web app returns 200. No settings changed, no migration run, production untouched. Not tested signed in on UAT.
+- **Start/Suspend Environment:** investigation only, written to `docs/reports/environment-start-suspend-2026-12.md`; nothing changed.
+- **Not changed:** production, production settings, permissions, storage, `M365_ARCHIVE_ENABLED`, `BLOB_ARCHIVE_ACCOUNTS`; no database migration.
+
+### 2026-12-23 · Archive, Restore and Migration demonstration readiness (read-only)
+
+Prompt: recommend, for each capability (Microsoft 365 site and file Archive & Restore, Blob Archive & Restore, Azure File Share migration and restore, SharePoint migration), the most reliable and cost-effective way to demonstrate it: status, approach, development, activation and deactivation, idle and usage cost, effort. No production change and no new recurring cost without approval.
+
+- **Read only:** code survey (a read-only helper agent, with its key claims checked directly: `build_blob_archive`, the migration status consumer start-up in `main.py`, and the 27 Sep root cause of the status queue's second reader).
+- **Written:** `docs/reports/demonstration-readiness-2026-12.md`.
+- **Correction to the cost review:** R2 (migration engine always-ready set to 0) is withdrawn for production. The always-ready instance was added because scale-to-zero stopped migrations that were running. A note is added at the top of `docs/reports/azure-cost-optimisation-2026-12.md`; the saving is now ≈ £41 a month (R1 only).
+- **Not changed:** code, settings, Azure, Microsoft 365, permissions, production.
+
+### 2026-12-23 · Workspace Sort menu (UAT only)
+
+Prompt: build the agreed Sort menu with these options: newest first (the default), oldest first, Name A–Z and Z–A, and recently active if reliable. It uses the RENORYS registration date, adds no Graph calls, applies to My Workspaces and Manage Workspaces in both themes, and works server-side with paging, search and filters. Access Review navigation must be kept, and the choice remembered. Test and deploy to UAT only.
+
+- **Code** as under Decisions.
+  - Back end: `app/domain/inventory.py`, `app/store/inventory.py`, `app/services/inventory_service.py`, `app/api/routes/my_workspaces.py`, `app/api/deps.py`.
+  - Front end: `lib/api/my-workspaces.ts`, `components/shared/my-workspaces/inventory.tsx`, `my-workspaces-panel.tsx`, both `manage-workspace-page.tsx`.
+- **Tests:**
+  - New `tests/test_inventory_sort.py`: every sort at page sizes 1–100, search and filters, foreign cursors, totals, the route, and Postgres against memory parity.
+  - New `e2e/tests/workspace-sort.spec.ts`: the service order, both themes, default, persistence, and My/Manage shared.
+- **Local environment:**
+  - Started Docker Desktop and the existing `polaris-bench` container.
+  - Migrated the local `polaris` and `renorys_e2e` databases (local only) to head (0027).
+  - Restarted my local API on the new code.
+- **Results:**
+  - Sort tests 9/9, including Postgres parity.
+  - Full backend suite 1,662 passed, 37 skipped.
+  - `tsc` clean.
+  - Sort e2e 3/3.
+- **UAT deploy:** `bcc217c` via `deploy/uat/deploy-uat-image.sh` → API `ca-renorys-uat-api--0000060`, web `ca-renorys-uat-web--0000055`. No migration, no settings change, production untouched.
+- **UAT check (read-only, inside the UAT API container, against the UAT database):**
+  - For the workspace owner with the most workspaces (14), each of the five orders gives the same order in pages of 4 as in pages of 100.
+  - Newest first starts IT-ServerPatch-INT, IT-AmherstProject-INT, FIN-LenovoProject-INT.
+  - The first exec attempt failed because the app was scaled to zero; it was retried.
+- **Not done:** signed-in UAT check in a browser (for the product owner).
+- **First failures, then fixed** (all test-side):
+  - Test setup: `replace_grants` needs `status`; a division row was needed for the foreign key; `asyncio.run` was called inside a loop; a hand-worked expectation was wrong.
+  - The e2e expected JavaScript's name collation (Postgres ignores the hyphen) and paged three rows at a time over 196 local rows (it timed out).
+
+### 2026-12-22 · Azure cost and utilisation review (read-only)
+
+Prompt: about £120 was paid last month for Azure. Run a read-only investigation (costs by resource, service and meter; storage accounts, tiers, capacity; file shares; snapshots, versioning, soft delete, backup; migration infrastructure and idle cost; private endpoints and logging; background transactions; shared Dev/UAT/Production dependencies). Recommend the lowest-cost configuration that keeps every capability. No deletion, tier, data, permission or functionality change without approval; production untouched.
+
+- **Azure, reads only** (subscription "Subscription Polaris"):
+  - Cost Management query API: November by resource and meter, and Sep–Dec monthly. The first call returned 429; the retry worked.
+  - Resource list; VM power state; disks; NICs; public IPs; Container Apps scale and size (metadata only); `func-polmig` Flex scale settings; `func-polapi` scale metadata only (no app settings).
+  - Storage via Azure Resource Manager only, with no keys: blob, file, queue and table service properties, containers, shares (including deleted), lifecycle policies; Azure Monitor capacity and transaction metrics for 30 days.
+  - Budgets list (none); Log Analytics workspace SKU, retention and cap.
+- **Failed, with no effect:**
+  - Python calls to `az rest` lost query strings at `&` (Windows batch quoting); replaced with direct REST calls using a short-lived CLI token held in memory, never printed or saved.
+  - `az monitor log-analytics` hit the known local extension permission error; read through the REST API instead.
+- **Changed:** nothing in Azure, Microsoft 365, permissions or production.
+- **Findings** (full detail in `docs/reports/azure-cost-optimisation-2026-12.md`):
+  - November £116.37.
+  - SPMT proof of concept £41.29. It is obsolete since 22 Sep; one disk and one IP are orphaned.
+  - Migration engine always-ready £19.60, plus ≈ £5 of queue polling.
+  - Production API £45.52.
+  - Stored data about 190 MB in total, ≈ £0.
+  - No budgets.
+  - Production shares the Container Apps environment, the registry, the app registration and the migration engine with UAT/test.
+- **Recommended** (all awaiting approval):
+  - R1: remove `polaris-spmt-poc`.
+  - R2: always-ready 0 on `func-polmig` (a production dependency).
+  - R3: budgets and alerts.
+  - R4: log caps on non-production workspaces.
+  - P1, production right-size: information only.
+  - Estimated ≈ £140 → ≈ £75 a month (≈ £785 a year).
+- **Documented:** the new report and this entry. Local commit only.
+
+### 2026-12-22 · Question: in what order is the Manage workspace list shown? (no change)
+
+Prompt: the Manage workspace list (screenshot) — what order are newly created workspaces listed in, and can newest be shown first or another order chosen?
+
+- Read code only. The list (`InventoryRows` on the Manage workspace page, both themes) shows rows in the order the API returns: alphabetical by display name, case-insensitive, then site id (`services/api/app/store/inventory.py`, `order by lower(s.display_name), s.site_id`; the in-memory store does the same). It is loaded in pages, so any other order has to be done by the API, not by re-sorting the loaded page.
+- Dates available for a "newest first" order: `discovered_at` (when RENORYS first saw the site) on every inventory site, and the workspace request/creation date for workspaces created through RENORYS. The site's own Microsoft 365 creation date is not stored.
+- No code, settings, Azure or Microsoft 365 change. Options offered to the product owner; awaiting a choice.
+
+### 2026-12-22 · Question: is Power Apps Premium needed for RENORYS? (no change)
+
+**Actions (read-only):**
+- Read the code: `providers/power_platform_admin.py`, `providers/agent_sources.py`, `services/power_platform_service.py`.
+- Read the UAT API setting names and non-secret values: `COPILOT_STUDIO_ENVIRONMENTS` set to one environment; `POWER_PLATFORM_MACRO_REGION=europe-uk`.
+
+**Findings:**
+- RENORYS calls Power Platform only as its app registration: BAP admin API as a registered management app (create environments, DLP), and Dataverse for Copilot Studio agents. An application identity doesn't consume a Power Apps licence, so no RENORYS code path needs Power Apps Premium.
+- The tenant's one Power Apps Premium licence (POWERAPPS_PER_USER, lifecycle date 2026-12-25) is assigned to the CloudAventa admin account.
+- It may matter outside RENORYS: for a person building premium apps or agents in Power Platform, and for the tenant's Dataverse capacity, which new environments need. Neither was checked; the capacity page in the Power Platform admin centre shows it.
+- No change made.
+
+### 2026-12-22 · Question: the MCPP product is a licence in the Microsoft 365 tenant (no change)
+
+**Actions (read-only, Microsoft Graph with the signed-in admin's CLI token):** read `subscribedSkus`, `directory/subscriptions` and users' assigned licences (SKU ids only).
+
+**Tenant licences found:**
+- Enabled: SPB (Microsoft 365 Business Premium, 1 seat, paid, lifecycle date 2027-01-15); MICROSOFT_365_COPILOT_FOR_BUSINESS (trial, 25 seats, 2 assigned, 2026-12-23); AGENT_365 (trial, 25, none assigned, 2026-12-25); POWERAPPS_PER_USER (1, 2026-12-25); Teams Exploratory (trial, 1); POWER_BI_STANDARD, FLOW_FREE and RIGHTSMANAGEMENT_ADHOC (free).
+- Suspended: Business Standard (no Teams), SharePoint Standard and Business Essentials.
+
+**Observations:**
+- Graph doesn't give the commercial product name, so which SKU is the "MCPP Subscription (Frontier Accelerate for Marketplace)" can't be told from here.
+- SPB is the only active suite giving the tenant SharePoint Online and Exchange Online. RENORYS UAT needs both (workspace sites; email from the notification mailbox, which holds no licence of its own).
+- RENORYS signs in to Microsoft 365 as an application and doesn't need a user licence itself.
+- No change made.
+
+### 2026-12-22 · Question: is the "MCPP Subscription (Frontier Accelerate for Marketplace)" needed? (no change)
+
+**Actions (read-only):** listed the Azure subscriptions visible to this sign-in (`az account list --all`): "Subscription Polaris" (enabled, pay-as-you-go, holds every RENORYS resource group: `rg-polaris-api`, `rg-polaris-migration`, `rg-polaris-governance` and others) and "Subscription 1" (disabled). No MCPP subscription is visible to this sign-in, and no RENORYS resource depends on one. Nothing was changed.
+
+### 2026-12-22 · Email action button refinement (UAT only)
+
+**Prompt:** refine the notification email buttons:
+- compact (about 40–44 px), rounded and not underlined;
+- in the Customer Branding colour with sufficient contrast, RENORYS default otherwise;
+- the same in previews, test emails and notifications;
+- working in Outlook for Windows, new Outlook and Gmail, across all templates;
+- no new setting; content, deep links and approvals preserved;
+- UAT only.
+
+**Actions:**
+- `email_render.button_html` rewritten: VML for Outlook for Windows, fixed-height rounded link elsewhere. Contrast check moved into `email_render` and reused by `branding_service`.
+- Tests:
+  - `test_email_button.py` rewritten (6): both renderings for every action label, 42 px, brand colour, RENORYS default, navy text on a light colour, colour fallback, deep links in both, body and text unchanged.
+  - Three email tests back to `>Label</a>`.
+  - Full API suite: 1655 passed, 36 skipped.
+- Browser rendering of a sample email: the button measures 42 px high and about 173 px wide for "Review & Approve".
+- Outlook for Windows rendering not seen by me (no Outlook); it uses the VML rendering.
+- Restarted my own local API to load the change; `branding-email-templates.spec.ts` 4 passed.
+- Committed `dd28c41` (local, not pushed); deployed to UAT only: API `--0000059`, web `--0000054`, images `dd28c41`, minReplicas 0, maxReplicas 1, settings unchanged, `/health` 200, API 401 unauthenticated, web 200. Production untouched.
+
+### 2026-12-22 · Recurring approval counter defect; email action buttons (UAT only)
+
+**Prompts:**
+1. A release-blocking recurring defect: LenovoProject was awaiting CloudAventa's Primary approval; the list read 1 but the Approvals tab read 0 and My Tasks 4. Establish the root cause on UAT, use one calculation, make Refresh update the badges, verify the scenarios in both themes and with multiple sessions, add regression tests, and keep local and UAT validation distinct.
+2. The delivered approval email shows a small underlined link instead of a button. Make the button email-client-safe in all templates, in the brand colour; verify in delivered Outlook and Gmail; preserve deep links, custom content and Terms of Use.
+
+**Actions:**
+- UAT deployment of `7945dc6` (Archive Demonstration Mode) completed: API `--0000057`, web `--0000052`.
+  - Smoke checks: images `7945dc6`, minReplicas 0, maxReplicas 1; `M365_ARCHIVE_ENABLED=false` and `TESTING_DEMO_ENVIRONMENT=true` unchanged; `/health` 200 with `m365ArchiveMode: disabled`; API 401 unauthenticated; web 200.
+  - The mode was not changed in UAT.
+- **Counter investigation:**
+  - Read UAT API console logs and Log Analytics (UAT container app only; request route, timing and status, no user names).
+  - Ran read-only diagnostics in the UAT API container (`az containerapp exec`), copied in pieces to `/tmp`. Nothing was saved.
+  - Audit trail: submitted 14:41:05; Primary approved 14:51:13; Secondary approved 14:51:23; provisioned 14:52.
+  - In-memory replay of the pending state: badge 1, My Tasks 5, list 1. Findings are in Decisions.
+- **Code:**
+  - `approvals-page.tsx`: badges re-read on open and on Refresh.
+  - `access-reviews-page.tsx`: Refresh re-reads the badges.
+  - `notification-bell.tsx`: baseline at module level.
+  - `email_render.py`: table-cell button; colour fallback.
+- **Tests:**
+  - New `test_email_button.py` (4).
+  - `test_refresh_and_counts.py`: rejection, override, and another person as Primary (7 in all).
+  - Three email tests updated to the new button markup.
+  - Full API suite: 1653 passed, 36 skipped.
+  - `tsc` clean.
+  - New E2E `approval-counters-sync.spec.ts`, both themes: another person's request then Refresh; the same person in another session then switching tabs; rejection then Refresh. With the fix set aside it fails exactly as on UAT (list 1, tab 0); with the fix it passes.
+  - With `approval-rules`, `renspace` and `notification-links`: 29 passed.
+  - All local (header sign-in, local API). **No signed-in UAT validation was done by me.**
+- **Not done:** rendering in delivered Outlook and Gmail emails was not verified by me (no mailbox access); steps are in the report.
+- Committed `fbae769` (local, not pushed) and deployed to UAT only: API `--0000058`, web `--0000053`, images `fbae769`, minReplicas 0, maxReplicas 1, settings unchanged, `/health` 200, API 401 unauthenticated, web 200. Production untouched.
+- Diagnostic scripts left in the UAT API container's `/tmp` were removed by the new revision.
+
+### 2026-12-21 · Email template recipient name fields backlogged (no build)
+
+**Prompt:** product owner, from UAT of Email Templates: add recipient first name, last name and full display name fields to the email template enhancement backlog. They go in the subject and body, come from the directory (not the email address), handle missing names, and appear in preview and test email. Don't interrupt current regression testing or deployment.
+
+**Actions:**
+- Added the backlog item and proposed behaviour to `docs/design/customer-branding-email-templates-terms.md` (section 6.2.1), with gap 6.
+- No code, UAT, production, permission or setting change. The UAT release `ecfc852` and its checks were already complete, so nothing was interrupted.
+
+### 2026-12-21 · Notification gaps, editable answers, people picker, approvals, Testing/Demo automatic approval (UAT only)
+
+**Prompts (product owner):**
+1. Correct notification gaps 1–5; leave gap 6; UAT only.
+2. Edit previous answers in conversational creation.
+3. John Smith is missing from the picker; don't relax eligibility.
+4. Findings on Business Owner and Guest Sponsor eligibility, before any more filters.
+5. External guests must never be a site owner or guest sponsor.
+6. The requester is the Primary by default, with Edit.
+7. People differ between SharePoint and Teams creation; IT-MyUATTestDec-CONF was approved automatically; confirm the cause, correct it, preserve the request.
+8. Keep automatic approval as a Testing and Demonstration setting, off by default, not in production.
+
+**Investigation (UAT, read-only):**
+- Read API logs and ran exec checks. 60 identical directory calls: 42 included John Smith and Cloud Aventa, 18 left out both.
+- Request `req-4a881089dc92` was not changed; the cause is in Decisions.
+- An exec that tried to list requests and audit entries printed nothing, and was not repeated.
+- Read which Graph permissions the app holds. None was requested or changed.
+
+**Code and docs:** as under Decisions; `docs/design/nominee-eligibility-findings.md`; documentation backlog.
+
+**Tests:**
+- Back end: 1591 passed, 36 skipped. Type check clean.
+- Browser tests (local API with `TESTING_DEMO_ENVIRONMENT=true`): every file passed on the final code, some only on a rerun.
+  - The PC went into standby repeatedly on battery during the first runs, and local responses were slow. The regression run gave 49 passed, 10 failed, 9 not run; each file with a failure was rerun.
+  - Test faults corrected: the Classic start button had no test marker; `create-workspace` approved as the Secondary before the Primary; `my-workspaces` relied on a SharePoint site needing no approval.
+  - `all-requests` failed once because the branding test leaves Tom Beckett as a Service Administrator in the local test database. That local assignment was removed and the file passed.
+
+**Commit and deployment:**
+- Committed `ecfc852` locally (not pushed).
+- Deployed it to UAT with `deploy/uat/deploy-uat-image.sh ecfc852`: API revision `--0000051`, web `--0000047`.
+- Set `TESTING_DEMO_ENVIRONMENT=true` on `ca-renorys-uat-api` only. This created revision `--0000052`: Healthy, 100% traffic.
+- Smoke checks:
+  - Image `ecfc852`; minReplicas 0; `ENVIRONMENT=development`; `NOTIFICATION_SENDER` still set.
+  - `/health` 200; API calls without sign-in 401, the header identity included; web 200.
+- Data, checked read-only with one exec:
+  - 6 workspace requests: the 5 from the previous release, plus `req-4a881089dc92` (IT-MyUATTestDec-CONF), which is still Completed with its 2 audit entries.
+  - 1 guest request.
+  - No automatic approval value stored, so the setting is off.
+- Production was not touched.
+
+**Local only:** the browser tests added test data to the local database. The local API started for them was stopped.
+
+### 2026-12-21 · Notification review against reference emails (read-only; gaps for product owner review)
+
+**Prompt:** product owner: compare RENORYS notification events, tasks, links and the email template editor with five reference screenshots of an existing governance product; identify gaps; no new business rules and no implementation without approval; production untouched.
+
+**Actions:**
+- Read the notification, email template, approval, lifecycle and My Tasks code.
+- Ran throwaway probes outside the repository, against in-memory test containers with a mock mailer. No email was sent.
+- Read two non-secret UAT API settings (`APP_URL`, `NOTIFICATION_SENDER`); both are set.
+- No product code, UAT, production, permission or data change. No signed-in UAT testing.
+
+**Gaps confirmed (not fixed; awaiting approval):**
+1. The Secondary Business Owner gets no email or bell notice when their approval opens: the earlier "names you as an owner" notice has the same dedupe key (`workspace_service._tell_owners_pending`, `notifications.for_request`).
+2. The My Tasks Approvals tab is hidden from a nominee who owns no workspace, in two cases: a guest sponsor nomination, and a requester who named themselves Primary Business Owner (`renspace_service.summary`).
+3. No notification when a workspace is created, or when creation fails; the last notice is "approved; provisioning has started".
+4. Email links: only workspace and access approvals open Approvals. Guest approvals, renewals, owner replacement and completed requests open the home page; no link opens a specific item. Several bell notices without a workspace open nothing.
+5. Email templates: no recipient name, guest, due date, role or workspace address field; several events share one template, so role-specific responsibilities can't be targeted.
+6. The guest renewal notice says the account is disabled if not renewed even when the policy's `guestDisable` enforcement switch is off.
+
+### 2026-12-21 · Email enabled in UAT; Terms of Use built; guest CSV template (UAT only)
+
+**Prompt:** product owner, verbatim excerpts:
+- enable email notifications in UAT using the existing `renorys-notifications` shared mailbox; the Exchange application access policy is verified, no permission changes;
+- Terms of Use:
+  - no retrospective acceptance;
+  - Guest Sponsors accept the Guest User Terms during guest creation and sponsor nomination approvals;
+  - acknowledgement on guest renewal;
+  - keep the override and its audit;
+  - retention pending;
+  - keep the two HTML templates;
+- proceed with the approved design; continue automated regression; manual UAT stays pending; production untouched.
+
+Added mid-task: offer a Download CSV Template option next to the upload button.
+
+**UAT configuration:**
+- Set `NOTIFICATION_SENDER` on `ca-renorys-uat-api` only. This created revision `--0000049`: Healthy, 100% traffic, minReplicas 0, `/health` 200.
+- Ran one exec check: the mailer is the Graph mailer and the sender is set.
+- Sent one test email to the tenant administrator's mailbox. Graph accepted it, and it is audited as "sent test email".
+- No permission, mailbox, policy or app registration was changed. Production was not touched.
+
+**Code:** the Terms of Use backend, routes, tests, acceptance card, administration page and guest CSV template described under Decisions.
+**Docs:** design document (status, section 5.3 decisions and as-built behaviour, API, section 9, section 11.2), documentation backlog, this log.
+
+**Tests:**
+- Backend: full suite 1560 passed, 36 skipped, including 19 new tests in `test_terms_of_use.py`.
+- `tsc`: clean.
+- E2E: new `terms-of-use.spec.ts`, 4 passed.
+- E2E regression: administration, approval-rules, all-requests, my-requests, renspace-closure, renspace-governed-changes, guest-lifecycle and branding-email-templates, 51 passed.
+  - In that run, the new spec's publishing test failed: it expected exactly one version row, and the local database held a version from the previous run.
+  - The test now checks the newest version instead, and passed (4/4) on rerun.
+
+**Local only:**
+- Restarted the local API to load the new routes.
+- The local E2E database holds the specs' test guest requests, their acceptances, and retired test versions of the Guest User Terms.
+
+**Commit and deploy:**
+- Committed `e9f3ea1` locally (not pushed).
+- Deployed to UAT with `deploy/uat/deploy-uat-image.sh e9f3ea1` (ACR runs succeeded).
+  - API revision `--0000050` and web revision `--0000046`, both Healthy at 100%, minReplicas 0.
+  - `NOTIFICATION_SENDER` was kept.
+- Smoke checks:
+  - `/health` 200 and web 200.
+  - The new Terms routes return 401 when not signed in.
+- Read-only UAT data check (one exec script):
+  - `chg-fde548996cab` is still Awaiting Approval, with the Secondary's approval kept.
+  - 5 workspace requests, all Completed, and 1 guest request: unchanged.
+  - No terms are published and there are no acceptances, so UAT approvals behave as before until a Service Administrator publishes terms.
+- Production was not touched.
+
+### 2026-12-20 · Exchange Mail.Send investigation; Customer Branding and Email Templates built; override decision recorded (UAT only)
+
+**Prompt:** product owner, verbatim excerpts:
+- complete email notification, Customer Branding, Email Templates and Terms of Use before consolidated UAT;
+- do the read-only Exchange mail-sending permission investigation first and provide the UAT email configuration steps;
+- resolve the remaining business rules before implementing Terms of Use;
+- test after each phase;
+- preserve UAT data;
+- production untouched.
+
+Also: Service Administrator override is permitted where the nominee has not accepted the Terms of Use, recorded in the existing audit log; acceptance is never recorded on their behalf.
+
+**Read-only checks (no changes):**
+- Entra: listed the app role assignments of the API service principal by display name.
+- Exchange Online: connected with the existing Azure CLI sign-in (no new consent, no MFA bypass) and ran only read cmdlets:
+  - `Get-ApplicationAccessPolicy`, `Get-ServicePrincipal`, `Get-ManagementRoleAssignment`, `Get-ManagementScope`;
+  - `Get-Mailbox` (shared mailboxes), `Get-DistributionGroup`, `Get-DistributionGroupMember`;
+  - `Test-ApplicationAccessPolicy` (twice).
+- UAT API: listed setting names, and read the values of two non-secret commercial notification settings.
+- UAT API: ran one read-only exec script counting notifications waiting for email (0).
+
+**Code:**
+- Backend: new `rich_text`, `email_render`, `branding_service` and `email_template_service`; administration routes; mailer and notification service changes; new backend tests.
+- Front end: Customer Branding and Email Templates pages, rich-text editor, navigation and gating; new E2E spec `branding-email-templates.spec.ts`.
+- Docs: design document (status, override decision, as-built fields, section 11), documentation backlog, this log.
+
+**Tests:**
+- Backend: full suite 1541 passed, 36 skipped (with the 11 new tests).
+- `tsc`: clean.
+- E2E: new spec 4 passed.
+- E2E regression, all passing: administration and approval-rules (12), all-requests, my-requests, renspace-closure, renspace-governed-changes, guest-lifecycle.
+  - One ownership-change test and one guest-lifecycle (classic) test failed once and passed on rerun. The failure screenshot showed the page still loading while the dev server compiled.
+  - A first local run failed in setup because the local API had been restarted without `RENORYS_LICENSING_ADMINS`. The restart was corrected; this was not a code fault.
+  - Two runs stalled while the machine slept; the stuck local Playwright processes were stopped.
+
+**Local only:** restarted the local API; the local E2E database now has Tom Beckett as a Service Administrator, appointed by the spec.
+
+**Deployed to UAT:**
+- `deploy/uat/deploy-uat-image.sh 2635357` gave API `ca-renorys-uat-api--0000048` and web `ca-renorys-uat-web--0000045`.
+- Smoke checks:
+  - both Healthy at 100%, minReplicas 0;
+  - `/health` 200, web 200;
+  - the new branding and email-template routes return 401 unauthenticated;
+  - `NOTIFICATION_SENDER` still absent, so email is still off.
+- Read-only exec: the earlier "Awaiting Primary Approval" UAT request is unchanged, including the Secondary's earlier approval.
+
+**Not done:** no Azure or Microsoft 365 configuration change, no email enabled, production untouched.
+
+### 2026-12-20 · UI design approval recorded (docs only)
+
+**Prompt:** the product owner approved the six UI designs; all applicable email templates are available by default and customisable one at a time; the two Terms of Use templates are retained; business rules and sequencing stay separate.
+- Updated `docs/design/customer-branding-email-templates-terms.md` (status, section 6.1, section 10) and this log; committed locally.
+- No code, deployment, Azure / Microsoft 365 or production change. The design canvas is unchanged.
+
+### 2026-12-20 · Terms of Use decisions; UI designs; Policies/Activity/Settings tabs explained (docs only)
+
+**Prompt:** latest UAT decisions: two Terms of Use templates with HTML and hyperlinks; retention to be clarified; explain the greyed-out Policies, Activity and Settings tabs without changing them; provide UI designs for branding, email template editor, branded email preview, terms editor and acceptance screen; update the design document and backlog.
+- Read `components/workspace/manage-workspace-page.tsx`, `docs/reports/requirements-traceability.md` (WG-42) and earlier log entries to explain the three tabs. No change.
+- Created a private design canvas (Claude artifact, owner-only) with six illustrative screens. Nothing shared.
+- Updated `docs/design/customer-branding-email-templates-terms.md` and `docs/documentation-backlog.md`; this log.
+- No code, no deployment, no Azure / Microsoft 365 change, no production access, no email change.
+
+### 2026-12-20 · Consolidated UAT decisions: governance approval by template, sole-owner replacement, email investigation, branding/terms design (UAT only)
+
+**Prompt:** "RENORYS – Consolidated UAT Decisions and Additional Requirements".
+- Keep sequential approval.
+- Complete the signed-in UAT validation, including NonRenSpaceTeams.
+- Implement the approved rules:
+  - override all outstanding stages (already so);
+  - governance approval configurable by workspace template;
+  - third owners: Primary, then nominee (already so);
+  - a sole owner's replacement nominates a Secondary;
+  - administrator exceptions unchanged.
+- Leave multiple-guest ordering and override visibility unchanged.
+- Investigate the email configuration (the existing certification emails from the RENORYS notification shared mailbox on 18 Dec) before any change, without granting or changing permissions.
+- Add Customer Branding, Email Templates and Terms of Use to the backlog and propose a design for review before building it. A mock-up of a "Business Owner Responsibilities" acceptance card was supplied, to be reused for Guest Sponsors, configurable, with logo, footer and theme.
+- UAT only.
+
+- **Code:**
+  - Backend: new `governance_approval_service.py`. Changed: `approval.py` (`nominee_based`, governance role and stage text, waiting-for delegated approvers), `workspace_service.py` (governance stage by template), `catalog.py`, `governance.py` routes, `workspace_change_service.py` (sole-owner Secondary), `workspace_changes.py` route.
+  - Frontend: `settings-page.tsx` row, `workspace-changes.tsx` Secondary picker, `lib/api` types.
+- **Tests:**
+  - New backend tests: governance by template; sole-owner replacement. The old sole-owner handover test was replaced.
+  - A first full run had 31 failures: test containers without a records store. Fixed by guarding `templates()`. Then 1530 passed, 36 skipped.
+  - New E2E: the governance templates setting; sole-owner replacement (API and dialog).
+  - E2E run: approval-rules, renspace-closure, renspace-governed-changes, my-requests and guest-lifecycle, 36 passed. `tsc` clean.
+- **Email investigation (read-only; names only, no values read):**
+  - None of the 47 UAT API revisions since 4 Dec has ever had `NOTIFICATION_SENDER`.
+  - The local `.env` files have none.
+  - The only other application in the resource group is the production Function App. Its settings were not read.
+- **Design:** `docs/design/customer-branding-email-templates-terms.md` (proposed). Documentation backlog updated.
+- **Commit and UAT deploy:**
+  - Code committed as `4be1ed9` and deployed with `deploy/uat/deploy-uat-image.sh 4be1ed9`: API `ca-renorys-uat-api--0000047`, web `ca-renorys-uat-web--0000044`, both Healthy at 100%, minReplicas 0.
+  - Smoke: `/health` 200, web 200, the new governance templates route unauthenticated 401.
+  - Read-only: `chg-fde548996cab` is unchanged ("Awaiting Primary Approval", waiting for CloudAventa; John Smith approved).
+  - No governance templates are configured in UAT.
+- **Not done:**
+  - Signed-in UAT validation. It needs an interactive MFA sign-in by the product owner; nothing was approved on anyone's behalf.
+  - No email, permission, Exchange or production change.
+
+### 2026-12-20 · Approval workflow corrections: sequential nominee approval, stage display, neutral override (UAT only)
+
+**Prompt:** "RENORYS – Approval Workflow Corrections and UAT Findings".
+- Make Primary-then-Secondary approval sequential for workspace creation, Business Owner add/replace, guest creation and sponsor add/replace.
+- Show the stage, each approver's status and time, and who the request waits for, consistently in My Requests, Approvals, All Requests and the request details.
+- Show each pending approval's stage and waiting person in My Tasks → Approvals.
+- Overrides are possible at either stage, with a justification and a restricted audit record (who, when, why, stage). Users see the normal result, and the override is never recorded as the nominee's approval.
+- Explain the administrator exceptions, the removed governance stage for sensitive templates, third and subsequent owners, and sole-owner handover, with no change.
+- Confirm the email configuration and do not enable email.
+- Preserve history. UAT only.
+
+- **Earlier in this session:** `98d0c98` was deployed to UAT with `deploy/uat/deploy-uat-image.sh 98d0c98`: API `ca-renorys-uat-api--0000045`, web `ca-renorys-uat-web--0000042`, both Healthy at 100%, minReplicas 0, `/health` 200, web 200.
+- **Read-only UAT check** (script in the UAT API container): `chg-fde548996cab` is Awaiting Approval. Stage 1, Primary, CloudAventa: undecided. Stage 2, Secondary, John Smith: approved, before the sequential rule. One superseded stage set is kept. Nothing was changed.
+- **Code:**
+  - Backend: `approval.py`, `workspace_service.py`, `workspace_change_service.py`, `guest_lifecycle_service.py`, `access_request_service.py`, `governance_service.py`, `all_requests_service.py`, `my_work_service.py`.
+  - Frontend: `approval-rules.tsx` (`ApprovalProgressPanel`), `approvals-page.tsx`, `workspace-changes.tsx`, `guest-request-card.tsx`, `sponsor-change-card.tsx`, `request-details.tsx`, `all-requests-page.tsx`, `my-requests-page.tsx`, `lib/api` types.
+- **Tests:**
+  - Backend tests were updated from either-order to Primary-then-Secondary: test_workspace_approval, test_workspace_changes, test_guest_lifecycle, test_provisioning, test_request_notifications, test_access_requests.
+  - New test: an override at the Secondary stage (truthful record, audit names the stage, user view neutral, no "override" in notifications).
+  - pytest: 1529 passed, 36 skipped. `tsc` clean.
+  - E2E:
+    - approval-rules: the All Requests override shows the stage, and the override record.
+    - renspace-closure: Secondary refused before the Primary approves; stage and per-approver status shown.
+    - renspace-governed-changes: the nominee's task opens after the Primary approves.
+    - First run over 10 specs: 54 passed, 5 failed (old either-order and outstanding-box expectations). After the fixes, the 3 affected specs passed: 22/22.
+- **Commit and UAT deploy:**
+  - Code committed as `259e7ad` and deployed with `deploy/uat/deploy-uat-image.sh 259e7ad`: API `ca-renorys-uat-api--0000046`, web `ca-renorys-uat-web--0000043`, both Healthy at 100%, minReplicas 0.
+  - Smoke: `/health` 200, web 200, `/api/v1/me/approvals` unauthenticated 401.
+  - Read-only check with the deployed code: `chg-fde548996cab` shows "Awaiting Primary Approval", waiting for CloudAventa. John Smith (Secondary) is Approved, with its time kept.
+  - UAT configuration (names only, no values read): `NOTIFICATION_SENDER` is not set, so email is off; `APP_URL` and `ENVIRONMENT` are set.
+- **Not changed:** email (still no `NOTIFICATION_SENDER` in UAT), production, approval rules other than ordering, roles, permissions, override settings, administrator exceptions.
+
+### 2026-12-20 · Approvals tab: one pending list, categories, matching counters (UAT only)
+
+**Prompt:** UAT finding. CloudAventa's two pending approvals were split, with completed requests between them, and both counters showed 0. Consolidate pending approvals at the top with categories, keep details and actions, put completed approvals below, correct the counters, and avoid empty sections. UI only; no rule, permission or workflow change.
+
+- **Code:** `approvals-page.tsx` rewritten as described in Decisions. Unused section components removed from `find-access.tsx`, `workspace-changes.tsx`, `guest-request-card.tsx` and `sponsor-change-card.tsx`. `kit-page.tsx` `Figure` gained `testId`.
+- **E2E:**
+  - Selectors moved to `pending-approvals` in guest-lifecycle, my-requests, renspace-refinement and renspace-governed-changes.
+  - renspace-closure's single-owner test rewritten for nominee approval: it had been skipping itself since `cfd0816`.
+  - New approval-rules test: categories, counters equal to the list, completed below pending.
+  - Results: approval-rules, renspace-closure, renspace-governed-changes, guest-lifecycle, my-requests, renspace-refinement and find-access, 48 passed.
+- `tsc` is clean, including unused-locals checks on the touched files.
+
+### 2026-12-20 · Nominee approval for Business Owners and sponsors; NonRenSpaceTeams request moved onto it (UAT only)
+
+**Prompt:**
+- Correct the Business Owner and guest sponsor approval workflow, the same way for workspace creation, Business Owner additions and replacements, guest creation, and guest sponsor additions and replacements:
+  - the requester defaults to Primary and may nominate another person;
+  - the Primary and Secondary are distinct, and both approve;
+  - a requester who is a nominee approves;
+  - the request completes only when both have approved.
+- Remove the requester and nominee exclusions. Do not require an unrelated Workspace Approver or Workspace Administrator, and keep administrator exceptions only for genuine exceptional circumstances.
+- Fix the pending NonRenSpaceTeams request without losing its history: Cloud Aventa approves as Primary, John Smith receives the request and approves, Nithish is not involved.
+- A Service Administrator can approve any request by override, with an audited reason. Keep the UAT Override Approval behaviour.
+- Update the development log, the acceptance tests and the documentation backlog. UAT only; no production change.
+- (A second message restated the same requirement.)
+
+- **Read-only check in UAT** (a script in the UAT API container, revision `--0000043`):
+  - Awaiting approval: one ownership change, `chg-fde548996cab` (owner-add John Smith on NonRenSpaceTeams; requester Cloud Aventa, the sole owner; stage "Administrator exception"). There were no waiting workspace, guest or sponsor-change requests.
+  - John Smith holds Workspaces User (scope: own): the Workspaces module, and approval of ownership requests. No role change is needed.
+  - Nothing was written by this check.
+- **Code:**
+  - `domain/approval.py` (nominee stages, renominate);
+  - `workspace_service.py`;
+  - `workspace_change_service.py` (nominee routing, `override` for every change, `reroute`);
+  - `guest_lifecycle_service.py` (sponsor-change request workflow);
+  - `access_request_service.py` (`override`);
+  - `all_requests_service.py` (sponsor changes, override for every family, nominee stage summary);
+  - `my_work_service.py` (sponsor changes in My Tasks);
+  - routes (`guests.py`, `workspace_changes.py`, `access_requests.py`) and `operation_permissions.py`;
+  - web: new `sponsor-change-card.tsx`; the guest page, Approvals, My Tasks details, All Requests override, ownership waiting text and approval rule texts; `lib/api`.
+- **Tests:**
+  - The tests encoding the old rule were rewritten, and new tests cover:
+    - both nominees in either order;
+    - the requester as nominee;
+    - completion only after both;
+    - outsiders and administrators refused;
+    - an existing request moved with its history;
+    - override with a justification for ownership changes, sponsor changes and access requests;
+    - sponsor-change tasks in My Tasks and All Requests.
+  - Full API suite: 1528 passed, 36 skipped. `tsc` clean.
+  - E2E: approval-rules (5, including a new sponsor-change acceptance test), all-requests, renspace-governed-changes, workspace-governance, guest-lifecycle, my-requests, guest-users-access and guest-invitation-link all passed locally.
+- **Email** could not be verified: UAT has no sender configured (by design), so the in-app notifications are the evidence.
+- **Commit and deploy:** committed `cfd0816` (files staged explicitly) and deployed it with `deploy/uat/deploy-uat-image.sh cfd0816`: API `ca-renorys-uat-api--0000044`, web `ca-renorys-uat-web--0000041`, both Healthy at 100%.
+  - Smoke check: `/health` 200; web 200; the new override and sponsor-change routes answer 401 without sign-in; minimum replicas 0; `ENVIRONMENT=development`.
+- **One-off correction in UAT:** a script in the UAT API container called `workspace_change_service.reroute` for `chg-fde548996cab`. Same request id; nothing recreated or approved on anyone's behalf.
+  - Stages before: administrator exception. Stages after: "Primary Business Owner approval" (Cloud Aventa) and "Secondary Business Owner approval (nominated)" (John Smith), both undecided.
+  - The earlier stage is kept in `approval.superseded`. The event "Approval rules updated" was added and the move was audited ("moved a waiting request onto nominee approval").
+  - My Tasks → Approvals now lists it for Cloud Aventa and for John Smith, not for Nithish.
+  - In-app notifications were created for both of them; email status "off", because there is no sender.
+  - When both approve, John Smith becomes the Secondary Business Owner, and the missing-Secondary violation clears at the next policy evaluation.
+- No role assignment, approval-rule setting, enforcement setting or production resource was changed. No signed-in UAT check was done (MFA).
+
+### 2026-12-20 · Invitation link, never-created guest deletion; NonRenSpaceTeams approver confirmed (UAT only)
+
+**Prompt:**
+1. The resend at 15:30 went through, but no email arrived. Add an authorised, audited "Copy invitation link" (inviteRedeemUrl), and manual deletion of unprovisioned guest records with the audit history kept. Do not delete the Gmail guest.
+2. Confirm who can approve John Smith's nomination for NonRenSpaceTeams, where the requester sees it, and whether Override Approval can be used. No role or rule changes without agreement.
+
+- **Read-only checks in UAT:** a script run in the UAT API container with `az containerapp exec` (revision `--0000042`) used the deployed code. No secrets left the container, nothing was written, and no request was approved or changed. It found:
+  - request `chg-fde548996cab` (owner-add, John Smith; requester Cloud Aventa, the sole Business Owner; division IT) at "Administrator exception (there is no other Business Owner and no delegated Workspace Approver)";
+  - the eligible approver is nithish.rajkrish (Workspaces Administrator, tenant scope, ends 2027-01-04);
+  - Nithish's tenant-wide Workspace Approver assignment grants nothing, because that scope was retired;
+  - the deployment administrator is Cloud Aventa only;
+  - `_authority` confirms that Nithish may decide ("administrator exception: Workspaces administrator for this workspace"), and that Cloud Aventa (the requester) and John Smith (the nominee) may not.
+- **Code:**
+  - `providers/guest_directory.py`: `invite(send_message=…)`; the demo returns a link;
+  - `guest_lifecycle_service.py`: `invitation_link`, `delete_record`, `G_REMOVED`, reconciliation;
+  - `routes/guests.py`: 2 routes; `operation_permissions.py`;
+  - `lib/api/lifecycle.ts`;
+  - `guest-users-page.tsx`: Copy invitation link, Delete record, the reason form.
+- **Tests:**
+  - `test_guest_lifecycle.py`: 3 new tests (link authorised, not stored, not logged, refusal audited, none after acceptance; never-created record deleted with history and the request reconciled; a guest with an Entra account never deleted).
+  - Full API suite: 1522 passed, 36 skipped. `tsc` clean. Ruff: only the routes' existing B008 convention.
+  - E2E: new `guest-invitation-link.spec.ts`, 2 passed. Only the never-created case runs locally, because there is no pending guest in the local database. guest-users-access and guest-lifecycle: 17 passed.
+- Committed `0d6863c` (files staged explicitly) and deployed it with `deploy/uat/deploy-uat-image.sh 0d6863c`: API `ca-renorys-uat-api--0000043`, web `ca-renorys-uat-web--0000040`, both Healthy at 100%.
+  - Smoke check: `/health` 200; web 200; `POST /guests/{id}/invitation-link` and `/delete-record` answer 401 without sign-in; minimum replicas 0; `ENVIRONMENT=development`.
+  - No signed-in UAT check was done (MFA).
+- No role, rule, approval or guest was changed in UAT. Production was not touched.
+### 2026-12-20 · Guest invitation not received: Graph evidence, account read-back, resend (UAT only)
+
+**Prompt:** the tester received no invitation email (checked every folder). RENORYS says "Invitation sent" at 15:00 but "Not created yet". Investigate the actual Graph response, the Entra guest object id and the delivery status, without assuming delivery.
+
+- Read-only checks with the existing Azure CLI sign-in:
+  - Graph `GET /users` filtered on the address: one Guest, created by invitation 15:00:22 UTC, enabled, PendingAcceptance.
+  - Graph `GET /auditLogs/directoryAudits` for 14:55 to 15:10 UTC: "Invite external user" success by the Polaris Workspace API, with "Add user" and "Update user" events.
+  - UAT Container Apps logs (Log Analytics) for 14:59 to 16:00: no entries (a successful invitation is not logged).
+  - Nothing in Entra or Microsoft 365 was changed, and no invitation was resent from here.
+- Code:
+  - `providers/guest_directory.py`: the invitation id is recorded; the demo directory records each send;
+  - `guest_lifecycle_service.py`: `_invite` records the evidence and reads the account back; `retry_invitation` resends while the invitation is pending acceptance; the view exposes `invitedAt` and `graphInvitation`;
+  - `guest-users-page.tsx` (object id, Graph answer, Resend invitation, Account wording), `guest-renewal-page.tsx` (Account wording), `lib/api/lifecycle.ts`.
+- Tests: `test_guest_lifecycle.py`, the invitation test extended (evidence recorded, account enabled, resend sends again, refused once accepted). Full API suite: 1519 passed, 36 skipped. `tsc` clean. E2E guest-users-access and guest-lifecycle: 17 passed.
+- The earlier commit `93767ac` (UAT feedback on 9dc0c65) was deployed with `deploy/uat/deploy-uat-image.sh 93767ac`: API `ca-renorys-uat-api--0000041`, web `ca-renorys-uat-web--0000038`, both Healthy at 100%.
+  - Smoke check: `/health` 200; web 200; `/me/requests`, `/workspace-changes/mine` and `/governance/access-reviews/page` answer 401 without sign-in; minimum replicas 0; `ENVIRONMENT=development`.
+- Committed `adaa2d4` (files staged explicitly) and deployed it with `deploy/uat/deploy-uat-image.sh adaa2d4`: API `ca-renorys-uat-api--0000042`, web `ca-renorys-uat-web--0000039`, both Healthy at 100%.
+  - Smoke check: `/health` 200; web 200; `/guests` answers 401 without sign-in; minimum replicas 0; `ENVIRONMENT=development`.
+  - No signed-in UAT check was done (MFA).
+
+### 2026-12-20 · UAT feedback on 9dc0c65: Access Reviews context, ownership approvers, counters (UAT only)
+
+**Prompt:** three remaining issues from UAT:
+- Manage Workspaces lists all six workspaces when opened from Access Reviews;
+- the nominee John Smith has no approval task for the NonRenSpaceTeams nomination: find out who was assigned it, explain independent approval with one owner, prevent stuck requests, and show the requester whose approval is outstanding;
+- My Requests shows 2 while Open requests shows 3.
+
+Do not revisit validated functionality. No Production changes.
+
+- Investigation (code only): the UAT request record was not read, and nothing about it was approved, changed or cancelled. Signed-in UAT data needs MFA, and the database needs secrets. The findings are recorded in Decisions above.
+- Backend:
+  - `approval_authority.holders`;
+  - `workspace_change_service` (`deciders`, `_administrators`, refusal at submit, `waitingOn` in the views, approvers notified);
+  - `my_work_service._change_item` (who is waited on);
+  - `renspace_service` (the My Requests count is the My Requests page's).
+- Frontend:
+  - `review-scope-list.tsx` (new);
+  - `workspace-navigation.tsx` (`reviewScope`), both `app-shell.tsx` files, both `manage-workspace-page.tsx` files;
+  - `access-reviews-page.tsx` (passes the context);
+  - `lib/api/renspace.ts`, `workspace-changes.tsx` ("Can be approved by").
+- Tests:
+  - `test_workspace_changes.py`: the administrator fixture also names the administrators; the self-approval test now has a second administrator; 2 new tests (refused when nobody could decide; the requester sees who may decide).
+  - Full API suite: 1519 passed, 36 skipped. `tsc` clean. Ruff: no new findings.
+  - E2E: `policy-remediation.spec.ts` has 5 new tests: the review list in both themes, the whole list in both themes, and the counter. 11 passed, 1 skipped (as before).
+  - Related specs (manage-workspace, guest-lifecycle, renspace, workspace-governance): 53 passed, 1 skipped.
+  - `renspace-governed-changes`: 9 failures with 2 workers; 10 of 10 passed when re-run alone (load).
+- No Microsoft 365, Graph, permission, role assignment or policy setting was changed. Production was not touched.
+
+### 2026-12-20 · One policy catalogue, two mandatory Business Owners, corrective actions (UAT only)
+
+**Prompt:** proceed with review proposals 1–6 in UAT, subject to the product owner's decisions. The decisions:
+- two valid Business Owners for every classification (High, shown first), with a direct "Nominate Business Owner" action;
+- one authoritative catalogue that live evaluation respects;
+- optional questions shown separately and neutrally;
+- My Tasks and Policy Violations open the specific corrective action and return to where the user started;
+- the duplicate Access Reviews navigation entry removed;
+- Workspace Administrators scoped to their authorised workspaces;
+- no Graph permissions, no automatic disable or delete, and no Production changes.
+
+- Backend:
+  - `domain/policy.py`: the catalogue (`CATALOGUE`, `BY_CODE`, `live_rules_off`, with `SWITCHABLE_POLICIES` derived from it);
+  - `domain/workspace_access.py`: `minimum_owners` is now 2;
+  - `governance_service.py`: POL-003 is High for every classification; switched-off rules are skipped; each violation carries a corrective `action`; there are `questions_for` and `questions()`; Workspace Administrators are scoped by division or tenant through `workspace.inventory.manage`;
+  - `routes/governance.py`: the catalogue is in the policies response, there is a new `GET /governance/questions`, and POL-003 cannot be switched off (409);
+  - `operation_permissions.py`;
+  - `renspace_service.py`: the Access Reviews capability follows the governance overview.
+- Frontend:
+  - `policy-catalogue.tsx` (new) and `use-policy-switches.ts` (`usePolicyCatalogue`); both Policies pages now render the real catalogue;
+  - `workspace-violations.tsx`: the banner is red only for High, it has action buttons, a neutral questions panel and a return link;
+  - `workspace-navigation.tsx` and `lib/lifecycle-target.ts` carry the tab, action and return target;
+  - in both themes: `app-shell.tsx`, `manage-workspace-page.tsx`, `workspace-access-panel.tsx` and `nav-config.ts` (the Access Reviews item was removed);
+  - `ownership-summary.tsx`: the dialog opens on Nominate, and its wording was corrected;
+  - `policy-violations-page.tsx`, `workspace-oversight-page.tsx` (opens a target, "Add a Business Owner", returns on success), `access-reviews-page.tsx`, `views.tsx`, and the two renewal pages (they return to Access Reviews).
+- Tests:
+  - `test_governance.py` has 5 new tests. `test_app_settings.py`, `test_workspace_changes.py` and `test_personal_home.py` were updated for the two-owner minimum and the division scope.
+  - The full API suite passed: 1517 passed, 36 skipped. `tsc` is clean. Ruff is unchanged from the committed baseline, apart from one more B008, which follows the file's convention.
+- E2E:
+  - The new `policy-remediation.spec.ts` gave 6 passed and 1 skipped. The API ownership check skips because no live single-owner workspace exists in the local database.
+  - A wider run (7 specs) gave 66 passed and 3 failed: `guest-lifecycle` ×2 and `manage-workspace` counters. All 5 of those tests passed when re-run alone with one worker, so the failures were load-related.
+- Documentation: the decisions are recorded above and in `docs/documentation-backlog.md` (new), under User Guide, Workspace Administrator Guide and Service Administrator Guide.
+- Nothing was changed in Microsoft 365, Graph permissions, consents, policy switches or Production. Automatic disable and delete stay off.
+- Committed `9dc0c65` (files staged explicitly; excluded paths not committed). Deployed with `deploy/uat/deploy-uat-image.sh 9dc0c65`: API `ca-renorys-uat-api--0000040` (Healthy, 100%), web `ca-renorys-uat-web--0000037` (Healthy, 100%).
+- Smoke check:
+  - `/health` 200; web 200;
+  - `/governance/policies`, `/governance/questions` and `/governance/violations` answer 401 without sign-in;
+  - minimum replicas 0 on both apps; `ENVIRONMENT=development` unchanged.
+  - No signed-in UAT check was done (MFA). The product owner validates in UAT.
+
+### 2026-12-20 · Service and Workspace Administration split; guest inactivity, recovery and deletion (UAT only)
+
+- Backend (uncommitted at the start of this entry):
+  - `app_settings_service.may_configure`, `admin_scope.py` (new), `operation_permissions.py` (`CENTRAL`, `CENTRAL_READS`);
+  - `routes/entitlements.py`, `routes/governance.py` (settings, audit split), `routes/taxonomy.py`;
+  - `lifecycle_policy_service.py` (new fields and switch, guest action default `disable`), `approval_authority.py`, `approval_override_service.py`;
+  - `providers/guest_directory.py` (`sign_in`, `delete`, `DeletePermissionMissing`), `guest_lifecycle_service.py` (sign-in view, coverage, summary, recovery, `_restore`, `_delete`, tick, workspace index, task facts).
+- Frontend:
+  - `hooks/use-entitlements.ts`; both `nav-config.ts` files; `audit-page.tsx` (operational audit wording);
+  - `lifecycle/common.tsx` (`SignInValue`, `CoverageNote`), `guest-renewal-page.tsx` (policy-aware deadline text, recovery), `guest-users-page.tsx`, `renewal-tasks.tsx` (guest facts);
+  - `lifecycle-policy-section.tsx` (inactivity, recovery, delete switch); `lib/api/lifecycle.ts`.
+- Tests:
+  - `test_rbac.py`, `test_taxonomy.py`, `test_governance.py` (settings now patched through `may_configure`);
+  - `test_guest_lifecycle.py`: new `GuestInactivityAndRecoveryTests` (9 tests).
+  - Full API suite: 1513 passed, 36 skipped. `tsc` clean. Ruff: only the existing exception-naming rule.
+- No Graph consent was requested, and no policy switch was changed in UAT. Production was not touched.
+- E2E (8 specs, 63 tests): 50 passed and 8 did not run (serial dependants).
+  - Four failures (guest-lifecycle ×3, all-requests ×1) passed when re-run alone: load.
+  - `administration.spec.ts` "not a Service Administrator is refused" fails in its setup. Eleanor has no role assignment in the local database, so appointing a Service Administrator is refused. `rbac_service` and `entitlement_service` are not part of this change; this is local state.
+- Committed `6db329d` (files staged explicitly). Deployed with `deploy/uat/deploy-uat-image.sh 6db329d`: API `ca-renorys-uat-api--0000039` (Healthy, 100%), web `--0000036`.
+- Smoke check:
+  - `/health` 200; web 200;
+  - `/lifecycle-policy`, `/governance/audit`, `/governance/approval-override` answer 401 without sign-in;
+  - minimum replicas 0; `ENVIRONMENT=development` unchanged.
+
+### 2026-12-20 · UAT review: Business Owner violation, policy rules, navigation, My Tasks, Access Reviews (review only)
+
+- Read-only review of the six points raised in UAT. No code or configuration was changed, the workspace concerned was not modified, and Production was not touched.
+- Findings, reported to the product owner:
+  - The two-owner live rule (POL-003) is Confidential and above only, and Medium severity.
+  - The AI-ready and file-archiving violations are hardcoded Low rules in `governance_service.violations_for`, with no remedy text.
+  - The violations banner is red for any severity.
+  - The live violations ignore the Policies switches, and the Policies page footnote contradicts its real switches.
+  - Violations carry no remediation target, which causes the navigation loop.
+  - My Tasks lists only owned or reviewer workspaces with a review reason; Manage Workspaces lists every workspace the person is in.
+  - Access Reviews appears twice using the same component.
+- Proposed changes await the product owner's approval.
+
+### 2026-12-20 · Approval workflow for Guest and Workspace Creation (independent approval, Override Approval)
+
+**Prompt:** default the requester as Primary Sponsor / Business Owner (changeable), Secondary mandatory and
+different; the requester may approve if nominated but never alone, one independent approval is enough;
+retain Override Approval, configurable by the Service Administrator, on in UAT and off by default in
+production, Service Administrators only, justification mandatory, audited, "Approved by Override" in the
+history, bypassing only the approval; clearer explanatory text and outstanding approvals; same for both.
+UAT only.
+
+**Actions**
+- Reviewed the shared approval engine, guest and workspace request services, approval views, routes,
+  operation permissions, create conversation and guest form (no existing override: `APPROVAL_ADMIN_OVERRIDE`
+  retired).
+- Implemented as recorded in Decisions (same date). An interim version let Workspaces module administrators
+  override; tightened before commit to Service Administrators only (platform administrator or
+  `platform.services.manage`), after the RBAC review for the next prompt.
+- Updated 10 API tests that asserted the old "requester can never approve" rule; added guest and workspace
+  tests for own approval, independent approval, override, override off in production, setting permissions.
+- Tests: API 1500 passed, 36 skipped. Browser: new `approval-rules.spec.ts` (4) passed; create-workspace,
+  guest-lifecycle, all-requests and my-requests passed (some needed re-runs: Docker Desktop was not running,
+  so the local API first fell back to memory; I started Docker Desktop and the local `polaris-bench`
+  container; later timeouts were the machine under load and passed on re-run). Type check clean. Ruff: no
+  new findings (48 existing in the touched files, before and after).
+- Fixed during testing: the workspace approvals response schema dropped the new fields; the All Requests
+  dialog header kept the pre-override status.
+- Commit `3e82a4c` (local, not pushed). UAT deploy with `deploy/uat/deploy-uat-image.sh 3e82a4c`: API
+  `--0000038`, web `--0000035`; health 200; new routes 401 without sign-in; web 200; Healthy at 100 %;
+  minimum replicas 0; UAT `ENVIRONMENT=development`, so Override Approval is on by default there.
+
+**Not done:** no signed-in UAT test (no UAT session). Production untouched; no settings changed in UAT.
+
+### 2026-12-20 · User.Invite.All granted: validation and UAT retest of the existing Gmail guest
+
+**Prompt:** admin consent for Graph User.Invite.All has been granted; validate it, retest the existing Gmail
+guest invitation in UAT without duplicates, confirm the Entra ID guest and the email, verify status and
+history in the admin panel, report errors; no production changes.
+
+**Actions**
+- Read-only Graph: the "Polaris Workspace API" service principal holds User.Invite.All (app role
+  `09850681-…`), assigned 2026-12-20 10:43 UTC; it is also listed in the registration's required permissions.
+- Read-only Graph: no Entra ID user for the guest's address yet.
+- UAT logs (Log Analytics, read-only): the API replica started 10:40 UTC, three minutes before the consent, so
+  its in-memory Graph token (cached up to about an hour, `app/providers/graph.py`) could predate the role. No
+  invitation or lifecycle-policy change had been made in UAT since the consent.
+- Code: found that a later invitation did not update the originating request; fixed (Decisions entry above).
+  Tests: guest lifecycle 35 passed; full API suite 1494 passed, 36 skipped. Ruff: only the four existing N818
+  names in the file.
+- Commit `75decc2` (local, not pushed).
+- UAT deploy with `deploy/uat/deploy-uat-image.sh 75decc2`: API `ca-renorys-uat-api--0000037`, web
+  `ca-renorys-uat-web--0000034`; health 200, API 401 without sign-in, web 200, new revision Healthy at 100 %,
+  minimum replicas 0. The new revision also gets a fresh Graph token carrying the new permission.
+- Started a read-only watch on Entra ID and the UAT logs for the invitation.
+
+**Not done (and why):** the Invitations switch in the guest policy and the Invite action both need a signed-in
+UAT administrator or sponsor; I have no UAT session and must not change the database directly. Email delivery
+can only be confirmed in the Gmail inbox. No production change; no settings, secrets, enforcement or
+migrations touched.
+
+**Retest result (10:54 UTC):** the guest was invited from Guest Users on the new revision (`--0000037`, fresh
+token): `POST /guests/{id}/invite` 200 in 581 ms, no error logged, but no Entra ID account was created (checked
+read-only at 10:55). The logs show the lifecycle policy was only viewed (GET at 10:52), never saved, so the
+Invitations switch is still off and the invite was recorded as "not sent" again without calling Microsoft 365.
+The guest stays invitable (no duplicate). Next: save the policy with Invitations on, then Invite again.
+
+### 2026-12-19 · Real guest invitations in UAT: what blocks them and who must act (investigation, no change)
+
+**Prompt:** the guest (a Gmail address) exists only in RENORYS, not in Entra ID. Enable real guest provisioning
+and invitations in UAT now. If User.Invite.All or admin consent is missing, say exactly which app registration
+needs it and what to do. Process the existing guest record (no duplicate), create the guest in Entra ID and send
+the invitation. Guest creation isn't complete until account creation and delivery are verified.
+
+**Read only, in the tenant (Microsoft Graph, Azure CLI sign-in):**
+- **App registration:** UAT's `AZURE_CLIENT_ID` is **Polaris Workspace API** (application ID
+  `5247dfcc-4a4d-4a4d-ba13-c8e98e919487`, object ID `32c22455-84ce-4180-8df1-b88a7ad7fd94`; enterprise
+  application object ID `39271b48-8eef-476e-8e77-af8527170123`).
+- **Permissions:** it holds Microsoft Graph application permissions including User.Read.All,
+  Group.ReadWrite.All, Sites.FullControl.All and Mail.Send. It holds **no User.Invite.All**, and doesn't
+  request it in its manifest.
+- **Shared with production:** `deploy/uat/deploy-uat.sh` copies `AZURE_CLIENT_ID` from production
+  (`prod_setting AZURE_CLIENT_ID`), so production uses the same registration. Granting it there applies to
+  both. The production value itself wasn't read.
+- **Tenant guest settings:** `allowInvitesFrom` is `everyone`; the default cross-tenant B2B collaboration
+  inbound is `allowed`. Neither blocks an app-only invitation.
+- **The guest:** no Entra ID guest whose mail starts with that address exists.
+- **Code path:** confirmed. Guest Users → the guest → Invite (`POST /guests/{id}/invite`, `retry_invitation`)
+  uses the existing RENORYS record, refuses if already invited, checks Entra ID for an existing account, then
+  `POST /invitations` with `sendInvitationMessage: true` (Microsoft sends the email). No new record.
+
+**Not done, needing the product owner:**
+- **Admin consent for User.Invite.All** on Polaris Workspace API. This is a permission change in Microsoft
+  365, on a registration production shares. It needs a Global Administrator or Privileged Role
+  Administrator. Not done by Claude.
+- **The guest policy's Invitations switch.** It's set in the UAT application. Claude has no signed-in UAT
+  session (the Azure CLI isn't authorised for the RENORYS API), and changing it in the database isn't allowed.
+
+**Deployment:** recorded in the entry below (All Requests, `9d211e1`).
+
+### 2026-12-19 · Guest invitation investigation; All Requests; guest requests in My Requests (UAT)
+
+**Prompt:**
+- Investigate my UAT guest creation request (Gmail address, no invitation, not visible on Guest Users):
+  whether it was recorded, its approval status and approver, whether the invitation was sent, and what
+  prevents it. "We have already approved enabling actual guest invitations in UAT."
+- Make guest creation requests appear in My Requests immediately.
+- Add an All Requests page under Administration for Service Administrators: read only, reusing My Requests,
+  Approvals, My Tasks and Audit, with search, filters and export.
+
+**Investigation (read only):**
+- **UAT API logs (Log Analytics, revision `--0000035`):**
+  - `POST /guest-requests` 201 at 20:12:03 UTC (request `gr-468ab326c9ab`);
+  - `POST /guest-requests/gr-468ab326c9ab/approve` 200 at 20:21:00, from the same client address;
+  - the guest record `gst-e4393cc2067d07` was opened at 20:21:36;
+  - no invitation failure and no error logged;
+  - `/me/requests` was loaded at 20:17, 20:20 and 20:21.
+- **Tenant (Microsoft Graph, read only):** the RENORYS app registration used by UAT (`AZURE_CLIENT_ID`) holds
+  none of User.Invite.All, User.EnableDisableAccount.All, User.ReadWrite.All or Directory.ReadWrite.All.
+  So Microsoft 365 can't accept an invitation from RENORYS. The guest is recorded with "Invitation not
+  sent", either because the guest policy's Invitations switch is off (the default) or because of the missing
+  permission.
+- **Not readable:**
+  - the request record itself: the UAT database address derives from a production secret, which wasn't
+    read;
+  - the Azure CLI isn't authorised for the RENORYS API;
+  - which of the two reasons applied is shown on the guest record and the request.
+- No setting, permission or consent was changed.
+
+**Code:** the two Decisions entries of the same date.
+
+**Checks:** API tests: 1,493 passed, 36 skipped (including the four new `RequestVisibilityTests`). TypeScript type check clean. Ruff clean on the new service; only B008, already used throughout the routes file, on the new routes. Full Playwright suite on the final code (local API and web): 114 passed, 2 skipped, 0 failed, including the new `all-requests.spec.ts` (5 tests, both themes).
+
+**Commit and UAT deployment:** Local commit `9d211e1` (not pushed). UAT image-only deployment with `deploy/uat/deploy-uat-image.sh 9d211e1`: API revision `ca-renorys-uat-api--0000036` and web `ca-renorys-uat-web--0000033`, both on image `9d211e1`, Healthy, single revision mode with 100 % on the latest; minimum replicas still 0. Afterwards: `/health` ok; web `?view=all-requests` and `?view=guest-users` return 200; `/api/v1/administration/requests`, `/guest-requests/mine` and `/me/requests` return 401 without sign-in. Signed-in UAT use not tested.
+
+**Not done:**
+- User.Invite.All not granted. It is an admin consent on the app registration, and whether production
+  shares that registration wasn't checked, because that is a production setting. Approval is asked
+  separately.
+- The guest policy's Invitations switch not changed: it's a lifecycle policy setting the product owner (as
+  an administrator) changes in Administration → Workspaces → Policies.
+- No production change; no push or merge.
+
+### 2026-12-19 · Archiving review; Guest Access only with guests; simpler navigation (queued into one UAT deployment)
+
+**Prompts (received while the previous ones were in progress):** (1) Guest Access: list only workspaces with
+guests, update the counters; (2) simplify normal users' navigation, actions through My Tasks, Service
+Administrators keep the overview pages, Taxonomy under Administration → Workspaces, Administration only with
+an administrative role, UI and backend, enforcement on or off; (3) review Microsoft 365 site and file archive
+and Azure Blob archive, explain "Coming soon"/"Preview", remove outdated labels, list genuine gaps; (4) "this
+is in addition…": no attachment was visible; asked about it in the report.
+
+- **Read:** the archive pages, routes, providers, services, tests, specs and deployment scripts (a read-only
+  review agent); My Tasks and the renewal task sources. No secret or production setting read.
+- **Code:** the three Decisions entries of the same date.
+- **Checks and deployment:** recorded in the entry below (Guest Users access), which ships in the same commit.
+- **Not done:** UAT's `M365_ARCHIVE_ENABLED`, `BLOB_ARCHIVE_ACCOUNTS` and enforcement settings not changed; no
+  archive action run against the tenant; no production change; no push or merge.
+
+### 2026-12-19 · Users & Access as the single interface; Cloud Aventa's access (investigation, fixes)
+
+**Prompt (received during the previous one):** confirm whether Users & Access (and Advanced) already assigns
+service access and administrative roles, including Service Administrator and Workspaces Administrator; reuse
+it, extend it only if a role is missing; UAT test users configurable without code or database changes; explain
+why Cloud Aventa is a Service Administrator with no service, and whether it can administer Guest Users,
+Workspace Renewal & Ownership and lifecycle policies; keep entitlement, licence allocation and RBAC separate.
+
+- **Read:** the Users & Access page and panel, the built-in roles, the Settings page, the lifecycle policy
+  authorisation. In UAT, read only whether the deployment administrator and licensing administrator settings
+  name Cloud Aventa (they do; one entry each). No secret read; the setting values were not printed or recorded.
+- **Code:** the files in the Decisions entry of the same date.
+- **Checks and deployment:** recorded in the entry above (Guest Users access), which shipped in the same commit.
+
+### 2026-12-19 · Guest Users access with licence enforcement OFF and ON (tests, fix, UAT image deployment)
+
+**Prompt:** complete the full Playwright run and deploy to UAT; confirm Guest Users is directly above Guest
+Access for authorised users; test licence enforcement ON and OFF with users with and without the Workspaces
+entitlement; enforcement OFF must not bypass RBAC or administrative restrictions; give the URL and version.
+
+- **Found:** locally, enforcement OFF offered every Administration page in the sidebar to non-administrators
+  (the API refused them, 403). Fixed as in the Decisions entry of the same date. The earlier Guest Users
+  navigation test read the sidebar before the responsibilities had loaded (about 2 s), which is why the
+  administrator's Guest Access entry seemed missing; the new spec waits for them.
+- **Local data:** the spec gives Tom Beckett Workspace Governance User and Sofia Marchetti Migration
+  Requester, switches local enforcement on, and afterwards switches it off and removes those assignments
+  (local `renorys_e2e` database only).
+- **Checks:** API tests: 1,525 collected, all passed (exit 0), including the new renspace, guest lifecycle and user access tests. TypeScript type check clean. Ruff on the changed Python files: only findings that were already there. Full Playwright suite on the final code (local API and web, enforcement OFF, with the spec's ON phase): 108 passed, 2 skipped, 1 failed. The failure was `workspace-registration.spec.ts` "someone who isn't an administrator is told so": the Administration gate now refuses first ("For administrators only") instead of the page's own message. The expectation was updated and the spec rerun: 3 passed.
+- **Commit and UAT deployment:** local commit `dfa9cb9` (not pushed). UAT image-only deployment with `deploy/uat/deploy-uat-image.sh dfa9cb9` (ACR builds db59, db5a): API revision `ca-renorys-uat-api--0000035`, web `ca-renorys-uat-web--0000032`, both on image `dfa9cb9`, Healthy; minimum replicas still 0. Afterwards: `/health` ok (`m365ArchiveConfigured` false, unchanged); web `?view=guest-users`, `guest-access`, `taxonomy`, `archive-restore` 200; `/api/v1/me/renspace`, `/me/renspace/guests`, `/lifecycle-policy`, `/renewals/tasks` 401 without sign-in. Signed-in UAT use not tested.
+- **Not done:** UAT's enforcement setting, roles and assignments not changed; no production change; no push
+  or merge.
+
+### 2026-12-19 · Guest Users in the navigation (implementation, tests, UAT image deployment)
+
+**Prompt:** Guest User Creation and Management could not be found in UAT. Add Guest Users directly above Guest
+Access under SharePoint & Teams Governance, with a prominent Create Guest Users button (single and multiple),
+the inventory with sponsors, invitation, account status and renewal; keep Guest Access; verify RBAC and
+licensing visibility; give the direct UAT URL; deploy to UAT without restructuring the navigation.
+
+- **Code:** the files in the Decisions entry of the same date.
+- **Tests:** `guest-lifecycle.spec.ts` (Guest Users in the sidebar, directly above Guest Access when that is
+  shown, opens with Create Guest Users); `renspace.spec.ts` (agreed order includes Guest Users; someone who owns
+  nothing still sees it); `personalised-access.spec.ts` (a user with only Workspaces and Migration sees it).
+- **Checks:** `tsc` clean; Playwright full suite 102 passed, 2 skipped, both themes (no API change, so
+  `pytest` was not rerun).
+- **Commit and UAT deployment:** code commit `fba1b2a` (local);
+  `deploy/uat/deploy-uat-image.sh fba1b2a` (image only; no setting or secret read or changed). API
+  `ca-renorys-uat-api--0000034`, web `ca-renorys-uat-web--0000031`, both Healthy with 100% traffic; minimum
+  replicas still 0. `/health` 200; `/?view=guest-users` 200; unauthenticated `/api/v1/guests` 401; the served
+  web bundle contains the Guest Users entry. Rollback: `deploy-uat-image.sh d8c7983`. Deployment record
+  committed separately.
+- **Not done:** no change to roles, assignments, licences or settings; no production change; no push or merge.
+
+### 2026-12-19 · Corrections to guest sponsorship, workspace renewal, owner validity and the administrator view (implementation, tests, UAT image deployment)
+
+**Prompt:** apply corrections: requester as default Primary sponsor, both sponsors mandatory, no delegated
+approvers, no guest review through dynamic groups; a simple single-page workspace renewal (invalid members and
+visitors removed, invalid Business Owners replaced first, no save-and-resume); continuous Business Owner
+validation with notices, tasks, escalation and a lock that keeps content and permissions; a central Workspace
+Renewal and Ownership view under Administration; continue in UAT without waiting for manual testing; no
+production deployment.
+
+- **Code:** the files in the Decisions entry of the same date.
+- **Test fix:** `test_notifications_follow_module_entitlements` failed intermittently because each test client
+  start-up runs the tenant sync, which can send certification reminders into the test's notification store;
+  it now asserts that the expected notices are present rather than the exact list.
+- **Checks:** `tsc` clean; API `pytest` 1486 passed, 36 skipped; ruff on the changed files: only
+  B008, N815 and N818 (used throughout the codebase) and one pre-existing C416; Playwright full suite 100
+  passed, 2 skipped, both themes. The oversight table was narrowed after a screenshot showed its right-hand
+  columns cut off at 1280 px.
+- **Docs:** checklist section 24, register row 41, delivery report P6.23.
+- **Commit and UAT deployment:** code commit `d8c7983` (local);
+  `deploy/uat/deploy-uat-image.sh d8c7983` (image only; no setting or secret read or changed). API
+  `ca-renorys-uat-api--0000033`, web `ca-renorys-uat-web--0000030`, both Healthy with 100% traffic; minimum
+  replicas still 0. `/health` 200, web 200; unauthenticated `/api/v1/workspace-oversight`,
+  `/api/v1/renewals/tasks` and `/api/v1/guests` 401. The last 300 API log lines show no error; no "Lifecycle
+  pass" line yet, so the first pass (and the first owner check) on UAT is not confirmed. Rollback:
+  `deploy-uat-image.sh 5e03c58`. Deployment record committed separately.
+- **Not done:** no lock or disablement carried out in Microsoft 365 (both switches off), no Graph write, no
+  consent or permission, no setting or secret read or changed, no change to Cloud Aventa assignments, no
+  production change, no push or merge.
+
+### 2026-12-19 · Guest User Creation, Management and Renewal; Workspace Renewal and Recertification (implementation, tests, UAT image deployment)
+
+**Prompt:** audit Guest User Creation and Registration; implement in UAT, in order, Guest User Creation, Guest
+User Management, Guest User Renewal and the agreed Workspace Renewal and Recertification; reuse components;
+AvePoint screenshots as functional references only, RENORYS style. Clarification: categorise every screenshot
+into Guest Creation, Guest Management and Renewal, Workspace Renewal and Recertification, or Shared; guest and
+workspace renewal are separate processes; the written requirements take precedence; give the mapping before
+finalising. No production change, no migration, no new consent or permission.
+
+- **Read:** the existing guest-add change, `lapse_guests`, Guest Access, certification and access review code;
+  the 15 reference screenshots (mapping in delivery report P6.22, without names or personal data).
+- **Code:** the files in the Decisions entry of the same date. During the full test run the background loop's
+  lifecycle pass made one existing notification test fail intermittently (it wrote a renewal notice into the
+  test's store); the loop now honours `LIFECYCLE_TICK_ENABLED` (default on), set off in `tests/__init__.py`.
+- **Local data:** in the local `renorys_e2e` database only, deleted three `access-review` records and the
+  `workspace-renewal` record of the demo workspace `ws-orion`, written by an earlier version of the browser
+  test; the test no longer submits the renewal. Nothing in UAT or production was touched.
+- **Checks:** `tsc` clean; API `pytest` 1476 passed, 36 skipped (three full runs after the fix); ruff on the
+  new files: only B008, N815 and N818, the rules the codebase already uses throughout; Playwright full suite
+  98 passed, 2 skipped (100), both themes.
+- **Docs:** checklist section 23, register row 40, delivery report P6.22 (audit, screenshot mapping, what was
+  built, limits).
+- **Commit:** `5e03c58` (local).
+- **UAT deployment:** `deploy/uat/deploy-uat-image.sh 5e03c58` (image only; no setting or secret read or
+  changed). API `ca-renorys-uat-api--0000032`, web `ca-renorys-uat-web--0000029`, both Healthy with 100%
+  traffic; minimum replicas still 0. `/health` 200, web 200, unauthenticated `/api/v1/guests` and
+  `/api/v1/renewals/tasks` 401. The last 300 API log lines show no error; no "Lifecycle pass" line yet, so the
+  first pass on UAT is not confirmed. Rollback: `deploy-uat-image.sh bc26ce6`.
+- **Not done:** no invitation sent, no Graph write, no consent, no setting or secret read or changed, no
+  sidebar entry, no change to Cloud Aventa assignments, no push or merge.
+
+### 2026-12-19 · Renewal plan and answers (documentation only)
+
+**Prompt:** explain migrations 0026 and 0027, R7, T1 to T9, O5, outstanding technical ownership enforcement,
+and whether AD group changes can widen access to unrelated workspaces; provide the combined Guest and Workspace
+renewal plan, with INT, CONF, SCONF and EXT periods, notice lead times, counts and intervals, and locking
+without removing permissions. No implementation, migration, enforcement, production change or deployment.
+
+- **Read:** the migration files, the specification (Part 6, D1 to D14 and addendum B), the ownership,
+  recovery, live-test and delivery-sequence designs, `group_members.py`, `group_service.py`, the
+  certification settings and reminders. No Azure or Microsoft 365 call was made.
+- **Wrote:** `docs/design/renewal-implementation-plan.md`; feature register row 39; delivery report P6.21; this
+  entry. Committed locally.
+- **Not done:** no code, migration, setting, enforcement, deployment, push or merge.
+
+### 2026-12-19 · Outstanding UAT fixes, Phase 1 (implementation, tests, UAT image deployment)
+
+**Prompt:** "RENORYS – Outstanding UAT Fixes and Next Development Requirements" (pasted). Complete Phase 1 only
+(people picker, My Tasks and My Requests, sharing links, simplified Access view, AD groups, ownership model,
+preserved scope, acceptance evidence); Phases 2 to 4 not to start; no production change; no claim of
+signed-in UAT testing.
+
+- **Investigation (read only):** UAT Log Analytics queries (`az rest` to the Log Analytics query API) for the
+  13 December Visitors add on HR-GramaProject-CONF (201 returned; group dialog read a minute earlier). Graph read
+  of John Smith's display name, given name and surname through the existing Azure CLI sign-in. SharePoint site
+  groups could not be read with that token (`invalid_request`); no other route tried. A sub-agent reconciled the
+  items against the checklist, register, delivery report and this log.
+- **Code:** the files listed in the Decisions entry; new `services/api/tests/test_directory_search.py`;
+  `test_permissions.py` (`SharingLinkTests`); `e2e/tests/renspace.spec.ts` (Ownership card) and
+  `my-requests.spec.ts` (a cancelled request listed under Completed).
+- **Checks:** `tsc` clean; API `pytest` 1457 passed, 36 skipped; ruff: the changed files have the same two
+  findings as at HEAD, none new; design check: the 2 known `restore-jobs.tsx` items only; Playwright full suite
+  92 passed, 2 skipped (94), run alone, then `my-requests.spec.ts` again after the new assertion (passed).
+- **Local servers:** the local API restarted to load the change (same script and settings).
+- **Screenshots (local, both themes, demo data):** a temporary spec, deleted after the run, wrote 18 screenshots
+  to the session scratchpad (`phase1-screens`): the approval card and "Ask for more information" dialog at 375,
+  768 and 1440 px (no overlap found), My Requests Open/Completed, the Access tab expanded, the Ownership card. It
+  raised one access request as Tom in the in-memory API and cancelled it.
+- **Docs:** checklist section 22, feature register row 38, delivery report P6.20 (reconciliation).
+- **UAT deployment:** `deploy/uat/deploy-uat-image.sh bc26ce6` (image only; no setting or secret read or
+  changed). API `ca-renorys-uat-api--0000031`, web `ca-renorys-uat-web--0000028`, both Healthy with 100% traffic;
+  minimum replicas still 0. `/health` 200, web 200, an unauthenticated read 401. Rollback:
+  `deploy-uat-image.sh a1b4eae` (no setting to restore).
+- **Not done:** signed-in UAT checks (no credentials; MFA not bypassed): checklist section 22, the product
+  owner's step. Existing permission scans keep the old sharing-link label until a rescan.
+- **Not changed:** Microsoft 365 permissions or memberships, John Smith's or any other directory record, sharing
+  links, approval workflows, Azure settings, migrations, technical ownership enforcement, production. No push
+  or merge. Phases 2 to 4 not started.
+
+### 2026-12-13 · Simplified Members view (implementation, tests, UAT image deployment)
+
+**Prompt:** "RENORYS – Simplify Members and Permissions View" (pasted, with three UAT screenshots), plus: AD group
+membership read-only unless the viewer owns the group in Entra ID or is an administrator; dynamic groups
+read-only; the same for nested groups; no use of RENORYS's application permissions to bypass this; UAT
+screenshots before marking complete; no production deployment.
+
+- **Code:** the files listed in the Decisions entry; new `services/api/tests/test_members_view.py`; updated
+  `test_permissions.py` (the `sg-` exception), `test_permission_inventory.py` (System Account not listed) and
+  `e2e/tests/manage-workspace.spec.ts` (simplified view; new two-theme AD group tabs test).
+- **Checks:** `tsc` clean; API `pytest` 1452 passed, 36 skipped; ruff: no new findings in changed files;
+  design check: the 2 known `restore-jobs.tsx` items only; Playwright full suite 92 passed, 2 skipped (94),
+  run alone.
+- **Local servers:** the local API was restarted to load the change (same script and settings).
+- **Screenshots (local, both themes, demo data):** a temporary Playwright spec, deleted after the run, wrote ten
+  screenshots to the session scratchpad (`members-screens`). The demo data grants an AD group to
+  FA-ProjectCedar-CONF and revokes it again in the in-memory API only.
+- **Docs:** checklist section 21 (20.2, 20.4, 20.5 superseded), feature register row 37, delivery report P6.19.
+- **UAT deployment:** `deploy/uat/deploy-uat-image.sh a1b4eae` (image only; no setting or secret read or
+  changed). API `ca-renorys-uat-api--0000030`, web `ca-renorys-uat-web--0000027`, both Healthy with 100% traffic;
+  minimum replicas still 0. `/health` 200, web 200, an unauthenticated access read 401. Rollback:
+  `deploy-uat-image.sh c47e939` (no setting to restore).
+- **Not done:** signed-in UAT screenshots (no credentials; MFA not bypassed) — the product owner's step.
+- **Not changed:** Microsoft 365 permissions, approval workflows, Azure settings, migrations, production. No
+  push or merge.
+
+### 2026-12-13 · Next delivery decisions (D4 proposal, D3 defaults, N6, sequence)
+
+**Prompt:** "RENORYS — Ownership Corrections and Next Delivery Decisions" (pasted).
+
+- **Microsoft Graph, read only, as Cloud Aventa through the existing Azure CLI sign-in. No token was printed.**
+  - `subscribedSkus` (licence counts);
+  - licensed users, and `licenseDetails` (service plans) for the 4 licensed users;
+  - the list of all users;
+  - `memberOf` and `ownedObjects` for 7 candidate users;
+  - the `ren-it` group type;
+  - whether the RENORYS apps require assignment (they don't);
+  - groups whose names start with `UAT` (none).
+  - `signInActivity` returned nothing for these users.
+- **Code:** the workspace types were read, confirming that RENORYS can't create standalone sites through Graph.
+- **Documents:**
+  - `docs/design/uat-live-ownership-tests.md`: section 2 rewritten with the proposal.
+  - `docs/design/ownership-and-recovery.md`: policy defaults, application automation, the alternative route, O4 decided.
+  - `docs/design/lifecycle-delivery-sequence.md`: new.
+  - Delivery report P6.18 and the decisions table (N6 decided; N11 to N13).
+  - Feature register row 36.
+  - This log.
+- **Changed nowhere:** nothing in Microsoft 365, Azure, UAT, production or the code.
+  - No live test was run and no recovery identity was activated.
+  - Cloud Aventa and John Smith assignments are unchanged.
+  - No migration was applied; nothing was pushed or merged.
+  - The benchmark was not rerun, as there was no relevant change.
+- **Commit:** local only (below).
+
+### 2026-12-12/13 · Part 6 addendum E: ownership and governance corrections (R1–R6), D3 design, D4 preparation
+
+**Prompt:** "RENORYS — Approval of Ownership and Governance Corrections" (pasted; saved verbatim as specification addendum E). A follow-up asked for the browser suite's progress.
+
+- **Code (local, uncommitted until the commit below):**
+  - Create flow, both themes: R1.
+  - Enrolment service, route and dialog: R4.
+  - Workspace access provider, `site_admins.py`, `deps.py` and access sections: R3.
+  - Governance, Home, RenSpace and dashboard services: R5 and the violations badge.
+  - `group-tree.tsx`: the headings.
+  - `deploy-uat.sh` and `config.py`: R2 and R6.
+  - Certifications and Access Reviews UI: the oversight marker.
+- **Tests added or updated:**
+  - New: `test_admin_oversight.py` and `test_site_admin_display.py`.
+  - Updated: `test_site_admins.py`, `test_my_workspaces.py`, and the `create-workspace`, `renspace-refinement`, `manage-workspace` and `workspace-governance` specs.
+- **Local runs:**
+  - API: 1,448 passed, 36 skipped.
+  - Browser, full run: 78 passed, 7 failed, 2 skipped, 3 not run.
+    - 5 failures were page-load timeouts while the API suite ran at the same time.
+    - 2 were the Certifications test, whose expectation R5 changed. It was updated, and a Business Owner test was added.
+  - The affected files rerun alone: 29 of 29 passed. Total: 89 passed, 2 skipped.
+  - `tsc` clean. Design check: 2 pre-existing findings in an untouched file. Ruff: no new findings except two N815 warnings on camelCase request fields, which follow the existing API convention.
+  - The local API was restarted to pick up the changes.
+- **UAT (approved D2, UAT only):**
+  - Read `ca-renorys-uat-api`: revision `--0000027`, image `8e508db`, `SITE_COLLECTION_ADMINS` set to Cloud Aventa's UPN (not a secret).
+  - Removed it with `az containerapp update --remove-env-vars SITE_COLLECTION_ADMINS`. That created revision `--0000028` with the image unchanged; `/health` returned 200.
+  - Rollback: set it back with `--set-env-vars`.
+  - No other setting was changed, and production was not touched.
+- **Documents:**
+  - `docs/design/ownership-and-recovery.md` (D3).
+  - `docs/design/uat-live-ownership-tests.md` (D4).
+  - Specification addendum E.
+  - Delivery report P6.17.
+  - Feature register row 35.
+  - Checklist section 20.
+- **Commit:** `c47e939`, local only. `demo_rename.py` was picked up by the first attempt and taken out of the commit before anything else was done. The local file is kept.
+- **UAT image deployment (`deploy-uat-image.sh c47e939`, image only, reads no secret):**
+  - First attempt:
+    - the API image built (ACR run `db4w`, 45 s);
+    - the `az acr build --no-logs` client then never returned, and the web image hadn't started;
+    - stopped after about 14 minutes with nothing deployed. UAT still ran `8e508db`, which was checked before the rerun.
+  - Rerun: the API image was skipped as already built, and the web image built (run `db4x`).
+  - Now running: API `ca-renorys-uat-api--0000029`, web `ca-renorys-uat-web--0000026`, both `c47e939` and both ready.
+  - API `/health` 200; web 200; `/api/v1/me/counters` without sign-in 401. `SITE_COLLECTION_ADMINS` is still absent.
+  - Rollback: `deploy-uat-image.sh 8e508db`.
+  - Not verified with a signed-in UAT user (checklist section 20).
+- **Not done:**
+  - No live access-changing test was run.
+  - No existing permission or ownership was changed, including Cloud Aventa's existing assignments.
+  - Enforcement was not switched on.
+  - No migration was applied and no replica setting was changed.
+  - Nothing was pushed or merged, and production was not touched.
+  - R7 was not done (not approved).
+
+### 2026-12-12 · Part 6 addendum D: Cloud Aventa's Full Control and break-glass (read-only investigation)
+
+**Prompt:** "RENORYS — Unexplained Full Control Assignments and Break-Glass Configuration" (pasted; saved verbatim as addendum D). "Complete the investigation before proposing remediation. Do not remove Cloud Aventa, System Account or any existing permissions… Do not modify production."
+
+- **Identity used:** the Azure CLI's existing sign-in, which is `CloudAventa@CloudAventa.onmicrosoft.com`. Reads only. No token was printed or stored.
+- **Microsoft Graph, reads only:**
+  - `/me` and `/me/memberOf` (Cloud Aventa's roles and groups);
+  - group lookups and the owners and members of the UAT workspace groups;
+  - `auditLogs/directoryAudits` for four workspace groups and for Cloud Aventa as target (30 days);
+  - the members of all 83 `sg-…-Owners` groups;
+  - the "Polaris Workspace API" service principal.
+- **SharePoint:** one read was attempted. It was refused: "App is not allowed to call SPO with user_impersonation scope". No other route was tried and **no consent was requested**.
+- **Azure, reads only:**
+  - UAT API setting names;
+  - the values of three plain (non-secret) settings: `SITE_COLLECTION_ADMINS`, `GOVERNANCE_ADMINS`, `RENORYS_INITIAL_SERVICE_ADMIN`;
+  - a Log Analytics query of UAT API console logs for 4–5 December (no provisioning step details found).
+- **Not read:** secrets, production settings, and the UAT and production databases.
+- **Code:** read only. A code-tracing agent was run, and its key claims were then checked by hand.
+- **Changed:** nothing in code, Microsoft 365, UAT or production.
+- **Documented:**
+  - addendum D in the specification;
+  - `docs/design/full-control-investigation-and-break-glass.md`, with the affected-workspace appendix;
+  - delivery report P6.16 and N10;
+  - register row 34;
+  - checklist N10;
+  - this entry and the decision entry.
+- **Committed locally:** see the commit for this entry.
+
+### 2026-12-12 · Part 6 addendum C: AD groups and scalable Unique Permissions
+
+**Prompt:** "Additional clarification — AD Groups and Scalable Unique Permissions" (pasted; saved verbatim as addendum C). "Do not repeat completed performance optimisation unnecessarily or introduce a new permission engine. Production must remain untouched. Technical ownership enforcement must remain OFF."
+
+- **Code:**
+  - API: `permission_scan.py`, `permission_scan_service.py`, `permission_inventory_service.py` (new), `group_snapshot_service.py` (new), `group_service.py`, `xlsx_tables.py` (new), `repositories.py`, `routes/permissions.py`, `schemas.py`, `operation_permissions.py`, `config.py`, `deps.py`, migration `0027_permission_scan_scopes.py` (new).
+  - Web: `unique-permissions.tsx` (both themes; Classic now a wrapper), `group-tree.tsx`, `lib/api/client.ts`, `lib/api/types.ts`.
+  - Tests: `test_permission_inventory.py` (new); a browser test in `manage-workspace.spec.ts`.
+- **Specification:** addendum C appended to `docs/specs/RENSPACE-V1-SPECIFICATION.md`.
+- **Local database:** the throwaway `renorys_skiptest` was migrated to `0027`, for the PostgreSQL parity test and the benchmark. The benchmark inserted and then deleted its own tenant (`bench-inv`). `renorys_e2e` is not migrated; it exercises the fallback.
+- **Local servers:** the local API was restarted twice on the new code (same script and settings as before). The web dev server kept running with `NEXT_PUBLIC_POLARIS_DEV_USER` set.
+- **Tests:**
+  - API, full: 1434 passed, 36 skipped.
+  - PostgreSQL in isolation: 50 passed, 2 skipped.
+  - Browser, full: 88 passed, 2 skipped. `manage-workspace.spec.ts` was rerun on the final API: 8 passed.
+  - `tsc` clean; the design check shows the 2 older findings.
+- **One intermittent API test, unrelated to this work:** `test_my_requests.py::test_notifications_follow_module_entitlements`.
+  - It failed once, because a seeded certification was "due in 9 days" by the clock.
+  - It failed the same way on `4665e6b`, run in a temporary worktree that was then removed.
+  - It passed on the final run, and was not changed.
+- **Benchmark (local, synthetic, not UAT):** 50,002 and 100,004 unique items. Figures in delivery report P6.15.
+- **Not done:**
+  - no UAT or production database change, and migration `0027` not applied anywhere but locally;
+  - no replica change (N6 still awaits your choice);
+  - no consent or permission requested;
+  - no Microsoft 365 change;
+  - nothing run on the CloudAventa UAT workspaces with a signed-in user.
+- **Commit and deployment:**
+  - Committed `8e508db` locally (the never-commit files excluded).
+  - Deployed to UAT with `deploy/uat/deploy-uat-image.sh 8e508db`, image only: no secret read, no setting changed, no migration. ACR runs `db4u` and `db4v` succeeded.
+  - API `--0000026` → `--0000027` and web `--0000024` → `--0000025`, both Healthy at 100% of traffic.
+  - Verified: `/health` ok with `databaseReady: true`; the new `permission-scan/overview` and `/export` return 401 without a sign-in, with `Server-Timing`; the web returns 200 (22.8 s on the first, cold request, then under 0.1 s).
+  - Unchanged: 35 settings and 4 secrets, no `RENORYS_OWNERSHIP_MODEL` (enforcement OFF), no `PERMISSION_SCAN_MAX_DETAILED` (cap 500), min replicas 0, max 1.
+  - Rollback: `deploy/uat/deploy-uat-image.sh cf9de04`.
+  - Not pushed, not merged; production not touched.
+
+### 2026-12-12 · N6 detailed cost assessment (read only)
+
+**Prompt:** "Before I approve N6, please provide the detailed Azure cost calculation based on our existing RENORYS UAT infrastructure… Do not make any configuration changes yet. This is a read-only cost assessment."
+
+- **Azure, reads only** (subscription "Polaris"):
+  - `az containerapp show` for `ca-renorys-uat-api` and `ca-renorys-uat-web` (CPU, memory, scale, rules, profile);
+  - `az containerapp env show` for `cae-polapi-perrm346wmhua`;
+  - Azure Monitor metrics for both apps over 30 days, via `az rest` (Replicas, UsageNanoCores, WorkingSetBytes, Requests);
+  - Consumption `usageDetails` for the subscription with the `rg-polaris-api` filter, 12 Nov–12 Dec, 2 pages and 1,160 records.
+- **Failed, with no effect:**
+  - `az monitor metrics list` failed on a local CLI extension permission error; the REST API was used instead.
+  - The Cost Management query API returned 429 twice; the usage records were used instead.
+- **Changed:** nothing in Azure.
+- **Documented:** delivery report P6.6a and this entry.
+- **Findings:**
+  - Every UAT second is billed at the active rate (min 0).
+  - No free grant remains: `func-polapi-perrm346wmhua` uses it.
+  - The API runs about half of all hours.
+  - Run-rate ≈ £24 a month today; min 1 adds ≈ £17 (idle billing) up to ≈ £60 (worst case).
+  - A working-hours cron rule adds ≈ £18.
+  - The earlier "$110" was a total, not an increment.
+
+### 2026-12-12 · Workspaces V1, Part 6 Phase 1 and addenda A and B; deployed to UAT (`cf9de04`)
+
+**Prompts:**
+- **10 December:** "RENORYS — Consolidated Workspaces V1 Stabilisation and Lifecycle Governance Delivery Specification". This asked for:
+  - Phase 0 baseline;
+  - Phase 1 section B: design preserved, performance at 10k/15k with groups and concurrency, safe timing instrumentation, N5 proposal, Nithish and Service Administrator, N6 cost, migration 0026 plan and the PostgreSQL tests, full validation;
+  - a reuse and gap analysis for Phases 2–5, with no lifecycle code.
+- **11 December, addendum A:** "Targeted Ownership and Group Membership Display Clarification".
+- **11 December, addendum B:** "Existing recertification and automated renewal experience: mandatory clarification".
+
+Constraints: no production change, enforcement OFF, no migration or replica change, and no Microsoft 365 permission, ownership or membership change.
+
+- **State verified first:**
+  - Branch `feature/renspace-v1` at `6f96a5b`, nothing pushed.
+  - UAT on `5f72fb9` (API `--0000025`, web `--0000023`), read with `az containerapp show`.
+- **Specification:** Part 6 and both addenda were appended verbatim to `docs/specs/RENSPACE-V1-SPECIFICATION.md`, with a note on how the addenda were taken and the status line.
+- **Code, committed locally** (nothing pushed or merged; detail under Decisions):
+  - API:
+    - `session.py` (idle ping, pool 20);
+    - `inventory.py`, `repositories.py`, `home_service.py`, `restore_service.py`, `routes/home.py`, `routes/dashboard.py`;
+    - `page_cache.py` (in-flight sharing, generation);
+    - new `request_timing.py` and `main.py`;
+    - `workspace_access.py` (domain and provider), `group_members.py`, `group_service.py`, `schemas.py`, `demo_permissions.py`.
+  - Web:
+    - new `components/shared/workspace-access/` (`access-sections.ts`, `group-tree.tsx`, `access-overview.tsx`);
+    - both `workspace-access-panel.tsx` and both `unique-permissions.tsx`;
+    - `access-reviews-page.tsx` and `lib/api/types.ts`.
+  - Tests:
+    - new `test_request_timing.py` and `test_session_ping.py`;
+    - `test_page_cache.py`, `test_personal_home.py`, `test_workspace_access.py`, `test_permissions.py`, `test_rbac.py`, `test_inventory_pg.py`;
+    - the browser test in `manage-workspace.spec.ts`.
+  - Bench:
+    - `renspace_pg_bench.py`;
+    - new `renspace_pg_groups_seed.sql`.
+- **Local only:**
+  - **Docker PostgreSQL** `polaris-bench` (port 5433), with throwaway databases:
+    - `renorys_perf`: 10,007 workspaces, 52,207 grants;
+    - `renorys_perf15`: 15,007 workspaces, 78,310 grants;
+    - `renorys_skiptest`: the PostgreSQL-only tests.
+  - **Setting up `renorys_perf15`:** the first bootstrap left it without tables. Its schema was copied from `renorys_perf` with `pg_dump -s`, and a second bootstrap then loaded the reference data.
+  - **Baseline worktree:** a temporary git worktree `../polaris-perf-base` at `6f96a5b` for the baseline benchmark and the "before" screenshots, with:
+    - its own `pnpm install --offline` (Turbopack refused a junctioned `node_modules`);
+    - a copy of the web `.env.local`.
+  - **Servers:** the local API (port 8000) and web (port 3000) were restarted several times on the new code, with the local licensing administrators set.
+  - **Keep-awake:** a background PowerShell task (`SetThreadExecutionState`) for the benchmarks.
+  - **Scripts:** evidence and timing scripts in `e2e/perf/` (not committed); bench output and screenshots in the scratch directory.
+- **Azure (UAT only; reads unless stated):**
+  - Read, for UAT:
+    - images, revisions and scale settings;
+    - the names of the settings and secrets of `ca-renorys-uat-api` and `ca-renorys-uat-web`.
+  - Read, for N6: the Azure Retail Prices API (public, no credential), for Container Apps meters in UK South.
+  - Changed: `bash deploy/uat/deploy-uat-image.sh cf9de04`, once. ACR runs `db4s` and `db4t` Succeeded. API `--0000025` → `--0000026`, web `--0000023` → `--0000024`.
+  - Verified after:
+    - both revisions Healthy with 100% of traffic, on `cf9de04`;
+    - `/health` ok, `databaseReady: true`;
+    - `/api/v1/me/workspaces`, `/me/counters` and `/me/home` return 401 without sign-in, each with `Server-Timing`;
+    - web 200;
+    - 35 setting names and 4 secret names, unchanged by the image-only path;
+    - `LOG_LEVEL` INFO (a plain setting, read);
+    - no `RENORYS_OWNERSHIP_MODEL`, so enforcement OFF;
+    - min replicas 0, max 1.
+  - No secret value was read.
+- **Failures and corrections:**
+  - **The machine slept during benchmarks,** spoiling some samples. The keep-awake task did not prevent it. Those readings are marked as spoiled and were re-measured or excluded.
+  - **The baseline benchmark hung** on the old code's administrator pages. It was stopped and rerun with those pages skipped and 5 samples.
+  - **Bench output was buffered.** Fixed with unbuffered Python and line-buffered filters.
+  - **The new request-timing header overwrote the group routes' own `Server-Timing`,** which failed `test_group_read_performance`. It now appends.
+  - **Test changes:**
+    - Two test expectations changed with Full control and the demo site groups, and were updated.
+    - A test was missing an import.
+  - **Evidence script:** the Classic Manage page has no "Workspaces" landmark, so the evidence script selects by button.
+- **Not touched:**
+  - production: no resource, setting, secret or database;
+  - Microsoft 365: no permission, ownership, group, site or Team change, and no live reconciliation;
+  - FA-TrudoProject-INT, which was not read live;
+  - the pending `NonRenSpaceTeams` request;
+  - Nithish's, John Smith's and Cloud Aventa's assignments;
+  - RBAC and Entra roles;
+  - technical ownership enforcement (OFF);
+  - UAT scale settings;
+  - any migration (`0026` not applied);
+  - `deploy/uat/deploy-uat.sh` (not run).
+- **Not done:**
+  - signed-in UAT timings;
+  - N5 (proposal only);
+  - N6 (estimate only);
+  - Phases 2–5 and addendum B (no code).
+- **Follow-up prompt (12 December): "check whether the 15k benchmark is still running…, then continue with the full test suites and the outstanding delivery activities".**
+  - **Benchmark:** found stalled by the machine sleeping (no output from 10:42 to about 15:15; little CPU used). It resumed by itself on wake, was not restarted, and completed (exit 0). Three readings spoiled by the sleep are marked in the report. One database connection timed out on wake; the page reported it and answered.
+  - **Full API suite:** 1418 passed, 34 skipped.
+  - **PostgreSQL tests** on `renorys_skiptest`: 34 passed.
+  - **Type and design checks:** `tsc` clean; the design check shows the 2 older findings.
+  - **Browser suite, first full run:** 85 passed, 1 failed, 2 skipped. The failure was the create path: the local web server had been restarted without `NEXT_PUBLIC_POLARIS_DEV_USER`, which CI sets.
+  - **Browser suite, re-run:** the web server was restarted with that variable (local only; the value is a seed user's UPN). The spec then passed 4/4, and the **full suite re-run** passed 86, skipped 2, failed 0.
+  - **Commits:** `2a3cbc8` (performance and timing) and `cf9de04` (display correction), local only, then the documentation commit.
+  - **Deployment:** the UAT image deployment above.
+  - **Documents:**
+    - delivery report Part 6 (P6.1–P6.14);
+    - register rows 28–32;
+    - checklist section 18 and N7–N8;
+    - specification note on the addenda and status;
+    - six screenshots `docs/reports/renspace-v1/part6-access-*.png`;
+    - this log.
+  - **Clean-up:**
+    - keep-awake task stopped;
+    - worktree `../polaris-perf-base` removed with `git worktree remove --force`, discarding its local copy of the bench script and its `.env.local` copy; the repository's `node_modules` checked intact;
+    - databases `renorys_perf` and `renorys_perf15` dropped;
+    - kept: the `polaris-bench` container with `renorys_skiptest` and `renorys_e2e`, and the local API and web servers (still running).
+
+### 2026-12-09 · Workspaces V1, Part 5: final targeted UAT refinements; deployed to UAT (`5f72fb9`)
+
+**Prompt:** "RENORYS — Workspaces V1: Final Targeted UAT Refinements" (15 sections): restore the Workspaces name; the staging navigation with every icon kept; My Tasks with three tabs, no nested tabs and each request once, with request details; keep the four-tab My Workspaces; investigate and fix the Create Workspace difference on another computer; investigate the performance regression with measurements only; investigate enrolment authority (Nithish, platform administrators, Service Administrator) and recommend, not implement, an administrative route; full browser suite; commit locally; image-only UAT deployment; an 18-item report. No production change; no push or merge; no migration; enforcement OFF.
+
+- **State verified first:** branch `feature/renspace-v1` at `b8978e8`, nothing pushed; UAT on `556f374` (API `--0000024`, web `--0000022`).
+- **Specification:** Part 5 appended verbatim to `docs/specs/RENSPACE-V1-SPECIFICATION.md`.
+- **Code, committed locally (nothing pushed, nothing merged):**
+  - `7f0c77d`: the name in UI and API strings (about 30 files, strings only); both `nav-config.ts`, `nav-visibility.ts` (`shown`), both sidebars; `my-requests-page.tsx` (one list), new `request-details.tsx`, `my-tasks-page.tsx`, `approvals-page.tsx`, `enrolment-requests.tsx`, `failed-requests.tsx`, `find-access.tsx` (exports); `my_work_service.py` (`family`); `lib/api/my-work.ts`, `lib/api/access-requests.ts`; default theme in `ui-theme.tsx` and `app/layout.tsx`; Classic `create-workspace-page.tsx`; API and browser tests.
+  - `5f72fb9`: three browser specs still expecting "RenSpace".
+  - The commit after it: 16 screenshots (`docs/reports/renspace-v1/final-*`), the documents (specification, delivery report Part 5, register rows 23 to 27, acceptance checklist section 17 and N5–N6, this log) and a comment in `e2e/playwright.config.ts`.
+- **Tests (final tree):** API 1409 passed, 33 skipped (PostgreSQL only). Browser, the full suite from start to finish: 77 passed, 2 failed, 2 skipped, 5 did not run; the failures and the 5 were old-name expectations in two files, which after `5f72fb9` pass (8 tests), so 84 passed and 2 skipped overall. Type check clean. Design check: the same 2 older findings in `restore-jobs.tsx`.
+- **Investigation, local only:**
+  - Two temporary git worktrees beside the repository (`polaris-perf-old`, `polaris-perf-new`) with `node_modules` linked as a junction, built with `next build --webpack` and served on ports 3101 and 3102: first `452b842` against `556f374`, later `556f374` against `5f72fb9`. Removed at the end (junctions deleted first, then `git worktree remove`; the repository's own `node_modules` checked intact).
+  - The local API (port 8000) was restarted with a local `CORS_ORIGINS` that allows those two ports, and with the local licensing administrators; local only.
+  - Measurement and capture scripts in `e2e/perf/` (not committed) and a profiling script in the scratch directory. Their output went to the scratch directory.
+- **Azure (UAT only; subscription "Polaris", resource group `rg-polaris-api`):**
+  - Read: images, revisions, scale, environment-setting **names** and secret **names** of `ca-renorys-uat-api` and `ca-renorys-uat-web`; the values of the non-secret settings `GOVERNANCE_ADMINS` and `RENORYS_LICENSING_ADMINS`, to check whether Nithish is listed (not reproduced in any document); 7 days of the UAT Log Analytics workspace (container start, scale and probe events), queried with `az rest` against the Log Analytics query API.
+  - Changed: `bash deploy/uat/deploy-uat-image.sh 5f72fb9`, once. ACR runs `db4q` and `db4r` Succeeded; API `--0000024` to `--0000025`, web `--0000022` to `--0000023`.
+  - Verified after: both apps Running on `5f72fb9`; the new revisions Healthy with 100% of traffic (the web revision reported its health once its first replica started); `/health` ok; three `/api/v1/me/*` endpoints 401 without sign-in; the web 200 with the Modern default; setting names (35, same fingerprint) and secret names unchanged; no `RENORYS_OWNERSHIP_MODEL`, so enforcement OFF; min replicas still 0. No secret value was read.
+  - Not run: `deploy/uat/deploy-uat.sh`; any migration (`0026` still not applied to UAT); any rollback exercise; any change of scale settings.
+- **Failures and corrections along the way:**
+  - Turbopack refused to build in a worktree whose `node_modules` is a junction outside its root; both builds used `--webpack`.
+  - The browser on ports 3101 and 3102 was refused by the local API's CORS rule until the API was restarted with those origins. Stopping the API's task did not free port 8000; the process was stopped by port.
+  - `az monitor log-analytics query` failed with a permission error in its extension, and Git Bash rewrote resource ids as paths; the queries were made with `az rest` from PowerShell instead.
+  - An edit to `my-requests.spec.ts` matched its end anchor too early and inserted text in many places; the file was restored from git and edited again with a start offset (the file has CRLF line ends).
+  - In a spec, the dialog's Close button matched two elements; the test presses Escape instead. A type error (`AccessRequest.open` does not exist) was corrected to the status check.
+  - Two API tests expected the old role names, and browser specs expected the old names or the old My Requests layout; updated in `7f0c77d` (six specs) and `5f72fb9` (three more, found by the full run).
+  - The full browser run cleared `e2e/test-results`, which held the first before-and-after captures and timing files. They were made again (into the scratch directory) on production builds of `556f374` and `5f72fb9`. A first set of "after" captures taken on the development server was replaced, because its timings are not comparable with a production build.
+  - A screenshot suggested an ordinary user saw more of the sidebar after the change. Checked: the local person holds those capabilities and every entitlement (local enforcement is off); in `556f374` the same entries sat below the fold. No change in who may see what.
+- **Not touched:** production (no resource, setting, secret or database); Microsoft 365 (no permission, ownership, group, site or Team; no live reconciliation); the pending `NonRenSpaceTeams` request; Nithish's and John Smith's permissions; Entra roles and RBAC assignments; service ON/OFF configuration; technical ownership enforcement (OFF); UAT scale settings.
+- **Not done:** signed-in UAT validation; the administrative enrolment route (recommendation only); min replicas for UAT (decision needed).
+
+### 2026-12-08 · RenSpace V1, Part 4: consolidated UAT findings and targeted refinement; deployed to UAT (`556f374`)
+
+**Prompt:** "RENORYS — RenSpace V1 Consolidated UAT Findings and Targeted Refinement" (17 sections): continue from the baseline on `feature/renspace-v1`; implement the consolidated UAT improvements only (four-tab My Workspaces, simplified navigation and My Tasks, governance wording, access sources, Teams against SharePoint-only access, Find & Request Access, synchronisation times, enrolment approval, Access Governance scope, performance at 10,000 to 15,000 workspaces); keep enforcement OFF; no production change; no push or merge; image-only UAT deployment; one final report.
+
+- **State verified first:** branch `feature/renspace-v1` at `1941cc8`, nothing pushed; UAT on `452b842` (API `--0000023`, web `--0000021`), read with `az containerapp show`.
+- **Specification:** Part 4 appended verbatim to `docs/specs/RENSPACE-V1-SPECIFICATION.md`.
+- **Code, committed locally (nothing pushed, nothing merged):**
+  - `58951e5` (API): `enrolment_service.py` (new); enrolment, answer, team-link and paged-review routes and their entries in `operation_permissions.py`; four views, role filter, `access_many`, `due_sites`, `set_governance` in both inventory stores; access summary and details, the three times and `Registered only` in `inventory_service.py`; `team_link` in the site provider; paged Access Reviews in `governance_service.py`; search summary in `access_request_service.py`; capabilities and the `m-tasks` counter; tests.
+  - `76f834b` (UI and remaining API): four-tab My Workspaces panel and filters; `resolveInventoryView`; access paths, governance badge, Open Teams and the times tooltip in `inventory.tsx`; `enrolment-requests.tsx`, `my-tasks-page.tsx`, `workspace-guest-access.tsx` (new); navigation in both themes; paged Access Reviews page; existing-access block in Find & Request Access; label renames.
+  - `556f374`: lighter My Tasks load (no second requests call; `?mine=true` on the enrolment list; decided requests not re-checked), favourite button waits for the details, browser specs updated and `renspace-refinement.spec.ts` added, PostgreSQL parity for the new queries, two more API tests, benchmark set `refinement`.
+  - The commit after it: 28 screenshots and the documents (specification, delivery report Part 4, register rows 17 to 22, acceptance checklist section 16, this log).
+- **Tests (final tree):**
+  - API: 1409 passed, 33 skipped (PostgreSQL only).
+  - The 33, against a throwaway local database (`renorys_skiptest` in the local `polaris-bench` container, created and dropped by the run, schema at `0026`): 33 passed.
+  - Browser, full suite of 84 before the last fixes: 76 passed, 6 failed, 2 skipped. After the fixes the failed specs and every spec touching the changed code were re-run and pass (five specs, 40 tests; then six specs, 42 tests; the refinement spec again, 10 tests). The whole suite was not run again from start to finish after the last fixes.
+  - Type check clean. Design check: the same 2 older findings in `components/shared/restore-jobs.tsx`.
+- **Benchmark:** throwaway database `renorys_perf` in the local container, seeded with 10,000 and then 15,000 workspaces; figures in the delivery report, P4.6. Dropped afterwards.
+- **Local services:** the local API (port 8000) was stopped and started twice to pick up new code. The web development server was left running.
+- **Failures and corrections along the way:**
+  - The first full browser run was started while the specs were still being edited and was stopped part-way; it left an open access request in the local test data, which made the next run fail until it was cancelled through the API.
+  - New spec: a wait on a control that isn't always present timed out; selectors inside My Tasks matched the embedded page's own tabs; the requester is shown by short name; the access paths load after the heading. All corrected in the spec.
+  - Six browser failures in the full run traced (from a recorded network trace) to My Tasks opening slowly after a change, then to requests left open by the failed tests. Fixed in the product (three changes above), not by lengthening timeouts.
+  - I first called one of those failures a regression in who is offered the Approvals tab. That was wrong: the capability was correct and the page was still loading.
+  - A favourite left set between runs exposed a loose button name in an older test and a small real race in the details' star button. Both fixed.
+  - Two benchmark readings were spoiled when the laptop slept mid-run; they were measured again.
+  - A benchmark edit script failed half-way on a non-unique anchor (the seed change had applied, the benchmark change had not); re-run with a unique anchor.
+  - One `pytest` run of three files in a different order failed a notifications test; it passes in the suite's own order and alone. Order-dependent shared state in the tests, not a product change. Not fixed.
+  - A scratch-directory clean-up command (`rm -rf *` after `cd`) was refused by the safety check and not run; the trace was read straight from its archive instead.
+- **Azure (UAT only; subscription "Polaris", resource group `rg-polaris-api`):**
+  - Read: images, revisions, scale, environment setting **names** and secret **names** of `ca-renorys-uat-api` and `ca-renorys-uat-web`. No secret value was read or printed.
+  - Changed: `bash deploy/uat/deploy-uat-image.sh 556f374`, once. The first attempt (8 December, about 23:48 UTC) built both images (ACR runs `db4n` API and `db4p` web, both Succeeded) and then lost its network connection (a DNS failure in the Azure CLI while polling, the laptop having slept) before updating the apps; nothing in UAT had changed. The state was checked (both runs Succeeded, both apps still on `452b842`) and the script run once more on 9 December: it found both images already built, built nothing, and updated the two apps. API `--0000023` to `--0000024`, web `--0000021` to `--0000022`.
+  - Verified after: both apps Running on the new image, the new revisions Healthy with 100% of traffic (the previous revisions kept, inactive traffic 0); `/health` ok, storage postgres, database ready; `/api/v1/me/workspaces`, `/api/v1/inventory/enrolments?mine=true` and `/api/v1/governance/access-reviews/page` answer 401 without sign-in; the web answers 200; the API's environment-setting **names** are unchanged (fingerprint `be7398566378ef9c` before and after) and its secret **names** are unchanged (`azure-client-secret`, `database-url`, `sharepoint-cert-pem`, `sharepoint-key-pem`); no `RENORYS_OWNERSHIP_MODEL` setting, so the ownership model is the default `native` and technical ownership enforcement is OFF. No secret value was read.
+  - Not run: `deploy/uat/deploy-uat.sh`; any migration (`0026` is still not applied to UAT); any rollback drill.
+- **Not touched:** production (no resource, setting, secret or database); Microsoft 365 (no permission, ownership, group, site or Team was changed, and no live reconciliation was run); the pending `NonRenSpaceTeams` enrolment request and all other UAT data; technical ownership enforcement (OFF); service ON/OFF configuration; Entra roles and RBAC assignments.
+- **Not done:** signed-in UAT validation; the six separate blockers listed in the instruction.
+
+### 2026-12-08 · RenSpace V1, Part 3: final closure and UAT acceptance preparation; deployed to UAT (`452b842`)
+
+**Prompt:** "RenSpace V1 — Final Closure and UAT Acceptance Preparation": continue from `4c3cff3` on `feature/renspace-v1`; ten sections (technical ownership identity, single-owner workspaces, standalone SharePoint sites, Teams channels deferred, audit of service-entitlement refusals, performance at 30,000 registered workspaces, UAT deployment security, live validation plan, acceptance checklist, remaining safe development). No production change; no global enforcement; no live ownership change. The instruction was cut off in its last sentence ("…identifying only completed outstanding items, genuine").
+
+- **Specification:** Part 3 appended verbatim to `docs/specs/RENSPACE-V1-SPECIFICATION.md`, with a note of the truncation.
+- **Code, committed locally on `feature/renspace-v1` (nothing pushed, nothing merged):**
+  - `6ff0eb5`: `denial_audit.py` and the guard in `routes/entitlements.py`; administrator-exception stage in `domain/approval.py` and `workspace_change_service.py`; exception dialog in `workspace-changes.tsx`; `lib/api/renspace.ts`; `docs/security/service-refusal-audit.md`; tests.
+  - `452b842`: `domain/standalone_ownership.py`, `providers/standalone_sites.py`, `services/standalone_ownership_service.py`, changes to `ownership_service.py`, `deps.py`, `routes/access.py`, `operation_permissions.py`; Ownership Reconciliation page. Performance: `agent_registry_service.py`, `inventory_service.py`, `governance_service.py`, `renspace_service.py`, `home_service.py`, `db/repositories.py`, new `page_cache.py`, `main.py`, `config.py`, `routes/home.py`, `routes/dashboard.py`; migration `0026_workspace_owner_lookup.py`; Guest Access pager; `scripts/bench/renspace_pg_bench.py` and its seed; tests.
+  - The commit after it: `e2e/tests/renspace-closure.spec.ts`, four screenshots, and the documents (specification, register, ownership design, acceptance checklist, security procedure sections 7.4 and 7.6, UAT README, delivery report, this log).
+- **Tests (final tree):**
+  - API: 1397 passed, 33 skipped (PostgreSQL only).
+  - The 33, against a throwaway local database (`renorys_skiptest` in the local `polaris-bench` container, created and dropped by the run, schema at `0026`): 33 passed.
+  - Browser: 76 tests, 74 passed, 2 skipped (the two opt-in tests explained in the delivery report).
+  - Type check clean. Design check: the same 2 older findings in `components/shared/restore-jobs.tsx`.
+- **Benchmark:** throwaway database `renorys_perf` in the same local container, 30,000 seeded workspaces; this release and, from a temporary git worktree of `1884aa6`, the previous one. Figures in the delivery report, section P3.2. The database was dropped and the worktree removed afterwards.
+- **Failures and corrections along the way:**
+  - The first benchmarks were wrong: a scheduled tenant sync ran inside the benchmark process and contended; benchmark processes left behind by stopped tasks (some from the previous day) were still running and skewed the timings. The sync is now disabled in the benchmark, and the stray processes were stopped.
+  - Git Bash rewrote request paths that began with `/` into Windows paths (404s). Paths are passed without the leading slash.
+  - An unbounded baseline run of the previous release did not return its first page in 20 minutes and was stopped. It was replaced by a bounded one (90 seconds a page, reporting the statements issued).
+  - The machine slept for about 100 minutes during a database test run; one test failed with a timeout. Re-run: 33 passed.
+  - Two edit scripts failed because a backslash was lost in a heredoc; the files were unchanged, and the edits were made directly.
+  - **Two defects in this phase's own work, found by the full suites and fixed before committing:** `GET /ownership/technical-identities` was missing from the permission map (`test_rbac.py`; it would have answered 403 under enforcement); and after the list was moved to database paging, a search on the administrator's list failed on PostgreSQL (a bind value set on one branch only), found by the browser test and the repository test.
+  - The local API (pre-Part-3 code) was stopped and restarted twice with the new code before the browser runs.
+- **Azure (UAT only), account `CloudAventa@CloudAventa.onmicrosoft.com`, subscription "Subscription Polaris":**
+  - Read: image names, revision names, setting **names** and secret **names** of `ca-renorys-uat-api` and `ca-renorys-uat-web`; recent registry runs. No value of any secret or setting was read.
+  - **Deployment:** `bash deploy/uat/deploy-uat-image.sh 452b842`. The first run built both images (registry runs `db4k`, `db4m`, about 15:49 to 15:55 UTC) and then **failed** on a local DNS error (`management.azure.com` not resolved) before either app was updated; UAT stayed on `4c3cff3`. Run again inside the drill at 16:06 UTC: revisions `ca-renorys-uat-api--0000021`, `ca-renorys-uat-web--0000019`.
+  - **Rollback drill for the current release:** the first drill began before it was known that the deployment had failed, so its "rollback" redeployed the release already running and proves nothing. Repeated: `452b842` → `4c3cff3` (16:09 to 16:14 UTC; `--0000022`, `--0000020`) → `452b842` (16:14 to 16:16 UTC; `--0000023`, `--0000021`). After each step: `/health` ok, API 401 without a token, setting-name fingerprint `a32a4ed498a3d114` and the same four secret names.
+  - Final state: both apps on `452b842`. New routes answer 401 without a token.
+  - **Not applied:** migration `0026` (the image-only script runs no migration).
+  - No identity, role assignment, secret or setting was created, changed or removed.
+- **Not done, by instruction:** `deploy/uat/deploy-uat.sh` was not executed; no production resource read or changed; no credential rotated; no Microsoft 365 object created or changed; the proposed technical ownership account was not looked up, created or configured; ownership enforcement not enabled anywhere; no channel owner or member changed; nothing published in Teams; MFA not bypassed (no signed-in UAT check was made).
+- **Secrets:** none read, printed or written. Local database passwords were read by scripts from the local container at run time and filtered from all output; scratch logs were deleted.
+
+### 2026-12-07 · RenSpace V1, Part 2: outstanding implementation, UAT rollback drill, deployed to UAT (`4c3cff3`)
+
+**Prompt:** "RenSpace V1 — Outstanding Implementation and UAT Acceptance": continue from UAT `91d1072` on `feature/renspace-v1`; 18 sections; deploy to UAT with the isolated mechanism; no production change; no global ownership enforcement; consolidated report with screenshots.
+
+- **Specification:** Part 2 saved verbatim in `docs/specs/RENSPACE-V1-SPECIFICATION.md` (`8919003`); status note added at the top.
+- **Code, committed locally on `feature/renspace-v1` (nothing pushed, nothing merged):**
+  - `b3617cf` stage 5: previous navigation hierarchy restored; RenSpace display labels in Administration.
+  - `8748895` stage 6: `workspace_change_service.py` and routes; direct owner changes closed; `RENORYS_ADMIN_OWNERSHIP_CHANGES` (default off).
+  - `694506c` stage 7: `review_scope_service.py`; review decisions; changes in My Requests, Approvals, Guest Access; guest expiry lapse in the reconcile loop.
+  - `439d8ca` stage 8: ownership preview, run records, rollback, standalone assessment, administrator routes.
+  - `385f711` stage 9: UI for change requests, Guest Access, review decisions, Ownership Reconciliation; `e2e/tests/renspace-governed-changes.spec.ts`.
+  - `731840f` stage 10: guard on `deploy/uat/deploy-uat.sh`; bounded Guest Access; security finding; ownership design document; UAT README.
+  - `4c3cff3` stage 11: notification visibility test; `e2e/tests/renspace-evidence.spec.ts` (opt-in, `EVIDENCE=1`) and its exclusion from the default suite; acceptance checklist; register; delivery report and screenshots; this log.
+- **Tests (final tree):**
+  - API: 1331 passed, 27 skipped.
+  - The 27 skipped, against a throwaway local Postgres database (`renorys_skiptest` in the local `polaris-bench` container, created and dropped by the run): 27 passed.
+  - Browser: 70 tests: 68 passed, 2 skipped (explained below).
+  - Type check clean. Design check: 2 findings, both in `components/shared/restore-jobs.tsx`, older than this work.
+  - Scale check: `renspace_scale.py` (scratch, not committed) with 30,000 registered workspaces in memory; figures in the delivery report.
+- **Failures and corrections along the way:**
+  - A command that would have run `deploy/uat/deploy-uat.sh` to demonstrate its new refusal was blocked by the session's safety classifier before anything ran. The guard was then checked by reading it and with `bash -n` only. **The script was never executed.**
+  - One browser test failed in the first full run because a page was edited while the suite was running (hot reload). It passed on re-run and in the final full run.
+  - The first evidence run asserted the wrong sidebar labels and the wrong landing view id; corrected. Classic sidebar pictures were retaken in a taller window so the whole navigation fits.
+  - New test for the bounded guest list assumed seed guests that the fixture doesn't have; rewritten.
+- **Azure (UAT only), account `CloudAventa@CloudAventa.onmicrosoft.com`, subscription "Subscription Polaris":**
+  - Read: image names, revision names, setting **names** and secret **names** of `ca-renorys-uat-api` and `ca-renorys-uat-web`; registry tags. No value of any secret or setting was read.
+  - **Rollback drill** with `deploy/uat/deploy-uat-image.sh`: `91d1072` → `552fac8` (22:00 to 22:02 UTC; revisions `ca-renorys-uat-api--0000018`, `ca-renorys-uat-web--0000016`) → `91d1072` (22:02 to 22:04 UTC; revisions `--0000019`, `--0000017`). After each: `/health` ok with `databaseReady`, `graphConfigured`, `authMode: required`; web 200; API 401 without a token; setting names and secret names identical. Signed-in behaviour was not checked.
+  - **Deployment:** `bash deploy/uat/deploy-uat-image.sh 4c3cff3`, 22:28 to 22:34 UTC. Images `renorys-uat-api:4c3cff3` and `renorys-uat-web:4c3cff3`; revisions `ca-renorys-uat-api--0000020`, `ca-renorys-uat-web--0000018`. Validated without signing in: `/health` ok (`databaseReady`, `graphConfigured`, `authMode: required`); web 200; seven RenSpace API paths, including the new ones and one with a forged identity header, all 401; setting names and secret names identical to before; none of the ownership settings present. Rollback: the same script with `91d1072`.
+- **Not done, by instruction:** no production resource read for secrets or changed; no credential rotated; no Microsoft 365 object created or changed; ownership enforcement not enabled anywhere; nothing published in Teams; MFA not bypassed (no signed-in UAT check was made).
+- **Local only:** entitlement enforcement was switched on and off, and one demo person given and stripped of roles, by the evidence spec against the local database. Left off and cleared.
+- **Secrets:** none read, printed or written. API start-up output was passed through a filter that redacts connection strings.
+
+### 2026-12-07 · RenSpace V1: specification received; stages 1 to 4 implemented; deployed to UAT (`91d1072`)
+
+Prompt: the RenSpace V1 specification (sections 2 to 14; section 14 cut off at "Where supported, review:"), with authorisation to implement, test and deploy to UAT, not production. Every action:
+
+- **Docs first (`b9c9078`):** specification saved as `docs/specs/RENSPACE-V1-SPECIFICATION.md` with a note of where it stops; register no longer blocked on it.
+- **Code, in stages (local commits, nothing pushed):**
+  - `8fff5e0` stages 1 and 2: palette tokens, navigation, landing page, `GET /me/renspace`, `GET /me/renspace/guests`, Guest Access page.
+  - `25da678` stage 3: ownership model, `GET /workspaces/{id}/ownership`, `POST /workspaces/{id}/ownership/reconcile`, both in `operation_permissions.OPERATIONS`, the ownership panel, `docs/design/renspace-ownership.md`.
+  - `e5d34a0` stage 4: My Requests and Access Reviews columns; approval actions wrap.
+  - `91d1072`: `deploy/uat/deploy-uat-image.sh`, `docs/RENSPACE-V1-ACCEPTANCE-CHECKLIST.md`, register, handover pointer, Decisions entry.
+  - See Decisions, "RenSpace V1".
+- **Tests run:**
+  - API suite: 1271 passed, 27 skipped (was 1250 at the baseline; 9 RenSpace and 12 ownership tests added).
+  - Browser suite, local, both themes: 58 passed, 2 skipped. `renspace.spec.ts` is new (16 tests).
+  - `tsc --noEmit` clean. Design check: only the two findings in `restore-jobs.tsx` that predate this work.
+  - First regression run had 4 failures, none a product defect: Migrations had moved to Operations (test updated); a save race in `find-access.spec.ts` (test fixed); and the administration spec needs Eleanor as a licensing administrator, which my restart of the local API had not set.
+- **Local environment (not UAT, not production):**
+  - The local API on port 8000 was stopped and restarted four times to load new code, from a scratch script that reads the local Docker Postgres password without printing it. `RENORYS_LICENSING_ADMINS` was set locally for the administration spec.
+  - Once, it ran with `RENORYS_OWNERSHIP_MODEL=business`, a seeded demo person as technical owner and `ws-cedar` designated, to drive the enforced flow through the UI against the in-memory provider (assessment, refusal for a non-designated workspace, refusal for a non-administrator, reconciliation, history, technical owner not revocable). Then restarted on the defaults. The four reconciliation audit events remain in the local e2e database.
+  - Throwaway Playwright scripts for screenshots were created under `e2e/tests/` and deleted in the same command; none is committed.
+  - `git stash` and `git stash pop` were run once in error while checking lint; the working tree was verified intact afterwards.
+- **UAT deployment:** `bash deploy/uat/deploy-uat-image.sh HEAD` at `91d1072`.
+  - ACR runs `db4f` (API) and `db4g` (web). API revision `ca-renorys-uat-api--0000017`, web `ca-renorys-uat-web--0000015`, both `:91d1072` (previously `:552fac8`).
+  - **Image only.** No secret was read, set or printed; no production resource was read; no UAT setting changed. Two non-secret values (client id, tenant id) were read from the UAT API's own environment for the web build.
+  - No migration: this branch adds none. No database dump was taken, because that needs the database credential; rollback is `bash deploy/uat/deploy-uat-image.sh 552fac8`.
+- **UAT validation (unauthenticated only):**
+  - `/health`: ok, Postgres ready, Graph configured, auth required.
+  - `/me/renspace`, `/workspaces/{id}/ownership` and its `reconcile` return 401 without a token (present and protected).
+  - Web returns 200 with the new title. API log: "Workspace ownership model: native (not enforced)"; no ownership setting exists in UAT; no start-up error.
+  - **Not validated:** anything behind sign-in. UAT requires an Entra sign-in that this session does not have; that is the acceptance checklist.
+- **Microsoft 365 / Entra / Neon:** no change. No workspace's owners were changed anywhere. The ownership model is off in UAT.
+- **Production:** untouched. Not deployed, no configuration read or changed, RBAC enforcement not altered. The credential rotation and production remediation blockers remain open.
+- **Not done:** the ownership model against Microsoft Graph (needs a technical identity and test workspaces from the owner); the specification after section 14's cut-off; an ownership-change request workflow; standalone sites and channel owners. Nothing was pushed to `origin`.
+
+### 2026-12-07 · RenSpace V1: development initiation (branch created; specification not received)
+
+Prompt: start RenSpace V1 on `feature/renspace-v1` from the baseline tag, keep SaaS Administration V1 frozen, work in stages (implement, validate, register, commit, freeze), no production change, UAT deployment at the end coordinated with the credential isolation workstream. The prompt said the full specification followed; only three screenshots arrived. Every action:
+
+- **Read:** `CLAUDE.md`, `AGENTS.md`, `docs/FEATURE-COMPLETION-REGISTER.md`, `docs/SAAS-ADMIN-V1-HANDOVER.md`, the December entries of this log, `docs/design-system.md`.
+- **Git:**
+  - Confirmed `saas-admin-v1-dev-baseline-2026-12-07` resolves to `829a0bd`, the same commit as `feature/licensing-entitlements`.
+  - Created `feature/renspace-v1` from the tag (local only, not pushed).
+  - The untracked files present before this session (`Inputfile/`, `services/api/app/store/demo_rename.py`, `services/api/scripts/bench/*`, `test-results/`) were left untouched and uncommitted.
+- **Specification received (screenshots only):**
+  - The roadmap: RenSpace V1 covers branding, colours, navigation, unified inventory, business ownership, technical ownership, access management and recertification.
+  - The branding card: "RenSpace", "Powered by RENORYS", "Your workspaces. Every stage. One place.", the six verbs (Create, Request, Approve, Manage, Recertify, Govern), "Business ownership without native administrative privileges.", "by REN-IT | Create. Govern. Protect.".
+  - The colour palette, twelve colours visible and the screenshot cut off below them: Navigation Navy `#111F35`, Deep Navy `#0D192C`, Hero Background `#112C4D`, Primary Action Blue `#196BE1`, Selected Menu Blue `#195FC4`, Brand Cyan `#39C5F2`, Page Background `#F3F6FA`, Card Background `#FFFFFF`, Primary Text `#12233D`, Success Teal `#0D9488`, Pending Amber `#D97706`, Security Risk Red `#DC2626`.
+- **Not received:** the functional, architectural, navigation and UI requirements, and anything in the palette below the twelfth colour. A search of the repository found no RenSpace specification (`docs/specs`, `docs/design`; "RenSpace" appears only in the register and the handover).
+- **Orientation (read-only, no change):** the surfaces a branding stage will touch are `lib/branding.ts`, `components/app-shell/nav-config.ts`, the Modern and Classic sidebars, and the theme tokens in `app/globals.css`. "Workspace Governance" as a display name appears in 45 files (web, API, tests); the internal service identifiers stay as they are, per the prompt.
+- **Docs:** `docs/FEATURE-COMPLETION-REGISTER.md`: RenSpace V1 moved from Planned to Blocked on the specification, with the branch named. This entry.
+- **Not done:** no code change, so no Decisions entry. No stage implemented: the screenshots do not say where the palette applies (RenSpace only or the whole RENORYS shell; Modern, Classic or both), what the navigation becomes, or what any functional stage requires. No deployment, no UAT or production change, no Azure, Entra or Neon change, no push.
+
+### 2026-12-07 · SaaS Administration V1: finalise, freeze and progress (items A–I, baseline)
+
+Prompt: complete only items A–I, freeze the completed functionality in a feature completion register, treat the credential exposure as a separate release blocker, deploy to UAT only, push without any production deployment, and establish a development baseline. Every action:
+
+- **Code (commit `7f2256a`):** items A–I; see Decisions, "SaaS Administration V1 finalisation".
+- **Docs:**
+  - `docs/security/credential-rotation-procedure.md` (in `7f2256a`);
+  - `docs/FEATURE-COMPLETION-REGISTER.md`, `docs/SAAS-ADMIN-V1-HANDOVER.md` and this log (`552fac8`).
+- **`vercel.json`:** Vercel deployments disabled for `feature/licensing-entitlements` only.
+- **Tests:**
+  - API: 1250 passed, 27 skipped.
+  - Postgres repository tests: 24 passed; 1 failed (`test_the_approval_stages_round_trip`). That failure predates this work (`admin_override` was removed in `addaf62`) and is in the backlog.
+  - Browser tests: 30 of 30 passed (`administration`, `my-workspaces`, `personalised-access`, `identity`, `find-access`, `my-requests`, `workspace-governance`). `my-workspaces` "every counter is its rows" passes with 51 rows (item G).
+  - `tsc` clean.
+  - New tests were checked against the old code: A and F fail on it.
+- **Local:**
+  - Restarted my local API on port 8000 twice.
+  - The e2e appointed `gov.admin` as Service Administrator in the local `renorys_e2e` database, through Eleanor.
+- **UAT data (item I):**
+  - jp.krish's Workspace Governance User assignment was extended by 30 days, from 2026-12-07 23:59 to 2027-01-06 23:59 UTC. This was a direct record update with an audit event "extended role assignment" (`uat/extend_jp.py`).
+  - Nothing else changed: the migration-requester assignment and nithish's 4 assignments are unchanged.
+- **UAT backups** (`C:\Users\renjp\RENORYS-UAT-backups\uat-20261207\`):
+  - `renorys_uat-20261207-pre-finalisation.dump`, before the deploy;
+  - `renorys_uat-20261207-baseline.dump`, after (SHA-256 begins `2fc78df8d36f5aae`).
+  - Both at Alembic `0025`. No migration.
+- **Pre-deploy check (read-only, in-process against UAT with the new code):** Cloud Aventa stays Service Administrator through its explicit assignment. This prompted the `resolve` fix in item A.
+- **UAT deploy:**
+  - `bash deploy/uat/deploy-uat.sh 552fac8` (ACR db4d and db4e). API `ca-renorys-uat-api--0000016` and web `ca-renorys-uat-web--0000014`, both `:552fac8`.
+  - No commercial recipients were supplied, so the configuration is pending.
+- **UAT checks:**
+  - `/health` ok and web 200. Administration, `workspaces?mine=true` and directory status return 401 to unauthenticated callers.
+  - Cloud Aventa is the only Service Administrator. Enforcement is on and all five services are ON.
+  - John Smith and Arjun Patel have no access, and are refused saving before any data or confirmation. Cloud Aventa removing itself asks for confirmation.
+  - The **scheduled directory sync ran by itself** at 07:22 UTC: 37 users and 182 groups, completed.
+- **Production (read-only):** image `polaris-api-func:addaf626…`, `/health` ok, `origin/master` `addaf62`. Nothing changed.
+- **Credential scan before push:** no Neon password, Postgres URL with a password, client-secret literal or Entra secret shape in `origin/master..HEAD` or the working tree. Counts only were printed.
+- **Git:** pushed `feature/licensing-entitlements` to `origin`, and tagged `saas-admin-v1-dev-baseline-2026-12-07` (annotated: development baseline with a security release blocker). No pull request and no merge. `master` untouched.
+- **Not done:** no production change; no credential rotation (awaiting approval of the procedure); no Entra or Neon change; RenSpace not started.
+
+### 2026-12-07 · Independent execution, deferred manual acceptance: security review, fixes, UAT deploy `53baebb`
+
+Prompt: complete every outstanding correction, security investigation and regression check that can safely be done, deploy to UAT only, and report back. Manual acceptance and production stay unapproved until the user confirms. Every action:
+
+- **Security review:** an independent reviewer read `git diff e27d0b1..3c5dbce`, read-only. It reported 9 findings, all confirmed in the code. 7 were fixed (see Decisions, "security review fixes"), and 2 are left as owner decisions.
+- **Code (commit `53baebb`, local):**
+  - `administration.py`, `user_access_service.py`, `rbac_service.py`, `service_admin_service.py`, `licence_monitor.py`;
+  - tests in `test_user_access.py` and `test_service_admin.py`;
+  - `e2e/tests/administration.spec.ts`: Users & Access and the user panel, both themes;
+  - `docs/reports/production-security-remediation-plan.md`.
+- **Tests:**
+  - **API:** 1238 passed, 26 skipped (13 more than before; no existing assertion changed). The 45 administration tests pass.
+  - **e2e `administration.spec.ts`:** 5 passed.
+  - **Regression specs:** 28 of 30 passed in the combined run.
+    - `find-access` failed once in the combined run, then passed 5 of 5 on its own.
+    - `my-workspaces`: 2 failures, both caused by local test data and existing behaviour, not by this change:
+      - "a site just created is in Sites I Own at once" is an existing race. `workspace_service._execute` saves the request as Completed before the workspace and its inventory entry exist. Reproduced directly against the API on the pre-SaaS code (`e27d0b1`, run from a temporary worktree, since removed). Left for a separate change to the provisioning path.
+      - "every counter is its rows": my 4 probe workspaces, with Amara as second owner, took her to 51 sites in the long-lived local `renorys_e2e` database. The list pages at 50, with Load more, and the spec assumes a single page. Test data growth; the test was not changed.
+  - `tsc` clean.
+- **Local:** stopped and restarted my own local API on port 8000 three times: to load the fixes, to run the `e27d0b1` comparison, and to return to the current code.
+- **UAT backup:** `C:\Users\renjp\RENORYS-UAT-backups\uat-20261207\renorys_uat-20261207-pre-security-fixes.dump` (`pg_dump -Fc`, Alembic `0025`). No migration was needed.
+- **UAT deploy:** `bash deploy/uat/deploy-uat.sh 53baebb` (ACR runs db4b and db4c). API revision `ca-renorys-uat-api--0000015`, web `ca-renorys-uat-web--0000013`, both `:53baebb`. No settings changed.
+- **UAT checks:**
+  - `/health` ok and web 200.
+  - Every administration route returns 401 to unauthenticated callers, including PUT, and to a header-only identity.
+  - **In-process with UAT's settings** (`uat/saas_validate.py read`, `uat/sec_validate.py`):
+    - Cloud Aventa is the only Service Administrator. Enforcement is on and all five services are ON.
+    - jp.krish (2) and nithish (4) assignments are unchanged. John Smith and Arjun Patel have no access.
+    - John Smith and Arjun Patel are refused saving, both with no change and when removing an administrator, before any confirmation. This wrote 4 "refused privileged operation" audit events in UAT.
+    - Cloud Aventa removing itself asks for confirmation and changed nothing.
+- **Production (read-only):** the image is still `polaris-api-func:addaf626…` and `/health` ok. `/administration/services` returns 404, since the route doesn't exist there. Nothing was changed.
+- **Incident: credentials printed to this session's output.**
+  - A malformed shell command (an `export` with no arguments) printed the environment after `uat/env.sh` had loaded it into memory. That included the UAT `DATABASE_URL` (Neon owner credential), `AZURE_CLIENT_SECRET` and a local session token.
+  - The values went only into this session's output and local transcript. They were not written to Git, logs, reports or any external service.
+  - Reported to the user with a recommendation to rotate. The Neon owner and the app registration secret are shared with production, so rotation is the owner's decision.
+- **Not done:** no production change; no Microsoft 365, Entra or app-setting change; no change to approved UI designs or service activation settings.
+
+### 2026-12-07 · SaaS Administration V1 (unattended run): stages 1–6, deployed to UAT `d7e56a5`
+
+The user's final SaaS Administration specification, to implement and test in UAT only, with production unchanged. Every action:
+
+- **Investigated (read-only):**
+  - **UAT** (`renorys_uat`, through the probe scripts in the scratchpad `uat/`):
+    - entitlement config, every role assignment, and John Smith's and others' effective access;
+    - Log Analytics: no 403s for him in 7 days.
+  - **Production** (read-only):
+    - Function App `func-polapi-perrm346wmhua` app settings, names and non-secret values only. There are no `RENORYS_*` settings, and `GOVERNANCE_ADMINS` is set.
+    - The `neondb` database, through a `postgres:18` container in a read-only transaction:
+      - no `entitlement-config` record (so enforcement is off), no `rbac-assignment` records, 10 principals, Alembic `0025`;
+      - John Smith's `principals` row was created 2026-12-06 22:08 UTC.
+  - **Root cause:** see Decisions.
+- **Code and commits (local, branch `feature/licensing-entitlements`):**
+  - `4ac5b5d` stage 1;
+  - `7dc4344` stage 2;
+  - `9f9fc1c` stages 3–5 API;
+  - `c09d943` stages 3–5 UI with `e2e/tests/administration.spec.ts`;
+  - `d7e56a5` UAT deploy settings.
+  - See Decisions, "SaaS Administration V1".
+- **Tests:**
+  - **API:** `pytest tests` gave 1225 passed, 26 skipped, three runs in a row. It includes `tests/test_service_admin.py` (15) and `tests/test_user_access.py` (17).
+  - **The earlier failure:** one run had failed `test_my_requests::test_notifications_follow_module_entitlements`. A certification reminder appeared in the test's notification store. It did not reproduce: that file alone, all files up to it, and three full runs all passed. Recorded as an intermittent ordering issue. The assertion was not changed.
+  - **Front end:** `tsc` clean. `check:design` shows only the 2 known `restore-jobs.tsx` findings.
+  - **Playwright, local** (`renorys_e2e`, API restarted on the new code):
+    - `administration.spec.ts`: 5 passed, in both themes. It covers:
+      - refusal for a non-administrator;
+      - the overview, Service Management, the switch-off dialog, Licensing, and the Audit → Administration tab;
+      - each service off with confirmation and on again; while Workspace Governance is off, its user is refused with "disabled for your organisation";
+      - Tom given Workspace Governance User in the panel, then removed with confirmation.
+    - Regression: personalised-access, identity, find-access, my-workspaces, my-requests and workspace-governance specs, 25 passed.
+    - Local test data was restored (enforcement off, assignments removed, services on).
+    - To restart the API, I stopped my own stale local `uvicorn` process (PID 50172) on port 8000.
+  - **Screenshots** (local): `e2e/test-results/administration/`, which is untracked:
+    - overview, Service Management, the switch-off dialog, Licensing and Audit in both themes;
+    - Tom before and after;
+    - the access panel and the removal confirmation.
+- **UAT backup:** taken before the deploy, in `C:\Users\renjp\RENORYS-UAT-backups\uat-20261207\`, outside Git:
+  - `renorys_uat-20261207-pre-saas-admin.dump` (`pg_dump -Fc`, Alembic `0025`);
+  - `pre-deploy-record-counts.txt`;
+  - `alembic.txt`.
+  - No migration was needed: the new state is stored as `app_records`.
+  - **Rollback:** redeploy `e27d0b1` with `deploy-uat.sh`. Delete the `service-activation`, `service-admin-bootstrap`, `licence-notification-settings`, `licence-monitor` and `commercial-notification` records and the Service Administrator assignment, or restore the dump.
+- **UAT deploy:**
+  - `bash deploy/uat/deploy-uat.sh d7e56a5` (ACR builds db49 and db4a). API revision `ca-renorys-uat-api--0000013`, web `ca-renorys-uat-web--0000011`, both `:d7e56a5`.
+  - New env vars, none of them secrets: `RENORYS_INITIAL_SERVICE_ADMIN` (Cloud Aventa's tenant and object id), `RENORYS_CUSTOMER_NAME`, `RENORYS_SUBSCRIPTION_PLAN`, `RENORYS_COMMERCIAL_NOTIFICATIONS=false`. No commercial recipients are set.
+  - `/health` ok (postgres, Graph configured, email not configured). Unauthenticated `/administration/services` returns 401; web 200.
+  - Log: "Initial Service Administrator: provisioned". No errors in Log Analytics afterwards.
+- **UAT validation** (server-side probe `uat/saas_validate.py`, run against `renorys_uat` with Cloud Aventa as the acting Service Administrator, so the audit shows Cloud Aventa as actor):
+  - **Bootstrap:** provisioned once (assignment `7e83158…`, marker record written). Cloud Aventa is the only valid Service Administrator.
+  - **Kept:** enforcement on, seat policy report. jp.krish's (2) and nithish's (4) assignments are unchanged. jp.krish's Workspace Governance User assignment ends 2026-12-07 23:59 UTC, as the user set it.
+  - **People:** John Smith and Arjun Patel have no modules; jp.krish has Migration and Workspace.
+  - **Services:** each of the five switched off (confirmation required), then on. While Workspace Governance was off, jp.krish lost Workspace. All five are restored ON, the original state. 10 audit events.
+  - **John Smith:** given Workspace Governance User through the Users & Access save path, so his effective access was Workspace only. Then removed after confirmation, so he has no access again, ready for the user's manual UI test. Audited ("allocated licences", role assignment and removal events).
+- **Not done:**
+  - No interactive sign-in to UAT as Cloud Aventa or John Smith, because no credentials were available. UAT screenshots of both themes are therefore still a manual step; the local screenshots cover both themes.
+  - No commercial email was sent: delivery is off and there are no recipients.
+- **Production:** unchanged. Read-only checks only.
+
+### 2026-12-06 · Manage Workspaces: removed the "RENORYS workspaces" category
+
+The user asked for a UI-only correction: remove "RENORYS workspaces" and the "My sites and Teams" heading, open on All Workspaces, use the same seven views and counters as My Workspaces, show governance status rather than separate inventories, keep every restriction, and add no tenant scanning. Production stays unchanged. Every action:
+
+- **Investigated (read-only):**
+  - `ManageSourcePicker` in `inventory.tsx`, and both themes' `manage-workspace-page.tsx`;
+  - `openWorkspace` callers: Home, Needs attention, Archive, both app shells;
+  - inventory search fields (name and URL);
+  - `/workspaces` scope (unscoped for platform administrators);
+  - every UI string or list naming RENORYS-only or legacy categories.
+- **Code:** see Decisions, "Manage Workspaces: one registered-workspace list". Files:
+  - `components/shared/my-workspaces/inventory.tsx`;
+  - `components/shared/my-workspaces/my-workspaces-panel.tsx`;
+  - `components/workspace/manage-workspace-page.tsx`;
+  - `components/classic/workspace/manage-workspace-page.tsx`.
+- **Tests:**
+  - `e2e/tests/manage-workspace.spec.ts`: the first test now checks the one list, opening on All Workspaces, the seven views in order, no "RENORYS workspaces" or "My sites and Teams", counter = rows, a governance badge on every row, search, and the permission chips. A new test checks that Manage Workspaces' view counters equal My Workspaces' tabs.
+  - `e2e/tests/my-workspaces.spec.ts`: the detail badge now reads "Not managed by RENORYS", the same wording as the Governance column.
+- **Checks:**
+  - `tsc` clean; `check:design` shows only the 2 known `restore-jobs.tsx` findings;
+  - manage-workspace and my-workspaces specs: 10 passed;
+  - full Playwright suite: 38 passed, 2 skipped, 1 failed (`switching views and favouriting a site`). Project Orion was already Amara's favourite in the local `renorys_e2e` database, left from an earlier run. Cleared with one local `DELETE …/favourite` as Amara; the test then passed twice (`--repeat-each=2`).
+- **Screenshots** (local, Amara), in the scratchpad `shots7/`: Manage Workspaces in both themes, with the views menu open, and My Workspaces. The counters match (35 / 31 / 1 / 3 / 0 / 2 / 1).
+- **Commit (local):** `e08da91`.
+- **UAT deploy:** `deploy/uat/deploy-uat.sh e08da91` (ACR runs db47 and db48). Both Container Apps run `:e08da91`.
+  - UAT `/health` ok and unauthenticated `/me/workspaces` 401.
+  - The UAT web bundle has no "My sites and Teams" and has the new search text and row badge. Its one "RENORYS workspaces" is the AI Agents overview sentence, not a category.
+- **Production:** unchanged (`polaris-api-func:addaf626…`, web 200).
+- **Not done:** no API, database, RBAC, Microsoft 365, Azure or production change. The six deferred points were not touched.
+
+### 2026-12-06 · Production release of `addaf62` (user: "allowed")
+
+The user allowed the push that had been blocked (entry below). Every action:
+
+- **Release:** `git push origin addaf62:refs/heads/master`, a fast-forward `ecbaae8..addaf62`. The dev-log commits stay local, so production is exactly the UAT build.
+- **CI on `addaf62`:**
+  - **API run 47658783161:** tests and deploy succeeded. The image is `polaris-api-func:addaf626eefb09f7b0850b3704379e67c33f4027`. CI's `alembic upgrade head` was a no-op, because the database was already at `0025`.
+  - **Vercel:** production deployment complete (`5u6Vk8G2Arxqq71H7xn1bg7oRHj8`). The production domain serves the new bundle: "Workspace Registration", "Managed by RENORYS", "Owner approvals for access" and "Delegated approvers decide" are present.
+  - **Web run 47658783144:** failed only on the 2 known `restore-jobs.tsx` design-check findings, as in the 21 November release. Type-check passed.
+  - **E2E run 47658783080:** 13 failed. Every failure needs data that a fresh CI database doesn't have: the demo sites (Finance Legacy 2015, SiteFromAdminPanel) are no longer in scope until registered (`059d91b`), and the identity directory is empty until Refresh directory runs (priya.nair, Hannah Cho, tom). Locally the long-lived `renorys_e2e` database has both, so these tests passed there. This is a test-setup gap, not a production defect. It is not fixed, because a fix would mean another push to `master` and a build that no longer matches UAT.
+- **Smoke tests (production):**
+  - `/health` ok: Postgres ready, Graph configured, `authMode` required, migration engine and M365 Archive configured.
+  - 21 API routes across every module answer 401 when signed out, and so do a forged token and a header-only identity. CORS allows the production origin. Both web domains return 200.
+  - **In-process, read-only:** the release code run with production's own settings in memory, never printed:
+    - licence: development mode, all 6 modules;
+    - enforcement off, break-glass off, 0 role assignments;
+    - the administrator has every module and no delegated-approval grant;
+    - approval policy at its defaults (1 owner; delegated approvers on escalation);
+    - 76 workspaces; migration jobs 83, file archive jobs 15, site restores 11, all as before;
+    - **ownership approvals:** the API registered its 15 active workspaces itself. On the 5 checked, each listed owner is recognised as an approver and a non-owner is refused.
+  - **Telemetry since 14:05 UTC:** 65 requests, 0 5xx, 0 failed requests.
+    - One `reconcile_archive` timeout at 14:11, during the new revision's first start. The same timeout happened once on 28 November. The later runs at 14:22 and 14:31 succeeded.
+    - `run_file_archive_jobs` succeeded every 2 minutes, and `reconcile_provisioning` every 5.
+  - **Row counts against the backup** (`pre-` and `post-deploy-counts.txt`):
+    - every pre-existing table is unchanged, except as follows;
+    - `audit_events` +4 (scheduled syncs);
+    - `principals` +1;
+    - `ai.agent` 479 → 474: the agent-registry sync now leaves out the 5 demo agents (`agt-demo-*`) in a tenant with Microsoft credentials (release item AI1). Their 11 underlying `agents.agent` records are untouched;
+    - new: `inventory_sites` 15, `site_grants` 82, 1 `inventory-discovery` record.
+- **Rollback (unchanged):**
+  - API: image `polaris-api-func:249c1d7…`.
+  - Web: promote the Vercel deployment of `ecbaae8`.
+  - Database: the dump in `C:\Users\renjp\RENORYS-UAT-backups\prod-20261206\`.
+- **Not done:** no app setting, licence, enforcement, role or Microsoft 365 change; no UAT data or settings copied. The six deferred review points still need to be identified by the user. Not verified: signed-in UI flows in production (no production user session here).
+
+### 2026-12-06 · Production promotion of `addaf62`: prepared, database migrated, release blocked at the push
+
+User approved promoting the UAT version (`addaf62`) to production, with no further functional changes. They also asked for the six deferred review points to go into the backlog. Every action:
+
+- **Read-only checks:**
+  - `origin/master` is `ecbaae8`, an ancestor of `addaf62`, so the release is a fast-forward of 48 commits.
+  - Production runs `polaris-api-func:249c1d7…` on `func-polapi-perrm346wmhua`; the web is the Vercel production deployment of `ecbaae8` (`polaris-jezntlszv-…vercel.app`).
+  - Nothing under `migration-manager/` or `.github/` changes, so the migration engine and other workflows don't redeploy.
+  - No new app or build settings are needed. The only new `process.env` reads are in e2e tests.
+  - Production has no `RENORYS_*` settings, so it stays in development licence mode, with enforcement off and no role assignments (production-readiness §3, "deploy with defaults").
+  - No open workspace requests (19 completed, 2 failed) and no access-request records, so no in-flight approval is affected by the new approval rules.
+- **Backups**, in `C:\Users\renjp\RENORYS-UAT-backups\prod-20261206\`, outside Git:
+  - `prod-api-image.json`: the image reference;
+  - `prod-api-appsettings-redacted.json`: 43 settings, sensitive values redacted;
+  - `prod-neondb-20261206.dump`: `pg_dump -Fc` of `neondb` at Alembic `0022`, 30 tables, taken with a `postgres:18` container;
+  - `pre-deploy-counts.txt`: exact row counts per table and `app_records` per kind.
+- **Database:** ran `alembic upgrade head` on production from the release code (API files identical to `addaf62`), `0022` → `0023` → `0024` → `0025`. All three migrations are additive.
+  - Afterwards, production on the old image was healthy: `/health` ok, `databaseReady` true, unauthenticated `/workspaces` returned 401, and both web domains returned 200.
+- **Failed:** `git push origin addaf62:refs/heads/master`, which would have started the API workflow and the Vercel production build, was refused by the local permission check. **No image or web change has been made to production.** Waiting for the user to allow the push.
+- **Rollback available:**
+  - API: `az functionapp config container set` back to `polaris-api-func:249c1d7…`.
+  - Web: promote the Vercel deployment of `ecbaae8`.
+  - Database: not needed for rollback, since the old code runs on the additive schema. Otherwise `alembic downgrade 0022`, or restore the dump.
+- **Backlog:** the six deferred review points aren't in this session's record; asked the user for them.
+- **Not done:** no app setting, licence, role, enforcement, Microsoft 365 or UAT change; nothing merged.
+
+### 2026-12-06 · Approval authority: owners approve, RBAC for administration and delegation
+
+Prompt: review and amend the Workspace Approver role and the approval authorisation model. Workspace owners approve their registered workspaces by ownership, resolved dynamically. The approver role is not tenant-wide, delegated and division approvers are optional, administrators are not automatic approvers, and both the UI and the backend are reviewed.
+
+- **Reviewed:**
+  - the approval workflows: access requests (`access_request_service`), new workspace requests (`workspace_service`, `governance_service.approvals`) and enrolment (`my_workspaces` routes);
+  - the RBAC catalogue and built-in roles, the route permission map, and the Approvals, Find & Request Access, Settings and Workspace Registration pages.
+- **Code (commit `addaf62`, local):**
+  - new `app/services/approval_authority.py`; `approval.py` stages resolve to named owners, site owners or delegated approvers, with no administrator override;
+  - `rbac.py`: `workspace.approvals.delegated` (explicit only), Workspace Approver at division or workspace scope only, retired scopes fail closed;
+  - access request routing, decisions, inbox and notifications rewired; workspace request decisions and notifications; enrolment refuses unregistered sites and audits refusals;
+  - approval policy setting (API and Settings page); division on registration (single and CSV);
+  - Identity marks retired-scope assignments;
+  - My Workspaces reads each page's workspaces once.
+  - Decisions: two entries above.
+- **Tests:**
+  - New `tests/test_approval_authority.py` (18 tests).
+  - Updated the tests that asserted the retired administrator override (`test_workspace_approval.py`, `test_access_requests.py`, `test_governance.py`) and the e2e deal-site flow. No test was removed or weakened to hide a failure: each changed assertion follows the new rule.
+  - API suite: 1,193 passed, 25 skipped, in three full runs.
+  - `tsc` clean. Design check: only the 2 existing `restore-jobs.tsx` findings.
+  - Playwright, first full run: 8 failures, all timeouts. Measured: My Workspaces took 8 s per page for Amara on the local e2e database, and the previous commit (`4e0fcca`, run in a temporary worktree on port 8001, since removed) was equally slow. The per-row workspace reads were batched (now about 1 s).
+  - Playwright, second full run: 37 passed, 2 skipped, 1 timeout (Find & Request Access, the two-round question test). A decision read the site from Microsoft 365 twice; it now reads it once.
+  - Find & Request Access and My Requests, each test run twice: 12 passed. The other earlier failures passed when rerun.
+  - The Postgres inventory comparison test wasn't rerun: the inventory store didn't change.
+- **Local environment:**
+  - Restarted the local API (port 8000, `renorys_e2e`) several times. The old process, still bound to the port, was stopped by PID after its command line was checked.
+- **UAT:**
+  - Read-only check before deploying:
+    - no open access or workspace requests (4 completed of each);
+    - one active tenant-scope Workspace Approver assignment (nithish.rajkrish, ends 2027-01-04);
+    - no approval policy stored.
+  - Deployed `addaf62` with `deploy/uat/deploy-uat.sh`: ACR runs db44 (API) and db45 (web).
+  - No database migration: the new data is stored as JSON records.
+  - Both images are `addaf62`; `/health` 200; unauthenticated 401; web 200.
+  - Production unchanged (`polaris-api-func:249c1d7…`).
+  - Read-only check after deploying:
+    - policy at its defaults (one owner, escalation);
+    - enforcement on;
+    - jp.krish's Workspace User (to 2026-12-07) and Migration Requester (to 2026-12-11) intact;
+    - nithish's tenant-wide Workspace Approver flagged as a retired scope, with 0 approver grants; neither nithish nor the platform administrator holds a delegated-approval grant;
+    - no delegated approvers assigned anywhere.
+  - Nothing was assigned, changed or deleted on UAT.
+- **Not done:** no production deployment, no merge to `master`, and no Microsoft 365, Azure policy or permission changes.
+
 ### 2026-12-05 · Final inventory decision: registered workspaces only
 
 - **Code:**

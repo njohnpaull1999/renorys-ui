@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { Archive, ChevronRight, CircleAlert, CircleCheck, File, Folder, Info, Loader2, RotateCcw } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Archive, ArrowRight, ChevronRight, CircleAlert, CircleCheck, File, Folder, Info, Loader2, RotateCcw } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import {
@@ -20,6 +20,9 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { SimulatedArchiveNote, SimulatedBadge } from '@/components/shared/archive-demonstration'
+import { useArchiveMode } from '@/components/shared/workspace-archive'
+import { restoredPart, useKeptPart } from '@/lib/auth/kept-place'
 
 /**
  * Microsoft 365 Archive for files (docs/specs/m365-file-archive), shared by
@@ -199,9 +202,12 @@ function FolderBrowser({
 }
 
 /** Follows a job until it finishes, then shows every file's outcome. */
-export function FileArchiveJobProgress({ jobId }: { jobId: string }) {
+export function FileArchiveJobProgress({ jobId, onSettled }: { jobId: string; onSettled?: (job: FileArchiveJob) => void }) {
   const [job, setJob] = useState<FileArchiveJob | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const demo = useArchiveMode() === 'demo'
+  const settledRef = useRef(onSettled)
+  settledRef.current = onSettled
   useEffect(() => {
     let stop = false
     let timer: ReturnType<typeof setTimeout>
@@ -211,6 +217,7 @@ export function FileArchiveJobProgress({ jobId }: { jobId: string }) {
           if (stop) return
           setJob(j)
           if (j.status === 'Queued' || j.status === 'Running') timer = setTimeout(tick, 1500)
+          else settledRef.current?.(j)
         })
         .catch((c) => !stop && setError(message(c, "Couldn't load the job.")))
     tick()
@@ -235,6 +242,7 @@ export function FileArchiveJobProgress({ jobId }: { jobId: string }) {
           <CircleAlert className="size-4 text-destructive" aria-hidden />
         )}
         {job.status}
+        {demo && <span data-testid="file-archive-job-simulated"><SimulatedBadge /></span>}
         <span className="font-normal text-muted-foreground">
           · {t.archived} of {t.files - t.skipped} archived ({formatBytes(t.bytesArchived)}), {t.skipped} skipped, {t.failed} failed
         </span>
@@ -258,25 +266,57 @@ export function FileArchiveJobProgress({ jobId }: { jobId: string }) {
 }
 
 /** Archive files: choose a workspace and library, then by rule or by picking files. */
-export function FileArchiveForm({ workspaces, loading }: { workspaces: ApiWorkspace[]; loading: boolean }) {
+/** What the archive form keeps across a full-page sign-in (lib/auth/kept-place.ts). */
+interface KeptForm {
+  workspaceId: string
+  driveId: string
+  mode: 'inactive' | 'selection'
+  folder: string
+  days: number
+  selected: FileEntry[]
+  reason: string
+  jobId: string | null
+}
+
+export function FileArchiveForm({
+  workspaces,
+  loading,
+  onShowArchived,
+}: {
+  workspaces: ApiWorkspace[]
+  loading: boolean
+  /** Opens Archived items on this workspace, after a job has archived something. */
+  onShowArchived?: (workspaceId: string) => void
+}) {
   const owned = useMemo(() => workspaces.filter((w) => isOwner(w) && w.siteUrl && siteActive(w)), [workspaces])
   const choices = useMemo(
     () => owned.filter(archivingOn).sort((a, b) => a.displayName.localeCompare(b.displayName)),
     [owned],
   )
   const turnedOff = owned.length - choices.length
-  const [workspaceId, setWorkspaceId] = useState('')
+  const [kept] = useState(() => restoredPart<KeptForm>('file-archive-form'))
+  const [workspaceId, setWorkspaceId] = useState(kept?.workspaceId ?? '')
   const { libraries, error: libraryError } = useLibraries(workspaceId)
-  const [driveId, setDriveId] = useState('')
-  const [mode, setMode] = useState<'inactive' | 'selection'>('inactive')
-  const [folder, setFolder] = useState('')
-  const [days, setDays] = useState(365)
+  const [driveId, setDriveId] = useState(kept?.driveId ?? '')
+  const [mode, setMode] = useState<'inactive' | 'selection'>(kept?.mode ?? 'inactive')
+  const [folder, setFolder] = useState(kept?.folder ?? '')
+  const [days, setDays] = useState(kept?.days ?? 365)
   const [preview, setPreview] = useState<FileArchivePreview | null>(null)
-  const [selected, setSelected] = useState<Map<string, FileEntry>>(new Map())
-  const [reason, setReason] = useState('')
+  const [selected, setSelected] = useState<Map<string, FileEntry>>(
+    () => new Map((kept?.selected ?? []).map((e) => [e.itemId, e])),
+  )
+  const [reason, setReason] = useState(kept?.reason ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [jobId, setJobId] = useState<string | null>(null)
+  const [jobId, setJobId] = useState<string | null>(kept?.jobId ?? null)
+  const [finished, setFinished] = useState<FileArchiveJob | null>(null)
+  const demo = useArchiveMode() === 'demo'
+  // One submission at a time: a second click before the first answer sends nothing (the service
+  // also refuses a second job for the same files while the first is running).
+  const submitting = useRef(false)
+  useKeptPart('file-archive-form', (): KeptForm => ({
+    workspaceId, driveId, mode, folder, days, selected: [...selected.values()], reason, jobId,
+  }))
 
   useEffect(() => {
     if (libraries && libraries.length && !libraries.some((l) => l.id === driveId)) setDriveId(libraries[0].id)
@@ -286,7 +326,15 @@ export function FileArchiveForm({ workspaces, loading }: { workspaces: ApiWorksp
     setPreview(null)
     setError(null)
   }, [workspaceId, driveId, folder, days, mode])
-  useEffect(() => setSelected(new Map()), [workspaceId, driveId, folder, mode])
+  // Not on the first render: a selection restored after a sign-in stays.
+  const firstRender = useRef(true)
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false
+      return
+    }
+    setSelected(new Map())
+  }, [workspaceId, driveId, folder, mode])
 
   if (loading) return <Skeleton className="h-40 w-full" />
   if (choices.length === 0) {
@@ -312,6 +360,8 @@ export function FileArchiveForm({ workspaces, loading }: { workspaces: ApiWorksp
   }
 
   async function start() {
+    if (submitting.current) return
+    submitting.current = true
     setBusy(true)
     setError(null)
     try {
@@ -328,6 +378,7 @@ export function FileArchiveForm({ workspaces, loading }: { workspaces: ApiWorksp
     } catch (c) {
       setError(message(c, "Couldn't start archiving."))
     } finally {
+      submitting.current = false
       setBusy(false)
     }
   }
@@ -335,9 +386,18 @@ export function FileArchiveForm({ workspaces, loading }: { workspaces: ApiWorksp
   if (jobId) {
     return (
       <div className="flex flex-col gap-3">
-        <FileArchiveJobProgress jobId={jobId} />
-        <div>
-          <Button variant="outline" onClick={() => { setJobId(null); setPreview(null); setSelected(new Map()); setReason('') }}>
+        <FileArchiveJobProgress jobId={jobId} onSettled={setFinished} />
+        <div className="flex flex-wrap gap-2">
+          {onShowArchived && finished && finished.totals.archived > 0 && (
+            <Button onClick={() => onShowArchived(finished.workspaceId)} data-testid="file-archive-view-archived">
+              View archived files
+              <ArrowRight className="size-4" />
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            onClick={() => { setJobId(null); setFinished(null); setPreview(null); setSelected(new Map()); setReason('') }}
+          >
             Archive more files
           </Button>
         </div>
@@ -493,8 +553,9 @@ export function FileArchiveForm({ workspaces, loading }: { workspaces: ApiWorksp
             <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Optional" disabled={busy} />
           </Field>
           {error && <Problem>{error}</Problem>}
+          {demo && <SimulatedArchiveNote what="Archiving these files is simulated." testId="file-archive-simulated" />}
           <div>
-            <Button variant="destructive" onClick={start} disabled={busy || !canStart}>
+            <Button variant="destructive" onClick={start} disabled={busy || !canStart} data-testid="file-archive-start">
               <Archive className="size-4" />
               {mode === 'inactive'
                 ? preview ? `Archive ${preview.files} ${preview.files === 1 ? 'file' : 'files'}` : 'Preview first'
@@ -508,12 +569,26 @@ export function FileArchiveForm({ workspaces, loading }: { workspaces: ApiWorksp
 }
 
 /** A workspace's archived files, with Reactivate for its owners and members. */
-export function ArchivedFilesList({ workspaces, loading }: { workspaces: ApiWorkspace[]; loading: boolean }) {
+export function ArchivedFilesList({
+  workspaces,
+  loading,
+  workspaceId: chosenWorkspaceId,
+  onWorkspaceChange,
+}: {
+  workspaces: ApiWorkspace[]
+  loading: boolean
+  /** The workspace shown, when the page keeps it (so it stays across tabs and after archiving). */
+  workspaceId?: string
+  onWorkspaceChange?: (workspaceId: string) => void
+}) {
   const choices = useMemo(
     () => workspaces.filter((w) => w.role && w.siteUrl && siteActive(w)).sort((a, b) => a.displayName.localeCompare(b.displayName)),
     [workspaces],
   )
-  const [workspaceId, setWorkspaceId] = useState('')
+  const [ownWorkspaceId, setOwnWorkspaceId] = useState('')
+  const workspaceId = chosenWorkspaceId ?? ownWorkspaceId
+  const setWorkspaceId = onWorkspaceChange ?? setOwnWorkspaceId
+  const demo = useArchiveMode() === 'demo'
   const [files, setFiles] = useState<ArchivedFile[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -536,7 +611,8 @@ export function ArchivedFilesList({ workspaces, loading }: { workspaces: ApiWork
     setBusy(f.itemId)
     try {
       const r = await reactivateFile(workspaceId, f.driveId, f.itemId)
-      setDone((d) => ({ ...d, [f.itemId]: r.result === 'active' ? 'Back now' : 'Reactivating (up to 24 hours)' }))
+      const said = r.result === 'active' ? 'Back now' : 'Reactivating (up to 24 hours)'
+      setDone((d) => ({ ...d, [f.itemId]: demo ? `${said} (simulated)` : said }))
     } catch (c) {
       setDone((d) => ({ ...d, [f.itemId]: message(c, "Couldn't reactivate.") }))
     } finally {
@@ -556,6 +632,12 @@ export function ArchivedFilesList({ workspaces, loading }: { workspaces: ApiWork
         </select>
       </Field>
       {error && <Problem>{error}</Problem>}
+      {demo && workspaceId && (
+        <SimulatedArchiveNote
+          what="These files are archived only in the demonstration, and reactivating one is simulated."
+          testId="archived-files-simulated"
+        />
+      )}
       {workspaceId && !files && !error && <Skeleton className="h-16 w-full" />}
       {files && files.length === 0 && <p className="text-sm text-muted-foreground">No archived files in this workspace.</p>}
       {files && files.length > 0 && (
@@ -573,7 +655,10 @@ export function ArchivedFilesList({ workspaces, loading }: { workspaces: ApiWork
               {files.map((f) => (
                 <tr key={f.itemId} className="border-t border-border/70">
                   <td className="max-w-md px-4 py-2.5">
-                    <span className="block truncate font-medium text-foreground">{f.name}</span>
+                    <span className="block truncate font-medium text-foreground">
+                      {f.name}
+                      {demo && <SimulatedBadge />}
+                    </span>
                     <span className="block truncate text-xs text-muted-foreground">{f.path}</span>
                   </td>
                   <td className="hidden px-3 py-2.5 md:table-cell">{f.library}</td>

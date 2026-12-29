@@ -17,6 +17,10 @@ export interface BlobArchiveConfig {
   /** Whether a default destination is set (what non-administrators archive to). */
   destinationConfigured?: boolean
   isAdmin: boolean
+  /** Blob Archive Demonstration Mode: storage is simulated and SharePoint is only read. */
+  simulated?: boolean
+  /** Turned off in Settings (Blob Archive mode). */
+  disabled?: boolean
 }
 
 export type BlobArchiveMode = 'replace' | 'keep'
@@ -41,6 +45,8 @@ export interface BlobArchiveJob {
   failed: number
   bytes: number
   errors: { file: string; message: string }[]
+  /** Demonstration Mode: simulated. */
+  simulated?: boolean
 }
 
 export interface BlobArchivedFile {
@@ -64,6 +70,8 @@ export interface BlobArchivedFile {
   permissions?: { model: 'inherited' | 'unique' | 'unknown'; grants?: { name: string; roles: string[] }[] }
   /** Released from a permissions hold: its permissions must be re-applied. */
   permissionsToReapply?: boolean
+  /** Demonstration Mode: simulated. */
+  simulated?: boolean
 }
 
 export interface BlobArchiveJobBody {

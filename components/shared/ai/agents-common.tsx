@@ -4,7 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Circle, Info, Loader2, Plus, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { divisions as fallbackDivisions } from '@/lib/divisions'
+import {
+  directorySearchNote,
+  matchesPerson,
+  mergePeople,
+  rememberedPerson,
+  useDirectorySearch,
+} from '@/hooks/use-directory-search'
 import { ApiError, getDivisions, getUsers, listWorkspaces } from '@/lib/api/client'
 import type { ApiWorkspace, Division, Principal } from '@/lib/api/types'
 import {
@@ -77,7 +83,8 @@ export function formatDateTime(iso: string | null | undefined): string {
 /** People (for owner pickers and display names) and divisions, loaded once per page. */
 export function useDirectory() {
   const [people, setPeople] = useState<Principal[]>([])
-  const [divisions, setDivisions] = useState<Division[]>(fallbackDivisions)
+  // Taxonomy is the only source of divisions: nothing hard-coded to fall back on.
+  const [divisions, setDivisions] = useState<Division[]>([])
   useEffect(() => {
     getUsers().then(setPeople).catch(() => undefined)
     getDivisions()
@@ -86,7 +93,11 @@ export function useDirectory() {
   }, [])
   const nameOf = useCallback(
     (upn: string | null | undefined) =>
-      !upn ? '—' : (people.find((p) => p.upn.toLowerCase() === upn.toLowerCase())?.displayName ?? upn),
+      !upn
+        ? '—'
+        : (people.find((p) => p.upn.toLowerCase() === upn.toLowerCase())?.displayName ??
+          rememberedPerson(upn)?.displayName ??
+          upn),
     [people],
   )
   const divisionName = useCallback(
@@ -141,25 +152,55 @@ export function PersonSelect({
   title?: string
   disabled?: boolean
 }) {
+  // `people` is only the directory's first page: typing searches all of it on the server.
+  const [query, setQuery] = useState('')
+  const search = useDirectorySearch(query)
+  const isValue = (upn: string) => upn.toLowerCase() === value.toLowerCase()
   const skip = (exclude ?? []).map((e) => e.toLowerCase())
-  const options = people.filter((p) => !skip.includes(p.upn.toLowerCase()) || p.upn.toLowerCase() === value.toLowerCase())
-  const known = !value || options.some((p) => p.upn.toLowerCase() === value.toLowerCase())
+  const options = mergePeople(people, search.found)
+    .filter((p) => !skip.includes(p.upn.toLowerCase()) || isValue(p.upn))
+    .filter(
+      (p) =>
+        !search.term ||
+        isValue(p.upn) ||
+        matchesPerson(p, search.term) ||
+        search.found.some((f) => f.upn.toLowerCase() === p.upn.toLowerCase()),
+    )
+  const known = !value || options.some((p) => isValue(p.upn))
+  const valueName = value ? rememberedPerson(value)?.displayName : undefined
+  const note = directorySearchNote(search, options.filter((p) => !isValue(p.upn)).length)
   return (
-    <select
-      className={selectClass}
-      value={value}
-      title={title}
-      disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      <option value="">{placeholder}</option>
-      {!known && <option value={value}>{value}</option>}
-      {options.map((p) => (
-        <option key={p.upn} value={p.upn}>
-          {p.displayName} ({p.upn})
-        </option>
-      ))}
-    </select>
+    <div className="flex flex-col gap-1">
+      <Input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search the directory by name or email"
+        aria-label={`${title ?? placeholder.replace(/…$/, '')}: search the directory`}
+        disabled={disabled}
+        className="h-9 font-normal"
+      />
+      <select
+        className={selectClass}
+        value={value}
+        title={title}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">{placeholder}</option>
+        {!known && <option value={value}>{valueName ? `${valueName} (${value})` : value}</option>}
+        {options.map((p) => (
+          <option key={p.upn} value={p.upn}>
+            {p.displayName} ({p.upn})
+          </option>
+        ))}
+      </select>
+      {note && (
+        <span className="text-xs font-normal text-muted-foreground" aria-live="polite">
+          {note}
+        </span>
+      )}
+    </div>
   )
 }
 

@@ -7,11 +7,12 @@
  * explanatory pieces each page repeats.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { CircleAlert, Info, RefreshCw } from 'lucide-react'
 
 import { ApiError, isApiConfigured } from '@/lib/api/client'
 import { cn } from '@/lib/utils'
+import { PolicyError, isPolicyMessage } from '@/components/shared/governance/policy-message'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -19,6 +20,16 @@ import { DataSourceBanner } from '@/components/shared/data-source'
 import type { Tone } from '@/components/shared/status'
 
 /** The frame every page here uses: title, one line of context, actions, body. */
+/**
+ * True inside a page that shows other pages as its tabs (My Tasks): each of those keeps its
+ * own content and actions, without a second page heading or page padding.
+ */
+const EmbeddedPage = createContext(false)
+
+export function EmbeddedPages({ children }: { children: React.ReactNode }) {
+  return <EmbeddedPage.Provider value>{children}</EmbeddedPage.Provider>
+}
+
 export function GovernancePage({
   title,
   description,
@@ -35,6 +46,19 @@ export function GovernancePage({
   testId?: string
   children: React.ReactNode
 }) {
+  const embedded = useContext(EmbeddedPage)
+  if (embedded) {
+    return (
+      <section className="flex w-full flex-col gap-4" data-testid={testId} aria-label={title}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-[14rem] flex-1 text-sm text-muted-foreground">{description}</p>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+        <DataSourceBanner error={error} />
+        {children}
+      </section>
+    )
+  }
   return (
     <div className="flex w-full flex-1 flex-col gap-4 p-4 md:px-6 md:py-5" data-testid={testId}>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -162,6 +186,7 @@ export function RefreshButton({ onClick, loading }: { onClick: () => void; loadi
 /** An inline failure for an action (approve, sign off…), not a page load. */
 export function ActionError({ message }: { message: string | null }) {
   if (!message) return null
+  if (isPolicyMessage(message)) return <PolicyError text={message} />
   return (
     <p role="alert" className="flex gap-2 rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
       <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -196,15 +221,17 @@ export function Figure({
   hint,
   tone,
   tip,
+  testId,
 }: {
   label: string
   value: number | string | null
   hint?: string
   tone?: Tone
   tip?: React.ReactNode
+  testId?: string
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-lg border border-border/70 bg-card px-4 py-3 shadow-xs">
+    <div className="flex min-w-0 flex-col gap-1 rounded-lg border border-border/70 bg-card px-4 py-3 shadow-xs" data-testid={testId}>
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
         {label}
         {tip && <InfoTip label={`About ${label.toLowerCase()}`}>{tip}</InfoTip>}

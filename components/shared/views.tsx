@@ -11,7 +11,12 @@ import type { ReactNode } from 'react'
 import { AiOverviewPage, CreateAgentPage, ManageAgentsPage, MyAgentsPage } from '@/components/shared/ai/agents'
 import { TrainingVideoPage } from '@/components/shared/training-page'
 import { FindAccessPage } from '@/components/shared/access/find-access'
-import { MyRequestsPage } from '@/components/shared/my-work/my-requests-page'
+import { MyTasksPage, taskTabOf } from '@/components/shared/my-work/my-tasks-page'
+import { RenSpaceLandingPage } from '@/components/shared/renspace/landing-page'
+import { GuestAccessPage } from '@/components/shared/renspace/guest-access-page'
+import { GuestUsersPage } from '@/components/shared/lifecycle/guest-users-page'
+import { GuestRenewalPage } from '@/components/shared/lifecycle/guest-renewal-page'
+import { WorkspaceRenewalPage } from '@/components/shared/lifecycle/workspace-renewal-page'
 import {
   AgentFindingsPage,
   AgentRecertificationPage,
@@ -32,10 +37,21 @@ import { PpAccessReviewsPage, PpCertificationsPage, PpRecertifyRenewPage } from 
 import { MigrationAssessmentPage, RotDetectionPage } from '@/components/shared/operations/assessment'
 import { TaxonomyPage } from '@/components/shared/governance/taxonomy-page'
 import { IdentityPage } from '@/components/shared/governance/identity-page'
+import {
+  AdministrationOverviewPage,
+  ServiceManagementPage,
+} from '@/components/shared/administration/service-management-page'
+import { UsersAccessPage } from '@/components/shared/administration/users-access-page'
+import { CustomerBrandingPage, EmailTemplatesPage } from '@/components/shared/administration/branding-pages'
+import { TermsOfUsePage } from '@/components/shared/administration/terms-of-use-page'
+import { OwnershipReconciliationPage } from '@/components/shared/administration/ownership-reconciliation-page'
+import { WorkspaceOversightPage } from '@/components/shared/administration/workspace-oversight-page'
+import { GovernanceReportsPage } from '@/components/shared/administration/reports/reports-page'
+import { AllRequestsPage } from '@/components/shared/administration/all-requests-page'
+import { LicenceManagementPage } from '@/components/shared/administration/licence-management-page'
 import { WorkspaceRegistrationPage } from '@/components/shared/governance/workspace-registration-page'
 import {
   AccessGovernancePage,
-  AccessReviewsPage,
   ApprovalsPage,
   AuditPage,
   PolicyViolationsPage,
@@ -108,23 +124,59 @@ export function renderSharedView(id: string, navigate: Navigate): ReactNode | nu
       return <MigrationAssessmentPage navigate={navigate} />
     case 'rot-detection':
       return <RotDetectionPage navigate={navigate} />
+    // RenSpace
+    case 'renspace':
+      return <RenSpaceLandingPage navigate={navigate} />
+    case 'guest-access':
+      return <GuestAccessPage navigate={navigate} />
+    // Guest User Creation, Management and Renewal; Workspace Renewal (reached from My Tasks,
+    // the landing page and Guest Access: no navigation entry until one is approved).
+    case 'guest-users':
+      return <GuestUsersPage navigate={navigate} />
+    case 'guest-renewal':
+      return <GuestRenewalPage navigate={navigate} />
+    case 'workspace-renewal':
+      return <WorkspaceRenewalPage navigate={navigate} />
     // Governance
     case 'taxonomy':
       return <TaxonomyPage navigate={navigate} />
+    // My Tasks: one page, three tabs. My Requests, Approvals and Access Reviews open it on their tab
+    // (Access Reviews has no page of its own any more: one interface, in My Tasks).
+    case 'my-tasks':
+    case 'my-requests':
+    case 'approvals':
     case 'access-reviews':
-      return <AccessReviewsPage navigate={navigate} />
+      return <MyTasksPage key={id} navigate={navigate} tab={taskTabOf(id)} />
     case 'policy-violations':
       return <PolicyViolationsPage navigate={navigate} />
-    case 'my-requests':
-      return <MyRequestsPage navigate={navigate} />
     case 'find-access':
       return <FindAccessPage navigate={navigate} />
-    case 'approvals':
-      return <ApprovalsPage navigate={navigate} />
     // Training Materials
     case 'training-create-workspace':
       return <TrainingVideoPage id={id} />
     // Administration
+    case 'administration':
+      return <AdministrationOverviewPage navigate={navigate} />
+    case 'service-management':
+      return <ServiceManagementPage navigate={navigate} />
+    case 'users-access':
+      return <UsersAccessPage navigate={navigate} />
+    case 'licence-management':
+      return <LicenceManagementPage navigate={navigate} />
+    case 'customer-branding':
+      return <CustomerBrandingPage navigate={navigate} />
+    case 'email-templates':
+      return <EmailTemplatesPage navigate={navigate} />
+    case 'terms-of-use':
+      return <TermsOfUsePage navigate={navigate} />
+    case 'workspace-oversight':
+      return <WorkspaceOversightPage />
+    case 'governance-reports':
+      return <GovernanceReportsPage />
+    case 'all-requests':
+      return <AllRequestsPage navigate={navigate} />
+    case 'ownership-reconciliation':
+      return <OwnershipReconciliationPage navigate={navigate} />
     case 'workspace-registration':
       return <WorkspaceRegistrationPage navigate={navigate} />
     case 'access-governance':

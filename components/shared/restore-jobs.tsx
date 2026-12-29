@@ -8,6 +8,8 @@ import { ApiError, listSiteRestores } from '@/lib/api/client'
 import type { SiteRestore } from '@/lib/api/types'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
+import { SimulatedArchiveNote } from '@/components/shared/archive-demonstration'
+import { useArchiveMode } from '@/components/shared/workspace-archive'
 
 /**
  * Restore jobs (docs/specs/m365-site-restore, SR3), shared by Polaris Modern
@@ -56,6 +58,7 @@ export function RestoreJobsList({ onShowArchived }: { onShowArchived?: () => voi
   const [openOnly, setOpenOnly] = useState(false)
   const [restores, setRestores] = useState<SiteRestore[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const demo = useArchiveMode() === 'demo'
 
   const load = useCallback(
     (signal?: AbortSignal) =>
@@ -111,6 +114,7 @@ export function RestoreJobsList({ onShowArchived }: { onShowArchived?: () => voi
         ))}
       </div>
 
+      {demo && <SimulatedArchiveNote what="Reactivations shown here are simulated." testId="restore-jobs-simulated" />}
       {error && (
         <p role="alert" className="flex gap-2 rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
           <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />

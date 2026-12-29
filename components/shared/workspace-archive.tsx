@@ -34,10 +34,17 @@ import { Textarea } from '@/components/ui/textarea'
  * happens (R1.2) and every reason it can't happen yet (R2).
  */
 
-/** Whether archiving is switched on for this organisation (`/health`). */
+/** Whether live archiving is switched on for this organisation (`/health`). False in Demonstration Mode:
+ *  Manage Workspace and the workspace lists keep the workspace's real state (decision 1A). */
 export function useArchiveConfigured(): boolean {
   const { data } = useApi(getHealth)
   return Boolean(data?.m365ArchiveConfigured)
+}
+
+/** The Microsoft 365 Archive mode in effect. Archive & Restore works in Live and Demonstration Mode. */
+export function useArchiveMode(): 'disabled' | 'demo' | 'live' | null {
+  const { data } = useApi(getHealth)
+  return data ? (data.m365ArchiveMode ?? (data.m365ArchiveConfigured ? 'live' : 'disabled')) : null
 }
 
 export const isArchived = (archive?: ArchiveInfo | null) => Boolean(archive && archive.state !== 'Active')
@@ -132,6 +139,15 @@ export function WorkspaceArchiveDialog({
               : 'The site moves to Microsoft 365 Archive. Nothing is deleted.'}
           </DialogDescription>
         </DialogHeader>
+
+        {eligibility?.simulated && (
+          <p
+            data-testid="archive-dialog-simulated"
+            className="rounded-lg bg-warning-muted px-3 py-2 text-xs font-medium text-warning-foreground"
+          >
+            Simulated: Demonstration Mode. Nothing changes in Microsoft 365 and no one is emailed.
+          </p>
+        )}
 
         {!eligibility && !loadError && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">

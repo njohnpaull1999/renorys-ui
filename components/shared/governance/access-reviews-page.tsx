@@ -1,39 +1,41 @@
 'use client'
 
 /**
- * Access reviews: workspaces whose access needs a person's sign-off — unique
- * permissions or guests found by the permission scan, external sharing, or a
- * certification that's due. An owner, a named reviewer or a governance admin
- * signs off with an outcome; the sign-off is stored and audited, and counts
- * for the period the service reports.
+ * Access reviews: each workspace's governance findings and, separately, its renewal (28 Dec 2026).
+ *
+ * Findings (unique permissions, access granted, guests, external sharing) show early, each marked new,
+ * reviewed or authorised; a new one puts the workspace under Needs attention. They never make it Due: the
+ * renewal date and status come from the lifecycle policy only. A Business Owner can mark findings reviewed
+ * here, which neither moves the renewal date nor certifies. Review & Renew opens the full Workspace Renewal &
+ * Recertification (one process, 26 Dec 2026), the only way a workspace is certified.
  */
 
-import { useMemo, useState } from 'react'
-import { ClipboardCheck, ExternalLink, ScanSearch } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { CheckCheck, ClipboardCheck, ExternalLink, ScanSearch } from 'lucide-react'
+import { takeViewFilter } from '@/lib/view-filter'
+import { forgetCounters } from '@/hooks/use-counters'
+
+import { useWorkChanged } from '@/lib/work-changed'
+import { openDetail, type DetailOrigin } from '@/lib/lifecycle-target'
+import { loadListState, saveListState } from '@/lib/list-state'
 
 import { scanAllPermissions } from '@/lib/api/client'
 import {
-  completeAccessReview,
   getAccessReviewHistory,
-  getAccessReviews,
+  getAccessReviewsPage,
+  reviewGovernanceFindings,
+  type AccessReviewFilter,
+  type AccessReviewPage,
+  type GovernanceFinding,
+  type RenewalStatus,
   type AccessReviewItem,
   type AccessReviewRecord,
 } from '@/lib/api/governance'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { CountTabs, ExportButton, ListSearch } from '@/components/shared/list-page'
-import { StatusIndicator } from '@/components/shared/status'
+import { CountTabs, ListSearch, downloadCsv } from '@/components/shared/list-page'
+import { ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import {
@@ -45,127 +47,36 @@ import {
   WithTip,
   errorText,
   formatWhen,
-  severityTone,
   shortUpn,
   useLoad,
 } from '@/components/shared/governance/kit-page'
 
-type Tab = 'Due' | 'Reviewed' | 'all'
+/** Where a renewal opened from here goes Back to. */
+const FROM: DetailOrigin = { view: 'access-reviews', label: 'Access Reviews', section: 'My Tasks' }
 
-const OUTCOMES: { id: string; hint: string }[] = [
-  { id: 'No changes needed', hint: 'Everyone with access should keep it.' },
-  { id: 'Access removed', hint: 'You removed people or groups that should not have access.' },
-  { id: 'Changes requested', hint: 'Someone else needs to change access; say who and what.' },
-  { id: 'Escalated', hint: 'Needs a governance or security decision; say why.' },
-]
+const FILTERS: readonly AccessReviewFilter[] = ['all', 'attention', 'renewal', 'upcoming', 'due', 'overdue', 'certified', 'not-due']
 
-export function SignOffDialog({
-  item,
-  onClose,
-  onDone,
-  requireNotes = false,
-}: {
-  item: Pick<AccessReviewItem, 'workspaceId' | 'workspaceTitle' | 'reasons' | 'requestedAccess' | 'signOffBlock'> | null
-  onClose: () => void
-  onDone: () => void
-  /** Notes are needed for every outcome (changes were requested at the last review). */
-  requireNotes?: boolean
-}) {
-  // While an internal-only site still has guests (or external sharing), it
-  // can't be signed off as fine: only Changes requested or Escalated.
-  const blocked = Boolean(item?.signOffBlock)
-  const [chosen, setOutcome] = useState(OUTCOMES[0].id)
-  const outcome = blocked && (chosen === 'No changes needed' || chosen === 'Access removed') ? 'Changes requested' : chosen
-  const [notes, setNotes] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const needsNotes = requireNotes || outcome !== 'No changes needed'
+/** One colour per renewal status, the same in every theme (with the words, never colour alone). */
+export const RENEWAL_TONE: Record<RenewalStatus, Tone> = {
+  'Not due': 'neutral',
+  Upcoming: 'info',
+  Due: 'warning',
+  Overdue: 'danger',
+  Certified: 'success',
+}
 
-  const submit = async () => {
-    if (!item) return
-    setBusy(true)
-    setError(null)
-    try {
-      await completeAccessReview(item.workspaceId, outcome, notes.trim())
-      setNotes('')
-      setOutcome(OUTCOMES[0].id)
-      onDone()
-    } catch (cause) {
-      setError(errorText(cause, "Couldn't record the review."))
-    } finally {
-      setBusy(false)
-    }
-  }
+const FINDING_TONE: Record<GovernanceFinding['status'], Tone> = { new: 'warning', reviewed: 'neutral', authorised: 'info' }
 
+function Findings({ findings }: { findings: GovernanceFinding[] }) {
+  if (findings.length === 0) return <span className="text-sm text-muted-foreground">No findings</span>
   return (
-    <Dialog open={item !== null} onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Sign off access to {item?.workspaceTitle}</DialogTitle>
-          <DialogDescription>
-            Confirm you've checked who has access. Your sign-off is recorded under your name in the audit log.
-          </DialogDescription>
-        </DialogHeader>
-        {item && (
-          <ul className="list-disc pl-5 text-xs text-muted-foreground">
-            {item.reasons.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-        )}
-        {item?.requestedAccess && item.requestedAccess.length > 0 && (
-          <div className="flex flex-col gap-1" data-testid="requested-access">
-            <span className="text-xs font-medium text-foreground">Access granted through access requests</span>
-            <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
-              {item.requestedAccess.map((g) => (
-                <li key={g.requestId}>
-                  <span className="text-foreground">{g.person}</span> · {g.access} ({g.levels.join(', ')}) · approved by{' '}
-                  {g.approvedBy.join(', ') || '—'} · {g.expiresAt ? `until ${g.expiresAt.slice(0, 10)}` : 'no end date'}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {item?.signOffBlock && (
-          <p className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
-             data-testid="sign-off-blocked">
-            {item.signOffBlock}
-          </p>
-        )}
-        <RadioGroup value={outcome} onValueChange={(v) => setOutcome(v as string)} aria-label="Outcome">
-          {OUTCOMES.map((o) => (
-            <label key={o.id} className="flex cursor-pointer items-start gap-2.5 rounded-md px-1 py-1">
-              <RadioGroupItem
-                value={o.id}
-                className="mt-0.5"
-                disabled={blocked && (o.id === 'No changes needed' || o.id === 'Access removed')}
-              />
-              <span className="flex flex-col">
-                <span className="text-sm font-medium text-foreground">{o.id}</span>
-                <span className="text-xs text-muted-foreground">{o.hint}</span>
-              </span>
-            </label>
-          ))}
-        </RadioGroup>
-        <Textarea
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder={needsNotes ? 'What changed, or why is it escalated? (required)' : 'Notes (optional)'}
-          aria-label="Review notes"
-          rows={3}
-          maxLength={2000}
-        />
-        <ActionError message={error} />
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={submit} disabled={busy || (needsNotes && !notes.trim())}>
-            {busy ? 'Saving…' : 'Sign off'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ul className="flex flex-wrap gap-1" data-testid="review-findings">
+      {findings.map((f) => (
+        <li key={`${f.kind}-${f.status}`} data-finding-status={f.status}>
+          <ToneBadge tone={FINDING_TONE[f.status]}>{f.label}</ToneBadge>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -205,29 +116,129 @@ function History({ records }: { records: AccessReviewRecord[] }) {
   )
 }
 
-export function AccessReviewsPage(_: { navigate: Navigate }) {
+/** Rows on a page of the list, and how an export reads the whole filtered list. */
+const PAGE_SIZE = 50
+const EXPORT_PAGE = 200
+const EXPORT_MAX = 20_000
+
+/** The list's current page; read again when the tab, the search or the page changes, and on `reload()`. */
+function useReviewPage(state: AccessReviewFilter, q: string, offset: number) {
+  const [data, setData] = useState<AccessReviewPage | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    getAccessReviewsPage({ state, q, offset, limit: PAGE_SIZE }, controller.signal)
+      .then((d) => {
+        setData(d)
+        setError(null)
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) setError(errorText(cause, "Couldn't load this page."))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [state, q, offset, version])
+  const reload = useCallback(() => setVersion((v) => v + 1), [])
+  return { data, error, loading, reload }
+}
+
+export function AccessReviewsPage({ navigate }: { navigate: Navigate }) {
   const openWorkspace = useOpenWorkspace()
-  const reviews = useLoad(getAccessReviews)
   const history = useLoad(getAccessReviewHistory)
-  const [tab, setTab] = useState<Tab>('Due')
-  const [query, setQuery] = useState('')
-  const [signing, setSigning] = useState<AccessReviewItem | null>(null)
+  // Opened from Home's figures: the filter that figure counts (renewals due or overdue, or new findings).
+  // A Home figure's filter wins; otherwise the tab and search this list had before (Back from a renewal).
+  const [kept] = useState(() => loadListState('access-reviews'))
+  const [tab, setTab] = useState<AccessReviewFilter>(() =>
+    takeViewFilter('access-reviews', FILTERS, FILTERS.includes(kept.tab as AccessReviewFilter) ? (kept.tab as AccessReviewFilter) : 'renewal'),
+  )
+  const [busy, setBusy] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [actionNote, setActionNote] = useState<string | null>(null)
+  const [query, setQuery] = useState(() => kept.q ?? '')
+  const [search, setSearch] = useState(() => kept.q ?? '')
+  const [offset, setOffset] = useState(0)
+  const [exporting, setExporting] = useState(false)
   const [scanNote, setScanNote] = useState<string | null>(null)
   const [scanError, setScanError] = useState<string | null>(null)
 
-  const items = useMemo(() => reviews.data ?? [], [reviews.data])
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return items.filter(
-      (r) =>
-        (tab === 'all' || r.state === tab) &&
-        (!q || [r.workspaceName, r.workspaceTitle, r.division, ...r.owners, ...r.reasons].join(' ').toLowerCase().includes(q)),
-    )
-  }, [items, tab, query])
+  // The search is sent once typing pauses; a new search or tab starts at the first page.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(query)
+      setOffset(0)
+    }, 250)
+    return () => clearTimeout(t)
+  }, [query])
+  const state = tab
+  useEffect(() => saveListState('access-reviews', { tab, q: search }), [tab, search])
+  // One page at a time: the service filters, searches and counts.
+  const reviews = useReviewPage(state, search, offset)
+  const shown = reviews.data?.items ?? []
+  const counts = reviews.data?.counts
+  const total = reviews.data?.total ?? 0
+
+  /** Every row of the tab and search, read a page at a time (not just the page on screen). */
+  async function exportAll() {
+    setExporting(true)
+    try {
+      const rows: AccessReviewItem[] = []
+      for (let at = 0; at < EXPORT_MAX; at += EXPORT_PAGE) {
+        const page = await getAccessReviewsPage({ state, q: search, offset: at, limit: EXPORT_PAGE })
+        rows.push(...page.items)
+        if (at + page.items.length >= page.total || page.items.length === 0) break
+      }
+      downloadCsv(
+        'access-reviews.csv',
+        ['Workspace', 'Name', 'Renewal status', 'Renewal date', 'Needs attention', 'Governance findings', 'Owners', 'Last review', 'Reviewer', 'Outcome'],
+        rows.map((r) => [
+          r.workspaceName,
+          r.workspaceTitle,
+          r.renewalStatus,
+          r.certificationDue ?? '',
+          r.needsAttention ? 'Yes' : 'No',
+          r.findings.map((f) => `${f.label} (${f.status})`).join('; '),
+          r.owners.join('; '),
+          r.lastReview?.completedAt ?? '',
+          r.lastReview?.reviewer ?? '',
+          r.lastReview?.outcome ?? '',
+        ]),
+      )
+    } catch (cause) {
+      setScanError(errorText(cause, 'The list could not be exported.'))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const reload = () => {
     reviews.reload()
     history.reload()
+  }
+  // A review signed off elsewhere, or newly due (the bell's poll): read the list again.
+  useWorkChanged(reload)
+
+  /** Mark the workspace's current findings reviewed: not a certification, the renewal date stays. */
+  const reviewFindings = async (r: AccessReviewItem) => {
+    setBusy(r.workspaceId)
+    setActionError(null)
+    setActionNote(null)
+    try {
+      const out = await reviewGovernanceFindings(r.workspaceId)
+      setActionNote(
+        `Findings for ${r.workspaceTitle} marked reviewed. Renewal date unchanged (${out.certificationDue ?? 'not scheduled'}); certification is still through Review & Renew.`,
+      )
+      reload()
+      forgetCounters()
+    } catch (cause) {
+      setActionError(errorText(cause, "Couldn't record the findings review."))
+    } finally {
+      setBusy(null)
+    }
   }
 
   const scanAll = async () => {
@@ -244,7 +255,7 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
   return (
     <GovernancePage
       title="Access reviews"
-      description="Workspaces whose access needs an owner's sign-off: unique permissions, guests, external sharing or certification due."
+      description="Each workspace's governance findings and its renewal, shown separately. New findings need attention but never make a workspace due; only the renewal date does, and only an overdue renewal is escalated or locked."
       actions={
         <>
           <Tooltip>
@@ -256,22 +267,22 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
               Read every workspace's unique permissions and guests from SharePoint (read-only). Results feed this list.
             </TooltipContent>
           </Tooltip>
-          <RefreshButton onClick={reload} loading={reviews.loading} />
-          <ExportButton
-            filename="access-reviews.csv"
-            header={['Workspace', 'Name', 'State', 'Risk', 'Why', 'Owners', 'Last review', 'Reviewer', 'Outcome']}
-            rows={shown.map((r) => [
-              r.workspaceName,
-              r.workspaceTitle,
-              r.state,
-              r.risk,
-              r.reasons.join('; '),
-              r.owners.join('; '),
-              r.lastReview?.completedAt ?? '',
-              r.lastReview?.reviewer ?? '',
-              r.lastReview?.outcome ?? '',
-            ])}
+          <RefreshButton
+            onClick={() => {
+              reload()
+              forgetCounters() // the Access Reviews and My Tasks badges follow the list (UAT, 22 Dec 2026)
+            }}
+            loading={reviews.loading}
           />
+          <Button
+            variant="outline"
+            className="h-9 bg-card shadow-xs"
+            onClick={exportAll}
+            disabled={exporting || total === 0}
+            data-testid="access-reviews-export"
+          >
+            Export
+          </Button>
         </>
       }
       error={reviews.error}
@@ -279,16 +290,30 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
     >
       {scanNote && <p className="text-sm text-muted-foreground">{scanNote}</p>}
       <ActionError message={scanError} />
+      <ActionError message={actionError} />
+      {actionNote && (
+        <p className="text-sm text-success" role="status" data-testid="findings-reviewed-note">
+          {actionNote}
+        </p>
+      )}
 
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border/70">
-        <CountTabs<Tab>
-          label="Review state"
+        <CountTabs<AccessReviewFilter>
+          label="Findings and renewal status"
           value={tab}
-          onChange={setTab}
+          onChange={(next) => {
+            setTab(next)
+            setOffset(0)
+          }}
           tabs={[
-            { id: 'Due', label: 'Due', count: items.filter((r) => r.state === 'Due').length, tone: 'warning', dot: true },
-            { id: 'Reviewed', label: 'Reviewed', count: items.filter((r) => r.state === 'Reviewed').length, tone: 'success', dot: true },
-            { id: 'all', label: 'All', count: items.length },
+            { id: 'all', label: 'All', count: counts?.all ?? 0 },
+            { id: 'attention', label: 'Needs attention', count: counts?.attention ?? 0, tone: 'governance', dot: true },
+            { id: 'renewal', label: 'Due or overdue', count: counts?.renewal ?? 0, tone: 'warning' },
+            { id: 'upcoming', label: 'Upcoming', count: counts?.upcoming ?? 0, tone: RENEWAL_TONE.Upcoming, dot: true },
+            { id: 'due', label: 'Due', count: counts?.due ?? 0, tone: RENEWAL_TONE.Due, dot: true },
+            { id: 'overdue', label: 'Overdue', count: counts?.overdue ?? 0, tone: RENEWAL_TONE.Overdue, dot: true },
+            { id: 'certified', label: 'Certified', count: counts?.certified ?? 0, tone: RENEWAL_TONE.Certified, dot: true },
+            { id: 'not-due', label: 'Not due', count: counts?.['not-due'] ?? 0, tone: RENEWAL_TONE['Not due'], dot: true },
           ]}
         />
         <div className="pb-2">
@@ -299,7 +324,7 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
       {reviews.loading && !reviews.data && <LoadingRows />}
       {reviews.data && shown.length === 0 && (
         <EmptyNote>
-          {tab === 'Due' ? 'No workspace is waiting for an access review.' : 'Nothing to show here.'}
+          {tab === 'renewal' ? 'No workspace renewal is due or overdue.' : tab === 'attention' ? 'No new governance findings.' : 'Nothing to show here.'}
         </EmptyNote>
       )}
       {shown.length > 0 && (
@@ -308,9 +333,11 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Workspace</TableHead>
-                <TableHead>Why it needs review</TableHead>
-                <TableHead>Risk</TableHead>
-                <TableHead className="hidden md:table-cell">Last review</TableHead>
+                <TableHead className="hidden xl:table-cell">Classification</TableHead>
+                <TableHead>Governance findings</TableHead>
+                <TableHead className="hidden md:table-cell">Renewal date</TableHead>
+                <TableHead>Renewal status</TableHead>
+                <TableHead className="hidden xl:table-cell">Last review</TableHead>
                 <TableHead className="text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
@@ -320,7 +347,8 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
                   <TableCell className="max-w-56">
                     <button
                       type="button"
-                      onClick={() => openWorkspace(r.workspaceId)}
+                      onClick={() => openWorkspace(r.workspaceId, null, { returnTo: 'access-reviews', reviewScope: { state, q: search } })}
+                      data-testid="access-review-open"
                       className="block max-w-full truncate text-left font-medium text-foreground hover:text-primary hover:underline"
                     >
                       {r.workspaceTitle}
@@ -329,20 +357,37 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
                       {r.workspaceName} · <WithTip tip={r.owners.join(', ') || 'No owner'}>{shortUpn(r.owners[0])}</WithTip>
                     </span>
                   </TableCell>
+                  <TableCell className="hidden xl:table-cell" data-testid="review-classification">{r.sensitivity}</TableCell>
                   <TableCell className="max-w-sm whitespace-normal">
-                    <ul className="flex flex-col gap-0.5 text-sm">
-                      {r.reasons.map((reason) => (
-                        <li key={reason}>{reason}</li>
-                      ))}
-                    </ul>
+                    <Findings findings={r.findings} />
                     {r.uniquePermissions == null && (
-                      <span className="text-xs text-muted-foreground">Not scanned yet</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">Permissions not scanned yet</span>
+                    )}
+                    {r.findingsReviewedAt && (
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        Findings reviewed {formatWhen(r.findingsReviewedAt, false)} by {shortUpn(r.findingsReviewedBy)}
+                      </span>
                     )}
                   </TableCell>
-                  <TableCell>
-                    <StatusIndicator tone={severityTone[r.risk]}>{r.risk}</StatusIndicator>
+                  <TableCell className="hidden md:table-cell" data-testid="review-due">
+                    {r.certificationDue ? (
+                      <>
+                        <span className="block tabular-nums">{formatWhen(r.certificationDue, false)}</span>
+                        {/* In words as well as colour. */}
+                        {r.certificationDays != null && r.certificationDays < 0 && (
+                          <span className="block text-xs font-medium text-destructive">
+                            Overdue by {-r.certificationDays} day{r.certificationDays === -1 ? '' : 's'}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">Not scheduled</span>
+                    )}
                   </TableCell>
-                  <TableCell className="hidden md:table-cell">
+                  <TableCell data-testid="review-renewal-status">
+                    <ToneBadge tone={RENEWAL_TONE[r.renewalStatus]}>{r.renewalStatus}</ToneBadge>
+                  </TableCell>
+                  <TableCell className="hidden xl:table-cell">
                     {r.lastReview ? (
                       <WithTip tip={`${r.lastReview.outcome}${r.lastReview.notes ? ` — ${r.lastReview.notes}` : ''}`}>
                         <span className="block tabular-nums">{formatWhen(r.lastReview.completedAt, false)}</span>
@@ -353,29 +398,51 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
                     )}
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end gap-1.5">
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {r.needsAttention && r.canReview && (
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void reviewFindings(r)}
+                                disabled={busy === r.workspaceId}
+                                data-testid="review-findings-action"
+                              />
+                            }
+                          >
+                            <CheckCheck data-icon="inline-start" />
+                            Mark findings reviewed
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            Records that you have reviewed the new findings. It doesn&apos;t renew or certify the workspace and
+                            doesn&apos;t change its renewal date. Change access in Manage Workspace; certify through Review &amp; Renew.
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
                       <Tooltip>
                         <TooltipTrigger
                           render={
                             <Button
-                              variant={r.state === 'Due' ? 'default' : 'outline'}
+                              variant={r.canReview ? (r.state === 'Due' ? 'default' : 'outline') : 'ghost'}
                               size="sm"
-                              onClick={() => setSigning(r)}
-                              disabled={!r.canReview}
+                              onClick={() => openDetail(navigate, 'workspace-renewal', r.workspaceId, FROM)}
+                              data-testid={r.canReview ? 'review-renew' : 'review-view-only'}
                             />
                           }
                         >
                           <ClipboardCheck data-icon="inline-start" />
-                          Sign off
+                          {r.canReview ? <>Review &amp; Renew</> : 'View only'}
                         </TooltipTrigger>
                         <TooltipContent>
                           {r.canReview
-                            ? 'Record that you have checked who has access, with an outcome.'
-                            : "Only this workspace's owners, its reviewers or a governance admin can sign off."}
+                            ? 'Open the full Workspace Renewal & Recertification: owners, who has access and classification.'
+                            : 'View only: you aren’t a Primary or Secondary Business Owner of this workspace, so you can see its renewal but not complete it.'}
                         </TooltipContent>
                       </Tooltip>
                       <Tooltip>
-                        <TooltipTrigger render={<Button variant="ghost" size="sm" onClick={() => openWorkspace(r.workspaceId)} />}>
+                        <TooltipTrigger render={<Button variant="ghost" size="sm" onClick={() => openWorkspace(r.workspaceId, null, { tab: 'access', returnTo: 'access-reviews', reviewScope: { state, q: search } })} />}>
                           <ExternalLink data-icon="inline-start" />
                           Access
                         </TooltipTrigger>
@@ -390,12 +457,40 @@ export function AccessReviewsPage(_: { navigate: Navigate }) {
         </div>
       )}
 
+      {reviews.data && total > shown.length && (
+        <nav
+          className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground"
+          aria-label="Access review pages"
+          data-testid="access-reviews-pager"
+        >
+          <span>
+            {reviews.data.offset + 1}–{reviews.data.offset + shown.length} of {total}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={reviews.loading || reviews.data.offset === 0}
+              onClick={() => setOffset(Math.max(0, reviews.data!.offset - PAGE_SIZE))}
+              data-testid="access-reviews-prev"
+            >
+              Previous
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={reviews.loading || reviews.data.offset + shown.length >= total}
+              onClick={() => setOffset(reviews.data!.offset + PAGE_SIZE)}
+              data-testid="access-reviews-next"
+            >
+              Next
+            </Button>
+          </div>
+        </nav>
+      )}
+
       <History records={history.data ?? []} />
 
-      <SignOffDialog item={signing} onClose={() => setSigning(null)} onDone={() => {
-        setSigning(null)
-        reload()
-      }} />
     </GovernancePage>
   )
 }

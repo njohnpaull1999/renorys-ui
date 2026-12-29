@@ -97,7 +97,7 @@ test.describe.serial('personalised access under enforcement', () => {
   })
 
   for (const theme of ['modern', 'classic'] as const) {
-    test(`${theme}: Home and navigation show only Workspace Governance and Migration`, async ({ page }) => {
+    test(`${theme}: Home and navigation show only Workspaces and Migration`, async ({ page }) => {
       await openAs(page, TOM, theme)
       const home = page.getByTestId('personal-home')
       await expect(home).toBeVisible()
@@ -116,6 +116,8 @@ test.describe.serial('personalised access under enforcement', () => {
         for (const g of ['Power Platform', 'AI & Agents', 'Administration']) await expect(nav, g).not.toContainText(g)
       }
       await expect(nav).toContainText('Find & Request Access')
+      // Guest Users comes with the Workspaces service: every licensed user may register and sponsor guests.
+      await expect(nav).toContainText('Guest Users')
       await expect(nav).toContainText('Migrations')
       for (const hidden of ['Archive & Restore', 'AI Document Generator', 'Copilot', 'Create Environment', 'Create Agent',
                             'Templates', 'Policies', 'Identity, Roles & Licensing']) {

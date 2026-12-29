@@ -1,4 +1,5 @@
 import { request, v1 } from '@/lib/api/client'
+import type { ApprovalProgress } from '@/lib/api/governance'
 
 /**
  * My Requests and My Approvals across modules (`/me/requests`, `/me/approvals`):
@@ -14,6 +15,8 @@ export type WorkStatus =
   | 'Approved'
   | 'Provisioning'
   | 'Completed'
+  /** A guest creation request approved, but not every guest invited yet. */
+  | 'Completed with exceptions'
   | 'Failed'
   | 'Rejected'
   | 'Cancelled'
@@ -23,6 +26,8 @@ export interface WorkItem {
   id: string
   module: 'workspace' | 'environments' | 'migration'
   type: string
+  /** Which record it is, so its details are read from that record's own endpoint. */
+  family?: 'workspace' | 'access' | 'enrolment' | 'change' | 'environment' | 'migration' | 'guest-request' | 'sponsor-change'
   title: string
   status: WorkStatus
   /** The module's own word for it, when different. */
@@ -35,6 +40,10 @@ export interface WorkItem {
   canDecide: boolean
   detail: string | null
   open: boolean
+  /** Nominee approvals: the current stage and who it waits for. */
+  stage?: string
+  waitingFor?: string[]
+  approvalProgress?: ApprovalProgress
 }
 
 export const getMyRequests = (signal?: AbortSignal) =>

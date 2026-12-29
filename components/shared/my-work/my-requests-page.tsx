@@ -1,22 +1,23 @@
 'use client'
 
 /**
- * My Requests & Approvals (both themes): everything the person has asked for
- * and everything waiting on their decision, across the modules they're
- * entitled to, in one status vocabulary. Each row opens the module's own page,
- * where the decision is made through that module's checks.
+ * My Requests (both themes; the first tab of My Tasks): everything the person has asked for, across
+ * the modules they're entitled to, in one status vocabulary, each request once. Each row opens the
+ * request's details, read from its own record; decisions are made through that module's checks.
  */
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 
-import { getMyApprovals, getMyRequests, type WorkItem, type WorkStatus } from '@/lib/api/my-work'
+import { useWorkChanged } from '@/lib/work-changed'
+
+import { getMyRequests, type WorkItem, type WorkStatus } from '@/lib/api/my-work'
+import { forgetCounters } from '@/hooks/use-counters'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { StatusIndicator, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
-import { FailedWorkspaceRequests } from '@/components/shared/workspace/failed-requests'
+import { RequestDetails } from '@/components/shared/my-work/request-details'
 import {
   EmptyNote,
   Figure,
@@ -37,6 +38,7 @@ const tone: Record<WorkStatus, Tone> = {
   Approved: 'info',
   Provisioning: 'info',
   Completed: 'success',
+  'Completed with exceptions': 'warning',
   Failed: 'danger',
   Rejected: 'danger',
   Cancelled: 'neutral',
@@ -49,15 +51,37 @@ const moduleName: Record<WorkItem['module'], string> = {
   migration: 'Migration',
 }
 
-function WorkTable({ items, navigate, approvals }: { items: WorkItem[]; navigate: Navigate; approvals: boolean }) {
+/** What the request is waiting for, in words (never the status colour alone). */
+function pendingAction(i: WorkItem, approvals: boolean): string {
+  if (approvals) return i.canDecide ? 'Your decision' : 'Nothing from you'
+  const waiting = i.waitingFor?.length ? `Waiting for ${i.waitingFor.map(shortUpn).join(', ')}` : null
+  switch (i.status) {
+    case 'Draft': return 'Not submitted yet'
+    case 'Awaiting Approval': return waiting ?? 'Waiting for a decision'
+    case 'More Information Requested': return 'Your answer is needed'
+    case 'Blocked': return 'Open it to see what is blocking'
+    case 'Approved':
+    case 'Provisioning': return 'Being set up'
+    case 'Failed': return 'Open it to retry or close'
+    case 'Completed': return 'None: applied'
+    case 'Completed with exceptions': return i.open ? 'Invitation not sent: open it for the reason' : 'None: applied'
+    case 'Rejected': return 'None: rejected'
+    case 'Cancelled': return 'None: cancelled'
+    default: return 'None'
+  }
+}
+
+function WorkTable({ items, onOpen, approvals }: { items: WorkItem[]; onOpen: (i: WorkItem) => void; approvals: boolean }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Request</TableHead>
-            <TableHead className="hidden sm:table-cell">Module</TableHead>
+            <TableHead className="hidden sm:table-cell">Service</TableHead>
+            <TableHead className="hidden xl:table-cell">Submitted</TableHead>
             <TableHead>Status</TableHead>
+            <TableHead className="hidden lg:table-cell">Pending action</TableHead>
             {approvals && <TableHead className="hidden md:table-cell">Requested by</TableHead>}
             <TableHead className="hidden md:table-cell">Updated</TableHead>
             <TableHead className="text-right">
@@ -67,7 +91,7 @@ function WorkTable({ items, navigate, approvals }: { items: WorkItem[]; navigate
         </TableHeader>
         <TableBody>
           {items.map((i) => (
-            <TableRow key={`${i.type}:${i.id}`}>
+            <TableRow key={`${i.type}:${i.id}`} data-testid="my-request-row" data-family={i.family}>
               <TableCell>
                 {/* The width is on the text itself: a table cell grows with its content, so a long
                     title, reason or error would otherwise run into the next column. Full text on hover. */}
@@ -79,6 +103,7 @@ function WorkTable({ items, navigate, approvals }: { items: WorkItem[]; navigate
                 </span>
               </TableCell>
               <TableCell className="hidden sm:table-cell">{moduleName[i.module] ?? i.module}</TableCell>
+              <TableCell className="hidden tabular-nums xl:table-cell">{formatWhen(i.createdAt, false)}</TableCell>
               <TableCell>
                 {i.moduleStatus !== i.status ? (
                   <WithTip tip={`${moduleName[i.module]}: ${i.moduleStatus}`}>
@@ -87,12 +112,18 @@ function WorkTable({ items, navigate, approvals }: { items: WorkItem[]; navigate
                 ) : (
                   <StatusIndicator tone={tone[i.status] ?? 'neutral'}>{i.status}</StatusIndicator>
                 )}
+                {i.stage && i.stage !== i.status && (
+                  <span className="mt-0.5 block text-xs text-muted-foreground" data-testid="request-stage">{i.stage}</span>
+                )}
+              </TableCell>
+              <TableCell className="hidden text-[13px] text-muted-foreground lg:table-cell" data-testid="pending-action">
+                {pendingAction(i, approvals)}
               </TableCell>
               {approvals && <TableCell className="hidden md:table-cell">{shortUpn(i.requester)}</TableCell>}
               <TableCell className="hidden tabular-nums md:table-cell">{formatWhen(i.updatedAt)}</TableCell>
               <TableCell className="text-right">
-                <Button size="sm" variant={approvals ? 'default' : 'outline'} onClick={() => navigate(i.view)}>
-                  {approvals ? 'Decide' : 'Open'} <ArrowRight className="size-4" />
+                <Button size="sm" variant="outline" onClick={() => onOpen(i)}>
+                  Open <ArrowRight className="size-4" />
                 </Button>
               </TableCell>
             </TableRow>
@@ -103,48 +134,86 @@ function WorkTable({ items, navigate, approvals }: { items: WorkItem[]; navigate
   )
 }
 
-export function MyRequestsPage({ navigate }: { navigate: Navigate }) {
+/**
+ * My Requests: everything the person asked for, each request once, in one list. Opening a request
+ * shows its details (who can decide, the stage, the history) and the actions the person may take:
+ * answer, cancel, retry. What waits on their decision is the Approvals tab of My Tasks, not here.
+ */
+export function MyRequestsPage({ navigate, item = null, onMissing }: {
+  navigate: Navigate
+  /** Opened from a notification: this request's details open once the list is read. */
+  item?: string | null
+  /** The linked request isn't one this person raised. */
+  onMissing?: () => void
+}) {
   const requests = useLoad(getMyRequests)
-  const approvals = useLoad(getMyApprovals)
-  const [tab, setTab] = useState<'requests' | 'approvals'>('requests')
-  const reload = () => {
-    requests.reload()
-    approvals.reload()
-  }
+  // An approver decided one of them (the bell's poll): its status changes without a manual refresh.
+  useWorkChanged(requests.reload)
+  const [opened, setOpened] = useState<WorkItem | null>(null)
   const mine = requests.data?.items ?? []
-  const waiting = approvals.data?.items ?? []
-  const current = tab === 'requests' ? requests : approvals
+  const open = mine.filter((i) => i.open)
+  const closed = mine.filter((i) => !i.open)
+  const shown = useRef<string | null>(null)
+  useEffect(() => {
+    if (!item || !requests.data || shown.current === item) return
+    shown.current = item
+    const found = requests.data.items.find((i) => i.id === item)
+    if (found) setOpened(found)
+    else onMissing?.()
+  }, [item, requests.data, onMissing])
+  const changed = () => {
+    requests.reload()
+    forgetCounters()
+  }
 
   return (
     <GovernancePage
-      title="My Requests & Approvals"
-      description="What you’ve asked for and what’s waiting on your decision, across every module you use."
-      actions={<RefreshButton onClick={reload} loading={requests.loading || approvals.loading} />}
-      error={requests.error ?? approvals.error}
+      title="My Requests"
+      description="What you’ve asked for and where each request stands. Open a request for its details and what happens next."
+      actions={<RefreshButton onClick={requests.reload} loading={requests.loading} />}
+      error={requests.error}
       testId="my-requests-page"
     >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Figure label="Open requests" value={requests.data ? requests.data.open : null} />
-        <Figure label="Waiting on you" value={approvals.data ? approvals.data.count : null} tone="governance" />
         <Figure
           label="Failed"
           value={requests.data ? mine.filter((i) => i.status === 'Failed').length : null}
           tone="danger"
-          tip="Approved, but the change couldn’t be made or verified. Open it to see why."
+          tip="Approved, but the change couldn’t be made or verified. Open it to see why and to retry."
         />
       </div>
-      <Tabs value={tab} onValueChange={(v) => setTab(v as 'requests' | 'approvals')}>
-        <TabsList>
-          <TabsTrigger value="requests">My requests</TabsTrigger>
-          <TabsTrigger value="approvals">My approvals{approvals.data ? ` (${approvals.data.count})` : ''}</TabsTrigger>
-        </TabsList>
-      </Tabs>
-      {current.loading && !current.data && <LoadingRows rows={3} />}
-      {tab === 'requests' && requests.data && mine.length === 0 && <EmptyNote>You haven’t requested anything yet.</EmptyNote>}
-      {tab === 'approvals' && approvals.data && waiting.length === 0 && <EmptyNote>Nothing is waiting on your decision.</EmptyNote>}
-      {tab === 'requests' && mine.length > 0 && <WorkTable items={mine} navigate={navigate} approvals={false} />}
-      {tab === 'requests' && <FailedWorkspaceRequests onChange={reload} />}
-      {tab === 'approvals' && waiting.length > 0 && <WorkTable items={waiting} navigate={navigate} approvals />}
+      {requests.loading && !requests.data && <LoadingRows rows={3} />}
+      {requests.data && mine.length === 0 && <EmptyNote>You haven’t requested anything yet.</EmptyNote>}
+      {/* Open first, then Completed: headings on one page, not tabs inside My Tasks' tab (UAT, 19 Dec). */}
+      {mine.length > 0 && (
+        <section className="flex flex-col gap-2" data-testid="my-requests-open">
+          <h3 className="text-sm font-medium text-foreground">Open · {open.length}</h3>
+          {open.length > 0 ? (
+            <WorkTable items={open} onOpen={setOpened} approvals={false} />
+          ) : (
+            <EmptyNote>Nothing is open: every request you made has been completed or closed.</EmptyNote>
+          )}
+        </section>
+      )}
+      {closed.length > 0 && (
+        <section className="flex flex-col gap-2" data-testid="my-requests-completed">
+          <h3 className="text-sm font-medium text-foreground">
+            Completed · {closed.length}{' '}
+            <span className="font-normal text-muted-foreground">(done, rejected, cancelled or expired)</span>
+          </h3>
+          <WorkTable items={closed} onOpen={setOpened} approvals={false} />
+        </section>
+      )}
+      <RequestDetails
+        item={opened}
+        decide={false}
+        nextAction={opened ? pendingAction(opened, false) : ''}
+        tone={opened ? tone[opened.status] ?? 'neutral' : 'neutral'}
+        navigate={navigate}
+        onClose={() => setOpened(null)}
+        onChanged={changed}
+      />
     </GovernancePage>
   )
 }

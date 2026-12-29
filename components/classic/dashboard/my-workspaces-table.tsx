@@ -30,7 +30,7 @@ import { PersonalDataBadge } from '@/components/shared/personal-data-field'
 type Filter = 'all' | 'owned' | 'attention' | 'candidates'
 
 const filters: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'Managed by RENORYS' },
+  { id: 'all', label: 'Managed' },
   { id: 'owned', label: 'Owned by me' },
   { id: 'attention', label: 'Needs attention' },
 ]

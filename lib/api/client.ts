@@ -17,11 +17,13 @@
  */
 
 import { isAuthConfigured } from '@/lib/auth/msal-config'
+import { identityInterruption, sessionHeader, setIdentityInterruption } from '@/lib/auth/window-identity'
 import { displayText } from '@/lib/branding'
 import type {
   AccessRole,
   ApiWorkspace,
   ArchiveEligibility,
+  ArchiveInfo,
   ArchivedFile,
   FileArchiveJob,
   FileArchivePreview,
@@ -45,8 +47,13 @@ import type {
   SharePointListing,
   NamePreview,
   RequestStatus,
+  PermissionOverview,
   PermissionScan,
+  PermissionTreeLevel,
   PermissionScanSummary,
+  ScopeFilters,
+  ScopePage,
+  UniqueScope,
   SiteTemplate,
   PendingActionCard,
   PolicyEvaluation,
@@ -115,12 +122,31 @@ export function setTokenProvider(provider: TokenProvider | null): void {
  * accept the header. Every call to the API goes through this.
  */
 export async function authHeaders(): Promise<Record<string, string>> {
+  // A window whose identity is in question sends nothing until the person decides
+  // (lib/auth/window-identity.ts, components/auth/identity-interruption.tsx).
+  if (identityInterruption()) throw identityPaused()
   const headers: Record<string, string> = { 'X-Polaris-User': ACTING_USER }
   if (tokenProvider) {
     const token = await tokenProvider()
+    if (identityInterruption()) throw identityPaused()
     if (token) headers.Authorization = `Bearer ${token}`
   }
-  return headers
+  // The identity this window belongs to: the service refuses a request signed in as anyone else.
+  return { ...headers, ...sessionHeader() }
+}
+
+function identityPaused(): ApiError {
+  return new ApiError('This window has stopped sending requests until you confirm who you are.', 409, IDENTITY_MISMATCH)
+}
+
+const IDENTITY_MISMATCH = 'identity_mismatch'
+
+/** Notes the service's refusal of a request made as someone other than this window's identity. */
+export function noteIdentityRefusal(status: number, payload: unknown): void {
+  const d = (payload as { detail?: { code?: unknown } } | null)?.detail
+  if (status === 409 && d && typeof d === 'object' && d.code === IDENTITY_MISMATCH) {
+    setIdentityInterruption({ reason: 'refused' })
+  }
 }
 
 /**
@@ -133,6 +159,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly detail?: string,
+    /** The error's JSON body, when it had one (e.g. a confirmation the server asks for). */
+    readonly body?: unknown,
   ) {
     super(displayText(message))
     this.name = 'ApiError'
@@ -195,17 +223,42 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   if (!response.ok) {
     let detail: string | undefined
+    let payload: unknown
     try {
-      const payload = await response.json()
-      detail = typeof payload?.detail === 'string' ? payload.detail : undefined
+      payload = await response.json()
+      const d = (payload as { detail?: unknown })?.detail
+      detail = typeof d === 'string' ? d
+        : typeof (d as { message?: unknown })?.message === 'string' ? (d as { message: string }).message : undefined
     } catch {
       // Error bodies are not always JSON; the status alone still tells us enough.
     }
-    throw new ApiError(detail ?? fallbackMessage(response.status), response.status, detail)
+    noteIdentityRefusal(response.status, payload)
+    throw new ApiError(detail ?? fallbackMessage(response.status), response.status, detail, payload)
   }
 
+  // A change was made: whatever counts or summarises the person's work may now be out of date.
+  if (method !== 'GET') notifyChanged()
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
+}
+
+const changeListeners = new Set<() => void>()
+let changeTimer: ReturnType<typeof setTimeout> | null = null
+
+/** Run `listener` (debounced) after any successful change through the API: a decision, a review, a
+ *  request, a membership change. The badges and the summary use it to read themselves again, so they
+ *  don't wait for a full page reload (UAT, 19 Dec). Returns the unsubscribe. */
+export function onApiChanged(listener: () => void): () => void {
+  changeListeners.add(listener)
+  return () => changeListeners.delete(listener)
+}
+
+function notifyChanged() {
+  if (changeTimer) clearTimeout(changeTimer)
+  changeTimer = setTimeout(() => {
+    changeTimer = null
+    changeListeners.forEach((fn) => fn())
+  }, 400)
 }
 
 export const v1 = (path: string) => `/api/v1${path}`
@@ -222,8 +275,12 @@ export const getWorkspaceTypes = (signal?: AbortSignal) =>
 export const getSiteTemplates = (signal?: AbortSignal) =>
   request<SiteTemplate[]>(v1('/catalog/templates'), { signal })
 
-export const getDivisions = (signal?: AbortSignal) =>
-  request<Division[]>(v1('/divisions'), { signal })
+/**
+ * Taxonomy's divisions, read now. Active ones only (new workspaces and new assignments), or with
+ * `include: 'all'` the deprecated ones too (filters, history and existing configuration).
+ */
+export const getDivisions = (signal?: AbortSignal, include?: 'all') =>
+  request<Division[]>(v1(`/divisions${include ? '?include=all' : ''}`), { signal })
 
 /** The acting user, as the service sees them. */
 export const getMe = (signal?: AbortSignal) =>
@@ -287,12 +344,15 @@ export const closeRequest = (id: string, reason?: string, signal?: AbortSignal) 
  * the designated approver (or an authorised administrator), 409 when the
  * request was already decided.
  */
-export const approveRequest = (id: string, signal?: AbortSignal) =>
+export const approveRequest = (id: string, terms?: { template: string; version: number; hash: string }) =>
   request<ProvisioningRequest>(v1(`/requests/${id}/approve`), {
     method: 'POST',
-    body: {},
-    signal,
+    body: terms ? { terms } : {},
   })
+
+/** Approve by override (a Service Administrator, where the setting allows it); justification required. */
+export const overrideRequest = (id: string, justification: string) =>
+  request<ProvisioningRequest>(v1(`/requests/${id}/override`), { method: 'POST', body: { justification } })
 
 /** Reject a gated request as the signed-in user; the same permission rules as approval. */
 export const rejectRequest = (id: string, comment?: string, signal?: AbortSignal) =>
@@ -390,6 +450,19 @@ export const archiveWorkspace = (workspaceId: string, reason?: string, signal?: 
 export const reactivateWorkspace = (workspaceId: string, signal?: AbortSignal) =>
   request<ArchiveEligibility>(v1(`/workspaces/${workspaceId}/reactivate`), { method: 'POST', signal })
 
+/** Demonstration Mode: the simulated archived sites and files you can see, with sizes and the total. */
+export interface ArchiveDemonstrationInventory {
+  simulated: true
+  sites: { workspaceId: string; workspaceName: string; state: ArchiveInfo['state']; archivedAt: string | null
+    archivedBy: string | null; reason: string | null; sizeBytes: number | null }[]
+  files: { count: number; bytes: number }
+  totalBytes: number
+  timings: { archivingSeconds: number; recentlyArchivedSeconds: number; reactivatingSeconds: number }
+}
+
+export const getArchiveDemonstrationInventory = (signal?: AbortSignal) =>
+  request<ArchiveDemonstrationInventory>(v1('/archive-demonstration/inventory'), { signal })
+
 /** "Keep active": stop suggesting this workspace for archiving for a while. */
 export const snoozeArchiveSuggestion = (workspaceId: string, signal?: AbortSignal) =>
   request<ArchiveEligibility>(v1(`/workspaces/${workspaceId}/archive-suggestion/snooze`), {
@@ -476,11 +549,14 @@ export const getWorkspaceAccess = (workspaceId: string, signal?: AbortSignal) =>
   request<WorkspaceAccess>(v1(`/workspaces/${encodeURIComponent(workspaceId)}/access`), { signal })
 
 /** Users and groups the access picker can offer. */
-export const searchPrincipals = (query: string, signal?: AbortSignal) =>
-  request<DirectoryPrincipal[]>(
-    v1(`/directory/principals${query ? `?q=${encodeURIComponent(query)}` : ''}`),
-    { signal },
-  )
+/** People and groups for a picker; `guests`: existing Entra guests only (filtered server-side). */
+export const searchPrincipals = (query: string, signal?: AbortSignal, guests = false) => {
+  const params = new URLSearchParams()
+  if (query) params.set('q', query)
+  if (guests) params.set('guests', 'true')
+  const qs = params.toString()
+  return request<DirectoryPrincipal[]>(v1(`/directory/principals${qs ? `?${qs}` : ''}`), { signal })
+}
 
 /** Owner-only. Checked against POL-003 and the sharing policy server-side. */
 export const grantWorkspaceAccess = (
@@ -528,7 +604,28 @@ export const getGroup = (
   signal?: AbortSignal,
   via?: readonly string[],
   refresh?: boolean,
-) => request<GroupDetail>(v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}${groupQuery(via, refresh)}`), { signal })
+  page?: MemberPage,
+) =>
+  request<GroupDetail>(
+    v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}${withPage(groupQuery(via, refresh), page)}`),
+    { signal },
+  )
+
+/** Search and paging for a large group's members (Part 6, addendum C). */
+export interface MemberPage {
+  q?: string
+  offset?: number
+  limit?: number
+}
+
+function withPage(query: string, page?: MemberPage): string {
+  if (!page) return query
+  const params = new URLSearchParams(query.startsWith('?') ? query.slice(1) : query)
+  if (page.q) params.set('q', page.q)
+  params.set('offset', String(page.offset ?? 0))
+  params.set('limit', String(page.limit ?? 50))
+  return `?${params.toString()}`
+}
 
 /** Read-only: every user in an Entra group, through its nested groups too. */
 export const getEffectiveMembers = (
@@ -536,9 +633,10 @@ export const getEffectiveMembers = (
   ref: string,
   via?: readonly string[],
   signal?: AbortSignal,
+  page?: MemberPage,
 ) =>
   request<EffectiveMembers>(
-    v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}/effective-members${viaQuery(via)}`),
+    v1(`${ws(workspaceId)}/groups/${encodeURIComponent(ref)}/effective-members${withPage(viaQuery(via), page)}`),
     { signal },
   )
 
@@ -583,6 +681,49 @@ export const getPermissionScan = (workspaceId: string, signal?: AbortSignal) =>
 
 export const startPermissionScan = (workspaceId: string, signal?: AbortSignal) =>
   request<PermissionScan>(v1(`${ws(workspaceId)}/permission-scan`), { method: 'POST', signal })
+
+// --- Part 6, addendum C: the stored inventory, read only (no scan, no Microsoft 365 call) ---
+
+function inventoryQuery(values: Record<string, string | number | undefined | null>): string {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(values)) if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  const s = params.toString()
+  return s ? `?${s}` : ''
+}
+
+export const getPermissionOverview = (workspaceId: string, signal?: AbortSignal) =>
+  request<PermissionOverview>(v1(`${ws(workspaceId)}/permission-scan/overview`), { signal })
+
+export const getPermissionItems = (
+  workspaceId: string,
+  filters: ScopeFilters,
+  offset: number,
+  limit: number,
+  signal?: AbortSignal,
+) =>
+  request<ScopePage>(
+    v1(`${ws(workspaceId)}/permission-scan/items${inventoryQuery({ ...filters, offset, limit })}`),
+    { signal },
+  )
+
+export const getPermissionItem = (workspaceId: string, library: string, path: string, signal?: AbortSignal) =>
+  request<UniqueScope>(v1(`${ws(workspaceId)}/permission-scan/item${inventoryQuery({ library, path })}`), { signal })
+
+export const getPermissionTree = (
+  workspaceId: string,
+  library: string | null,
+  parent: string,
+  offset = 0,
+  signal?: AbortSignal,
+) =>
+  request<PermissionTreeLevel>(
+    v1(`${ws(workspaceId)}/permission-scan/tree${inventoryQuery({ library, parent, offset })}`),
+    { signal },
+  )
+
+/** Downloads the stored inventory as an Excel workbook; returns the file name. */
+export const exportPermissions = (workspaceId: string) =>
+  downloadFile(v1(`${ws(workspaceId)}/permission-scan/export`))
 
 /** Workspaces the acting user actually has a relationship to — owner,
  *  secondary owner, member or reviewer — resolved server-side from the
@@ -749,7 +890,9 @@ export async function downloadDmsFile(workspaceId: string, itemId: string): Prom
   if (!response.ok) {
     let detail: string | undefined
     try {
-      detail = (await response.json())?.detail
+      const body = await response.json()
+      noteIdentityRefusal(response.status, body)
+      detail = body?.detail
     } catch {
       // not JSON
     }
@@ -767,3 +910,34 @@ export async function downloadDmsFile(workspaceId: string, itemId: string): Prom
   return filename
 }
 
+
+/** Download a file the API serves (an export), with the signed-in person's token; returns its name. */
+export async function downloadFile(path: string): Promise<string> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { headers: await authHeaders(), cache: 'no-store' })
+  } catch (cause) {
+    throw new ApiError('Could not reach the RENORYS API to download the file.', 0, String(cause))
+  }
+  if (!response.ok) {
+    let detail: string | undefined
+    try {
+      const body = await response.json()
+      noteIdentityRefusal(response.status, body)
+      detail = body?.detail
+    } catch {
+      // not JSON
+    }
+    throw new ApiError(typeof detail === 'string' ? detail : 'The file could not be downloaded.', response.status)
+  }
+  const filename = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'export.csv'
+  const url = URL.createObjectURL(await response.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return filename
+}

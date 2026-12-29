@@ -12,7 +12,7 @@
  */
 
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, ChevronRight, Loader2, MessageCircleQuestion, RotateCcw, Search, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Loader2, MessageCircleQuestion, Search, X } from 'lucide-react'
 
 import {
   approveAccess,
@@ -22,13 +22,11 @@ import {
   durationLabel,
   getAccessOptions,
   getDecisionOptions,
-  listAccessApprovals,
   listMyAccessRequests,
   optionText,
   raiseAccessRequest,
   rejectAccess,
   respondMoreInfo,
-  retryAccessRequest,
   searchAccess,
   type AccessOption,
   type AccessRequest,
@@ -36,7 +34,11 @@ import {
   type AccessStatus,
   type SiteAccessOptions,
 } from '@/lib/api/access-requests'
-import { Button } from '@/components/ui/button'
+import type { DirectoryPrincipal } from '@/lib/api/types'
+import { linkedItem } from '@/lib/deep-link'
+import { useShowItem } from '@/hooks/use-show-item'
+import { GOVERNANCE_LABELS, type GovernanceStatus } from '@/lib/api/my-workspaces'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -50,7 +52,9 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { StatusIndicator, ToneBadge, type Tone } from '@/components/shared/status'
-import { ProductChip } from '@/components/shared/my-workspaces/inventory'
+import { OpenTeamsButton, ProductChip } from '@/components/shared/my-workspaces/inventory'
+import { PrincipalPicker } from '@/components/workspace/principal-picker'
+import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import type { Navigate } from '@/components/shared/views'
 import {
   ActionError,
@@ -82,7 +86,27 @@ export const accessTone: Record<AccessStatus, Tone> = {
 
 const MIN_JUSTIFICATION = 10
 
-function approverText(r: AccessRequest): string {
+/** The guest a request was raised for (by name where known), or null. */
+export function guestOf(r: AccessRequest): string | null {
+  return r.onBehalfOfGuest ? r.requestedForName || shortUpn(r.requestedFor ?? '') : null
+}
+
+/** Who a request raised for someone else is for: "guest Name" or "Name"; null for a person's own request. */
+export function recipientOf(r: AccessRequest): string | null {
+  if (!r.onBehalf && !r.onBehalfOfGuest) return null
+  const name = r.requestedForName || shortUpn(r.requestedFor ?? '')
+  return r.onBehalfOfGuest ? `guest ${name}` : name
+}
+
+type RequestedFor = 'self' | 'internal' | 'guest'
+
+
+/** The site's governance status in the shared three terms (older APIs send only `managed`). */
+function governanceOfItem(item: AccessSearchItem): GovernanceStatus {
+  return item.governance ?? (item.managed ? 'managed' : 'not-managed')
+}
+
+export function approverText(r: AccessRequest): string {
   const stage = r.stages.find((s) => s.current) ?? r.stages[r.stages.length - 1]
   if (!stage) return '—'
   if (stage.resolve === 'site-owners') {
@@ -128,7 +152,7 @@ function actorText(actor: string): string {
 }
 
 /** A request's history, oldest first, with every question, answer and reason in full. */
-function RequestHistory({ request, only, label = 'Request history' }: { request: AccessRequest; only?: string[]; label?: string }) {
+export function RequestHistory({ request, only, label = 'Request history' }: { request: AccessRequest; only?: string[]; label?: string }) {
   const events = only ? request.events.filter((e) => only.includes(e.action)) : request.events
   if (events.length === 0) return null
   return (
@@ -212,8 +236,15 @@ function useAccessSearch(q: string) {
   return { items, loading, error }
 }
 
+/** Has access to a Team's SharePoint site without being in the Team. */
+const siteOnly = (item: AccessSearchItem) => item.product === 'teams' && item.teamMember === false
+
 function stateText(item: AccessSearchItem): { text: string; tone: Tone } {
-  if (item.accessState === 'has-access') return { text: `You have ${item.currentRole?.toLowerCase()} access`, tone: 'success' }
+  if (item.accessState === 'has-access') {
+    const role = item.currentRole?.toLowerCase()
+    // A Visitor of a Team's SharePoint site is not described as a member of the Team.
+    return { text: siteOnly(item) ? `You have ${role} access to its SharePoint site` : `You have ${role} access`, tone: 'success' }
+  }
   if (item.accessState === 'pending') return { text: 'Request open', tone: 'warning' }
   return { text: 'Request access', tone: 'neutral' }
 }
@@ -303,7 +334,7 @@ function SiteSearch({ onPick }: { onPick: (item: AccessSearchItem) => void }) {
                   <span className="block truncate text-xs text-muted-foreground">
                     {item.product === 'teams' ? 'Microsoft Team' : 'SharePoint site'}
                     {item.division ? ` · ${item.division}` : ''}
-                    {item.managed ? '' : ' · Not Managed by RENORYS'}
+                    {governanceOfItem(item) === 'managed' ? '' : ` · ${GOVERNANCE_LABELS[governanceOfItem(item)]}`}
                   </span>
                 </span>
                 <StatusIndicator tone={s.tone}>{s.text}</StatusIndicator>
@@ -342,6 +373,7 @@ function OptionChoice({ options, value, onChange }: { options: AccessOption[]; v
 }
 
 function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDone: () => void; onClose: () => void }) {
+  const openWorkspace = useOpenWorkspace()
   const [data, setData] = useState<SiteAccessOptions | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [option, setOption] = useState('')
@@ -350,12 +382,20 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<AccessRequest | null>(null)
+  // Requested for: Myself (the default), another internal user, or an existing guest (External
+  // Collaboration workspaces only).
+  const [forWho, setForWho] = useState<RequestedFor>('self')
+  const [person, setPerson] = useState<DirectoryPrincipal | null>(null)
+  const forGuest = forWho === 'guest'
+  const forOther = forWho !== 'self'
 
   useEffect(() => {
     const ctrl = new AbortController()
     setData(null)
     setLoadError(null)
     setSent(null)
+    setForWho('self')
+    setPerson(null)
     getAccessOptions(item.siteId, ctrl.signal)
       .then((d) => {
         setData(d)
@@ -374,8 +414,12 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
         optionId: option,
         justification: why.trim(),
         durationDays: duration ? Number(duration) : null,
+        ...(forOther && person
+          ? { onBehalfOf: person.email ?? person.id, recipientType: forGuest ? ('guest' as const) : ('internal' as const) }
+          : {}),
       })
       setSent(r)
+      setPerson(null)
       onDone()
     } catch (e) {
       setError(errorText(e, 'That didn’t work. Try again.'))
@@ -383,6 +427,28 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
       setBusy(false)
     }
   }
+
+  const guestInfo = data?.guest ?? null
+  const internalInfo = data?.internal ?? null
+  const choice = (who: RequestedFor) =>
+    who === 'guest'
+      ? { options: guestInfo?.options ?? [], durations: (guestInfo?.durations ?? []) as (number | null)[] }
+      : who === 'internal'
+        ? { options: internalInfo?.options ?? [], durations: internalInfo?.durations ?? [] }
+        : { options: data?.options ?? [], durations: data?.durations ?? [] }
+  const { options, durations } = choice(forWho)
+  const choose = (who: RequestedFor) => {
+    setForWho(who)
+    setPerson(null)
+    setError(null)
+    const next = choice(who)
+    if (!next.options.some((o) => o.id === option)) setOption(next.options[0]?.id ?? '')
+    // Guest access always ends: no "until removed" for a guest.
+    const allowed = next.durations.map((d) => (d == null ? '' : String(d)))
+    if (!allowed.includes(duration)) setDuration(allowed.includes('') ? '' : (allowed[0] ?? ''))
+  }
+  const formOpen = forWho === 'guest' ? !!guestInfo?.allowed : forWho === 'internal' ? !!internalInfo?.allowed : !!data?.requestable
+  const showChoice = !!internalInfo || !!guestInfo
 
   return (
     <section className="flex flex-col gap-4 rounded-lg border border-border/70 bg-card p-4" aria-label={`Request access to ${item.name}`} data-testid="access-request-panel">
@@ -392,7 +458,7 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold text-foreground">{item.name}</h2>
             <p className="text-xs text-muted-foreground">
-              {item.managed ? 'Managed by RENORYS' : 'Not Managed by RENORYS'}
+              {GOVERNANCE_LABELS[governanceOfItem(item)]}
               {item.division ? ` · ${item.division}` : ''}
             </p>
           </div>
@@ -402,12 +468,55 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
         </Button>
       </div>
 
+      {item.accessState === 'has-access' && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border/70 bg-muted/40 px-3 py-2"
+          data-testid="existing-access"
+        >
+          <p className="min-w-0 text-sm text-foreground">
+            {item.accessVia ?? `You have ${item.currentRole?.toLowerCase()} access`}
+            {item.product === 'teams' && (
+              <span className="block text-xs text-muted-foreground">
+                {item.teamMember
+                  ? 'You are in the Team.'
+                  : 'You are not in the Team: your access is to its SharePoint site only.'}
+              </span>
+            )}
+          </p>
+          <div className="flex flex-wrap items-start gap-2">
+            {item.currentRole === 'Owner' && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => (item.workspaceId ? openWorkspace(item.workspaceId) : openWorkspace(item.siteId, 'all'))}
+                data-testid="existing-access-manage"
+              >
+                {governanceOfItem(item) === 'managed' ? 'Manage' : 'Review'}
+              </Button>
+            )}
+            {item.url && (
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                data-testid="existing-access-sharepoint"
+              >
+                Open SharePoint
+              </a>
+            )}
+            {item.product === 'teams' && item.teamMember && <OpenTeamsButton siteId={item.siteId} />}
+          </div>
+        </div>
+      )}
+
       {loadError && <ActionError message={loadError} />}
       {!data && !loadError && <LoadingRows rows={2} />}
 
       {data && sent && (
         <p className="rounded-md border border-success/30 bg-success/5 px-3 py-2 text-sm text-foreground" role="status">
-          Request sent to {approverText(sent)}. You’ll be notified when it’s decided; follow it below.
+          {recipientOf(sent) ? `Request for ${recipientOf(sent)} sent to ` : 'Request sent to '}
+          {approverText(sent)}. You’ll be notified when it’s decided; follow it below.
         </p>
       )}
 
@@ -432,39 +541,114 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
         <p className="text-sm text-muted-foreground">This {item.product === 'teams' ? 'Team' : 'site'} doesn’t offer access that can be requested here.</p>
       )}
 
-      {data && !sent && data.requestable && (
+      {data && !sent && showChoice && (
+        <div className="flex flex-col gap-2" data-testid="requested-for">
+          <label className="flex flex-col gap-1.5 sm:max-w-sm">
+            <span className="text-sm font-medium text-foreground">Requested for</span>
+            <select
+              className={selectClass}
+              value={forWho}
+              onChange={(e) => choose(e.target.value as RequestedFor)}
+              aria-label="Requested for"
+              data-testid="requested-for-select"
+            >
+              <option value="self">Myself ({data.requester.upn})</option>
+              {internalInfo && (
+                <option value="internal" disabled={!internalInfo.allowed}>Another internal user</option>
+              )}
+              {guestInfo && (
+                <option value="guest" disabled={!guestInfo.allowed}>Existing Guest User</option>
+              )}
+            </select>
+          </label>
+          {internalInfo && !internalInfo.allowed && internalInfo.reason && (
+            <p className={`text-xs text-muted-foreground ${wrapText}`} data-testid="internal-request-blocked">
+              {internalInfo.reason}
+            </p>
+          )}
+          {guestInfo && !guestInfo.allowed && guestInfo.reason && (
+            <p className={`text-xs text-muted-foreground ${wrapText}`} data-testid="guest-request-blocked">
+              Access can’t be requested for a guest here: {guestInfo.reason}
+            </p>
+          )}
+          {forWho === 'internal' && (
+            <div className="flex flex-col gap-1 text-sm">
+              <PrincipalPicker
+                value={person}
+                onChange={setPerson}
+                kinds={['user']}
+                internalOnly
+                label="Person to request access for"
+                placeholder="Search colleagues…"
+              />
+              <span className={`text-xs text-muted-foreground ${wrapText}`}>
+                Any colleague with an active account. They are checked as if they had asked: the site’s owners approve
+                as for any request, and only they are given the access. Workspace access is independent of RENORYS and
+                no licence is assigned; they need a RENORYS licence only to use RENORYS itself.
+              </span>
+            </div>
+          )}
+          {forGuest && (
+            <div className="flex flex-col gap-1 text-sm">
+              <PrincipalPicker
+                value={person}
+                onChange={setPerson}
+                kinds={['user']}
+                guestsOnly
+                label="Guest to request access for"
+                placeholder="Search existing guests…"
+              />
+              <span className={`text-xs text-muted-foreground ${wrapText}`}>
+                Only a guest who already exists in your organisation’s directory. To invite someone new, use Guest Users. The
+                site’s owners approve as for any request; RENORYS doesn’t change sharing settings.
+                {guestInfo?.approvedDomains.length ? ` Approved domains: ${guestInfo.approvedDomains.join(', ')}.` : ''}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {data && !sent && formOpen && (
         <div className="flex flex-col gap-4">
-          {data.currentAccess && (
+          {!forOther && data.currentAccess && (
             <p className="text-sm text-muted-foreground">You have {data.currentAccess.toLowerCase()} access now; you can ask for more.</p>
           )}
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-foreground">Access you need</span>
-            <OptionChoice options={data.options} value={option} onChange={setOption} />
+            <span className="text-sm font-medium text-foreground">{forGuest ? 'Access the guest needs' : forOther ? 'Access they need' : 'Access you need'}</span>
+            <OptionChoice options={options} value={option} onChange={setOption} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-foreground">How long</span>
               <select className={selectClass} value={duration} onChange={(e) => setDuration(e.target.value)} aria-label="How long">
-                {data.durations.map((d) => (
+                {durations.map((d) => (
                   <option key={d ?? 'none'} value={d ?? ''}>
                     {durationLabel(d)}
                   </option>
                 ))}
               </select>
             </label>
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-medium text-foreground">Requested for</span>
-              <span className="flex h-9 items-center truncate rounded-lg border border-border/70 bg-muted/40 px-3 text-sm text-muted-foreground">
-                {data.requester.upn}
-              </span>
-            </div>
+            {!showChoice && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-foreground">Requested for</span>
+                <span className="flex h-9 items-center truncate rounded-lg border border-border/70 bg-muted/40 px-3 text-sm text-muted-foreground">
+                  {data.requester.upn}
+                </span>
+              </div>
+            )}
           </div>
           <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-foreground">Why you need it</span>
+            <span className="text-sm font-medium text-foreground">{forGuest ? 'Why the guest needs it' : forOther ? 'Why they need it' : 'Why you need it'}</span>
             <Textarea
               value={why}
               onChange={(e) => setWhy(e.target.value)}
-              placeholder="What you’ll be working on, and for how long. The owners see this."
+              placeholder={
+                forGuest
+                  ? 'What the guest will be working on, and for how long. The owners see this.'
+                  : forOther
+                    ? 'What they’ll be working on, and for how long. The owners see this.'
+                    : 'What you’ll be working on, and for how long. The owners see this.'
+              }
               rows={3}
               maxLength={2000}
               aria-label="Justification"
@@ -476,7 +660,16 @@ function RequestPanel({ item, onDone, onClose }: { item: AccessSearchItem; onDon
             <Button variant="outline" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
-            <Button onClick={submit} disabled={busy || !option || why.trim().length < MIN_JUSTIFICATION} data-testid="submit-access-request">
+            <Button
+              onClick={submit}
+              disabled={
+                busy ||
+                !option ||
+                why.trim().length < MIN_JUSTIFICATION ||
+                (forOther && (!person || (forGuest ? !person.guest : !!person.guest)))
+              }
+              data-testid="submit-access-request"
+            >
               {busy ? 'Sending…' : 'Submit request'}
             </Button>
           </div>
@@ -556,6 +749,8 @@ function TextDialog({
 
 function MyAccessRequests({ reloadKey }: { reloadKey: number }) {
   const { data, error, loading, reload } = useLoad(listMyAccessRequests)
+  const [linked] = useState(() => linkedItem('find-access'))
+  useShowItem(linked, data !== null)
   const [answering, setAnswering] = useState<AccessRequest | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggle = (id: string) =>
@@ -630,9 +825,14 @@ function MyAccessRequests({ reloadKey }: { reloadKey: number }) {
                 const panel = !!asked || !!rejected || !!failed || open
                 return (
                   <Fragment key={r.id}>
-                    <TableRow className={panel ? 'border-b-0' : undefined} data-testid="access-request-row">
+                    <TableRow className={panel ? 'border-b-0' : undefined} data-item={r.id} data-testid="access-request-row">
                       <TableCell>
                         <span className="block max-w-[14rem] truncate font-medium lg:max-w-xs" title={r.siteName}>{r.siteName}</span>
+                        {recipientOf(r) && (
+                          <span className="block max-w-[14rem] truncate text-xs text-muted-foreground lg:max-w-xs" data-testid="requested-for-recipient">
+                            For {recipientOf(r)}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell>
                         <span className="block max-w-[12rem] truncate" title={shown.label}>{shown.label}</span>
@@ -785,7 +985,7 @@ function ApproveDialog({ item, open, onClose, onDone }: { item: AccessRequest; o
         <DialogHeader>
           <DialogTitle>Approve access to {item.siteName}?</DialogTitle>
           <DialogDescription>
-            {shortUpn(item.requester)} is added to the group you choose, and RENORYS confirms the membership in Microsoft 365
+            {guestOf(item) ? `Guest ${guestOf(item)}` : recipientOf(item) ?? shortUpn(item.requester)} is added to the group you choose, and RENORYS confirms the membership in Microsoft 365
             before it’s marked Completed.
           </DialogDescription>
         </DialogHeader>
@@ -806,7 +1006,7 @@ function ApproveDialog({ item, open, onClose, onDone }: { item: AccessRequest; o
   )
 }
 
-function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDone: () => void }) {
+export function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDone: () => void }) {
   const [dialog, setDialog] = useState<'approve' | 'reject' | 'info' | null>(null)
   const waitingForAnswer = item.status === 'More Information Requested'
   return (
@@ -815,6 +1015,7 @@ function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDone: () 
         <div className="min-w-0">
           <h3 className={`text-sm font-semibold text-foreground ${wrapText}`}>
             {item.requesterName || shortUpn(item.requester)} asks for access to {item.siteName}
+            {recipientOf(item) ? ` for ${recipientOf(item)}` : ''}
           </h3>
           <p className="text-xs text-muted-foreground">
             {optionText(item.requestedOption)} · {durationLabel(item.durationDays)} · {formatWhen(item.createdAt)}
@@ -834,7 +1035,8 @@ function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDone: () 
           {item.stages.find((s) => s.current)?.label ?? ''} · {approverText(item)}
         </p>
         {item.canDecide ? (
-          <div className="flex gap-2">
+          // Wraps on a narrow screen: the three decisions never run off the card.
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => setDialog('info')}>
               <MessageCircleQuestion className="size-4" /> Ask for information
             </Button>
@@ -883,81 +1085,3 @@ function AccessApprovalCard({ item, onDone }: { item: AccessRequest; onDone: () 
   )
 }
 
-/** Access requests on the Approvals page: waiting on you, and recent outcomes. */
-export function AccessApprovals() {
-  const { data, error, loading, reload } = useLoad(listAccessApprovals)
-  const [retryError, setRetryError] = useState<string | null>(null)
-  const pending = data?.pending ?? []
-  const recent = data?.recent ?? []
-
-  const retry = async (r: AccessRequest) => {
-    setRetryError(null)
-    try {
-      const out = await retryAccessRequest(r.id)
-      if (out.status === 'Failed') setRetryError(out.lastError ?? 'The retry failed.')
-      reload()
-    } catch (e) {
-      setRetryError(errorText(e, 'That didn’t work. Try again.'))
-    }
-  }
-
-  return (
-    <section className="flex flex-col gap-3" aria-label="Access requests" data-testid="access-approvals">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold text-foreground">Access requests</h2>
-        <RefreshButton onClick={reload} loading={loading} />
-      </div>
-      <ActionError message={error ?? retryError} />
-      {loading && !data && <LoadingRows rows={2} />}
-      {data && pending.length === 0 && <EmptyNote>No access request is waiting for you.</EmptyNote>}
-      {pending.map((item) => (
-        <AccessApprovalCard key={item.id} item={item} onDone={reload} />
-      ))}
-      {recent.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-border/70 bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Request</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="hidden md:table-cell">Requested by</TableHead>
-                <TableHead>When</TableHead>
-                <TableHead className="text-right">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {recent.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    <span className="block max-w-[14rem] truncate font-medium lg:max-w-xs" title={r.siteName}>{r.siteName}</span>
-                    <span className="block max-w-[14rem] truncate text-xs text-muted-foreground lg:max-w-xs" title={(r.grantedOption ?? r.requestedOption).label}>
-                      {(r.grantedOption ?? r.requestedOption).label}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <WithTip tip={r.lastError ?? ''}>
-                      <StatusIndicator tone={accessTone[r.status] ?? 'neutral'}>{r.status}</StatusIndicator>
-                    </WithTip>
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">
-                    <span className="block max-w-[12rem] truncate" title={r.requester}>{shortUpn(r.requester)}</span>
-                  </TableCell>
-                  <TableCell className="tabular-nums">{formatWhen(r.updatedAt)}</TableCell>
-                  <TableCell className="text-right">
-                    {r.canRetry && (
-                      <Button size="sm" variant="outline" onClick={() => retry(r)}>
-                        <RotateCcw className="size-4" /> Retry
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-    </section>
-  )
-}

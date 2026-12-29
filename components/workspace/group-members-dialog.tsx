@@ -84,6 +84,10 @@ const cached = (key: string | null) => {
   const hit = key ? cache.get(key) : undefined
   return hit && Date.now() - hit.at < CACHE_MS ? hit.group : null
 }
+/** The last read of a group, however old: what stays on screen while a fresh read is made. Without
+ *  it, a group open for over a minute (picking someone to add) fell back to "Loading members…" with
+ *  nothing reloading it (UAT, 13 Dec). */
+const shown = (key: string | null) => (key ? cache.get(key)?.group ?? null : null)
 /** Reads under way, so opening one group twice at once makes one request. */
 const inflight = new Map<string, Promise<GroupDetail>>()
 function load(key: string, read: () => Promise<GroupDetail>) {
@@ -125,7 +129,9 @@ export function GroupMembersDialog({
   api: apiProp,
   groupRef,
   fallbackName,
+  via: rootVia,
   onOpenChange,
+  onChanged,
 }: {
   /** The workspace whose group this is; or pass `api` for another scope (an agent's audience). */
   workspaceId?: string
@@ -133,12 +139,19 @@ export function GroupMembersDialog({
   /** Open when set: `sitegroup:<id>` or an Entra object ID. */
   groupRef: string | null
   fallbackName?: string
+  /** For a nested group: the path of group IDs from the group that grants access down to its parent
+   *  (the service re-checks it). Opened from a SharePoint group's members, for instance. */
+  via?: readonly string[]
   onOpenChange: (open: boolean) => void
+  /** Called after a member is added or removed, so the page can re-read what it shows. */
+  onChanged?: () => void
 }) {
   const api = useMemo(() => apiProp ?? workspaceGroupApi(workspaceId), [apiProp, workspaceId])
   const scope = api.scope
-  const rootLevel = (ref: string | null): Level[] => (ref ? [{ ref, name: fallbackName ?? 'Group', via: [] }] : [])
-  const [root, setRoot] = useState(groupRef)
+  const rootLevel = (ref: string | null): Level[] =>
+    ref ? [{ ref, name: fallbackName ?? 'Group', via: [...(rootVia ?? [])] }] : []
+  const rootKey = groupRef ? [...(rootVia ?? []), groupRef].join('>') : null
+  const [root, setRoot] = useState(rootKey)
   const [stack, setStack] = useState<Level[]>(() => rootLevel(groupRef))
   const level = stack.at(-1) ?? null
   const key = level ? keyOf(scope, level) : null
@@ -163,14 +176,14 @@ export function GroupMembersDialog({
   /** Lists showing every row rather than the first PAGE. */
   const [showAll, setShowAll] = useState<ReadonlySet<string>>(new Set())
   // A different group was opened: start a new path, on its Members tab.
-  if (root !== groupRef) {
-    setRoot(groupRef)
+  if (root !== rootKey) {
+    setRoot(rootKey)
     setStack(rootLevel(groupRef))
     setTab('members')
     setShowAll(new Set())
   }
 
-  const group = cached(key)
+  const group = shown(key)
   const loadError = failure?.key === key ? failure.message : null
   const staleError = refreshError?.key === key ? refreshError.message : null
   const showEffective = effective?.key === key
@@ -178,6 +191,7 @@ export function GroupMembersDialog({
   // Load the level being viewed, unless the session already has it. The read is
   // shared and left to finish if the dialog closes, so reopening finds it cached.
   useEffect(() => {
+    // Read when there is nothing fresh; whatever was read before stays shown meanwhile.
     if (!key || !level || cached(key)) return
     let live = true
     load(key, () => api.get(level.ref, undefined, level.via))
@@ -195,7 +209,8 @@ export function GroupMembersDialog({
 
   /** Read Microsoft 365 now (owners and members), bypassing this session's and the API's caches. */
   const refresh = async () => {
-    if (!level || !key) return
+    // One read at a time; never while a change is being made (its own answer is the fresh group).
+    if (!level || !key || refreshing || busy !== null) return
     setRefreshing(true)
     setRefreshError(null)
     try {
@@ -208,6 +223,22 @@ export function GroupMembersDialog({
       setRefreshing(false)
     }
   }
+
+  /** This group only (owners and members), read from Microsoft 365 now: no workspace or directory scan. */
+  const refreshButton = group ? (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      onClick={refresh}
+      disabled={refreshing || busy !== null}
+      aria-busy={refreshing}
+      aria-label={`Refresh ${group.displayName} owners and members`}
+      title="Refresh owners and members from Microsoft 365"
+      data-testid="group-refresh"
+    >
+      <RefreshCw className={refreshing ? 'animate-spin' : undefined} aria-hidden />
+    </Button>
+  ) : null
 
   // Each level keeps its scroll position, so going back lands where you were.
   const listRef = useRef<HTMLDivElement>(null)
@@ -252,8 +283,9 @@ export function GroupMembersDialog({
       setEffective(null)
       setRefreshError(null)
       rerender()
+      onChanged?.()
     },
-    [scope, key],
+    [scope, key, onChanged],
   )
 
   const existing = useMemo(
@@ -315,7 +347,7 @@ export function GroupMembersDialog({
   const groups = group?.members.filter((m) => m.kind === 'group') ?? []
   const nested = stack.length > 1
   const inPath = new Set(stack.map((l) => l.ref.toLowerCase()))
-  const crumbName = (l: Level) => cached(keyOf(scope, l))?.displayName ?? l.name
+  const crumbName = (l: Level) => shown(keyOf(scope, l))?.displayName ?? l.name
 
   const listId = (name: string) => `${key}:${name}`
   const visible = <T,>(items: T[], name: string) => (showAll.has(listId(name)) ? items : items.slice(0, PAGE))
@@ -607,27 +639,16 @@ export function GroupMembersDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {enhanced && group && (
+        {group && (enhanced || refreshing || !hasOwners(group)) && (
           <div
             className="-mt-2 flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted-foreground"
             data-testid="group-freshness"
           >
             <span aria-live="polite">
-              {refreshing ? 'Reading Microsoft 365…' : retrieved && `Retrieved from Microsoft 365 at ${retrieved}`}
+              {refreshing ? 'Reading Microsoft 365…' : enhanced && retrieved ? `Retrieved from Microsoft 365 at ${retrieved}` : ''}
             </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="-mr-2"
-              onClick={refresh}
-              disabled={refreshing || busy !== null}
-              aria-label={`Refresh ${group.displayName} from Microsoft 365`}
-              title="Read owners and members from Microsoft 365 now"
-              data-testid="group-refresh"
-            >
-              <RefreshCw className={refreshing ? 'animate-spin' : undefined} aria-hidden />
-              Refresh
-            </Button>
+            {/* Without the Owners and Members tabs (a SharePoint group), the refresh sits here. */}
+            {!hasOwners(group) && refreshButton}
           </div>
         )}
 
@@ -663,6 +684,7 @@ export function GroupMembersDialog({
 
         {group && hasOwners(group) ? (
           <Tabs value={tab} onValueChange={(v) => setTab(v as 'owners' | 'members')} className="min-h-0 gap-3">
+            <div className="flex items-center justify-between gap-2">
             <TabsList aria-label="Group details">
               <TabsTrigger value="owners" data-testid="group-tab-owners">
                 Owners
@@ -673,6 +695,8 @@ export function GroupMembersDialog({
                 <span className="text-xs text-muted-foreground tabular-nums">{group.members.length}</span>
               </TabsTrigger>
             </TabsList>
+            {refreshButton}
+            </div>
             <TabsContent value="owners">
               <GroupOwners group={group} />
             </TabsContent>

@@ -1,14 +1,16 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowRight, ChevronRight, Clock, FileText, Hexagon, MoreHorizontal, TriangleAlert, Users } from 'lucide-react'
+import { ArrowRight, ChevronRight, Clock, FileText, Hexagon, MoreHorizontal, ShieldAlert, TriangleAlert, Users } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useApi } from '@/hooks/use-api'
-import { getMetrics, listMigrations, listMyWorkspaces, listPermissionScans, listWorkspaces } from '@/lib/api/client'
+import { listMigrations, listMyWorkspaces, listWorkspaces } from '@/lib/api/client'
 import type { ApiWorkspace, MigrationJob, MigrationStatus } from '@/lib/api/types'
 import { listAgents } from '@/lib/api/agents'
-import { getAccessReviews, getApprovals, getViolations } from '@/lib/api/governance'
+import { useMyCounters } from '@/hooks/use-counters'
+import { canSeePage, useEntitlements } from '@/hooks/use-entitlements'
+import { setViewFilter } from '@/lib/view-filter'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { ToneBadge, type Tone } from '@/components/shared/status'
@@ -16,7 +18,8 @@ import { BrandImage } from '@/components/shared/brand-image'
 import { WorkspaceTypeChip, WorkspaceTypeMark } from '@/components/shared/product-marks'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { RenorysLettering } from '@/components/shared/polaris-mark'
+import { RenorysWordmark } from '@/components/shared/signature-brand'
+import { signatureOf, useThemeChoice } from '@/components/ui-theme'
 import { CloudFlowBackground, GovernanceCluster } from '@/components/shared/welcome-hero'
 import {
   DropdownMenu,
@@ -29,6 +32,8 @@ import {
 
 /** "Welcome to RENORYS": the cloud flow across the banner, the governance shield and its products on the right. */
 export function WelcomeBanner() {
+  const choice = useThemeChoice()
+  const signature = choice ? signatureOf(choice) : null
   return (
     <section
       aria-label="Welcome"
@@ -39,11 +44,16 @@ export function WelcomeBanner() {
       <GovernanceCluster className="hidden w-[min(27.5rem,calc(100%-36rem))] min-[1220px]:block" />
       <div className="relative z-10 max-w-2xl">
         <h1 className="text-[32px] leading-10 font-bold tracking-tight text-foreground md:text-[36px]">
-          {/* The agreed logo's lettering, at the heading's capital height, on its baseline. */}
-          Welcome to <RenorysLettering tone="light" capHeight="0.7em" baseline />
+          {/* The clean RENORYS lettering in every theme, the chevron in the theme's accent (28 Dec 2026). */}
+          Welcome to <RenorysWordmark />
         </h1>
-        <p className="mt-1 text-lg font-medium text-foreground/80">Microsoft 365 Governance &amp; Data Platform</p>
-        <p className="mt-2 text-sm text-muted-foreground">
+        {/* Signature themes: both lines in the Signature gold (the darker text gold in Light, for contrast). */}
+        <p
+          className={cn('mt-1 text-lg font-medium', signature ? 'text-[var(--sig-gold-text)]' : 'text-foreground/80')}
+        >
+          Microsoft 365 Governance &amp; Data Platform
+        </p>
+        <p className={cn('mt-2 text-sm', signature ? 'text-[var(--sig-gold-text)]' : 'text-muted-foreground')}>
           Govern workspaces, automate operations and protect your Microsoft 365 environment.
         </p>
       </div>
@@ -76,11 +86,12 @@ interface Feature {
 const FEATURES: Feature[] = [
   {
     id: 'workspaces',
-    title: 'Workspace Governance',
-    description: 'Create, manage and govern SharePoint and Teams workspaces.',
+    // RenSpace: the customer-facing name of the workspace governance service (lib/renspace.ts).
+    title: 'Workspaces',
+    description: 'Create, request, approve, manage, recertify and govern your Microsoft 365 workspaces.',
     icon: <BrandImage name="sharepoint-365" size={56} className="size-14" />,
     availability: 'Available',
-    view: 'my-workspaces',
+    view: 'renspace',
   },
   {
     id: 'migrations',
@@ -316,11 +327,15 @@ function OverviewStat({
 /** Platform-wide figures, each from the governance service; "Not reported" where none exists yet. */
 export function PlatformOverview() {
   const workspaces = useApi(listWorkspaces)
-  const violations = useApi(getViolations)
-  const agents = useApi((signal) => listAgents(false, signal))
+  // Workspace policy violations from the server's counters: AI agent findings are never counted here.
+  const counters = useMyCounters()
+  // Govern AI figures only for someone the Agents module is visible to (the navigation's own rule).
+  const entitlements = useEntitlements()
+  const showAgents = canSeePage('agent-registry', entitlements)
+  const agents = useApi((signal) => (showAgents ? listAgents(false, signal) : Promise.resolve(null)))
   const migrations = useApi((signal) => listMigrations(undefined, signal))
 
-  const violatingWorkspaces = violations.data ? new Set(violations.data.map((v) => v.workspaceId)).size : null
+  const violatingWorkspaces = counters?.['m-violation-workspaces'] ?? null
   const activeAgents = agents.data?.filter((a) => a.status === 'Active') ?? null
   const atRisk = agents.data?.filter((a) => a.status === 'Review Required').length ?? 0
   const demoAgents = activeAgents?.every((a) => a.demo) && (activeAgents?.length ?? 0) > 0
@@ -329,7 +344,7 @@ export function PlatformOverview() {
   return (
     <section aria-label="Platform overview" className="rounded-xl border border-border/70 bg-card shadow-xs">
       <h2 className="px-4 pt-3 text-base font-semibold text-foreground">Platform overview</h2>
-      <div className="grid grid-cols-1 divide-border/70 sm:grid-cols-2 lg:grid-cols-5 lg:divide-x">
+      <div className={cn('grid grid-cols-1 divide-border/70 sm:grid-cols-2 lg:divide-x', showAgents ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
         <OverviewStat
           loading={workspaces.loading}
           icon={<BrandImage name="workspaces" size={40} lazy className="size-10" />}
@@ -337,7 +352,7 @@ export function PlatformOverview() {
           label="Managed workspaces"
         />
         <OverviewStat
-          loading={violations.loading}
+          loading={!counters}
           icon={<BrandImage name="policies" size={40} lazy className="size-10" />}
           value={null}
           label="Active policies"
@@ -345,14 +360,16 @@ export function PlatformOverview() {
           sub={violatingWorkspaces != null ? `${violatingWorkspaces} workspace${violatingWorkspaces === 1 ? '' : 's'} with violations` : null}
           subTone={violatingWorkspaces ? 'danger' : 'muted'}
         />
-        <OverviewStat
-          loading={agents.loading}
-          icon={<BrandImage name="insights" size={40} lazy className="size-10" />}
-          value={activeAgents ? String(activeAgents.length) : null}
-          label={demoAgents ? 'Active agents · demo' : 'Active agents'}
-          sub={atRisk ? `${atRisk} at risk` : null}
-          subTone="danger"
-        />
+        {showAgents && (
+          <OverviewStat
+            loading={agents.loading}
+            icon={<BrandImage name="insights" size={40} lazy className="size-10" />}
+            value={activeAgents ? String(activeAgents.length) : null}
+            label={demoAgents ? 'Active agents · demo' : 'Active agents'}
+            sub={atRisk ? `${atRisk} at risk` : null}
+            subTone="danger"
+          />
+        )}
         <OverviewStat
           loading={migrations.loading}
           icon={<BrandImage name="migration" size={40} lazy className="size-10" />}
@@ -587,80 +604,113 @@ export function ActiveMigrations() {
 /** What needs someone's attention, each count from its governance source. */
 export function NeedsAttentionPanel() {
   const navigate = useShellNavigation()
-  const violations = useApi(getViolations)
-  const scans = useApi(listPermissionScans)
-  const reviews = useApi(getAccessReviews)
-  const approvals = useApi(getApprovals)
-  const metrics = useApi(getMetrics)
+  // Every figure is the server's (`/me/counters`, the sidebar's badges): the same rules, the same role-based
+  // scope, and the same rows the page each one opens lists. A figure the server didn't give is unknown ("—").
+  const counters = useMyCounters()
+  const n = (key: string): number | null => (counters && typeof counters[key] === 'number' ? counters[key] : null)
+  const violationWorkspaces = n('m-violation-workspaces')
+  const uniqueUnknown = n('m-unique-unknown')
+  const central = n('m-unique-central') === 1
+  const go = (view: string, filter?: string) => {
+    if (filter) setViewFilter(view, filter)
+    navigate(view)
+  }
 
-  const items: { id: string; icon: ReactNode; count: number | null; label: string; view: string; loading: boolean; tone: string }[] = [
+  const items: { id: string; icon: ReactNode; count: number | null; label: string; sub?: string | null; open: () => void; tone: string }[] = [
     {
       id: 'violations',
       icon: <TriangleAlert className="size-5 text-destructive" aria-hidden />,
-      count: violations.data?.length ?? null,
-      // Each failing rule (the sidebar badge counts workspaces in Policy Violation status).
+      count: n('m-violations'),
+      // Workspace policy violations only, as Policy Violations lists them; AI agent findings have their own line.
       label: 'Policy violations',
-      view: 'policy-violations',
-      loading: violations.loading,
+      sub: violationWorkspaces != null ? `in ${violationWorkspaces} workspace${violationWorkspaces === 1 ? '' : 's'}` : null,
+      open: () => go('policy-violations'),
       tone: 'text-destructive',
     },
+    // Only for someone licensed for Agents: the server gives this figure to no one else.
+    ...(counters && 'm-agent-findings' in counters
+      ? [{
+          id: 'agent-findings',
+          icon: <TriangleAlert className="size-5 text-warning" aria-hidden />,
+          count: n('m-agent-findings'),
+          label: 'AI agent findings',
+          open: () => go('agent-findings'),
+          tone: 'text-warning',
+        }]
+      : []),
     {
       id: 'unique',
       icon: <Hexagon className="size-5 text-warning" aria-hidden />,
-      count: scans.data ? scans.data.filter((s) => s.uniqueCount > 0).length : null,
+      count: n('m-unique'),
       label: 'Workspaces with unique permissions',
-      view: 'access-reviews',
-      loading: scans.loading,
+      // Never folded into the number: workspaces whose latest scan didn't complete are unknown, not "none".
+      sub: uniqueUnknown ? `${uniqueUnknown} unknown (no completed scan)` : null,
+      // The central Unique Permissions tab for someone who may open it; otherwise their own workspaces.
+      open: () => (central ? go('access-governance', 'unique') : go('manage-workspace', 'unique')),
       tone: 'text-warning',
     },
     {
       id: 'reviews',
       icon: <Users className="size-5 text-primary" aria-hidden />,
-      count: reviews.data ? reviews.data.filter((r) => r.state === 'Due' && r.canReview).length : null,
-      label: 'Access review pending',
-      view: 'access-reviews',
-      loading: reviews.loading,
+      // Workspace renewals due or overdue: exactly the "Due or overdue" filter it opens. Never a governance
+      // finding (28 Dec 2026). Guest renewals stay in My Tasks.
+      count: n('m-renewals'),
+      label: 'Access reviews due',
+      open: () => go('access-reviews', 'renewal'),
       tone: 'text-primary',
+    },
+    {
+      id: 'findings',
+      icon: <ShieldAlert className="size-5 text-governance" aria-hidden />,
+      count: n('m-findings'),
+      label: 'New governance findings to review',
+      // Early alerts: the Access Reviews "Needs attention" filter lists exactly these; they don't make a renewal due.
+      open: () => go('access-reviews', 'attention'),
+      tone: 'text-governance',
     },
     {
       id: 'certifications',
       icon: <Clock className="size-5 text-governance" aria-hidden />,
-      count: metrics.data?.find((m) => m.id === 'm-cert')?.value ?? null,
-      label: 'Certifications expiring',
-      view: 'certifications',
-      loading: metrics.loading,
+      count: n('m-cert'),
+      label: 'Workspace Renewal & Recertification due',
+      open: () => go('certifications', 'mine'),
       tone: 'text-governance',
     },
     {
       id: 'approvals',
       icon: <FileText className="size-5 text-primary" aria-hidden />,
-      count: approvals.data?.pending.length ?? null,
+      count: n('m-approvals'),
       label: 'Approvals pending',
-      view: 'approvals',
-      loading: approvals.loading,
+      open: () => go('approvals'),
       tone: 'text-primary',
     },
   ]
 
   return (
-    <ListPanel title="Needs attention" onViewAll={() => navigate('policy-violations')} testId="home-needs-attention">
+    // No "View all" (UAT, 28 Dec 2026): there is no consolidated Needs attention page, and it opened Policy
+    // Violations whatever the other figures said. Each line opens its own filtered list.
+    <ListPanel title="Needs attention" testId="home-needs-attention">
       <ul className="flex flex-col">
         {items.map((i) => (
           <li key={i.id} className="border-t border-border/60 first:border-t-0">
             <button
               type="button"
-              onClick={() => navigate(i.view)}
+              onClick={i.open}
+              data-testid={`needs-attention-${i.id}`}
               className="flex w-full items-center gap-3 py-2 text-left text-[13px] hover:text-primary"
             >
               {i.icon}
-              {i.loading ? (
+              {!counters ? (
                 <Skeleton className="h-5 w-6" />
               ) : (
                 <span className={cn('w-7 text-base font-semibold tabular-nums', i.count ? i.tone : 'text-muted-foreground')}>
                   {i.count ?? '—'}
                 </span>
               )}
-              <span className="flex-1 truncate text-foreground">{i.label}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-foreground">{i.label}</span>
+                {i.sub && <span className="truncate text-xs text-muted-foreground">{i.sub}</span>}
+              </span>
               <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
             </button>
           </li>

@@ -131,6 +131,8 @@ test.describe('find and request access', () => {
       await card.getByRole('button', { name: 'Ask for information' }).click()
       await page.getByLabel('Your question').fill('Which version of the board pack?')
       await page.getByRole('button', { name: 'Send question' }).click()
+      // Wait for the question to be saved before signing in as someone else.
+      await expect(card.getByRole('list', { name: 'Questions and answers' })).toContainText('Which version of the board pack?')
 
       await as(page, TOM)
       await openFindAccess(page)

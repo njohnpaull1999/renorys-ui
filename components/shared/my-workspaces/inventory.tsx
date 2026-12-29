@@ -1,29 +1,39 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronRight, ExternalLink, Loader2, RefreshCw, Star } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowUpDown, Check, ChevronDown, ChevronRight, ExternalLink, Loader2, RefreshCw, Star } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import {
   ApiError,
 } from '@/lib/api/client'
 import {
+  DEFAULT_WORKSPACE_SORT,
+  GOVERNANCE_HINTS,
+  GOVERNANCE_LABELS,
   INVENTORY_VIEWS,
+  WORKSPACE_SORTS,
   WORKSPACES_REFRESHED,
   getMyInventoryCounts,
   getMySite,
+  getTeamLink,
   listMyInventory,
   refreshMyWorkspaces,
   requestEnrolment,
+  resolveInventoryView,
   setSiteFavourite,
   verifyMySite,
+  type AccessPath,
+  type GovernanceStatus,
   type InventoryDetail,
   type InventoryFilters,
   type InventoryItem,
+  type InventoryTimes,
   type InventoryView,
   type PermissionStatus,
+  type WorkspaceSort,
 } from '@/lib/api/my-workspaces'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -37,28 +47,26 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ToneBadge, type Tone } from '@/components/shared/status'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorkspaceTypeChip } from '@/components/shared/product-marks'
 
 /**
- * My Workspaces views inside Manage Workspaces (both themes): which list the
- * left pane shows, its rows from `/me/workspaces` (one page at a time), and
- * the detail of a site RENORYS doesn't manage. A RENORYS workspace opens in
- * the existing workspace detail instead, so its tabs, group dialogs and
- * unique-permission views stay the one place it is managed.
+ * The registered-workspace inventory as Manage Workspaces shows it (both
+ * themes): the same four views and counters as My Workspaces, rows from
+ * `/me/workspaces` (one page at a time), and the detail of a site RENORYS
+ * doesn't manage. A RENORYS workspace opens in the existing workspace detail
+ * instead, so its tabs, group dialogs and unique-permission views stay the one
+ * place it is managed. There is no second list: managed, not managed and
+ * enrolment pending are each row's governance status, not separate inventories.
  */
 
-/** `renorys`: the RENORYS workspace list the page always had. */
-export type ManageSource = 'renorys' | InventoryView
-
-export const isInventoryView = (s: string | null | undefined): s is InventoryView =>
-  !!s && INVENTORY_VIEWS.some((v) => v.id === s)
+/** One of the four tabs, or one of the addresses the earlier seven tabs had (each still opens). */
+export const isInventoryView = (s: string | null | undefined): boolean => resolveInventoryView(s) !== null
 
 /** Coming back to the page reloads at most this often (the service's own data is already current). */
 const REVISIT_RELOAD_MS = 30_000
@@ -100,6 +108,7 @@ export const workspacesChanged = () => window.dispatchEvent(new Event(WORKSPACES
 export function useInventoryCounts() {
   const [counts, setCounts] = useState<Partial<Record<InventoryView, number>>>({})
   const [discoveredAt, setDiscoveredAt] = useState<string | null>(null)
+  const [times, setTimes] = useState<InventoryTimes>({ refreshedAt: null, inventorySyncedAt: null, membershipCheckedAt: null })
   const [tick, setTick] = useState(0)
   useOnWorkspacesRefreshed(() => setTick((t) => t + 1))
   useEffect(() => {
@@ -108,15 +117,108 @@ export function useInventoryCounts() {
       .then((r) => {
         setCounts(r.counts)
         setDiscoveredAt(r.discoveredAt)
+        setTimes({
+          refreshedAt: r.refreshedAt ?? null,
+          inventorySyncedAt: r.inventorySyncedAt ?? r.discoveredAt ?? null,
+          membershipCheckedAt: r.membershipCheckedAt ?? null,
+        })
       })
       .catch(() => undefined)
     return () => controller.abort()
   }, [tick])
   const refresh = useCallback(() => setTick((t) => t + 1), [])
-  return { counts, discoveredAt, refresh }
+  return { counts, discoveredAt, times, refresh }
 }
 
-/** One view's rows, a page at a time; refetched when the view or filters change (search debounced). */
+const SORT_KEY = 'renorys-workspace-sort'
+const SORT_CHANGED = 'renorys-workspace-sort-changed'
+
+function readSort(): WorkspaceSort {
+  try {
+    const v = window.localStorage.getItem(SORT_KEY)
+    return WORKSPACE_SORTS.some((s) => s.id === v) ? (v as WorkspaceSort) : DEFAULT_WORKSPACE_SORT
+  } catch {
+    return DEFAULT_WORKSPACE_SORT // storage blocked: the default, every visit
+  }
+}
+
+function subscribeSort(onChange: () => void) {
+  window.addEventListener(SORT_CHANGED, onChange)
+  window.addEventListener('storage', onChange) // another tab changed it
+  return () => {
+    window.removeEventListener(SORT_CHANGED, onChange)
+    window.removeEventListener('storage', onChange)
+  }
+}
+
+/**
+ * The person's workspace sort order, shared by My Workspaces and Manage Workspaces in both themes
+ * and remembered in this browser between visits (a preference, not a setting). Newest first until
+ * they pick another.
+ */
+export function useWorkspaceSort(): [WorkspaceSort, (sort: WorkspaceSort) => void] {
+  const sort = useSyncExternalStore(subscribeSort, readSort, () => DEFAULT_WORKSPACE_SORT)
+  const set = useCallback((next: WorkspaceSort) => {
+    try {
+      window.localStorage.setItem(SORT_KEY, next)
+    } catch {
+      // Not remembered; the order still changes for this visit.
+    }
+    window.dispatchEvent(new Event(SORT_CHANGED))
+  }, [])
+  return [sort, set]
+}
+
+/** The compact Sort menu above a workspace list. */
+export function WorkspaceSortMenu({
+  value,
+  onChange,
+  className,
+}: {
+  value: WorkspaceSort
+  onChange: (sort: WorkspaceSort) => void
+  className?: string
+}) {
+  const current = WORKSPACE_SORTS.find((s) => s.id === value) ?? WORKSPACE_SORTS[0]
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn('h-8 gap-1.5 bg-card px-2.5 text-xs shadow-xs', className)}
+            aria-label={`Sort: ${current.label}`}
+            title={current.hint}
+            data-testid="workspace-sort"
+          />
+        }
+      >
+        <ArrowUpDown className="size-3.5 text-primary" aria-hidden />
+        <span className="truncate">{current.label}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as WorkspaceSort)}>
+          {WORKSPACE_SORTS.map((s) => (
+            <DropdownMenuRadioItem key={s.id} value={s.id} title={s.hint} closeOnClick data-testid={`workspace-sort-${s.id}`}>
+              {s.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Rows loaded at once: the whole authorised set, so the table holds what its counter says. */
+const AUTO_LOAD_LIMIT = 2000
+const AUTO_PAGE = 100
+
+/**
+ * One view's rows: every page of the person's authorised set is loaded (up to AUTO_LOAD_LIMIT), so the
+ * rows equal the tab's counter; Load more remains only beyond that. Refetched when the view or filters
+ * change (search debounced).
+ */
 export function useInventoryList(view: InventoryView | null, filters: InventoryFilters) {
   const [items, setItems] = useState<InventoryItem[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
@@ -141,10 +243,20 @@ export function useInventoryList(view: InventoryView | null, filters: InventoryF
     const gen = ++generation.current
     setLoading(true)
     setError(null)
-    listMyInventory(view, { ...JSON.parse(key) }, null, controller.signal)
-      .then((page) => {
+    const load = async () => {
+      const f = { ...JSON.parse(key) }
+      let page = await listMyInventory(view, f, null, controller.signal, AUTO_PAGE)
+      let rows = page.items
+      while (page.nextCursor && rows.length < AUTO_LOAD_LIMIT && gen === generation.current) {
+        page = await listMyInventory(view, f, page.nextCursor, controller.signal, AUTO_PAGE)
+        rows = [...rows, ...page.items]
+      }
+      return { page, rows }
+    }
+    load()
+      .then(({ page, rows }) => {
         if (gen !== generation.current) return
-        setItems(page.items)
+        setItems(rows)
         setCursor(page.nextCursor)
         setMembershipResolved(page.membershipResolved)
         setTotal(page.total ?? null)
@@ -200,20 +312,81 @@ export function useRequestedSite(siteId: string | null, items: InventoryItem[]) 
   return site && site.siteId === siteId ? site : null
 }
 
-export function ManageSourcePicker({
+/**
+ * What Manage Workspaces lists and has selected (both themes). It opens on All
+ * Workspaces; on one view and site when a My Workspaces row opened it; or on a
+ * RENORYS workspace by id (Home, Needs attention, Archive…), which stays
+ * selected until another row is picked.
+ */
+export function useManageInventory({
+  initialWorkspaceId,
+  initialView,
+  q,
+  unique,
+  notScanned,
+}: {
+  initialWorkspaceId: string | null
+  initialView: string | null
+  q: string
+  unique: boolean
+  notScanned: boolean
+}) {
+  const opened = resolveInventoryView(initialView)
+  const opensOnSite = opened !== null
+  const [view, setView] = useState<InventoryView>(opened?.view ?? 'all')
+  // An earlier tab's address opens the tab it became with its filter, until another view is picked.
+  const [opening, setOpening] = useState(opened?.filters ?? {})
+  const [selectedSiteId, setSelectedSiteId] = useState<string | null>(opensOnSite ? initialWorkspaceId : null)
+  const [pinnedWorkspaceId, setPinnedWorkspaceId] = useState<string | null>(opensOnSite ? null : initialWorkspaceId)
+  const { counts, discoveredAt, times } = useInventoryCounts()
+  const [sort, setSort] = useWorkspaceSort()
+  const inventory = useInventoryList(view, { ...opening, q, unique, notScanned, sort })
+  const requestedSite = useRequestedSite(selectedSiteId, inventory.items)
+  const pinnedRow = pinnedWorkspaceId ? inventory.items.find((i) => i.workspaceId === pinnedWorkspaceId) : undefined
+  const selectedSite =
+    inventory.items.find((i) => i.siteId === selectedSiteId) ??
+    requestedSite ??
+    pinnedRow ??
+    (pinnedWorkspaceId ? null : (inventory.items[0] ?? null))
+  return {
+    view,
+    counts,
+    discoveredAt,
+    times,
+    inventory,
+    selectedSite,
+    pinnedWorkspaceId,
+    sort,
+    setSort,
+    changeView: (next: InventoryView) => {
+      setView(next)
+      setOpening({})
+      setSelectedSiteId(null)
+      setPinnedWorkspaceId(null)
+    },
+    selectSite: (item: InventoryItem) => {
+      setSelectedSiteId(item.siteId)
+      setPinnedWorkspaceId(null)
+    },
+    openWorkspace: (workspaceId: string) => {
+      setPinnedWorkspaceId(workspaceId)
+      setSelectedSiteId(null)
+    },
+  }
+}
+
+/** The four workspace views, as My Workspaces' tabs: the same labels and counters. */
+export function ManageViewPicker({
   value,
   onChange,
   counts,
-  workspaceCount,
 }: {
-  value: ManageSource
-  onChange: (source: ManageSource) => void
+  value: InventoryView
+  onChange: (view: InventoryView) => void
   counts: Partial<Record<InventoryView, number>>
-  workspaceCount: number
 }) {
-  const label =
-    value === 'renorys' ? 'RENORYS workspaces' : (INVENTORY_VIEWS.find((v) => v.id === value)?.label ?? value)
-  const count = value === 'renorys' ? workspaceCount : counts[value]
+  const label = INVENTORY_VIEWS.find((v) => v.id === value)?.label ?? value
+  const count = counts[value]
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -226,12 +399,7 @@ export function ManageSourcePicker({
         <ChevronDown aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
-        <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as ManageSource)}>
-          <DropdownMenuRadioItem value="renorys" closeOnClick>
-            RENORYS workspaces <span className="ml-auto text-muted-foreground">{workspaceCount}</span>
-          </DropdownMenuRadioItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">My sites and Teams</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as InventoryView)}>
           {INVENTORY_VIEWS.map((v) => (
             <DropdownMenuRadioItem key={v.id} value={v.id} title={v.hint} closeOnClick>
               {v.label}
@@ -255,15 +423,108 @@ export function ProductChip({ item, size = 'md' }: { item: Pick<InventoryItem, '
   return <WorkspaceTypeChip type={item.product === 'teams' ? 'Microsoft Team' : 'SharePoint Site'} size={size} />
 }
 
-export function NotManagedBadge({
-  item,
-}: {
-  item: Pick<InventoryItem, 'managedLabel' | 'governance' | 'governanceStatus'>
-}) {
-  if (!item.managedLabel) return null
-  // The same three governance statuses as My Workspaces' Governance column.
-  const pending = item.governanceStatus === 'pending' || item.governance === 'onboarding'
-  return <ToneBadge tone={pending ? 'info' : 'neutral'}>{pending ? 'Enrolment pending' : item.managedLabel}</ToneBadge>
+const GOVERNANCE_TONE: Record<GovernanceStatus, Tone> = { managed: 'success', 'not-managed': 'neutral', pending: 'info' }
+
+/** Managed, registered only, or enrolment pending: one status per registered workspace. */
+export const governanceOf = (i: Pick<InventoryItem, 'governance' | 'governanceStatus'>): GovernanceStatus =>
+  i.governanceStatus ?? (i.governance === 'managed' ? 'managed' : i.governance === 'onboarding' ? 'pending' : 'not-managed')
+
+/** The governance status as My Workspaces' Governance column and Manage Workspaces' rows show it. */
+export function GovernanceBadge({ item }: { item: Pick<InventoryItem, 'governance' | 'governanceStatus'> }) {
+  const g = governanceOf(item)
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="inline-flex cursor-default" data-governance={g} />}>
+        <ToneBadge tone={GOVERNANCE_TONE[g]}>{GOVERNANCE_LABELS[g]}</ToneBadge>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs">{GOVERNANCE_HINTS[g]}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** "Open Teams" for someone in the Team itself: the Team's own link is read from Microsoft 365 when asked. */
+export function OpenTeamsButton({ siteId, className }: { siteId: string; className?: string }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function open() {
+    setBusy(true)
+    setError(null)
+    // Opened now, on the click, so the browser doesn't block it; pointed at Teams once the link is read.
+    const tab = window.open('', '_blank')
+    try {
+      const { url } = await getTeamLink(siteId)
+      if (tab) tab.location.href = url
+      else window.location.assign(url)
+    } catch (err) {
+      tab?.close()
+      setError(err instanceof ApiError ? err.message : 'The Team could not be opened.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <Button variant="outline" size="sm" onClick={open} disabled={busy} className={className} data-testid="open-teams">
+        {busy ? <Loader2 className="animate-spin" aria-hidden /> : <ExternalLink aria-hidden />}
+        Open Teams
+      </Button>
+      {error && <span className="max-w-xs text-xs text-destructive">{error}</span>}
+    </span>
+  )
+}
+
+/**
+ * Every way the person has access to a site, strongest first: the role and permission level,
+ * and the path it comes by (you → the group you are in → the group that was given access →
+ * the SharePoint group → the permission level). Only what Microsoft 365 returned.
+ */
+export function AccessPaths({ detail }: { detail: InventoryDetail }) {
+  const paths: AccessPath[] = detail.accessPaths ?? []
+  if (paths.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2" data-testid="access-paths">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold text-foreground">How you have access</h3>
+        <span className="text-xs text-muted-foreground">
+          {paths.length === 1 ? 'One source' : `${paths.length} sources`} · whole site
+        </span>
+      </div>
+      <ul className="flex flex-col divide-y divide-border/60 rounded-lg border border-border/70">
+        {paths.map((p, i) => (
+          <li key={i} className="flex flex-col gap-1.5 px-3 py-2.5 text-sm" data-testid="access-path">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium text-foreground">
+                {p.role} — {p.label}
+              </span>
+              <span className="text-muted-foreground">{p.levels.join(', ')}</span>
+            </div>
+            <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground" aria-label="Access path">
+              {p.chain.map((step, n) => (
+                <li key={n} className="flex items-center gap-1.5">
+                  {n > 0 && <ChevronRight className="size-3.5 shrink-0" aria-hidden />}
+                  <span className={cn(n === p.chain.length - 1 && 'font-medium text-foreground/80')}>{step}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="text-xs text-muted-foreground">
+              {p.viaGroup
+                ? p.nested === true
+                  ? `Indirect: you are in a group inside ${p.groupName ?? 'this group'}.`
+                  : p.nested === false
+                    ? `Indirect: you are a member of ${p.groupName ?? 'this group'}.`
+                    : 'Indirect: through a group you belong to.'
+                : p.everyone
+                  ? 'Indirect: given to everyone in the organisation.'
+                  : 'Direct: given to you by name.'}
+              {p.groupType ? ` ${p.groupType}.` : ''}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {detail.accessNote && <p className="text-xs text-muted-foreground">{detail.accessNote}</p>}
+      {detail.itemLevelNote && <p className="text-xs text-muted-foreground">{detail.itemLevelNote}</p>}
+    </div>
+  )
 }
 
 export function InventoryRows({
@@ -309,22 +570,26 @@ export function InventoryRows({
             >
               {isSelected && <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden />}
               <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className={cn('truncate text-sm font-semibold', isSelected ? 'text-primary' : 'text-foreground')}>
+                <span
+                  className={cn('truncate text-sm font-semibold', isSelected ? 'text-primary' : 'text-foreground')}
+                  data-testid="inventory-row-name"
+                >
                   {item.isFavourite && <Star className="mr-1 inline size-3.5 fill-current text-warning" aria-label="Favourite" />}
                   {item.name}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">
-                  {[item.role, item.managedLabel ?? item.division].filter(Boolean).join(' · ')}
+                  {[item.role, item.division].filter(Boolean).join(' · ')}
                 </span>
-                {(item.permissionStatus === 'unresolved' || item.permissionStatus === 'failed') && (
-                  <span className="flex">
+                <span className="flex flex-wrap gap-1" data-testid="inventory-row-governance">
+                  <GovernanceBadge item={item} />
+                  {(item.permissionStatus === 'unresolved' || item.permissionStatus === 'failed') && (
                     <ToneBadge tone={freshness[item.permissionStatus].tone}>
                       {item.permissionStatus === 'unresolved'
                         ? 'Verifying with Microsoft 365'
                         : freshness.failed.label}
                     </ToneBadge>
-                  </span>
-                )}
+                  )}
+                </span>
               </span>
               <ProductChip item={item} size="sm" />
               <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
@@ -343,22 +608,6 @@ export function InventoryRows({
     </ul>
   )
 }
-
-const SOURCES: Record<string, string> = {
-  'site-admin': 'Site collection administrator',
-  'sp-owners': 'Site Owners group',
-  'sp-members': 'Site Members group',
-  'sp-visitors': 'Site Visitors group',
-  direct: 'Direct permission',
-  'm365-owner': 'Microsoft 365 group owner',
-  'm365-member': 'Microsoft 365 group member',
-  'renorys-reviewer': 'RENORYS reviewer',
-  'renorys-owner': 'Owner recorded by RENORYS (Microsoft 365 hasn’t confirmed it yet)',
-  'renorys-member': 'Member recorded by RENORYS (Microsoft 365 hasn’t confirmed it yet)',
-  delegated: 'Delegated by RENORYS',
-}
-
-const sourceLabel = (s: string) => SOURCES[s] ?? (s.startsWith('sp-group:') ? `SharePoint group “${s.slice(9)}”` : s)
 
 function when(iso: string | null): string {
   if (!iso) return 'never'
@@ -437,7 +686,7 @@ export function InventorySiteDetail({
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="truncate text-xl font-semibold text-foreground">{shown.name}</h2>
             <ProductChip item={shown} />
-            <NotManagedBadge item={shown} />
+            <GovernanceBadge item={shown} />
           </div>
           <a
             href={shown.url}
@@ -450,7 +699,8 @@ export function InventorySiteDetail({
           </a>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={toggleFavourite} disabled={busy !== null}>
+          {/* Not until the details have loaded: before that the star would act on the list's older state. */}
+          <Button variant="outline" size="sm" onClick={toggleFavourite} disabled={busy !== null || (!detail && !error)}>
             <Star className={cn(shown.isFavourite && 'fill-current text-warning')} aria-hidden />
             {shown.isFavourite ? 'Favourite' : 'Add to favourites'}
           </Button>
@@ -458,6 +708,18 @@ export function InventorySiteDetail({
             {busy === 'verify' ? <Loader2 className="animate-spin" aria-hidden /> : <RefreshCw aria-hidden />}
             Verify now
           </Button>
+          <a
+            href={shown.url}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            data-testid="open-sharepoint"
+          >
+            <ExternalLink aria-hidden />
+            Open SharePoint
+          </a>
+          {/* Only for someone in the Team itself: access to its SharePoint site alone is not membership. */}
+          {shown.product === 'teams' && shown.teamMember && <OpenTeamsButton siteId={shown.siteId} />}
           {shown.workspaceId && onOpenWorkspace && (
             <Button size="sm" onClick={() => onOpenWorkspace(shown.workspaceId!)}>
               Open workspace
@@ -469,12 +731,21 @@ export function InventorySiteDetail({
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-        <Field label="Your role">{shown.role ?? '—'}</Field>
+        {shown.businessOwner && <Field label="Business Ownership">{shown.businessOwner}</Field>}
+        <Field label={shown.businessOwner ? 'Your Microsoft 365 role' : 'Your role'}>{shown.role ?? '—'}</Field>
+        <Field label="Access via">{shown.accessVia ?? '—'}</Field>
+        {shown.product === 'teams' && (
+          <Field label="Microsoft Teams">
+            {shown.teamMember
+              ? 'You are in the Team'
+              : 'You are not in the Team: your access is to its SharePoint site only'}
+          </Field>
+        )}
         <Field label="Type">{kindLabel(shown.kind)}</Field>
         <Field label="Permissions">
           <ToneBadge tone={fresh.tone}>{fresh.label}</ToneBadge>
         </Field>
-        <Field label="Last verified">{when(shown.verifiedAt)}</Field>
+        <Field label="Permissions last verified">{when(shown.verifiedAt)}</Field>
         {shown.division && <Field label="Division">{shown.division}</Field>}
         {shown.sensitivity && <Field label="Sensitivity">{shown.sensitivity}</Field>}
         {shown.uniquePermissions !== null && (
@@ -482,40 +753,29 @@ export function InventorySiteDetail({
             {shown.uniquePermissions > 0 ? `${shown.uniquePermissions} item(s) break inheritance` : 'None found'}
           </Field>
         )}
-        <Field label="Managed by RENORYS">{shown.governance === 'managed' ? 'Yes' : 'No'}</Field>
+        <Field label="Governance">
+          <GovernanceBadge item={shown} />
+        </Field>
       </dl>
 
-      {detail && detail.myGrants.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-foreground">Why you have access</h3>
-          <ul className="flex flex-col divide-y divide-border/60 rounded-lg border border-border/70">
-            {detail.myGrants.map((g, i) => (
-              <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-                <span>
-                  {sourceLabel(g.source)}
-                  {g.viaGroup && <span className="text-muted-foreground"> · through a group you belong to</span>}
-                </span>
-                <span className="text-muted-foreground">{g.levels.join(', ')}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {detail && <AccessPaths detail={detail} />}
 
       {!shown.canManage && shown.manageBlockedReason && (
         <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">{shown.manageBlockedReason}</p>
       )}
 
       {detail?.enrolmentRequest && (
-        <p className="rounded-lg bg-brand-muted px-3 py-2 text-sm text-primary">
-          Enrolment requested {when(detail.enrolmentRequest.createdAt)}; a RENORYS administrator will decide.
+        <p className="rounded-lg bg-brand-muted px-3 py-2 text-sm text-primary" data-testid="enrolment-pending-note">
+          Enrolment requested {when(detail.enrolmentRequest.createdAt)} by {detail.enrolmentRequest.requestedBy}. An
+          authorised approver decides it; the workspace stays registered only until then. Follow it under My Tasks →
+          Approvals.
         </p>
       )}
       {detail?.canRequestEnrolment && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 px-4 py-3">
           <p className="text-sm text-muted-foreground">
-            RENORYS doesn’t manage this site. Enrolling it applies RENORYS policies; nothing changes until an
-            administrator approves.
+            This workspace is registered only. Enrolling it brings it under Workspaces governance; nothing changes
+            until an authorised approver decides.
           </p>
           <Button size="sm" onClick={() => setEnrolOpen(true)}>
             Request enrolment
@@ -620,7 +880,16 @@ function EnrolDialog({
  * memberships are re-read and their RENORYS workspaces that aren't verified
  * yet are checked with Microsoft 365. Every list and count on the page reloads.
  */
-export function WorkspacesRefresh({ discoveredAt, className }: { discoveredAt: string | null; className?: string }) {
+export function WorkspacesRefresh({
+  discoveredAt,
+  times,
+  className,
+}: {
+  discoveredAt: string | null
+  /** The three times, when the page has them: each is said for what it is. */
+  times?: InventoryTimes
+  className?: string
+}) {
   const [busy, setBusy] = useState(false)
   const [refreshedAt, setRefreshedAt] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -640,7 +909,14 @@ export function WorkspacesRefresh({ discoveredAt, className }: { discoveredAt: s
     }
   }
 
-  const stamp = refreshedAt ? `Refreshed ${when(refreshedAt)}` : discoveredAt ? `Synchronised ${when(discoveredAt)}` : null
+  const mine = refreshedAt ?? times?.refreshedAt ?? null
+  const synced = times?.inventorySyncedAt ?? discoveredAt
+  const stamp = mine ? `Refreshed ${when(mine)}` : synced ? `Synchronised ${when(synced)}` : null
+  const lines: [string, string, string][] = [
+    ['Last refreshed by you', mine ? when(mine) : 'Not yet', 'time-refreshed'],
+    ['Last inventory synchronisation', synced ? when(synced) : 'Not yet', 'time-synchronised'],
+    ['Your access last checked', times?.membershipCheckedAt ? when(times.membershipCheckedAt) : 'Not yet', 'time-membership'],
+  ]
   return (
     <span className={cn('flex items-center gap-1.5 text-xs text-muted-foreground', className)}>
       <Button
@@ -658,6 +934,34 @@ export function WorkspacesRefresh({ discoveredAt, className }: { discoveredAt: s
       <span role="status" aria-live="polite" data-testid="workspaces-refreshed">
         {[stamp, note].filter(Boolean).join(' · ')}
       </span>
+      {times && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                className="rounded px-1 text-primary underline-offset-2 hover:underline"
+                data-testid="workspaces-times"
+              />
+            }
+          >
+            Details
+          </TooltipTrigger>
+          <TooltipContent className="max-w-sm">
+            <dl className="flex flex-col gap-1 text-xs">
+              {lines.map(([label, value, id]) => (
+                <div key={id} className="flex justify-between gap-4" data-testid={id}>
+                  <dt>{label}</dt>
+                  <dd className="tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-1.5 text-xs opacity-80">
+              Each workspace’s own permissions show when they were last verified in its details.
+            </p>
+          </TooltipContent>
+        </Tooltip>
+      )}
     </span>
   )
 }

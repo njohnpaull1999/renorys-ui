@@ -10,10 +10,11 @@
  * site of its workspace type. The workspace type's governance (sensitivities,
  * sharing, retention) comes from `GET /catalog/workspace-types`.
  *
- * Nothing is edited here. Templates change through the repository and are
- * published with `scripts/publish_site_templates.py`, so every change is
- * reviewed and versioned. The page says so rather than offering buttons with
- * nothing behind them.
+ * The site templates aren't edited here. They change through the repository and
+ * are published with `scripts/publish_site_templates.py`, so every change is
+ * reviewed and versioned. The one setting edited here is each workspace type's
+ * allowed classifications (Service Administrators, with a reason; product owner,
+ * 21 Dec 2026), in the template's details.
  */
 
 import { useMemo, useState } from 'react'
@@ -37,6 +38,7 @@ import { ConceptIcon } from '@/lib/icons'
 import { getSiteTemplates, getWorkspaceTypes } from '@/lib/api/client'
 import type { SiteTemplate, TemplateList, WorkspaceTypeSpec } from '@/lib/api/types'
 import { useApi } from '@/hooks/use-api'
+import { TemplateClassificationsEditor } from '@/components/shared/administration/template-classifications'
 import { ListPageHeader } from '@/components/shared/list-page'
 import { WorkspaceTypeMark } from '@/components/shared/product-marks'
 import { DataSourceBanner } from '@/components/shared/data-source'
@@ -303,7 +305,12 @@ export function TemplatesPage() {
         </p>
       )}
 
-      <TemplateSheet template={open} spec={open ? specFor(open) : undefined} onClose={() => setOpen(null)} />
+      <TemplateSheet
+        template={open}
+        spec={open ? specFor(open) : undefined}
+        onClose={() => setOpen(null)}
+        onChanged={types.refresh}
+      />
     </div>
   )
 }
@@ -350,10 +357,12 @@ function TemplateSheet({
   template,
   spec,
   onClose,
+  onChanged,
 }: {
   template: SiteTemplate | null
   spec?: WorkspaceTypeSpec
   onClose: () => void
+  onChanged?: () => void
 }) {
   const status = template ? statusView(template) : null
   return (
@@ -404,6 +413,8 @@ function TemplateSheet({
                   </dl>
                 </section>
               )}
+
+              <TemplateClassificationsEditor workspaceType={template.workspaceTypes[0]} onChanged={onChanged} />
 
               <section className="flex flex-col gap-2">
                 <h4 className="text-sm font-medium text-foreground">Source</h4>

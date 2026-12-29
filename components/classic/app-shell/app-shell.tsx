@@ -1,17 +1,22 @@
 'use client'
 // Polaris Classic: the origin/master version of components/app-shell/app-shell.tsx, kept for the Classic theme.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { holdLeave } from '@/lib/unsaved-guard'
 import { Compass } from 'lucide-react'
 
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { announceNavigation } from '@/components/workspace/flow-frame'
+import { setCurrentView } from '@/lib/auth/kept-place'
+import { linkedItem } from '@/lib/deep-link'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { AppSidebar } from '@/components/classic/app-shell/app-sidebar'
 import { TopBar } from '@/components/classic/app-shell/top-bar'
 import { allNavPages } from '@/components/classic/app-shell/nav-config'
 import { renderSharedView } from '@/components/shared/views'
+import { navPageOf } from '@/lib/renspace'
 import { EntitlementGate } from '@/components/shared/entitlement-gate'
+import { useServiceScope } from '@/hooks/use-service-scope'
 import { NewMigrationPage } from '@/components/classic/operations/new-migration-page'
 import { MigrationHistoryPage } from '@/components/classic/operations/migration-history-page'
 import { ArchiveRestorePage } from '@/components/classic/operations/archive-restore-page'
@@ -23,7 +28,7 @@ import { ManageWorkspacePage } from '@/components/classic/workspace/manage-works
 import { TemplatesPage } from '@/components/classic/administration/templates-page'
 import { PoliciesPage } from '@/components/classic/administration/policies-page'
 import { CertificationsPage } from '@/components/shared/governance/certifications-page'
-import { OpenWorkspaceProvider, type ManageTarget } from '@/components/shared/workspace-navigation'
+import { OpenWorkspaceProvider, type ManageOptions, type ManageTarget } from '@/components/shared/workspace-navigation'
 import { ShellNavigationProvider } from '@/components/app-shell/app-shell'
 
 function titleFor(id: string) {
@@ -44,6 +49,10 @@ export function AppShell({
   initialView?: string
 }) {
   const [activeItem, setActiveItem] = useState(initialView ?? 'home')
+  // The page to come back to after a full-page sign-in (lib/auth/kept-place.ts).
+  useEffect(() => setCurrentView(activeItem), [activeItem])
+  // RenSpace pages carry RenSpace's colours; every other page keeps the platform's.
+  useServiceScope(activeItem)
   // One flow overlay for the whole shell, not one per page that can trigger
   // it — Home's AI panel, the workspace catalog's row menu, and the
   // dedicated Create Workspace page all end up calling the same `startFlow`.
@@ -57,19 +66,22 @@ export function AppShell({
   const [startedMigrationId, setStartedMigrationId] = useState<string | null>(null)
   // Which workspace Manage Workspace opens on: set by `openWorkspace`, cleared
   // when the page is reached from the sidebar.
-  const [manageTarget, setManageTarget] = useState<ManageTarget>({ workspaceId: null, key: 0 })
+  const [manageTarget, setManageTarget] = useState<ManageTarget>(() => ({ workspaceId: linkedItem('manage-workspace'), key: 0 }))
 
   function navigate(id: string) {
+    // Settings with a draft open asks Stay or Discard and leave first.
+    if (holdLeave(() => navigate(id))) return
     announceNavigation()
     setStartedMigrationId(null)
     if (id === 'manage-workspace') setManageTarget((t) => ({ workspaceId: null, key: t.key + 1 }))
     setActiveItem(id)
   }
 
-  function openWorkspace(workspaceId?: string | null, view?: string | null) {
+  function openWorkspace(workspaceId?: string | null, view?: string | null, options?: ManageOptions) {
+    if (holdLeave(() => openWorkspace(workspaceId, view, options))) return
     announceNavigation()
     setStartedMigrationId(null)
-    setManageTarget((t) => ({ workspaceId: workspaceId ?? null, view: view ?? null, key: t.key + 1 }))
+    setManageTarget((t) => ({ workspaceId: workspaceId ?? null, view: view ?? null, ...options, key: t.key + 1 }))
     setActiveItem('manage-workspace')
   }
 
@@ -132,6 +144,10 @@ export function AppShell({
         key={`${refreshKey}:${manageTarget.key}`}
         initialWorkspaceId={manageTarget.workspaceId}
         initialView={manageTarget.view}
+        initialTab={manageTarget.tab}
+        initialAction={manageTarget.action}
+        returnTo={manageTarget.returnTo}
+        reviewScope={manageTarget.reviewScope}
       />
     )
   } else if (activeItem === 'templates') {
@@ -150,11 +166,11 @@ export function AppShell({
     <ShellNavigationProvider value={navigate}>
     <OpenWorkspaceProvider value={openWorkspace}>
     <SidebarProvider>
-      <AppSidebar activeItem={activeItem} onNavigate={navigate} />
+      <AppSidebar activeItem={navPageOf(activeItem)} onNavigate={navigate} />
       {/* min-w-0: a wide table scrolls inside its own box instead of pushing
           the whole page sideways under the sidebar. */}
       <SidebarInset className="min-w-0 bg-background">
-        <TopBar title={titleFor(activeItem)} />
+        <TopBar title={titleFor(navPageOf(activeItem))} />
         <EntitlementGate pageId={activeItem}>{content}</EntitlementGate>
       </SidebarInset>
       {flow && (

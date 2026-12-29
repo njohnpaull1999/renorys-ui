@@ -203,6 +203,8 @@ export interface ArchiveEligibility {
   /** How long reactivation takes from the current state. */
   reactivation: string | null
   archive: ArchiveInfo
+  /** Demonstration Mode: simulated; nothing was archived in Microsoft 365. */
+  simulated?: boolean
 }
 
 /** Drives the conversation's options: which sensitivities a type permits, what
@@ -241,7 +243,15 @@ export interface WorkspaceTypeSpec {
 export interface Division {
   name: string
   code: string
+  /** "Information Technology (IT)": how a division is shown everywhere. */
+  label?: string
+  /** False for a division Taxonomy has deprecated (only listed with `include: 'all'`). */
+  active?: boolean
 }
+
+/** "Information Technology (IT)"; the name alone when it is the code. */
+export const divisionLabel = (name: string | null | undefined, code: string | null | undefined) =>
+  !name ? (code ?? '') : !code || name.toUpperCase() === code.toUpperCase() ? name : `${name} (${code})`
 
 export interface Principal {
   upn: string
@@ -251,6 +261,12 @@ export interface Principal {
   /** Division name, resolved by the service. */
   division: string | null
   jobTitle: string | null
+  /** An external (guest) account: never offered as a Business Owner or Guest Sponsor. */
+  guest?: boolean
+  /** Entra accountEnabled, when read. */
+  enabled?: boolean | null
+  /** Why this person can't be nominated as a Business Owner or Guest Sponsor; absent when they can. */
+  nominationBlocked?: string | null
 }
 
 export interface AuditEvent {
@@ -295,8 +311,14 @@ export interface Health {
    *  armed. Absent on deployments older than this field. */
   graphCredentialsPresent?: boolean
   version: string
-  /** True when archiving to Microsoft 365 Archive is switched on. */
+  /** True when archiving to Microsoft 365 Archive is live (Live Mode). */
   m365ArchiveConfigured?: boolean
+  /** The Microsoft 365 Archive mode in effect. Demonstration Mode: Archive & Restore runs on a simulation. */
+  m365ArchiveMode?: 'disabled' | 'demo' | 'live'
+  /** The Migration mode in effect. Demonstration Mode: migrations run on a simulated engine. */
+  migrationMode?: 'disabled' | 'demo' | 'live'
+  /** The Blob Archive mode in effect. Demonstration Mode: storage is simulated, SharePoint only read. */
+  blobArchiveMode?: 'disabled' | 'demo' | 'live'
   /** True when notifications are also emailed. */
   emailConfigured?: boolean
 }
@@ -331,6 +353,8 @@ export interface FileShareLocation {
  * ones wait for a second person when `requireApproval` is set.
  */
 export interface FileShareMigrationBody {
+  /** Demonstration Mode only: how the simulated migration ends. Ignored for a real migration. */
+  demoOutcome?: MigrationDemoOutcome
   displayName: string
   source: FileShareLocation
   /** Another Azure file share, or… */
@@ -443,7 +467,12 @@ export type ConflictBehavior = 'skip' | 'overwrite' | 'rename'
  * destination is always a Polaris-governed workspace — `destinationWorkspaceId`,
  * not a URL — so its site is resolved by the service, never typed in.
  */
+/** How a simulated (Demonstration Mode) migration ends. */
+export type MigrationDemoOutcome = 'success' | 'approval' | 'partial' | 'failed' | 'blocked'
+
 export interface MigrationJobBody {
+  /** Demonstration Mode only: how the simulated migration ends. Ignored for a real migration. */
+  demoOutcome?: MigrationDemoOutcome
   displayName: string
   sourceSiteUrl: string
   sourceLibrary?: string
@@ -536,7 +565,8 @@ export interface MigrationJob {
 export type PrincipalKind = 'user' | 'group'
 /** People are owners or members of the workspace's Microsoft 365 group;
  *  groups get Edit or Read on its document library. */
-export type AccessRole = 'Owner' | 'Member' | 'Edit' | 'Read'
+/** `Full control` is read only: SharePoint's Full Control (the Owners site group); never offered as a role to give. */
+export type AccessRole = 'Owner' | 'Member' | 'Edit' | 'Read' | 'Full control'
 
 export interface DirectoryPrincipal {
   id: string
@@ -547,6 +577,8 @@ export interface DirectoryPrincipal {
   /** Groups: "Security", "Microsoft 365" or "SharePoint". */
   groupType: string | null
   jobTitle: string | null
+  /** Users: why they can't be nominated as a Business Owner or Guest Sponsor; absent when they can. */
+  nominationBlocked?: string | null
 }
 
 export interface AccessEntry {
@@ -568,6 +600,11 @@ export interface WorkspaceAccess {
   minimumOwners: number
   roles: Record<PrincipalKind, AccessRole[]>
   externalSharing: ExternalSharing
+  /**
+   * RENORYS's Business Owners from its own record, not from Microsoft 365 ownership: the first is the
+   * Primary Business Owner. Absent from older APIs.
+   */
+  businessOwners?: { upn: string; position: 'Primary' | 'Secondary' }[]
 }
 
 // --- group members ------------------------------------------------------------
@@ -587,6 +624,8 @@ export interface GroupMember {
   groupType?: string | null
   /** Nested Entra groups: direct member count, when the directory reports it. */
   memberCount?: number | null
+  /** Inside a site group: the workspace's own Microsoft 365 group claim, whose people are its owners or members. */
+  claim?: 'owners' | 'members' | null
 }
 
 /** Read-only: every user in a group, through its nested groups. */
@@ -596,6 +635,8 @@ export interface EffectiveMembers {
   members: GroupMember[]
   /** More users than were returned. */
   truncated: boolean
+  /** With search or paging: how many match (`members` is then one page). */
+  memberTotal?: number | null
 }
 
 export interface GroupDetail {
@@ -617,6 +658,8 @@ export interface GroupDetail {
   callerIsOwner?: boolean
   /** When Microsoft 365 was read for this (ISO). Reopening may reuse a read up to about 30 s old; Refresh reads now. */
   retrievedAt?: string | null
+  /** With search or paging: how many members match (`members` is then one page). */
+  memberTotal?: number | null
 }
 
 /**
@@ -645,6 +688,8 @@ export type GrantKind =
   | 'security group'
   | 'Microsoft 365 group'
   | 'SharePoint group'
+  /** A SharePoint sharing link (its hidden SharingLinks group): not a permission given to a person or group. */
+  | 'sharing link'
   | 'everyone'
   | 'other'
 
@@ -668,7 +713,7 @@ export interface UniqueScope {
   library: string
   /** Library-relative; "" for the library itself. */
   path: string
-  kind: 'library' | 'folder' | 'file'
+  kind: 'library' | 'folder' | 'file' | 'list' | 'list item'
   url: string
   grants: PermissionGrant[]
   /** What it would otherwise inherit from: "the site", a library, or a folder. */
@@ -689,11 +734,87 @@ export interface PermissionScanSummary {
   /** More unique items than the scan details; the count is still exact. */
   truncated: boolean
   error: string | null
+  /** The one rule for "has unique permissions": yes or no only after a completed scan, otherwise unknown. */
+  uniqueState?: UniqueState
+  /** Principals granted directly on the site (not its Owners, Members or Visitors groups); null when not determined. */
+  directSiteCount?: number | null
 }
+
+export type UniqueState = 'yes' | 'no' | 'unknown'
 
 export interface PermissionScan extends PermissionScanSummary {
   scopes: UniqueScope[]
   siteGrants: PermissionGrant[]
+}
+
+/** Part 6, addendum C: figures over the stored unique-permission inventory. */
+export interface PermissionStats {
+  uniqueTotal: number
+  detailed: number
+  itemsScanned: number
+  librariesScanned: number
+  libraries: number
+  folders: number
+  files: number
+  withAdded: number
+  withRemoved: number
+  withChanged: number
+  samePeople: number
+  groups: number
+  guests: number
+  everyone: number
+}
+
+export type InventoryCompleteness = 'complete' | 'partial' | 'running' | 'failed' | 'not scanned'
+
+/** The scan without its items: figures, completeness and the age of the results. */
+export interface PermissionOverview {
+  scan: PermissionScanSummary | null
+  siteGrants: PermissionGrant[]
+  /** Site grants other than the site's own Owners, Members and Visitors groups; null when the scan didn't read them (rescan). */
+  directSiteGrants?: PermissionGrant[] | null
+  stats: PermissionStats
+  completeness: InventoryCompleteness
+  lastCompleteAt: string | null
+  ageSeconds: number | null
+  /** Whether the detail is held in the indexed store (migration 0027). */
+  indexed: boolean
+}
+
+export interface ScopePage {
+  total: number
+  offset: number
+  limit: number
+  items: UniqueScope[]
+}
+
+/** One level of the hierarchy: a unique item, or a folder on the way to one. */
+export interface PermissionTreeNode {
+  library: string
+  path: string
+  name: string
+  kind: 'library' | 'folder' | 'file' | 'list' | 'list item'
+  unique: boolean
+  /** Items with unique permissions at or below it. */
+  count: number
+  hasChildren: boolean
+  added: number
+  removed: number
+  changed: number
+}
+
+export interface PermissionTreeLevel {
+  total: number
+  offset: number
+  limit: number
+  nodes: PermissionTreeNode[]
+}
+
+export interface ScopeFilters {
+  q?: string
+  kind?: 'library' | 'folder' | 'file' | 'list' | 'list item'
+  change?: 'added' | 'removed' | 'changed' | 'none'
+  principal?: 'user' | 'security group' | 'Microsoft 365 group' | 'SharePoint group' | 'sharing link' | 'everyone' | 'guest'
 }
 
 // --- site templates -----------------------------------------------------------
@@ -814,11 +935,15 @@ export interface AppNotification {
   workspaceId?: string | null
   createdAt: string
   read: boolean
+  /** Where it leads within RENORYS; the email's button opens the same place. */
+  link?: string | null
 }
 
 export interface NotificationList {
   items: AppNotification[]
   unread: number
+  /** Moves whenever anything changes through the API: the bell then has the counts and task lists read again. */
+  stamp?: string | null
 }
 
 // --- DMS workspaces (services/api/app/api/routes/dms.py) -----------------------

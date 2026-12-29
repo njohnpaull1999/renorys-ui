@@ -30,7 +30,7 @@ import {
   type ChatLink,
   type ChatMessage,
 } from '@/components/workspace/chat'
-import { ChoicePicker } from '@/components/workspace/choice-picker'
+import { ChoicePicker, type Unavailable } from '@/components/workspace/choice-picker'
 import { WorkspaceTypeMark } from '@/components/shared/product-marks'
 import { LiveSummaryPanel } from '@/components/workspace/live-summary-panel'
 import { usePolling } from '@/hooks/use-api'
@@ -68,9 +68,17 @@ import {
   sensitivityChoices,
   typeRulesPatch,
 } from '@/lib/workspace-rules'
-import { getFeatureSettings } from '@/lib/api/governance'
+import { AUTO_APPROVED, getRuntimeFlags, getMyCreationRestrictions } from '@/lib/api/governance'
 import { useLiveSummary } from '@/hooks/use-live-summary'
 import { featureFlags } from '@/lib/config'
+import {
+  ANSWER_NAMES,
+  answerLabel,
+  changeNote,
+  replayAnswers,
+  type Answers,
+} from '@/lib/create-answers'
+import { PolicyError, isPolicyMessage } from '@/components/shared/governance/policy-message'
 
 /**
  * The create-workspace conversation, driven by the governance service.
@@ -89,11 +97,28 @@ import { featureFlags } from '@/lib/config'
  *  the duplicate-question guard compares prompt text exactly. */
 const TYPE_QUESTION = 'What type of workspace are you setting up?'
 
+/** Who approves, as the service decides it: both nominated Business Owners in order, the requester
+ *  too when they are one; null for a request without owners (a delegated approver decides). */
+function ownerApprovers(body: WorkspaceRequestBody): string | null {
+  const me = ACTING_USER.toLowerCase()
+  const name = (upn: string) => (upn.toLowerCase() === me ? `you (${upn})` : upn)
+  return body.primaryOwner && body.secondaryOwner
+    ? `both Business Owners: ${name(body.primaryOwner)} first, then ${name(body.secondaryOwner)}`
+    : null
+}
+
+/** People for an owner question, the requester first and marked as the default. */
+function ownerChoices(people: { displayName: string; upn: string }[]) {
+  const me = ACTING_USER.toLowerCase()
+  return [...people]
+    .sort((a, b) => Number(b.upn.toLowerCase() === me) - Number(a.upn.toLowerCase() === me))
+    .map((p) => ({ label: p.displayName, value: p.upn, hint: p.upn.toLowerCase() === me ? `${p.upn} · you (default)` : p.upn }))
+}
+
 /** A new request. While the AI-ready question is hidden, it answers "No" for it. */
 function startBody(): WorkspaceRequestBody {
   return {
     workspaceType: 'SharePoint Site',
-    primaryOwner: ACTING_USER,
     ...(featureFlags.aiReadyQuestionEnabled ? {} : { aiReady: false }),
   }
 }
@@ -124,11 +149,13 @@ type StepKey =
   | 'aiReady'
   | 'fileArchiving'
   | 'dealCode'
+  | 'primaryOwner'
   | 'secondaryOwner'
   | 'justification'
 
 interface Choice {
   label: string
+  value?: string
   hint?: string
   mark?: React.ReactNode
 }
@@ -140,6 +167,12 @@ interface StepDef {
   /** Composer placeholder for text steps; search placeholder for choices. */
   placeholder?: string
   choices?: Choice[]
+  /** Filled in without asking; Edit changes it. */
+  preset?: string
+  /** The choices are people: typing searches the whole directory. */
+  people?: boolean
+  /** Someone this question can't take, and why. */
+  unavailable?: Unavailable[]
   /** Turns the chosen or typed answer into a patch on the request. */
   apply: (answer: string) => Partial<WorkspaceRequestBody>
   /** What the user's reply reads as in the transcript. */
@@ -344,20 +377,46 @@ function buildSteps(
     })
   }
 
+  // The requester is the primary Business Owner without being asked, and may nominate someone else
+  // with Edit (product owner, 21 Dec 2026). It is only a question when they can't be one (a guest,
+  // or not in the directory). The secondary Business Owner is mandatory and a different person.
+  const eligible = people.filter(nominable)
+  const blocked = people.filter((p) => !nominable(p)).map(blockedItem)
+  const self = eligible.find((p) => p.upn.toLowerCase() === ACTING_USER.toLowerCase())
+  steps.push({
+    key: 'primaryOwner',
+    preset: self?.upn,
+    prompt: self
+      ? 'You are the primary Business Owner by default. To nominate someone else, use Edit.'
+      : 'Who should be the primary Business Owner?',
+    kind: 'choice',
+    placeholder: 'Search people by name or email…',
+    choices: ownerChoices(eligible),
+    people: true,
+    unavailable: blocked,
+    apply: (answer) => ({ primaryOwner: answer }),
+  })
+
   if (spec?.requiresSecondaryOwner) {
+    const primary = people.find((p) => p.upn.toLowerCase() === (body.primaryOwner ?? '').toLowerCase())
     steps.push({
       key: 'secondaryOwner',
       prompt:
-        'Governance requires two named owners. Who should be the secondary owner alongside you?',
+        'A secondary Business Owner is required, and must be a different person. Who should it be?' +
+        (spec.requiresApproval ? ' Both Business Owners approve the request before anything is created: the primary first, then the secondary.' : ''),
       kind: 'choice',
       placeholder: 'Search people by name or email…',
-      choices: people
-        .filter((p) => p.upn !== ACTING_USER)
-        .map((p) => ({ label: p.displayName, hint: p.upn })),
-      apply: (answer) => ({
-        secondaryOwner:
-          people.find((p) => p.displayName === answer)?.upn ?? answer,
-      }),
+      choices: eligible
+        .filter((p) => p.upn.toLowerCase() !== (body.primaryOwner ?? '').toLowerCase())
+        .map((p) => ({ label: p.displayName, value: p.upn, hint: p.upn === ACTING_USER ? `${p.upn} · you` : p.upn })),
+      people: true,
+      unavailable: [
+        ...(primary
+          ? [{ label: primary.displayName, hint: primary.upn, reason: 'is already the primary Business Owner, so can’t be the secondary too.' }]
+          : []),
+        ...blocked,
+      ],
+      apply: (answer) => ({ secondaryOwner: answer }),
     })
   }
 
@@ -373,6 +432,29 @@ function buildSteps(
 
   return steps
 }
+
+/** Someone who can be nominated as a Business Owner: the service says why anyone else can't be
+ *  (an external guest, a disabled account, a technical identity, or on the exclusion list), and
+ *  refuses them on submission too. */
+const nominable = (p: Principal) => !p.guest && !p.nominationBlocked
+
+const blockedItem = (p: Principal): Unavailable => ({
+  label: p.displayName,
+  hint: p.upn,
+  reason: '',
+  text: p.nominationBlocked ?? `${p.displayName} is an external guest. Only members of the organisation can be nominated.`,
+})
+
+/** `have` with anyone in `found` who isn't there yet; the same list when nobody is new. Everyone is
+ *  kept, so a person who can't be nominated is shown with the reason rather than silently missing. */
+function withPeople(have: Principal[], found: Principal[]): Principal[] {
+  const known = new Set(have.map((p) => p.upn.toLowerCase()))
+  const fresh = found.filter((p) => !known.has(p.upn.toLowerCase()) && known.add(p.upn.toLowerCase()))
+  return fresh.length ? [...have, ...fresh] : have
+}
+
+/** An answer as the person's own reply in the conversation. */
+const echoOf = (step: StepDef, answer: string) => (step.echo ? step.echo(answer) : answerLabel(step, answer))
 
 export function LiveCreateFlow({
   seedPrompt,
@@ -397,10 +479,13 @@ export function LiveCreateFlow({
   const [catalogError, setCatalogError] = useState<string | null>(null)
 
   const [body, setBody] = useState<WorkspaceRequestBody>(startBody)
-  // Which step the conversation is on. `answered` guards the very first
-  // question, before which the type in `body` is only a placeholder.
-  const [stepIndex, setStepIndex] = useState(0)
-  const [answered, setAnswered] = useState(false)
+  // What has been answered; `body` is these applied in order (lib/create-answers.ts). `answered`
+  // guards the very first question, before which the type in `body` is only a placeholder.
+  const [answers, setAnswers] = useState<Answers<StepKey>>({})
+  const answered = answers.type !== undefined
+  // The earlier answer being changed, and its text while it is typed.
+  const [editing, setEditing] = useState<StepKey | null>(null)
+  const [editDraft, setEditDraft] = useState('')
 
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [typing, setTyping] = useState(false)
@@ -422,6 +507,9 @@ export function LiveCreateFlow({
   // True when the last preview/policy call failed, so `evaluation` describes an
   // older, less complete request than the one on screen.
   const [policyStale, setPolicyStale] = useState(false)
+  // The request the verdict on screen is for: after a change, nothing can be submitted until the
+  // service has checked the new one.
+  const [checkedBody, setCheckedBody] = useState<WorkspaceRequestBody | null>(null)
 
   const idRef = useRef(0)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -435,20 +523,34 @@ export function LiveCreateFlow({
     [],
   )
 
-  const say = useCallback((role: 'assistant' | 'user', text: string, link?: ChatLink) => {
-    setMessages((m) => [...m, { id: ++idRef.current, role, text, link }])
-  }, [])
+  const say = useCallback(
+    (role: 'assistant' | 'user', text: string, link?: ChatLink, tag?: Pick<ChatMessage, 'step' | 'part'>) => {
+      setMessages((m) => [...m, { id: ++idRef.current, role, text, link, ...tag }])
+    },
+    [],
+  )
 
   const spec = useMemo(
     () => (answered ? (specs.find((s) => s.type === body.workspaceType) ?? null) : null),
     [answered, specs, body.workspaceType],
   )
 
-  const steps = useMemo(
-    () => buildSteps(body, specs, spec, divisions, people, askPartnerDomains),
-    [body, specs, spec, divisions, people],
+  const build = useCallback(
+    (b: WorkspaceRequestBody, typed: boolean) =>
+      buildSteps(b, specs, typed ? (specs.find((s) => s.type === b.workspaceType) ?? null) : null, divisions, people, askPartnerDomains),
+    [specs, divisions, people, askPartnerDomains],
   )
-  const currentStep = steps[stepIndex]
+  const steps = useMemo(() => build(body, answered), [build, body, answered])
+  // The first question without an answer: normally the next one, or one a change opened again.
+  const currentStep = steps.find((s) => answers[s.key] === undefined)
+  const editingStep = editing ? steps.find((s) => s.key === editing) : undefined
+
+  /** Search the whole directory; whoever is found joins the people already loaded. */
+  const searchPeople = useCallback(async (query: string, signal: AbortSignal) => {
+    const found = await getUsers(query, signal)
+    if (!signal.aborted) setPeople((have) => withPeople(have, found))
+    return found.map((p) => p.upn)
+  }, [])
 
   // --- load the catalogue -------------------------------------------------
   useEffect(() => {
@@ -457,14 +559,20 @@ export function LiveCreateFlow({
       getWorkspaceTypes(controller.signal),
       getDivisions(controller.signal),
       getUsers(undefined, controller.signal),
+      // The requester is the default owner, so they must be there even in a large directory.
+      ACTING_USER ? getUsers(ACTING_USER, controller.signal).catch(() => []) : [],
       // A settings outage shouldn't stop a request: the question stays hidden.
-      getFeatureSettings(controller.signal).catch(() => null),
+      getRuntimeFlags(controller.signal).catch(() => null),
+      // Types this person's groups may not create (Settings → Workspace creation restrictions) are left
+      // out; the service refuses them anyway, so an outage here only shows them.
+      getMyCreationRestrictions(controller.signal).catch(() => ({ blocked: {} as Record<string, string> })),
     ])
-      .then(([typeSpecs, divs, users, features]) => {
+      .then(([allTypes, divs, users, self, features, restricted]) => {
         if (controller.signal.aborted) return
+        const typeSpecs = allTypes.filter((s) => !restricted.blocked[s.type])
         setSpecs(typeSpecs)
         setDivisions(divs)
-        setPeople(users)
+        setPeople(withPeople([], [...users, ...self]))
         setAskPartnerDomains(Boolean(features?.askPartnerDomains))
         setPhase('collecting')
         say(
@@ -472,14 +580,13 @@ export function LiveCreateFlow({
           'I’ll guide you through provisioning a governed workspace. Every answer is checked against your organisation’s policies as we go.',
         )
         if (seedPrompt?.trim()) say('user', seedPrompt.trim())
-        say('assistant', TYPE_QUESTION)
+        say('assistant', TYPE_QUESTION, undefined, { step: 'type', part: 'question' })
         const chosen = initialType ? typeSpecs.find((s) => s.type === initialType) : undefined
         if (chosen) {
-          say('user', `A ${chosen.type.toLowerCase()}.`)
-          if (chosen.selectionNotice) say('assistant', chosen.selectionNotice)
+          say('user', `A ${chosen.type.toLowerCase()}.`, undefined, { step: 'type', part: 'answer' })
+          if (chosen.selectionNotice) say('assistant', chosen.selectionNotice, undefined, { step: 'type', part: 'note' })
           setBody((b) => ({ ...b, ...typePatch(chosen, chosen.type) }))
-          setAnswered(true)
-          setStepIndex(1)
+          setAnswers({ type: chosen.type })
         }
       })
       .catch((cause: unknown) => {
@@ -507,6 +614,7 @@ export function LiveCreateFlow({
         setPreview(namePreview)
         setEvaluation(verdict)
         setPolicyStale(false)
+        setCheckedBody(body)
       })
       .catch(() => {
         if (controller.signal.aborted) return
@@ -601,36 +709,79 @@ export function LiveCreateFlow({
   )
 
   function advance(answer: string, step: StepDef) {
-    say('user', step.echo ? step.echo(answer) : answer)
+    say('user', echoOf(step, answer), undefined, { step: step.key, part: 'answer' })
     const note = step.note?.(answer)
-    if (note) say('assistant', note)
-    const patch = step.apply(answer)
-    setBody((b) => ({ ...b, ...patch }))
-    setAnswered(true)
+    if (note) say('assistant', note, undefined, { step: step.key, part: 'note' })
+    commit({ ...answers, [step.key]: answer })
 
-    const nextIndex = stepIndex + 1
     setTyping(true)
     if (advanceTimer.current) clearTimeout(advanceTimer.current)
-    advanceTimer.current = setTimeout(() => {
-      // These two updates MUST land in the same commit. The effect that asks
-      // the next question runs on `typing` going false, and if it saw the old
-      // stepIndex it would re-ask the question just answered. React batches
-      // timer callbacks, so this holds — but do not separate them with an
-      // await or a flushSync.
-      //
-      // `steps` is recomputed from the patched body, so a type that adds a
-      // deal-code question grows the list before we read the next prompt.
-      setTyping(false)
-      setStepIndex(nextIndex)
-    }, 450)
+    // The effect below asks the next question when `typing` goes false; `steps` is already
+    // recomputed, so a type that adds a deal-code question has grown the list by then.
+    advanceTimer.current = setTimeout(() => setTyping(false), 450)
+  }
+
+  /** Take these answers, keeping those that still fit; returns the ones kept and the request. */
+  function commit(next: Answers<StepKey>) {
+    const result = replayAnswers<StepKey, WorkspaceRequestBody>(next, startBody(), build)
+    setAnswers(result.answers)
+    setBody(result.body)
+    return result
+  }
+
+  // Until it is submitted, any answer can be changed.
+  const canEdit = (phase === 'collecting' || phase === 'ready') && !typing
+
+  function startEdit(key: string) {
+    const step = steps.find((s) => s.key === key)
+    if (!step || answers[step.key] === undefined) return
+    setEditDraft(step.kind === 'text' ? (answers[step.key] ?? '') : '')
+    setEditing(step.key)
+  }
+
+  /** Replace an earlier answer in place, and ask again only what it made invalid. */
+  function saveEdit(value: string) {
+    const answer = value.trim()
+    if (!editingStep || !answer) return
+    const key = editingStep.key
+    setEditing(null)
+    if (answer === answers[key]) return
+    const before = Object.keys(answers) as StepKey[]
+    const result = commit({ ...answers, [key]: answer })
+    const now = build(result.body, true)
+    const dropped = before.filter((k) => result.answers[k] === undefined)
+    const askAgain = dropped.filter((k) => now.some((s) => s.key === k))
+    const note = editingStep.note?.(answer)
+    setActionError(null)
+    setMessages((m) => {
+      const kept: ChatMessage[] = []
+      for (const msg of m) {
+        const step = now.find((s) => s.key === msg.step)
+        if (msg.part === 'review') continue
+        // Questions without an answer now are asked again at the end, if they still apply.
+        if (msg.step && (!step || result.answers[step.key] === undefined)) continue
+        if (step && msg.part === 'question') kept.push({ ...msg, text: step.prompt })
+        else if (step?.key === key && msg.part === 'answer') {
+          kept.push({ ...msg, text: echoOf(editingStep, answer) })
+          if (note) kept.push({ id: ++idRef.current, role: 'assistant', text: note, step: key, part: 'note' })
+        } else if (step?.key === key && msg.part === 'note') continue
+        else kept.push(msg)
+      }
+      return kept
+    })
+    say('assistant', changeNote(key, answerLabel(editingStep, answer), askAgain, dropped.filter((k) => !askAgain.includes(k))))
+    setPhase('collecting')
   }
 
   /** Return to the first question, keeping the conversation transcript. */
   function restart() {
     if (advanceTimer.current) clearTimeout(advanceTimer.current)
     setBody(startBody())
-    setStepIndex(0)
-    setAnswered(false)
+    setAnswers({})
+    setEditing(null)
+    setCheckedBody(null)
+    // The earlier attempt stays readable, but its answers can't be changed any more.
+    setMessages((m) => m.map((msg) => ({ ...msg, step: undefined, part: undefined })))
     setPreview(null)
     setEvaluation(null)
     setRequest(null)
@@ -639,25 +790,32 @@ export function LiveCreateFlow({
     setActionError(null)
     setPolicyStale(false)
     setPhase('collecting')
-    say('assistant', `Let's start again. ${TYPE_QUESTION}`)
+    say('assistant', `Let's start again. ${TYPE_QUESTION}`, undefined, { step: 'type', part: 'question' })
   }
 
-  // Once the index runs past the (possibly grown) step list, collection is done.
+  // Ask the next question; when every one has an answer, collection is done.
   useEffect(() => {
-    if (phase !== 'collecting' || typing || !answered) return
-    if (stepIndex < steps.length) {
-      const prompt = steps[stepIndex]?.prompt
-      const alreadyAsked = messages[messages.length - 1]?.text === prompt
-      if (prompt && !alreadyAsked) say('assistant', prompt)
+    if (phase !== 'collecting' || typing || !answered || editing) return
+    if (currentStep) {
+      const { key, prompt } = currentStep
+      if (!messages.some((m) => m.step === key && m.part === 'question')) {
+        say('assistant', prompt, undefined, { step: key, part: 'question' })
+        if (currentStep.preset) {
+          say('user', echoOf(currentStep, currentStep.preset), undefined, { step: key, part: 'answer' })
+          commit({ ...answers, [key]: currentStep.preset })
+        }
+      }
       return
     }
     setPhase('ready')
     say(
       'assistant',
-      'That’s everything I need. Review the governed summary on the right — when you’re happy, I’ll submit it.',
+      'That’s everything I need. Review the governed summary on the right — when you’re happy, I’ll submit it. To correct anything first, use the Edit icon beside that answer.',
+      undefined,
+      { part: 'review' },
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stepIndex, steps.length, typing, phase, answered])
+  }, [currentStep?.key, messages, typing, phase, answered, editing])
 
   function handleTextSubmit() {
     const value = draft.trim()
@@ -683,11 +841,16 @@ export function LiveCreateFlow({
         setPhase('awaiting-approval')
         say(
           'assistant',
-          'Submitted. This workspace type needs approval from a second person before anything is provisioned — you cannot approve your own request.',
+          'Submitted. Nothing is created until both Business Owners have approved: the primary first, then the secondary.',
         )
       } else {
         setPhase('provisioning')
-        say('assistant', 'Approved automatically. Provisioning now…')
+        say(
+          'assistant',
+          created.approver === AUTO_APPROVED
+            ? `${AUTO_APPROVED}. This environment approves new workspaces automatically, so nobody needs to act. Provisioning now…`
+            : 'Submitted. Provisioning now…',
+        )
       }
     } catch (cause: unknown) {
       setActionError(
@@ -754,10 +917,11 @@ export function LiveCreateFlow({
   // run may still be going.
   const canRecover = phase === 'failed' && request?.status === 'Failed'
 
+  const checking = checkedBody !== body && !policyStale
   const showPicker =
-    phase === 'collecting' && !typing && currentStep?.kind === 'choice'
+    !editing && phase === 'collecting' && !typing && currentStep?.kind === 'choice' && !currentStep.preset
   const showComposer =
-    phase === 'collecting' && !typing && currentStep?.kind === 'text'
+    !editing && phase === 'collecting' && !typing && currentStep?.kind === 'text'
 
   if (catalogError) {
     return (
@@ -827,7 +991,14 @@ export function LiveCreateFlow({
               style={spacerStyle}
             >
               {messages.map((msg) => (
-                <ChatBubble key={msg.id} role={msg.role} text={msg.text} link={msg.link} />
+                <ChatBubble
+                  key={msg.id}
+                  role={msg.role}
+                  text={msg.text}
+                  link={msg.link}
+                  onEdit={canEdit && msg.step && msg.part === 'answer' ? () => startEdit(msg.step!) : undefined}
+                  editLabel={`Edit the ${ANSWER_NAMES[msg.step ?? '']}`}
+                />
               ))}
               {(typing || phase === 'loading') && <TypingBubble />}
             </div>
@@ -835,10 +1006,69 @@ export function LiveCreateFlow({
 
           <div className="shrink-0 border-t border-border/70 bg-card px-4 py-4 md:px-8">
             <div className="mx-auto flex max-w-3xl flex-col gap-3">
-              {actionError && (
-                <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                  {actionError}
-                </p>
+              {actionError &&
+                (isPolicyMessage(actionError) ? (
+                  <PolicyError text={actionError} />
+                ) : (
+                  <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                    {actionError}
+                  </p>
+                ))}
+
+              {editingStep && (
+                <div className="flex flex-col gap-2" data-testid="edit-answer">
+                  {editingStep.kind === 'choice' ? (
+                    <ChoicePicker
+                      key={`edit-${editingStep.key}`}
+                      choices={editingStep.choices ?? []}
+                      placeholder={editingStep.placeholder}
+                      onChoose={saveEdit}
+                      onPopupChange={onPopupChange}
+                      onSearch={editingStep.people ? searchPeople : undefined}
+                      unavailable={editingStep.unavailable}
+                    />
+                  ) : (
+                    <InputGroup className="h-auto rounded-xl bg-background">
+                      <InputGroupTextarea
+                        key={`edit-${editingStep.key}`}
+                        value={editDraft}
+                        onChange={(e) => setEditDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setEditing(null)
+                          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                            e.preventDefault()
+                            saveEdit(editDraft)
+                          }
+                        }}
+                        aria-label={`New ${ANSWER_NAMES[editingStep.key]}`}
+                        placeholder={editingStep.placeholder}
+                        className="min-h-11 py-3"
+                        autoFocus
+                      />
+                      <InputGroupAddon align="inline-end">
+                        <InputGroupButton
+                          variant="default"
+                          size="icon-sm"
+                          onClick={() => saveEdit(editDraft)}
+                          disabled={!editDraft.trim()}
+                          aria-label="Save change"
+                        >
+                          <Check className="size-4" />
+                        </InputGroupButton>
+                      </InputGroupAddon>
+                    </InputGroup>
+                  )}
+                  {/* Below the picker: its list opens upwards, over anything above it. */}
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <p className="min-w-0 text-muted-foreground">
+                      <span className="font-medium text-foreground">Changing the {ANSWER_NAMES[editingStep.key]}.</span>{' '}
+                      Currently “{answerLabel(editingStep, answers[editingStep.key] ?? '')}”.
+                    </p>
+                    <Button variant="ghost" size="sm" onClick={() => setEditing(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
               )}
 
               {showPicker && currentStep?.choices && (
@@ -847,8 +1077,10 @@ export function LiveCreateFlow({
                   key={currentStep.key}
                   choices={currentStep.choices}
                   placeholder={currentStep.placeholder}
-                  onChoose={(label) => advance(label, currentStep)}
+                  onChoose={(value) => advance(value, currentStep)}
                   onPopupChange={onPopupChange}
+                  onSearch={currentStep.people ? searchPeople : undefined}
+                  unavailable={currentStep.unavailable}
                 />
               )}
 
@@ -886,11 +1118,13 @@ export function LiveCreateFlow({
                 </InputGroup>
               )}
 
-              {phase === 'ready' && (
+              {phase === 'ready' && !editing && (
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm text-muted-foreground">
                     {policyStale
                       ? 'Could not confirm the policy verdict — retrying.'
+                      : checking
+                      ? 'Checking your answers against policy…'
                       : evaluation?.passed
                         ? 'All policy checks passed.'
                         : `${evaluation?.blockingCount ?? 0} policy check(s) failing — see the summary.`}
@@ -904,7 +1138,7 @@ export function LiveCreateFlow({
                     </Button>
                     <Button
                       onClick={handleSubmit}
-                      disabled={!evaluation?.passed || policyStale || Boolean(preview?.conflicts?.length)}
+                      disabled={!evaluation?.passed || policyStale || checking || Boolean(preview?.conflicts?.length)}
                     >
                       Provision workspace
                     </Button>
@@ -920,8 +1154,8 @@ export function LiveCreateFlow({
 
               {phase === 'awaiting-approval' && (
                 <p className="text-sm text-muted-foreground" data-testid="awaiting-approval">
-                  {body.secondaryOwner
-                    ? `Awaiting approval from ${body.secondaryOwner}. They've been notified in RENORYS and by email, and approve it in Approvals. This updates on its own.`
+                  {ownerApprovers(body)
+                    ? `Awaiting approval from ${ownerApprovers(body)}. Each is told in RENORYS and by email when it is their turn, and approves it under My Tasks → Approvals. This updates on its own.`
                     : 'Awaiting approval from a governance approver, who has been notified and approves it in Approvals. This updates on its own.'}
                 </p>
               )}
@@ -1058,6 +1292,8 @@ export function LiveCreateFlow({
               spec={spec}
               evaluation={evaluation}
               request={request}
+              editable={canEdit ? Object.keys(answers) : []}
+              onEdit={startEdit}
             />
           </div>
         )}

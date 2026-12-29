@@ -8,7 +8,8 @@
 import { ShieldOff } from 'lucide-react'
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { canSeePage, hasNoServices, useEntitlements } from '@/hooks/use-entitlements'
+import { canSeePage, hasNoServices, moduleOfPage, useEntitlements } from '@/hooks/use-entitlements'
+import type { ModuleId } from '@/lib/api/entitlements'
 
 /** Renders `children` unless entitlements are known and don't allow `pageId`. */
 export function EntitlementGate({ pageId, children }: { pageId: string; children: React.ReactNode }) {
@@ -18,12 +19,20 @@ export function EntitlementGate({ pageId, children }: { pageId: string; children
       <Notice title="No RENORYS services assigned"
               text={e?.unverified
                 ? `${e.unverified} Try again in a moment; if it persists, contact your RENORYS administrator.`
-                : "You haven't been assigned any RENORYS services yet. Ask your RENORYS administrator to add you to the right group."} />
+                : "Contact your organisation's RENORYS administrator to request access."} />
     )
   }
   if (!canSeePage(pageId, e)) {
-    return <Notice title="Not part of your RENORYS services"
-                   text="This page belongs to a module you haven't been assigned, or that your organisation hasn't licensed. Ask your RENORYS administrator if you need it." />
+    const m = moduleOfPage(pageId)
+    const off = !!m && (e?.inactiveModules ?? []).includes(m as ModuleId)
+    if (m === 'admin' && !off) {
+      return <Notice title="For administrators only"
+                     text="This Administration page is for RENORYS administrators of its service. Ask your RENORYS administrator if you need it." />
+    }
+    return <Notice title={off ? 'Disabled for organisation' : 'Not part of your RENORYS services'}
+                   text={off
+                     ? "Your organisation's RENORYS Service Administrator has switched this service off."
+                     : "This page belongs to a service you haven't been assigned, or that your organisation hasn't licensed. Ask your RENORYS administrator if you need it."} />
   }
   return <>{children}</>
 }

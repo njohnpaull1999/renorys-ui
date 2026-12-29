@@ -5,8 +5,10 @@ import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, UserCog } from 'luci
 
 import { cn } from '@/lib/utils'
 import { ThemeMenuGroup } from '@/components/ui-theme'
+import { RenorysBrand } from '@/components/shared/signature-brand'
 import { useMyCounters } from '@/hooks/use-counters'
-import { canSeePage, useEntitlements } from '@/hooks/use-entitlements'
+import { useEntitlements } from '@/hooks/use-entitlements'
+import { useRenSpace } from '@/hooks/use-renspace'
 import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
 import {
   DropdownMenu,
@@ -17,7 +19,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { RenorysLettering, RenorysMark } from '@/components/shared/polaris-mark'
 import {
   Sidebar,
   SidebarContent,
@@ -35,6 +36,8 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { groupOf, navGroups, type NavGroupMark, type NavItem } from '@/components/app-shell/nav-config'
+import { visibleGroups } from '@/components/app-shell/nav-visibility'
+import { RenSpaceMark } from '@/components/shared/renspace/brand'
 import { AdministrationIcon } from '@/components/shared/m365-icons'
 import { BrandImage, type BrandArt } from '@/components/shared/brand-image'
 
@@ -57,11 +60,11 @@ export function AppSidebar({
   const counts = new Map(Object.entries(counters ?? {}))
   // Only what the person's licence and entitlements allow (the API enforces the same).
   const entitlements = useEntitlements()
-  const groups = navGroups
-    .map((g) => ({ ...g, items: g.items.filter((i) => canSeePage(i.id, entitlements)) }))
-    .filter((g) => g.items.length > 0)
+  // Approvals, Access Reviews and Guest Access only for people who hold the responsibility.
+  const { summary: renspace } = useRenSpace()
+  const groups = visibleGroups(navGroups, entitlements, renspace)
   // One group open at a time; the one holding the current page opens itself.
-  // On Home (no group), Workspace Governance starts open.
+  // On Home (no group), RenSpace starts open.
   const [openGroup, setOpenGroup] = useState<string | null>(() => {
     const g = groupOf(activeItem)
     return g && g !== 'top' ? g : 'workspaces'
@@ -74,20 +77,9 @@ export function AppSidebar({
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
       <SidebarHeader className="px-2.5 pt-2 pb-3 group-data-[collapsible=icon]:px-2">
-        {/* The agreed RENORYS logo, in its own proportions: the shield 2.3x the
-            capitals' height and about a third of a capital from the R, level with
-            the capitals; collapsed, the shield alone, centred. */}
-        <div className="flex items-center gap-0.5 group-data-[collapsible=icon]:justify-center">
-          <RenorysMark className="size-[33px] -translate-y-[10px] group-data-[collapsible=icon]:size-9 group-data-[collapsible=icon]:translate-y-0" />
-          <div className="grid min-w-0 flex-1 gap-0.5 leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="flex h-[27px] items-center">
-              <RenorysLettering tone="dark" capHeight="14px" />
-            </span>
-            <span className="truncate pl-0.5 text-[11px] leading-5 tracking-[0.06em] text-sidebar-foreground/60">
-              CLOUD GOVERNANCE
-            </span>
-          </div>
-        </div>
+        {/* One RENORYS brand block in every theme (28 Dec 2026): the blue shield, the clean lettering, the
+            chevron and tagline in the theme's accent (blue in Modern, golden in Signature). */}
+        <RenorysBrand className="pt-1" />
       </SidebarHeader>
 
       <SidebarContent className="gap-0 px-2 pb-2">
@@ -98,11 +90,23 @@ export function AppSidebar({
               {group.label && group.collapsible && (
                 <button
                   type="button"
-                  onClick={() => setOpenGroup((g) => (g === group.id ? null : group.id))}
+                  onClick={() => {
+                    // A group with a page of its own opens it (RenSpace: the landing
+                    // page) and stays open; pressed again on that page, it folds.
+                    if (group.home && activeItem !== group.home) {
+                      setOpenGroup(group.id)
+                      onNavigate(group.home)
+                    } else {
+                      setOpenGroup((g) => (g === group.id ? null : group.id))
+                    }
+                  }}
                   aria-expanded={open}
+                  aria-current={group.home && activeItem === group.home ? 'page' : undefined}
                   className={cn(
                     'mt-1 flex h-10 w-full items-center gap-3 rounded-lg px-2.5 text-left text-[15px] font-medium text-sidebar-foreground/90 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none group-data-[collapsible=icon]:hidden',
                     open && 'bg-sidebar-accent/70 text-sidebar-accent-foreground',
+                    // On the group's own page: the cyan edge marks it as the current page.
+                    group.home && activeItem === group.home && 'bg-sidebar-accent text-sidebar-accent-foreground shadow-[inset_3px_0_0_var(--rs-cyan)]',
                   )}
                   data-testid={`nav-group-${group.id}`}
                 >
@@ -120,7 +124,25 @@ export function AppSidebar({
                   {group.label}
                 </SidebarGroupLabel>
               )}
-              {open && (
+              {/* Collapsed to icons the header is hidden, so a group's own page gets an icon. */}
+              {group.home && group.label && (
+                <SidebarMenu className="hidden group-data-[collapsible=icon]:flex">
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={activeItem === group.home}
+                      aria-current={activeItem === group.home ? 'page' : undefined}
+                      tooltip={group.label}
+                      onClick={() => group.home && onNavigate(group.home)}
+                      className="h-9 justify-center rounded-md px-0 data-active:bg-primary"
+                      data-testid={`nav-group-home-${group.id}`}
+                    >
+                      {group.mark && <GroupMark mark={group.mark} />}
+                      <span className="sr-only">{group.label}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              )}
+              {open && group.items.length > 0 && (
                 <SidebarGroupContent>
                   {/* Under a section header, each run of items (split at its
                       sub-headings) is indented with a guide line that ends
@@ -166,7 +188,7 @@ export function AppSidebar({
         <p className="border-t border-sidebar-border px-2 pt-2 text-[11px] leading-snug text-sidebar-foreground/45 group-data-[collapsible=icon]:hidden">
           by <span className="font-semibold tracking-wide text-sidebar-foreground/70">REN-IT</span>
           <br />
-          Create. Govern. Protect.
+          CREATE. GOVERN. PROTECT.
         </p>
       </SidebarFooter>
     </Sidebar>
@@ -174,7 +196,7 @@ export function AppSidebar({
 }
 
 /** The Microsoft 365 product mark beside a group name. */
-const GROUP_ART: Record<Exclude<NavGroupMark, 'administration'>, BrandArt> = {
+const GROUP_ART: Record<Exclude<NavGroupMark, 'administration' | 'renspace'>, BrandArt> = {
   workspaces: 'sharepoint-365',
   environments: 'power-platform',
   agents: 'ai-agent',
@@ -198,6 +220,7 @@ function runs(items: NavItem[]): { heading?: string; items: NavItem[] }[] {
 }
 
 function GroupMark({ mark }: { mark: NavGroupMark }) {
+  if (mark === 'renspace') return <RenSpaceMark />
   if (mark === 'administration') {
     return (
       <span className="inline-flex size-6 shrink-0">

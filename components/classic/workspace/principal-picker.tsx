@@ -30,6 +30,8 @@ export function PrincipalPicker({
   existing,
   existingLabel = 'Has access',
   kinds,
+  members = false,
+  noGuests = false,
   placeholder = 'Search people and groups…',
   label = 'Person or group to add',
 }: {
@@ -40,6 +42,10 @@ export function PrincipalPicker({
   existingLabel?: string
   /** Only offer these kinds. */
   kinds?: PrincipalKind[]
+  /** For naming a Business Owner or Guest Sponsor: external (guest) accounts are never offered. */
+  members?: boolean
+  /** Internal people and groups (guests never offered): a workspace's direct add, where guests go by request. */
+  noGuests?: boolean
   placeholder?: string
   label?: string
 }) {
@@ -73,8 +79,8 @@ export function PrincipalPicker({
   }, [value])
 
   const items = useMemo(
-    () => (kinds ? results.filter((p) => kinds.includes(p.kind)) : results),
-    [results, kinds],
+    () => results.filter((p) => (!kinds || kinds.includes(p.kind)) && !((members || noGuests) && p.guest)),
+    [results, kinds, members, noGuests],
   )
   const taken = (p: DirectoryPrincipal) =>
     !!existing && (existing.has(p.id) || (!!p.email && existing.has(p.email.toLowerCase())))
@@ -111,7 +117,7 @@ export function PrincipalPicker({
                 <Combobox.Item
                   key={p.id}
                   value={p}
-                  disabled={taken(p)}
+                  disabled={taken(p) || (members && !!p.nominationBlocked)}
                   className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                 >
                   <PrincipalIcon kind={p.kind} />
@@ -125,6 +131,11 @@ export function PrincipalPicker({
                   </span>
                   {p.guest && <Badge variant="outline">Guest</Badge>}
                   {taken(p) && <span className="text-xs text-muted-foreground">{existingLabel}</span>}
+                  {members && p.nominationBlocked && !taken(p) && (
+                    <span className="max-w-[14rem] truncate text-xs text-muted-foreground" title={p.nominationBlocked} data-testid="principal-blocked">
+                      {p.nominationBlocked}
+                    </span>
+                  )}
                 </Combobox.Item>
               )}
             </Combobox.List>

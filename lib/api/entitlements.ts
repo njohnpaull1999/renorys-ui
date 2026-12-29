@@ -40,6 +40,10 @@ export interface MyEntitlements {
   permissions?: string[]
   /** Permission → the scopes it is held at (`tenant`, `own`, `division:FIN` …). */
   scopes?: Record<string, string[]>
+  /** A RENORYS Service Administrator: Service Management, Users & Access, Licensing and Audit. */
+  serviceAdmin?: boolean
+  /** Modules whose service the organisation has switched off (Service Management). */
+  inactiveModules?: ModuleId[]
 }
 
 export const getMyEntitlements = (signal?: AbortSignal) =>

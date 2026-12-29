@@ -3,7 +3,10 @@
 
 import { PolarisMark } from '@/components/classic/shared/polaris-mark'
 
+import { Pencil } from 'lucide-react'
+
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 
 /**
  * Conversation primitives shared by the scripted demo flow and the live,
@@ -17,6 +20,9 @@ export interface ChatMessage {
   text: string
   /** A link shown after the text, by name rather than its raw address. */
   link?: ChatLink
+  /** The question this belongs to, so an answer can be changed later. */
+  step?: string
+  part?: 'question' | 'answer' | 'note' | 'review'
 }
 
 export interface ChatLink {
@@ -28,10 +34,15 @@ export function ChatBubble({
   role,
   text,
   link,
+  onEdit,
+  editLabel = 'Edit this answer',
 }: {
   role: 'assistant' | 'user'
   text: string
   link?: ChatLink
+  /** Shows an Edit icon beside the bubble. */
+  onEdit?: () => void
+  editLabel?: string
 }) {
   const isUser = role === 'user'
   return (
@@ -65,6 +76,18 @@ export function ChatBubble({
           </a>
         )}
       </div>
+      {onEdit && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="shrink-0 self-center text-muted-foreground"
+          onClick={onEdit}
+          aria-label={editLabel}
+          title={editLabel}
+        >
+          <Pencil className="size-3.5" aria-hidden />
+        </Button>
+      )}
     </div>
   )
 }

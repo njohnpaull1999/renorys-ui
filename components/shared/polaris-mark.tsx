@@ -114,7 +114,8 @@ export function PolarisMark({ className }: { className?: string }) {
  *   surfaces). The chevron and blue O extend beyond the capitals, so it is sized
  *   by its capitals (`capHeight`); `baseline` sits them on the text baseline.
  */
-export function RenorysMark({ tone = 'dark', className }: { tone?: 'light' | 'dark'; className?: string }) {
+/** `gold`: the same shield artwork recoloured golden for the Signature themes (`mark-gold.webp`, from `mark-dark`). */
+export function RenorysMark({ tone = 'dark', className }: { tone?: 'light' | 'dark' | 'gold'; className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- static, pre-sized brand asset (images are unoptimized in next.config)
     <img

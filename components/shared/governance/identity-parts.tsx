@@ -43,7 +43,7 @@ import { ToneBadge, type Tone } from '@/components/shared/status'
 import { ActionError, EmptyNote, LoadingRows, errorText, formatWhen, shortUpn, useLoad } from '@/components/shared/governance/kit-page'
 
 export const MODULE_LABEL: Record<string, string> = {
-  workspace: 'Workspace Governance',
+  workspace: 'Workspaces',
   migration: 'Migration',
   archive: 'Archive & Restore',
   copilot: 'Copilot Governance',
@@ -347,7 +347,7 @@ export function AssignDialog({ roles, catalogue, initial, onClose, onDone }: {
                       {c.scopeKind === 'division' && (
                         <Select value={c.scopeValue} onChange={(v) => update(index, { scopeValue: v })} label={`Division for ${r.name}`}>
                           <option value="">Choose a division…</option>
-                          {(divisions.data ?? []).map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
+                          {(divisions.data ?? []).map((d) => <option key={d.code} value={d.code}>{d.label || d.name}</option>)}
                         </Select>
                       )}
                       {c.scopeKind && !['tenant', 'own', 'division'].includes(c.scopeKind) && (

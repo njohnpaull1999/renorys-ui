@@ -21,6 +21,12 @@ import {
 import { cn } from '@/lib/utils'
 import { useCurrentUser } from '@/hooks/use-current-user'
 import {
+  directorySearchNote,
+  mergePeople,
+  rememberedPerson,
+  useDirectorySearch,
+} from '@/hooks/use-directory-search'
+import {
   ApiError,
   createDmsItem,
   deleteDmsItem,
@@ -833,6 +839,12 @@ function PeopleInput({
   onChange: (upn: string) => void
   people: Principal[]
 }) {
+  // `people` is only the directory's first page: what's typed searches all of it on the server,
+  // unless it's already someone's sign-in name.
+  const typed = value.trim()
+  const known = Boolean(rememberedPerson(typed)) || people.some((p) => p.upn.toLowerCase() === typed.toLowerCase())
+  const search = useDirectorySearch(known ? '' : value)
+  const note = directorySearchNote(search, search.found.length)
   return (
     <>
       <Input
@@ -842,8 +854,13 @@ function PeopleInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder="name@organisation.com"
       />
+      {note && (
+        <span className="text-xs text-muted-foreground" aria-live="polite">
+          {note}
+        </span>
+      )}
       <datalist id={`${id}-people`}>
-        {people.map((p) => (
+        {mergePeople(people, search.found).map((p) => (
           <option key={p.upn} value={p.upn}>
             {p.displayName}
           </option>

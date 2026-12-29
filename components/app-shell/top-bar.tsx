@@ -3,9 +3,10 @@
 import Link from 'next/link'
 import { ChevronDown, ChevronRight, CircleHelp, House, LogOut, Stethoscope } from 'lucide-react'
 import { useMsal } from '@azure/msal-react'
+import { signOut } from '@/lib/auth/sign-in'
 
 import { cn } from '@/lib/utils'
-import { ThemeMenuGroup } from '@/components/ui-theme'
+import { SignatureModeSwitch, ThemeMenuGroup } from '@/components/ui-theme'
 import { getHealth, isApiConfigured } from '@/lib/api/client'
 import { useApi } from '@/hooks/use-api'
 import { initialsOf, useCurrentUser } from '@/hooks/use-current-user'
@@ -65,6 +66,9 @@ export function TopBar({ title, section }: { title: string; section?: string }) 
 
       <div className="ml-auto flex items-center gap-1">
         {/* The "RENORYS Home" launcher link is gone while /platform is hidden (next.config.mjs redirects). */}
+        {/* Signature Light / Dark only: nothing in Classic or Modern. */}
+        <SignatureModeSwitch />
+
         <ConnectionIndicator />
 
         <NotificationBell />
@@ -145,7 +149,7 @@ function SignOutItem() {
   return (
     <DropdownMenuItem
       onClick={() => {
-        void instance.logoutRedirect()
+        void signOut(instance) // this window's account only; its identity and place are forgotten
       }}
     >
       <LogOut />

@@ -4,8 +4,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ExternalLink, Info, Loader2, RotateCw, Search, TriangleAlert, Wrench } from 'lucide-react'
 
-import { cn } from '@/lib/utils'
 import { useSectionData } from '@/hooks/use-section-data'
+import { takeViewFilter } from '@/lib/view-filter'
 import { useCurrentUser } from '@/hooks/use-current-user'
 import {
   ApiError,
@@ -17,17 +17,21 @@ import {
   retryControlGap,
   scanAllPermissions,
 } from '@/lib/api/client'
-import type { ApiWorkspace, PermissionScanSummary } from '@/lib/api/types'
+import { divisionLabel, type ApiWorkspace, type PermissionScanSummary } from '@/lib/api/types'
 import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { SectionHeader } from '@/components/shared/section-header'
-import { WorkspaceViolationsBanner, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
+import { ReclassifyDialog } from '@/components/shared/renspace/reclassify-dialog'
+import { ReturnLink, WorkspaceViolationsBanner, useWorkspaceQuestions, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
+import { RETURN_LABELS } from '@/components/shared/workspace-navigation'
+import { useShellNavigation } from '@/components/app-shell/app-shell'
+import { openDetail, setLifecycleTarget } from '@/lib/lifecycle-target'
+import type { Violation } from '@/lib/api/governance'
 import { DataSourceBanner } from '@/components/shared/data-source'
+import { ReviewScopeList, type ReviewScope } from '@/components/shared/governance/review-scope-list'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { ToneBadge } from '@/components/classic/shared/status'
-import { Skeleton } from '@/components/ui/skeleton'
 import { SensitivityBadge, StatusBadge } from '@/components/classic/shared/status-badge'
 import {
   Dialog,
@@ -39,7 +43,6 @@ import {
 import { UniquePermissions, formatScanTime } from '@/components/classic/workspace/unique-permissions'
 import { WorkspaceAccessPanel } from '@/components/classic/workspace/workspace-access-panel'
 import { displayText } from '@/lib/branding'
-import { useScrollIntoViewOnce } from '@/components/shared/workspace-navigation'
 import {
   ArchiveBanner,
   ArchiveSuggestion,
@@ -53,14 +56,11 @@ import { DocumentsPanel } from '@/components/workspace/dms/documents-panel'
 import {
   InventoryRows,
   InventorySiteDetail,
-  ManageSourcePicker,
-  isInventoryView,
+  ManageViewPicker,
   WorkspacesRefresh,
-  useInventoryCounts,
-  useInventoryList,
-  useRequestedSite,
+  useManageInventory,
+  WorkspaceSortMenu,
   useOnWorkspacesRefreshed,
-  type ManageSource,
 } from '@/components/shared/my-workspaces/inventory'
 
 /**
@@ -87,30 +87,41 @@ const identity = <T,>(x: T) => x
 export function ManageWorkspacePage({
   initialWorkspaceId = null,
   initialView = null,
+  initialAction = null,
+  returnTo = null,
+  reviewScope = null,
 }: {
-  /** Open on this workspace (from a My Workspaces row); otherwise the first. */
+  /** Open on this workspace (a RENORYS workspace id), or on this site when `initialView` is a view. */
   initialWorkspaceId?: string | null
-  /** Open on one of the person's site and Team views (`/me/workspaces`) instead of the RENORYS list. */
+  /** Open on one of the seven workspace views (a My Workspaces row); otherwise All Workspaces. */
   initialView?: string | null
+  /** Classic has no tabs: every section is on the page. */
+  initialTab?: string | null
+  /** A corrective action to open on the workspace (e.g. Nominate Business Owner). */
+  initialAction?: string | null
+  /** The page (view id) the action was opened from, to return to. */
+  returnTo?: string | null
+  /** Opened from Access Reviews: list those workspaces, not the whole inventory. */
+  reviewScope?: ReviewScope | null
 } = {}) {
+  const [scope, setScope] = useState<ReviewScope | null>(reviewScope)
   const [query, setQuery] = useState('')
-  // With a site view, the id is the site to open on (a row from My Workspaces), not a workspace.
-  const opensOnSite = isInventoryView(initialView)
-  const [selectedId, setSelectedId] = useState<string | null>(opensOnSite ? null : initialWorkspaceId)
-  const scrollToInitial = useScrollIntoViewOnce()
   const [error, setError] = useState<string | null>(null)
   const [overrides, setOverrides] = useState<Record<string, ApiWorkspace>>({})
-  const [filter, setFilter] = useState<Filter>('all')
+  // Opened from a Home indicator: start on the filter its number was counted with.
+  const [filter, setFilter] = useState<Filter>(() => takeViewFilter('manage-workspace', ['all', 'unique', 'unscanned'], 'all'))
   const { scans, setScan, scanAll, scanningAll, scanError } = usePermissionScans()
-  const [source, setSource] = useState<ManageSource>(isInventoryView(initialView) ? initialView : 'renorys')
-  const [selectedSiteId, setSelectedSiteId] = useState<string | null>(opensOnSite ? initialWorkspaceId : null)
-  const { counts: inventoryCounts, discoveredAt } = useInventoryCounts()
-  const inventory = useInventoryList(source === 'renorys' ? null : source, {
+  // One list: the registered-workspace inventory, in the same seven views as My Workspaces.
+  const manage = useManageInventory({
+    initialWorkspaceId,
+    initialView,
     q: query,
     unique: filter === 'unique',
     notScanned: filter === 'unscanned',
   })
+  const { inventory, selectedSite } = manage
 
+  // RENORYS workspace records, for the detail a managed row opens in (not a list of their own).
   const { items: workspaces, loading, refresh: refreshWorkspaces } = useSectionData<ApiWorkspace, ApiWorkspace>(
     listWorkspaces,
     identity,
@@ -123,22 +134,6 @@ export function ManageWorkspacePage({
     [workspaces, overrides],
   )
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return merged.filter((w) => {
-      const scan = scans[w.id]
-      if (filter === 'unique' && !(scan && scan.uniqueCount > 0)) return false
-      if (filter === 'unscanned' && scan && scan.status !== 'failed') return false
-      return (
-        !q ||
-        w.displayName.toLowerCase().includes(q) ||
-        w.name.toLowerCase().includes(q) ||
-        w.divisionCode.toLowerCase().includes(q)
-      )
-    })
-  }, [merged, query, filter, scans])
-
-  const uniqueTotal = merged.filter((w) => (scans[w.id]?.uniqueCount ?? 0) > 0).length
   const running = Object.values(scans).filter((s) => s.status === 'running').length
   const lastScanned = Object.values(scans)
     .map((s) => s.finishedAt)
@@ -146,15 +141,9 @@ export function ManageWorkspacePage({
     .sort()
     .pop()
 
-  const inInventory = source !== 'renorys'
-  const requestedSite = useRequestedSite(inInventory ? selectedSiteId : null, inventory.items)
-  const selectedSite = inInventory
-    ? (inventory.items.find((i) => i.siteId === selectedSiteId) ?? requestedSite ?? inventory.items[0] ?? null)
-    : null
-  const siteWorkspace = selectedSite?.workspaceId ? merged.find((w) => w.id === selectedSite.workspaceId) : undefined
-  const selected = inInventory
-    ? (siteWorkspace ?? null)
-    : (filtered.find((w) => w.id === selectedId) ?? filtered[0] ?? null)
+  // A RENORYS workspace opens in the workspace detail, the one place it's managed.
+  const workspaceId = manage.pinnedWorkspaceId ?? selectedSite?.workspaceId ?? null
+  const selected = workspaceId ? (merged.find((w) => w.id === workspaceId) ?? null) : null
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8">
@@ -166,6 +155,15 @@ export function ManageWorkspacePage({
 
       <div className="grid flex-1 gap-6 lg:grid-cols-[19rem_1fr]">
         <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3">
+          {scope ? (
+            <ReviewScopeList
+              scope={scope}
+              selectedWorkspaceId={workspaceId}
+              onSelect={manage.openWorkspace}
+              onShowAll={() => setScope(null)}
+            />
+          ) : (
+          <>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -176,142 +174,87 @@ export function ManageWorkspacePage({
             />
           </div>
 
-          <ManageSourcePicker
-            value={source}
-            onChange={(next) => {
-              setSource(next)
-              setSelectedSiteId(null)
-            }}
-            counts={inventoryCounts}
-            workspaceCount={merged.length}
-          />
+          <ManageViewPicker value={manage.view} onChange={manage.changeView} counts={manage.counts} />
 
           <ToggleGroup
             variant="outline"
             size="sm"
             value={[filter]}
             onValueChange={(v: string[]) => v[0] && setFilter(v[0] as Filter)}
-            aria-label="Filter workspaces"
+            aria-label="Filter by permissions"
             className="w-full"
           >
             <ToggleGroupItem value="all" className="flex-1">All</ToggleGroupItem>
             <ToggleGroupItem value="unique" className="flex-1" title="Libraries, folders or files that break inheritance">
-              Unique perms{uniqueTotal > 0 && ` · ${uniqueTotal}`}
+              Unique perms
             </ToggleGroupItem>
-            <ToggleGroupItem value="unscanned" className="flex-1">Not scanned</ToggleGroupItem>
+            <ToggleGroupItem value="unscanned" className="flex-1" title="No completed permission scan: unique permissions unknown, not none">Unknown</ToggleGroupItem>
           </ToggleGroup>
-          {inInventory ? (
-            <div className="px-1 flex flex-col gap-1">
+          <div className="flex flex-col gap-1 px-1">
+            <WorkspacesRefresh discoveredAt={manage.discoveredAt} className="-ml-2" />
+            {!inventory.membershipResolved && (
               <p className="text-xs text-muted-foreground">
-                {discoveredAt
-                  ? `Sites discovered ${formatScanTime(discoveredAt)}`
-                  : 'Your sites and Teams from the tenant inventory'}
-                {!inventory.membershipResolved && ' · group memberships couldn’t be read, so only direct access is shown'}
-              </p>
-              <WorkspacesRefresh discoveredAt={null} className="-ml-2" />
-            </div>
-          ) : (
-          <div className="flex items-center justify-between gap-2 px-1">
-            <span className="text-xs text-muted-foreground">
-              {running > 0
-                ? `Scanning ${running}…`
-                : lastScanned
-                  ? `Last scan ${formatScanTime(lastScanned)}`
-                  : 'Permissions not scanned yet'}
-            </span>
-            <Button size="sm" variant="ghost" onClick={scanAll} disabled={scanningAll || running > 0 || !isApiConfigured}>
-              {scanningAll || running > 0 ? <Loader2 className="animate-spin" aria-hidden /> : <ConceptIcon.scan aria-hidden />}
-              Scan all
-            </Button>
-          </div>
-          )}
-          {scanError && !inInventory && <p className="px-1 text-xs text-destructive">{scanError}</p>}
-          {inInventory && inventory.error && <p className="px-1 text-xs text-destructive">{inventory.error}</p>}
-
-          {inInventory ? (
-            <div className="px-1">
-              <InventoryRows
-                items={inventory.items}
-                selectedId={selectedSite?.siteId ?? null}
-                onSelect={(item) => setSelectedSiteId(item.siteId)}
-                loading={inventory.loading}
-                hasMore={inventory.hasMore}
-                onMore={inventory.more}
-                emptyText={query.trim() || filter !== 'all' ? 'Nothing matches.' : 'Nothing here yet.'}
-              />
-            </div>
-          ) : (
-          <div className="flex flex-col gap-1">
-            {loading &&
-              [0, 1, 2, 3].map((i) => (
-                <Skeleton key={`skeleton-${i}`} className="h-12 w-full" />
-              ))}
-            {!loading && filtered.length === 0 && (
-              <p className="px-2 py-6 text-center text-sm text-muted-foreground">
-                {filter === 'unique'
-                  ? 'No scanned workspace has unique permissions.'
-                  : filter === 'unscanned'
-                    ? 'Every workspace has been scanned.'
-                    : 'No workspaces match.'}
+                Group memberships couldn’t be read, so only direct access is shown.
               </p>
             )}
-            {filtered.map((w) => (
-              <button
-                key={w.id}
-                type="button"
-                ref={w.id === initialWorkspaceId ? scrollToInitial : undefined}
-                aria-current={(selected?.id ?? filtered[0]?.id) === w.id ? 'true' : undefined}
-                onClick={() => setSelectedId(w.id)}
-                className={cn(
-                  'flex flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-left transition-colors',
-                  (selected?.id ?? filtered[0]?.id) === w.id
-                    ? 'bg-muted text-foreground'
-                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                )}
-              >
-                <span className="text-sm font-medium">{w.displayName}</span>
-                <span className="flex w-full items-center justify-between gap-2 text-xs">
-                  <span>
-                    {w.divisionCode} · {w.type}
-                  </span>
-                  {(scans[w.id]?.uniqueCount ?? 0) > 0 && (
-                    <ToneBadge tone="warning">{scans[w.id]!.uniqueCount} unique</ToneBadge>
-                  )}
-                </span>
-              </button>
-            ))}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">
+                {running > 0
+                  ? `Scanning ${running}…`
+                  : lastScanned
+                    ? `Last permission scan ${formatScanTime(lastScanned)}`
+                    : 'Permissions not scanned yet'}
+              </span>
+              <div className="flex items-center gap-1">
+                <WorkspaceSortMenu value={manage.sort} onChange={manage.setSort} />
+                <Button size="sm" variant="ghost" onClick={scanAll} disabled={scanningAll || running > 0 || !isApiConfigured}>
+                  {scanningAll || running > 0 ? <Loader2 className="animate-spin" aria-hidden /> : <ConceptIcon.scan aria-hidden />}
+                  Scan all
+                </Button>
+              </div>
+            </div>
           </div>
+          {scanError && <p className="px-1 text-xs text-destructive">{scanError}</p>}
+          {inventory.error && <p className="px-1 text-xs text-destructive">{inventory.error}</p>}
+
+          <div className="px-1">
+            <InventoryRows
+              items={inventory.items}
+              selectedId={selectedSite?.siteId ?? null}
+              onSelect={manage.selectSite}
+              loading={inventory.loading}
+              hasMore={inventory.hasMore}
+              onMore={inventory.more}
+              emptyText={query.trim() || filter !== 'all' ? 'Nothing matches.' : 'Nothing here yet.'}
+            />
+          </div>
+          </>
           )}
         </div>
 
-        {inInventory && selectedSite && !selected ? (
+        {!selected && selectedSite && !manage.pinnedWorkspaceId ? (
           <InventorySiteDetail
             key={selectedSite.siteId}
             item={selectedSite}
             onChanged={inventory.replace}
-            onOpenWorkspace={(id) => {
-              setSource('renorys')
-              setSelectedId(id)
-            }}
+            onOpenWorkspace={manage.openWorkspace}
           />
         ) : (
         <div className="rounded-xl border border-border bg-card p-6">
           {!selected ? (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-              {loading || (inInventory && inventory.loading)
-                ? 'Loading workspaces…'
-                : inInventory
-                  ? 'Nothing to show in this view.'
-                  : 'Select a workspace to see its details.'}
+              {loading || inventory.loading ? 'Loading workspaces…' : 'Nothing to show in this view.'}
             </div>
           ) : (
             <WorkspaceDetail
+              key={selected.id}
               workspace={selected}
               scan={scans[selected.id]}
               onScan={setScan}
               onWorkspaceUpdated={(updated) =>
                 setOverrides((prev) => ({ ...prev, [updated.id]: updated }))
               }
+              {...(selected.id === initialWorkspaceId ? { initialAction, returnTo } : {})}
             />
           )}
         </div>
@@ -326,15 +269,37 @@ function WorkspaceDetail({
   scan,
   onScan,
   onWorkspaceUpdated,
+  initialAction = null,
+  returnTo = null,
 }: {
   workspace: ApiWorkspace
   scan?: PermissionScanSummary
   onScan: (summary: PermissionScanSummary) => void
   onWorkspaceUpdated: (updated: ApiWorkspace) => void
+  initialAction?: string | null
+  returnTo?: string | null
 }) {
   const BrokenIcon = ConceptIcon.brokenInheritance
-  const [gapsOpen, setGapsOpen] = useState(false)
+  const navigate = useShellNavigation()
+  const [gapsOpen, setGapsOpen] = useState(
+    initialAction === 'control-gaps' && workspace.status === 'Policy Violation' && workspace.controlGaps.length > 0,
+  )
+  // Nominate Business Owner: bumped to open the ownership change.
+  const [askOwnership, setAskOwnership] = useState(initialAction === 'nominate-owner' ? 1 : 0)
+  const questions = useWorkspaceQuestions(workspace.id)
+  const onAction = (v: Violation) => {
+    const a = v.action
+    if (!a) return
+    if (a.kind === 'nominate-owner') setAskOwnership((n) => n + 1)
+    else if (a.kind === 'control-gaps') setGapsOpen(true)
+    else if (a.kind === 'recertify') openDetail(navigate, 'workspace-renewal', workspace.id, { view: 'manage-workspace', label: 'Manage Workspaces', section: 'Workspaces' })
+    else if (a.kind === 'oversight') {
+      setLifecycleTarget('workspace-oversight', workspace.id)
+      navigate('workspace-oversight')
+    } else document.getElementById(`people-${workspace.id}`)?.scrollIntoView({ block: 'start' })
+  }
   const [archiveOpen, setArchiveOpen] = useState(false)
+  const [reclassifyOpen, setReclassifyOpen] = useState(false)
   const archiveConfigured = useArchiveConfigured()
   const archived = isArchived(workspace.archive)
   const owner = workspace.role === 'Owner' || workspace.role === 'Secondary Owner'
@@ -345,13 +310,14 @@ function WorkspaceDetail({
   }
   return (
     <div className="flex flex-col gap-6">
+      <ReturnLink to={returnTo} label={RETURN_LABELS[returnTo ?? ''] ?? 'where you were'} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-semibold text-foreground">
             {workspace.displayName}
           </h2>
           <p className="text-sm text-muted-foreground">
-            {workspace.name} · {workspace.division} ({workspace.divisionCode})
+            {workspace.name} · {divisionLabel(workspace.division, workspace.divisionCode)}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -372,7 +338,7 @@ function WorkspaceDetail({
         </div>
       </div>
 
-      <WorkspaceViolationsBanner violations={violations} />
+      <WorkspaceViolationsBanner violations={violations} questions={questions} onAction={onAction} />
 
       <PolicyViolationDialog
         workspace={workspace}
@@ -395,6 +361,9 @@ function WorkspaceDetail({
           onArchive={() => setArchiveOpen(true)}
           onKept={refresh}
         />
+      )}
+      {reclassifyOpen && (
+        <ReclassifyDialog workspaceId={workspace.id} open={reclassifyOpen} onOpenChange={setReclassifyOpen} onRequested={refresh} />
       )}
       {archiveOpen && (
         <WorkspaceArchiveDialog
@@ -468,7 +437,7 @@ function WorkspaceDetail({
         </section>
       )}
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2" id={`people-${workspace.id}`}>
         <h3 className="text-sm font-medium text-foreground">People and groups</h3>
         <WorkspaceAccessPanel
           // Reload when the archive state changes: archived means read-only.
@@ -477,6 +446,8 @@ function WorkspaceDetail({
           onChanged={() => {
             getWorkspace(workspace.id).then(onWorkspaceUpdated).catch(() => {})
           }}
+          askOwnership={askOwnership}
+          onOwnershipRequested={returnTo ? () => navigate(returnTo) : undefined}
         />
       </div>
 
@@ -508,11 +479,16 @@ function WorkspaceDetail({
           <span>
             {archiveConfigured
               ? owner
-                ? 'Archive the workspace to Microsoft 365 Archive when it is no longer used. Reclassify, extend and retire have no service endpoint yet.'
-                : "Only the workspace's owners can archive it. Reclassify, extend and retire have no service endpoint yet."
-              : "Archiving isn't enabled for this organisation. Reclassify, extend and retire have no service endpoint yet."}
+                ? 'Archive the workspace to Microsoft 365 Archive when it is no longer used, or ask for its classification to change (approved as a governed change).'
+                : "Only the workspace's owners can archive it or ask for its classification to change."
+              : "Archiving isn't enabled for this organisation. Business Owners can ask for its classification to change."}
           </span>
         </span>
+        {owner && !archived && (
+          <Button size="sm" variant="outline" onClick={() => setReclassifyOpen(true)} data-testid="workspace-reclassify">
+            Change classification…
+          </Button>
+        )}
         {archiveConfigured && owner && (
           <Button size="sm" variant="outline" onClick={() => setArchiveOpen(true)}>
             {archived ? 'Reactivate…' : 'Archive…'}

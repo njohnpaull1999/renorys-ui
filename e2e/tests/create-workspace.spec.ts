@@ -149,7 +149,14 @@ test.describe('create a GADD deal site', () => {
     // Asked only because the service says this type requires it.
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0142')
 
-    // Search matches the hint as well as the label: an email finds its owner.
+    // The requester is the primary Business Owner without being asked; Edit nominates someone else.
+    await expect(page.getByText('You are the primary Business Owner by default.', { exact: false })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Edit the primary Business Owner' })).toBeVisible()
+    // The primary owner isn't offered again as secondary.
+    await expect(page.getByText('A secondary Business Owner is required', { exact: false })).toBeVisible()
+    await page.getByRole('combobox').fill('eleanor.vance@')
+    await expect(page.getByRole('option')).toHaveCount(0)
+    await page.getByRole('combobox').fill('')
     await searchAndChoose(page, 'amara.okafor@', 'Amara Okafor')
     await answerText(
       page,
@@ -181,7 +188,12 @@ test.describe('create a GADD deal site', () => {
     await expect(page.getByRole('button', { name: /^Approve as/ })).toHaveCount(0)
     await page.screenshot({ path: 'screenshots/03-awaiting-approval.png', fullPage: true })
 
-    // The designated approver (the secondary owner) approves, as Approvals would.
+    // Both owners approve, in order: the requester as Primary first, then the Secondary.
+    const primary = await page.request.post(`${API_URL}/api/v1/requests/${requestId}/approve`, {
+      headers: { 'X-Polaris-User': 'eleanor.vance@cloudaventa.onmicrosoft.com' },
+      data: {},
+    })
+    expect(primary.ok(), `${primary.status()} ${await primary.text()}`).toBeTruthy()
     // The approver is whoever is signed in (here the CI header identity); the
     // body names nobody.
     const approved = await page.request.post(`${API_URL}/api/v1/requests/${requestId}/approve`, {
@@ -263,7 +275,7 @@ test.describe('create a GADD deal site', () => {
     await choose(page, 'No') // PII/GDPR (AI-ready isn't asked while hidden)
     await page.getByRole('option', { name: /^No/ }).click() // file archiving
     await answerText(page, 'e.g. GADD-2026-0142', 'GADD-2026-0999')
-    await choose(page, 'Amara Okafor')
+    await choose(page, 'Amara Okafor') // secondary (the requester is the primary)
     await answerText(
       page,
       'e.g. Buy-side advisory mandate for a live transaction.',

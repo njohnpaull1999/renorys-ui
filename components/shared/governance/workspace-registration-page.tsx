@@ -6,7 +6,7 @@
  * administrator adds existing SharePoint sites and Teams here, one by URL or
  * ID or many from a CSV. Registering validates the site and reads its owners
  * and members; it changes no permission and applies no policy (the site is
- * "Not managed by RENORYS" until the enrolment workflow brings it in).
+ * "Registered only" until the enrolment workflow brings it in).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -22,7 +22,8 @@ import { ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { ProductChip, workspacesChanged } from '@/components/shared/my-workspaces/inventory'
 import { ApiError, isApiConfigured } from '@/lib/api/client'
-import { divisions } from '@/lib/divisions'
+import { getDivisions } from '@/lib/api/client'
+import type { Division } from '@/lib/api/types'
 import {
   GOVERNANCE_LABELS,
   listRegistrations,
@@ -84,6 +85,15 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
   const [denied, setDenied] = useState(false)
   const [ref, setRef] = useState('')
   const [division, setDivision] = useState('')
+  /** Active Taxonomy divisions: registration is a new assignment. */
+  const [divisions, setDivisions] = useState<Division[]>([])
+  useEffect(() => {
+    const controller = new AbortController()
+    getDivisions(controller.signal)
+      .then(setDivisions)
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
   const [busy, setBusy] = useState(false)
   const [single, setSingle] = useState<RegistrationResult | null>(null)
   const [bulk, setBulk] = useState<BulkRegistration | null>(null)
@@ -263,7 +273,7 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
       <div className="flex flex-col gap-1">
         <h1 className="text-[26px] leading-8 font-semibold tracking-tight text-foreground">Workspace Registration</h1>
         <p className="text-sm text-muted-foreground">
-          Add existing SharePoint sites and Teams to Workspace Governance. Workspaces created through RENORYS are
+          Add existing SharePoint sites and Teams to Workspaces. Workspaces created through RENORYS are
           included automatically.
         </p>
       </div>
@@ -277,7 +287,7 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
       {denied && (
         <Alert data-testid="registration-denied">
           <AlertTitle>Administrators only</AlertTitle>
-          <AlertDescription>Only a Workspace Governance administrator can register workspaces.</AlertDescription>
+          <AlertDescription>Only a Workspaces administrator can register workspaces.</AlertDescription>
         </Alert>
       )}
       {error && (
@@ -289,8 +299,8 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
       {!denied && isApiConfigured && (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="registration-stats">
-            <Stat label="In Workspace Governance" value={stats ? stats.sites.toLocaleString() : '—'} hint="Registered workspaces" />
-            <Stat label="Managed by RENORYS" value={stats ? stats.managed.toLocaleString() : '—'} hint="Created or governed" />
+            <Stat label="In Workspaces" value={stats ? stats.sites.toLocaleString() : '—'} hint="Registered workspaces" />
+            <Stat label="Managed" value={stats ? stats.managed.toLocaleString() : '—'} hint="Created or governed" />
             <Stat
               label="Added by administrators"
               value={stats ? stats.registered.toLocaleString() : '—'}
@@ -324,7 +334,7 @@ export function WorkspaceRegistrationPage(_props: { navigate: Navigate }) {
                     <option value="">No division</option>
                     {divisions.map((d) => (
                       <option key={d.code} value={d.code}>
-                        {d.name}
+                        {d.label || `${d.name} (${d.code})`}
                       </option>
                     ))}
                   </select>

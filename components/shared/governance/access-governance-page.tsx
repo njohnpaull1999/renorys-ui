@@ -11,6 +11,7 @@ import { useMemo, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 
 import { getAccessOverview } from '@/lib/api/governance'
+import { takeViewFilter } from '@/lib/view-filter'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -39,11 +40,13 @@ const sharingHint: Record<string, string> = {
 }
 
 type Filter = 'all' | 'external' | 'guests' | 'unique' | 'unscanned'
+const FILTER_IDS: readonly Filter[] = ['all', 'external', 'guests', 'unique', 'unscanned']
 
 export function AccessGovernancePage(_: { navigate: Navigate }) {
   const openWorkspace = useOpenWorkspace()
   const { data, error, loading, reload } = useLoad(getAccessOverview)
-  const [filter, setFilter] = useState<Filter>('all')
+  // Opened from a Home indicator: start on the filter its number was counted with.
+  const [filter, setFilter] = useState<Filter>(() => takeViewFilter('access-governance', FILTER_IDS, 'all'))
   const [query, setQuery] = useState('')
 
   const rows = useMemo(() => data ?? [], [data])
@@ -51,8 +54,9 @@ export function AccessGovernancePage(_: { navigate: Navigate }) {
     all: () => true,
     external: (r) => r.externalSharing !== 'Disabled',
     guests: (r) => (r.guests ?? 0) > 0,
-    unique: (r) => (r.uniquePermissions ?? 0) > 0,
-    unscanned: (r) => r.uniquePermissions == null,
+    // The one rule (server `unique_state`): only a completed scan answers yes or no; anything else is unknown.
+    unique: (r) => (r.uniqueState ? r.uniqueState === 'yes' : (r.uniquePermissions ?? 0) > 0),
+    unscanned: (r) => (r.uniqueState ? r.uniqueState === 'unknown' : r.uniquePermissions == null),
   }
   const count = (f: Filter) => rows.filter(test[f]).length
 
@@ -68,7 +72,7 @@ export function AccessGovernancePage(_: { navigate: Navigate }) {
   return (
     <GovernancePage
       title="Access governance"
-      description="Who has access across every workspace: owners, members, external sharing, guests and unique permissions."
+      description="Who has access to each Managed workspace: owners, members, external sharing, guests and unique permissions. Registered-only workspaces are not governed, so they are not listed or counted here."
       actions={
         <>
           <RefreshButton onClick={reload} loading={loading} />
@@ -109,9 +113,9 @@ export function AccessGovernancePage(_: { navigate: Navigate }) {
             tip="Guest accounts (#EXT#) found with access by the latest permission scan."
           />
           <Figure
-            label="Not scanned"
+            label="Unknown"
             value={data ? count('unscanned') : null}
-            tip="No permission scan yet, so guests and unique permissions are unknown. Scan from Access reviews."
+            tip="No completed permission scan (never scanned, running or failed), so guests and unique permissions are unknown, not none. Scan from the workspace's Unique permissions tab."
           />
         </div>
         <section className="flex flex-col gap-3 rounded-lg border border-border/70 bg-card px-4 py-3 shadow-xs" aria-label="External sharing">
@@ -148,7 +152,7 @@ export function AccessGovernancePage(_: { navigate: Navigate }) {
             { id: 'external', label: 'Shared externally', count: count('external') },
             { id: 'guests', label: 'With guests', count: count('guests') },
             { id: 'unique', label: 'Unique permissions', count: count('unique') },
-            { id: 'unscanned', label: 'Not scanned', count: count('unscanned') },
+            { id: 'unscanned', label: 'Unknown', count: count('unscanned') },
           ]}
         />
         <div className="ml-auto">

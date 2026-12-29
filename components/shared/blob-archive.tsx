@@ -168,12 +168,23 @@ export function BlobArchiveForm({ onBack, onShowArchived }: { onBack: () => void
           <Info aria-hidden />
           <AlertDescription>
             {isApiConfigured
-              ? 'Blob Archive needs Microsoft 365 writes switched on in RENORYS (GRAPH_ENABLED).'
+              ? config?.disabled
+                ? 'Blob Archive is turned off for this service. A Service Administrator can turn it on in Settings.'
+                : 'Blob Archive needs Microsoft 365 writes switched on in RENORYS (GRAPH_ENABLED).'
               : 'No API is configured, so files can’t be archived here.'}
           </AlertDescription>
         </Alert>
       )}
-      {config && !config.live && config.available && (
+      {config?.simulated && config.available && (
+        <p
+          className="rounded-lg border border-warning/40 bg-warning-muted/40 px-3 py-2 text-sm text-foreground"
+          data-testid="blob-demo-note"
+        >
+          <span className="font-medium">Simulated: Demonstration Mode.</span> The site&apos;s files are listed from
+          SharePoint; nothing is written to or removed from SharePoint and nothing is stored in Azure.
+        </p>
+      )}
+      {config && !config.live && !config.simulated && config.available && (
         <Alert>
           <Info aria-hidden />
           <AlertDescription>
@@ -473,6 +484,7 @@ function JobProgress({ initial, onShowArchived }: { initial: BlobArchiveJob; onS
         <span className="text-muted-foreground">
           to {job.account}/{job.container} · {formatBytes(job.bytes)}
         </span>
+        {job.simulated && <SimulatedTag />}
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-muted">
         <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
@@ -565,7 +577,10 @@ export function BlobArchivedFilesList() {
               {files.map((f) => (
                 <tr key={f.id} className="border-b border-border/50 last:border-0">
                   <td className="px-4 py-2">
-                    <div className="font-medium text-foreground">{f.name}</div>
+                    <div className="font-medium text-foreground">
+                      {f.name}
+                      {f.simulated && <SimulatedTag />}
+                    </div>
                     <div className="text-xs text-muted-foreground">
                       {f.siteUrl.replace(/^https:\/\//, '')} · {f.library}
                       {f.folder ? `/${f.folder}` : ''} · {formatBytes(f.size)}
@@ -580,7 +595,7 @@ export function BlobArchivedFilesList() {
                   </td>
                   <td className="px-4 py-2 text-xs">
                     {f.status === 'archived' ? (
-                      <span className="text-primary">Archived (stub in SharePoint)</span>
+                      <span className="text-primary">{f.simulated ? 'Archived (simulated)' : 'Archived (stub in SharePoint)'}</span>
                     ) : (
                       <span className="text-success">Rehydrated {formatDateTime(f.rehydratedAt)}</span>
                     )}
@@ -682,7 +697,10 @@ export function BlobRehydratePage() {
       >
         <div className="flex flex-col items-center gap-3 text-center">
           <BlobIllustration className="w-32" />
-          <h1 className="text-xl font-semibold text-foreground">Archived file</h1>
+          <h1 className="text-xl font-semibold text-foreground">
+            Archived file
+            {file?.simulated && <SimulatedTag />}
+          </h1>
           <p className="text-sm text-muted-foreground">
             This file was moved to Azure Blob storage by RENORYS Blob Archive. Bring it back to its SharePoint folder
             to open it.
@@ -735,5 +753,17 @@ export function BlobRehydratePage() {
         )}
       </section>
     </div>
+  )
+}
+
+/** Marks a simulated (Demonstration Mode) Blob Archive job or file. */
+function SimulatedTag() {
+  return (
+    <span
+      data-testid="blob-simulated-badge"
+      className="ml-1.5 rounded border border-warning/50 bg-warning-muted px-1 align-middle text-xs font-normal whitespace-nowrap text-warning-foreground"
+    >
+      Simulated
+    </span>
   )
 }

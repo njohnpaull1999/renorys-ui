@@ -1,25 +1,34 @@
 'use client'
 
 /**
- * Certifications (both themes): every workspace the person is accountable for
- * (administrators: all), when its certification is due, and its history. A
- * certification is a clean access review: the owner, a named reviewer or a
- * governance administrator confirms who has access (including nested groups,
- * unique permissions and access granted through requests) and the next date
- * is set by the workspace's sensitivity. While remediation asked for at the
- * last review is outstanding, it isn't renewed.
+ * Certifications (both themes): governance oversight of the Workspace Renewal &
+ * Recertification. Every workspace the person is accountable for
+ * (administrators: all), when it is next due, its state and its history.
+ *
+ * Nothing is certified on this page (one process, 26 Dec 2026): Review & Renew
+ * opens the full workspace renewal, whose Business Owner, membership and
+ * classification checks can't be skipped. Business Owners (and named
+ * reviewers) complete it; administrators have oversight only.
  */
 
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { ClipboardCheck, ExternalLink } from 'lucide-react'
+
+import { useShellNavigation } from '@/components/app-shell/app-shell'
+import { openDetail } from '@/lib/lifecycle-target'
+import { loadListState, saveListState } from '@/lib/list-state'
+import { takeViewFilter } from '@/lib/view-filter'
+
+import { cn } from '@/lib/utils'
+import type { Sensitivity } from '@/lib/api/types'
 
 import { getCertifications, type CertificationItem, type CertificationState } from '@/lib/api/governance'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { CountTabs, ExportButton, ListSearch } from '@/components/shared/list-page'
 import { StatusIndicator, type Tone } from '@/components/shared/status'
+import { SensitivityBadge } from '@/components/shared/status-badge'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
-import { SignOffDialog } from '@/components/shared/governance/access-reviews-page'
 import {
   EmptyNote,
   Figure,
@@ -32,14 +41,66 @@ import {
   useLoad,
 } from '@/components/shared/governance/kit-page'
 
-type Tab = 'attention' | 'Certified' | 'all'
+type Tab = 'attention' | 'mine' | 'Certified' | 'first' | 'all'
+const TAB_IDS: readonly Tab[] = ['attention', 'mine', 'Certified', 'first', 'all']
+type SortKey = 'classification' | 'due'
 
 const tone: Record<CertificationState, Tone> = {
   Overdue: 'danger',
   'Remediation outstanding': 'warning',
+  'Certification required – Classification changed': 'warning',
   Due: 'warning',
+  Upcoming: 'info',
+  'Awaiting first certification': 'neutral',
   'Not scheduled': 'neutral',
   Certified: 'success',
+}
+
+/** Not needing anyone's action now: outside Needs attention. */
+const CALM = new Set<CertificationState>(['Certified', 'Not scheduled', 'Awaiting first certification'])
+
+/** Classifications from least to most restricted: the classification sort and the filter follow it. */
+const CLASSIFICATIONS: Sensitivity[] = ['Internal', 'Confidential', 'External Limited', 'Strictly Confidential']
+const rank = (s: string) => {
+  const i = CLASSIFICATIONS.indexOf(s as Sensitivity)
+  return i < 0 ? CLASSIFICATIONS.length : i
+}
+/** No date sorts last either way: it isn't scheduled. */
+const daysOf = (r: CertificationItem, desc: boolean) =>
+  r.certificationDays ?? (desc ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY)
+
+const selectClass =
+  'h-9 rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
+
+function SortableHead({
+  label,
+  id,
+  sort,
+  desc,
+  onSort,
+  className,
+}: {
+  label: string
+  id: SortKey
+  sort: SortKey | null
+  desc: boolean
+  onSort: (id: SortKey) => void
+  className?: string
+}) {
+  const active = sort === id
+  return (
+    <TableHead aria-sort={active ? (desc ? 'descending' : 'ascending') : undefined} className={cn('whitespace-nowrap', className)}>
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 hover:text-foreground"
+        onClick={() => onSort(id)}
+        data-testid={`certifications-sort-${id}`}
+      >
+        {label}
+        <span aria-hidden className="text-xs">{active ? (desc ? '▼' : '▲') : '↕'}</span>
+      </button>
+    </TableHead>
+  )
 }
 
 function dueText(r: CertificationItem): string {
@@ -78,34 +139,73 @@ function HistoryRows({ item }: { item: CertificationItem }) {
 
 export function CertificationsPage() {
   const openWorkspace = useOpenWorkspace()
+  const navigate = useShellNavigation()
   const { data, error, loading, reload } = useLoad(getCertifications)
-  const [tab, setTab] = useState<Tab>('attention')
-  const [query, setQuery] = useState('')
+  // Opened from Home's "Workspace Renewal & Recertification due": the rows that figure counts.
+  // A Home figure's filter wins; otherwise the tab, filter and search this list had before (Back from a renewal).
+  const [kept] = useState(() => loadListState('certifications'))
+  const [tab, setTab] = useState<Tab>(() =>
+    takeViewFilter('certifications', TAB_IDS, TAB_IDS.includes(kept.tab as Tab) ? (kept.tab as Tab) : 'attention'),
+  )
+  const [query, setQuery] = useState(() => kept.q ?? '')
   const [open, setOpen] = useState<string | null>(null)
-  const [certifying, setCertifying] = useState<CertificationItem | null>(null)
+  const [classification, setClassification] = useState<string>(() => kept.classification ?? '')
+  // No sort chosen: the service's order (what needs attention first, then by date).
+  const [sort, setSort] = useState<SortKey | null>(null)
+  const [desc, setDesc] = useState(false)
+  useEffect(() => saveListState('certifications', { tab, q: query, classification }), [tab, query, classification])
   const items = useMemo(() => data?.items ?? [], [data])
-  const attention = items.filter((i) => i.state !== 'Certified' && i.state !== 'Not scheduled')
+  const attention = items.filter((i) => !CALM.has(i.state))
+  const first = items.filter((i) => i.state === 'Awaiting first certification')
+  const mine = items.filter((i) => i.dueForMe)
   const shown = useMemo(() => {
-    const base = tab === 'attention' ? attention : tab === 'Certified' ? items.filter((i) => i.state === 'Certified') : items
+    const base =
+      tab === 'attention'
+        ? items.filter((i) => !CALM.has(i.state))
+        : tab === 'mine'
+          ? items.filter((i) => i.dueForMe)
+          : tab === 'Certified'
+          ? items.filter((i) => i.state === 'Certified')
+          : tab === 'first'
+            ? items.filter((i) => i.state === 'Awaiting first certification')
+            : items
     const q = query.trim().toLowerCase()
-    return q
-      ? base.filter((i) => `${i.workspaceTitle} ${i.workspaceName} ${i.owners.join(' ')}`.toLowerCase().includes(q))
-      : base
-  }, [items, attention, tab, query])
+    const filtered = base
+      .filter((i) => !classification || i.sensitivity === classification)
+      .filter((i) => !q || `${i.workspaceTitle} ${i.workspaceName} ${i.owners.join(' ')}`.toLowerCase().includes(q))
+    if (!sort) return filtered
+    const dir = desc ? -1 : 1
+    const byDue = (a: CertificationItem, b: CertificationItem) => daysOf(a, desc) - daysOf(b, desc)
+    return [...filtered].sort((a, b) => {
+      const primary = sort === 'classification' ? rank(a.sensitivity) - rank(b.sensitivity) : byDue(a, b)
+      if (primary) return primary * dir
+      // Within a classification, the nearest date first; then by name.
+      const next = sort === 'classification' ? byDue(a, b) : 0
+      return next || (a.workspaceTitle || a.workspaceName).localeCompare(b.workspaceTitle || b.workspaceName)
+    })
+  }, [items, tab, query, classification, sort, desc])
+  const onSort = (id: SortKey) => {
+    if (sort === id) setDesc((d) => !d)
+    else {
+      setSort(id)
+      setDesc(false)
+    }
+  }
   const months = data?.intervalMonths
 
   return (
     <GovernancePage
       title="Certifications"
-      description="When each workspace’s access must next be confirmed, by whom, and what was decided before. Certifying is an access review signed off as clean."
+      description="Oversight of each workspace’s Renewal & Recertification: when it is next due, by whom, and what was decided before. A workspace is certified only by completing its renewal (Review & Renew)."
       actions={
         <>
           <ExportButton
             filename="certifications.csv"
-            header={['Workspace', 'Sensitivity', 'Primary owner', 'Secondary owner', 'State', 'Due', 'Last certified', 'Certified by', 'Last outcome']}
+            header={['Workspace', 'Sensitivity', 'Certified every (months)', 'Primary owner', 'Secondary owner', 'State', 'Due', 'Last certified', 'Certified by', 'Last outcome']}
             rows={items.map((i) => [
               i.workspaceName,
               i.sensitivity,
+              i.intervalMonths != null ? String(i.intervalMonths) : '',
               i.primaryOwner ?? '',
               i.secondaryOwner ?? '',
               i.state,
@@ -121,7 +221,7 @@ export function CertificationsPage() {
       error={error}
       testId="certifications-page"
     >
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Figure
           label="Needs certification"
           value={data ? data.needsCertification : null}
@@ -132,9 +232,14 @@ export function CertificationsPage() {
         <Figure
           label="Remediation outstanding"
           value={data ? data.summary['Remediation outstanding'] : null}
-          tip="The last review asked for changes or was escalated. It isn’t certified until a clean review."
+          tip="A review recorded before 26 Dec 2026 asked for changes or was escalated. It isn’t certified until its Business Owners complete the renewal."
         />
-        <Figure label="Certified" value={data ? data.summary.Certified : null} />
+        <Figure
+          label="Awaiting first certification"
+          value={data ? (data.summary['Awaiting first certification'] ?? 0) : null}
+          tip="Never certified yet. The first date was set when the workspace was created; it isn’t overdue before then."
+        />
+        <Figure label="Certified" value={data ? data.summary.Certified : null} tip="Renewed in full at least once." />
       </div>
       {months && (
         <p className="text-xs text-muted-foreground" data-testid="certification-intervals">
@@ -151,12 +256,31 @@ export function CertificationsPage() {
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: 'attention', label: 'Needs attention', count: attention.length, tone: 'warning' },
+            // Renewal work only. "Needs attention" means new governance findings (Access Reviews, 28 Dec 2026).
+            { id: 'attention', label: 'Renewal required', count: attention.length, tone: 'warning' },
+            { id: 'mine', label: 'Due for me', count: mine.length, tone: 'warning' },
             { id: 'Certified', label: 'Certified', count: items.filter((i) => i.state === 'Certified').length },
+            { id: 'first', label: 'Awaiting first certification', count: first.length },
             { id: 'all', label: 'All', count: items.length },
           ]}
         />
-        <ListSearch value={query} onChange={setQuery} label="Search certifications" />
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Classification"
+            data-testid="certifications-classification"
+            className={selectClass}
+            value={classification}
+            onChange={(e) => setClassification(e.target.value)}
+          >
+            <option value="">All classifications</option>
+            {CLASSIFICATIONS.map((c) => (
+              <option key={c} value={c}>
+                {c} ({items.filter((i) => i.sensitivity === c).length})
+              </option>
+            ))}
+          </select>
+          <ListSearch value={query} onChange={setQuery} label="Search certifications" />
+        </div>
       </div>
       {loading && !data && <LoadingRows rows={4} />}
       {data && shown.length === 0 && (
@@ -170,8 +294,9 @@ export function CertificationsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Workspace</TableHead>
+                <SortableHead label="Classification" id="classification" sort={sort} desc={desc} onSort={onSort} className="hidden sm:table-cell" />
                 <TableHead>State</TableHead>
-                <TableHead className="hidden md:table-cell">Due</TableHead>
+                <SortableHead label="Due" id="due" sort={sort} desc={desc} onSort={onSort} className="hidden md:table-cell" />
                 <TableHead className="hidden lg:table-cell">Owners</TableHead>
                 <TableHead className="hidden lg:table-cell">Last certified</TableHead>
                 <TableHead className="text-right">
@@ -187,12 +312,16 @@ export function CertificationsPage() {
                       <span className="block max-w-[14rem] truncate font-medium lg:max-w-xs" title={r.workspaceName}>
                         {r.workspaceTitle || r.workspaceName}
                       </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {r.sensitivity}
-                        {r.intervalMonths ? ` · every ${r.intervalMonths} months` : ''}
-                      </span>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell" data-testid="certification-classification">
+                      <SensitivityBadge sensitivity={r.sensitivity as Sensitivity} compact />
+                      {r.intervalMonths != null && (
+                        <span className="mt-1 block text-xs text-muted-foreground" data-testid="certification-frequency">
+                          Every {r.intervalMonths} month{r.intervalMonths === 1 ? '' : 's'}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="max-w-[10rem] whitespace-normal [&_span]:whitespace-normal [&_span]:leading-tight">
                       {r.lastNotes && r.state === 'Remediation outstanding' ? (
                         <WithTip tip={`${r.lastOutcome}: ${r.lastNotes}`}>
                           <StatusIndicator tone={tone[r.state]}>{r.state}</StatusIndicator>
@@ -201,7 +330,20 @@ export function CertificationsPage() {
                         <StatusIndicator tone={tone[r.state]}>{r.state}</StatusIndicator>
                       )}
                     </TableCell>
-                    <TableCell className="hidden tabular-nums md:table-cell">{dueText(r)}</TableCell>
+                    <TableCell className="hidden tabular-nums md:table-cell" title={dueText(r)}>
+                      {r.certificationDue ? (
+                        <>
+                          <span className="block">{r.certificationDue}</span>
+                          {r.certificationDays != null && (
+                            <span className={cn('block text-xs', r.certificationDays < 0 ? 'text-destructive' : 'text-muted-foreground')}>
+                              {dueText(r).slice(r.certificationDue.length).trim().replace(/^\(|\)$/g, '')}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        dueText(r)
+                      )}
+                    </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       <span className="block max-w-[12rem] truncate" title={r.owners.join(', ')}>
                         {shortUpn(r.primaryOwner)}
@@ -216,17 +358,24 @@ export function CertificationsPage() {
                               aria-expanded={open === r.workspaceId}>
                         Details
                       </Button>
+                      {!r.canCertify && r.oversight && (
+                        <span className="text-muted-foreground text-xs" data-testid="oversight"
+                              title="Visible for oversight. The Business Owners or reviewers renew it.">
+                          Oversight
+                        </span>
+                      )}
                       {r.canCertify && (
                         <Button size="sm" variant={r.needsCertification ? 'default' : 'outline'}
-                                onClick={() => setCertifying(r)} data-testid="certify">
-                          <ClipboardCheck className="size-4" /> Review
+                                onClick={() => openDetail(navigate, 'workspace-renewal', r.workspaceId, { view: 'certifications', label: 'Certifications', section: 'SharePoint & Teams Governance' })}
+                                data-testid="certify" title="Open the full workspace renewal">
+                          <ClipboardCheck className="size-4" /> Review &amp; Renew
                         </Button>
                       )}
                     </TableCell>
                   </TableRow>
                   {open === r.workspaceId && (
                     <TableRow className="hover:bg-transparent">
-                      <TableCell colSpan={6} className="whitespace-normal">
+                      <TableCell colSpan={7} className="whitespace-normal">
                         <div className="flex max-w-3xl flex-col gap-3">
                           <div>
                             <span className="text-xs font-medium text-foreground">What the review covers</span>
@@ -256,22 +405,6 @@ export function CertificationsPage() {
           </Table>
         </div>
       )}
-      <SignOffDialog
-        item={
-          certifying && {
-            workspaceId: certifying.workspaceId,
-            workspaceTitle: certifying.workspaceTitle || certifying.workspaceName,
-            reasons: scope(certifying),
-            signOffBlock: certifying.signOffBlock,
-          }
-        }
-        requireNotes={certifying?.lastOutcome === 'Changes requested'}
-        onClose={() => setCertifying(null)}
-        onDone={() => {
-          setCertifying(null)
-          reload()
-        }}
-      />
     </GovernancePage>
   )
 }

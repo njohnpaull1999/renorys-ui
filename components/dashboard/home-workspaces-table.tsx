@@ -416,7 +416,7 @@ export function HomeWorkspacesTable({
           <TabsList className="h-auto gap-2 bg-transparent p-0">
             {(
               [
-                ['all', 'Managed by RENORYS', counts.all],
+                ['all', 'Managed', counts.all],
                 ['owned', 'Owned by me', counts.owned],
                 ['attention', 'Needs attention', counts.attention],
                 // Only when archiving is on and there's something to suggest.

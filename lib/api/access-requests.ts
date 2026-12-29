@@ -1,3 +1,4 @@
+import type { GovernanceStatus } from '@/lib/api/my-workspaces'
 import { request, v1 } from '@/lib/api/client'
 
 /**
@@ -24,12 +25,21 @@ export interface AccessSearchItem {
   product: 'sharepoint' | 'teams'
   kind: string
   managed: boolean
+  /** Managed, registered only, or enrolment pending (older APIs: absent). */
+  governance?: GovernanceStatus
   division: string | null
   /** Only for sites the person can already open. */
   url: string | null
   currentRole: string | null
   accessState: 'has-access' | 'pending' | 'can-request'
   pendingRequestId: string | null
+  /** How the access the person already has is held ("Visitor — IT-Group"). */
+  accessVia?: string | null
+  /** In the Team itself, not only its SharePoint site. */
+  teamMember?: boolean
+  isTeam?: boolean
+  /** The RENORYS workspace, for a site the person can already open. */
+  workspaceId?: string | null
 }
 
 export interface AccessOption {
@@ -73,6 +83,13 @@ export interface AccessRequest {
   workspaceId: string | null
   requester: string
   requesterName: string | null
+  /** Who gets the access: the guest for a request raised on their behalf, otherwise the requester. */
+  requestedFor?: string
+  requestedForName?: string | null
+  /** 'self', 'internal' (another internal user) or 'guest'. */
+  requestedForKind?: 'self' | 'internal' | 'guest'
+  onBehalf?: boolean
+  onBehalfOfGuest?: boolean
   requestedOption: AccessOption
   grantedOption: AccessOption | null
   justification: string
@@ -108,6 +125,25 @@ export interface SiteAccessOptions {
   durations: (number | null)[]
   requester: { upn: string }
   requestable: boolean
+  /**
+   * On behalf of an existing guest: present for External Collaboration workspaces only. Options
+   * and durations for the guest (guest access always ends); `reason` when the workspace's own
+   * policy, or the caller, doesn't allow it.
+   */
+  /** On behalf of another internal user (any requestable site); `reason` when the caller may not. */
+  internal?: {
+    allowed: boolean
+    reason: string | null
+    options: AccessOption[]
+    durations: (number | null)[]
+  } | null
+  guest?: {
+    allowed: boolean
+    reason: string | null
+    options: AccessOption[]
+    durations: number[]
+    approvedDomains: string[]
+  } | null
 }
 
 const one = (id: string) => v1(`/access-requests/${encodeURIComponent(id)}`)
@@ -125,7 +161,14 @@ export const raiseAccessRequest = (body: {
   optionId: string
   justification: string
   durationDays: number | null
+  /** Who the access is for when not the caller (UPN or object id). */
+  onBehalfOf?: string
+  /** Another internal user, or an existing Entra guest (External Collaboration workspaces only). */
+  recipientType?: 'internal' | 'guest'
 }) => request<AccessRequest>(v1('/access-requests'), { method: 'POST', body })
+
+/** One request, with its stages and history: its requester, the people it's routed to, or an administrator. */
+export const getAccessRequest = (id: string, signal?: AbortSignal) => request<AccessRequest>(one(id), { signal })
 
 export const listMyAccessRequests = (signal?: AbortSignal) =>
   request<{ items: AccessRequest[] }>(v1('/access-requests/mine'), { signal })
@@ -141,6 +184,10 @@ export const approveAccess = (id: string, optionId?: string | null, comment?: st
     method: 'POST',
     body: { optionId: optionId ?? null, comment: comment ?? null },
   })
+
+/** Approve by override (a Service Administrator, where the setting allows it); justification required. */
+export const overrideAccess = (id: string, justification: string) =>
+  request<AccessRequest>(`${one(id)}/override`, { method: 'POST', body: { justification } })
 
 export const rejectAccess = (id: string, reason: string) =>
   request<AccessRequest>(`${one(id)}/reject`, { method: 'POST', body: { text: reason } })

@@ -6,6 +6,7 @@ import {
   CircleCheck,
   CircleX,
   Loader2,
+  Pencil,
   ShieldCheck,
 } from 'lucide-react'
 
@@ -23,6 +24,7 @@ import { WorkspaceTypeMark } from '@/components/shared/product-marks'
 import { RuleIcon } from '@/components/workspace/rule-icon'
 import { rotCleanupFor } from '@/lib/workspace-rules'
 import { featureFlags } from '@/lib/config'
+import { ANSWER_NAMES, SUMMARY_ANSWERS } from '@/lib/create-answers'
 
 /**
  * The governed workspace summary, populated from the service rather than from
@@ -97,12 +99,17 @@ export function LiveSummaryPanel({
   spec,
   evaluation,
   request,
+  editable = [],
+  onEdit,
 }: {
   body: WorkspaceRequestBody
   preview: NamePreview | null
   spec: WorkspaceTypeSpec | null
   evaluation: PolicyEvaluation | null
   request: ProvisioningRequest | null
+  /** The questions whose answers can be changed now. */
+  editable?: string[]
+  onEdit?: (key: string) => void
 }) {
   const slots = buildSlots(body, preview, spec)
   const filled = slots.filter((s) => s.value).length
@@ -168,6 +175,16 @@ export function LiveSummaryPanel({
                     </span>
                   ) : (
                     'Awaiting…'
+                  )}
+                  {onEdit && editable.includes(SUMMARY_ANSWERS[slot.label]) && (
+                    <button
+                      type="button"
+                      onClick={() => onEdit(SUMMARY_ANSWERS[slot.label])}
+                      aria-label={`Change the ${ANSWER_NAMES[SUMMARY_ANSWERS[slot.label]]}`}
+                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      <Pencil className="size-3" aria-hidden />
+                    </button>
                   )}
                 </dd>
               </div>

@@ -19,6 +19,7 @@ import { ExportButton, FilterChips, ListSearch } from '@/components/shared/list-
 import { StatusIndicator } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
+import { useOpenViolation } from '@/components/shared/governance/workspace-violations'
 import {
   ActionError,
   EmptyNote,
@@ -38,7 +39,14 @@ type SeverityFilter = 'all' | 'High' | 'Medium' | 'Low'
 export function PolicyViolationsPage({ navigate }: { navigate: Navigate }) {
   const openWorkspaceRaw = useOpenWorkspace()
   // Agent findings share this list; they open in Agent Findings, not Manage Workspace.
-  const openWorkspace = (id: string) => (id.startsWith('agent:') ? navigate('agent-findings') : openWorkspaceRaw(id))
+  const openViolation = useOpenViolation()
+  // Each violation opens its own corrective action, and comes back here once it is done.
+  const open = (v: Violation) =>
+    v.workspaceId.startsWith('agent:')
+      ? navigate('agent-findings')
+      : v.action
+        ? openViolation(v, 'policy-violations')
+        : openWorkspaceRaw(v.workspaceId, null, { returnTo: 'policy-violations' })
   const { data, error, loading, reload } = useLoad(getViolations)
   const [severity, setSeverity] = useState<SeverityFilter>('all')
   const [category, setCategory] = useState('all')
@@ -147,7 +155,7 @@ export function PolicyViolationsPage({ navigate }: { navigate: Navigate }) {
                   <TableCell className="max-w-56">
                     <button
                       type="button"
-                      onClick={() => openWorkspace(v.workspaceId)}
+                      onClick={() => open(v)}
                       className="block max-w-full truncate text-left font-medium text-foreground hover:text-primary hover:underline"
                     >
                       {v.workspaceTitle}
@@ -185,12 +193,21 @@ export function PolicyViolationsPage({ navigate }: { navigate: Navigate }) {
                       )}
                       <Tooltip>
                         <TooltipTrigger
-                          render={<Button variant="ghost" size="sm" onClick={() => openWorkspace(v.workspaceId)} />}
+                          render={
+                            <Button
+                              variant={v.action && v.severity === 'High' ? 'default' : v.action ? 'outline' : 'ghost'}
+                              size="sm"
+                              onClick={() => open(v)}
+                              data-testid="violation-open"
+                            />
+                          }
                         >
                           <ExternalLink data-icon="inline-start" />
-                          Open
+                          {v.action?.label ?? 'Open'}
                         </TooltipTrigger>
-                        <TooltipContent>Open the workspace in Manage Workspace</TooltipContent>
+                        <TooltipContent>
+                          {v.action ? 'Opens the corrective action; you come back here when it is done.' : 'Open the workspace in Manage Workspace'}
+                        </TooltipContent>
                       </Tooltip>
                     </div>
                   </TableCell>

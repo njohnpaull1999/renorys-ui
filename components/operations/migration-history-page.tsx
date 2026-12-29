@@ -44,6 +44,7 @@ import {
 import { can, useEntitlements } from '@/hooks/use-entitlements'
 import type { MigrationJob, MigrationLocationKind, MigrationStatus } from '@/lib/api/types'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { MigrationDemonstrationNotice, SimulatedBadge, useMigrationMode } from '@/components/shared/migration-demonstration'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -109,6 +110,7 @@ export function MigrationHistoryPage({
   highlightId: string | null
   onNewMigration: () => void
 }) {
+  const simulated = useMigrationMode() === 'demo'
   const [banner, setBanner] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<Set<string>>(new Set())
   const [reviewing, setReviewing] = useState<string | null>(null)
@@ -234,6 +236,7 @@ export function MigrationHistoryPage({
             <div className="flex min-w-0 flex-col">
               <span className="text-sm font-semibold text-foreground">
                 {m.displayName}
+                {simulated && <SimulatedBadge />}
                 {m.dryRun && (
                   <span className="ml-1.5 rounded border border-border px-1 text-xs font-normal whitespace-nowrap text-muted-foreground">
                     dry run
@@ -411,6 +414,8 @@ export function MigrationHistoryPage({
           </AlertDescription>
         </Alert>
       )}
+
+      <MigrationDemonstrationNotice />
 
       {banner && (
         <Alert variant="destructive" role="alert">

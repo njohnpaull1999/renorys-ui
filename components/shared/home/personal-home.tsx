@@ -4,10 +4,12 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
 import { ConceptIcon as I, StatusIcon } from '@/lib/icons'
+import { setViewFilter } from '@/lib/view-filter'
 import { ApiError } from '@/lib/api/client'
 import type { ModuleId } from '@/lib/api/entitlements'
 import { getPersonalHome, type HomeItem, type HomeSection, type PersonalHome as Home } from '@/lib/api/home'
 import { useEntitlementsState } from '@/hooks/use-entitlements'
+import { RENSPACE, RENSPACE_HOME, customerServiceLabel } from '@/lib/renspace'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { useOpenWorkspace } from '@/components/shared/workspace-navigation'
 import { MetricTile } from '@/components/shared/metric-tile'
@@ -24,6 +26,8 @@ interface Kpi {
   view: string
   /** Opens Manage Workspaces on this site and Team view instead of `view`. */
   inventoryView?: string
+  /** The filter `view` opens on, so the list shows exactly the figure (and not a tab remembered from before). */
+  filter?: string
 }
 
 interface Action {
@@ -49,8 +53,9 @@ interface ModuleHome {
  */
 const MODULE_HOME: Record<ModuleId, ModuleHome> = {
   workspace: {
-    title: 'Workspaces',
-    view: 'my-workspaces',
+    title: RENSPACE.name,
+    // The service's own landing page.
+    view: RENSPACE_HOME,
     icon: I.workspaces,
     kpis: [
       { key: 'sitesOwned', label: 'Sites I own or manage', icon: I.workspaces, tone: 'info', view: 'my-workspaces', inventoryView: 'sites-owned' },
@@ -59,7 +64,8 @@ const MODULE_HOME: Record<ModuleId, ModuleHome> = {
       { key: 'pendingApprovals', label: 'Pending approvals', icon: I.approval, tone: 'warning', view: 'approvals' },
       { key: 'myRequests', label: 'My requests', icon: I.approval, tone: 'neutral', view: 'my-requests' },
       { key: 'certificationsDue', label: 'Certifications due', icon: I.certification, tone: 'governance', view: 'certifications' },
-      { key: 'reviewsDue', label: 'Access reviews due', icon: I.accessReview, tone: 'governance', view: 'access-reviews' },
+      // Renewals due or overdue: exactly the Access Reviews "Due or overdue" filter.
+      { key: 'reviewsDue', label: 'Access reviews due', icon: I.accessReview, tone: 'governance', view: 'access-reviews', filter: 'renewal' },
       { key: 'violations', label: 'Policy violations', icon: I.violation, tone: 'danger', view: 'policy-violations' },
     ],
     itemsTitle: 'My workspaces',
@@ -226,7 +232,7 @@ function LicensedServices({ home }: { home: Home }) {
           return (
             <Button key={s.id} variant="outline" size="sm" onClick={() => navigate(m.view)} data-testid={`service-${s.id}`}>
               <Icon />
-              {s.label}
+              {customerServiceLabel(s.id, s.label)}
               {s.role === 'administrator' && <ToneBadge tone="info" className="ml-1">Administrator</ToneBadge>}
             </Button>
           )
@@ -262,7 +268,11 @@ function ModuleSection({ section }: { section: HomeSection }) {
               tone={k.tone}
               label={k.label}
               value={section.kpis[k.key] ?? null}
-              onSelect={() => (k.inventoryView ? openWorkspace(null, k.inventoryView) : navigate(k.view))}
+              onSelect={() => {
+                if (k.inventoryView) return openWorkspace(null, k.inventoryView)
+                if (k.filter) setViewFilter(k.view, k.filter)
+                navigate(k.view)
+              }}
               testId={`kpi-${section.module}-${k.key}`}
             />
           ))}
