@@ -1,5 +1,9 @@
 # Browser tests: the real UI, in a real browser, against a real API.
 #
+# The API comes from the renorys-api repository (main for main, else
+# staging-release), read with the API_DEPLOY_KEY secret: a read-only deploy key on
+# renorys-api.
+#
 # The unit suites prove the service's logic and the Web workflow proves the
 # frontend compiles. Neither proves the browser actually calls the API — that
 # is what this runs. Both halves are started here rather than mocked:
@@ -20,7 +24,8 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - master
+      - main
+      - staging-release
       - "claude/**"
     paths-ignore:
       - "**/*.md"
@@ -54,6 +59,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/renorys-api
+          ref: ${{ github.ref_name == 'main' && 'main' || 'staging-release' }}
+          ssh-key: ${{ secrets.API_DEPLOY_KEY }}
+          path: api
+
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -71,13 +83,13 @@ jobs:
           python-version: "3.12"
 
       - name: Apply migrations
-        working-directory: services/api
+        working-directory: api/services/api
         run: |
           pip install -r requirements.txt
           alembic upgrade head
 
       - name: Build the API image
-        run: docker build -t polaris-api:e2e services/api
+        run: docker build -t polaris-api:e2e api/services/api
 
       - name: Start the API
         # --network host so the container reaches the postgres service on
