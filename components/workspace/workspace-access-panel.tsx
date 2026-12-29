@@ -57,7 +57,7 @@ import { PrincipalIcon, PrincipalPicker } from '@/components/workspace/principal
 import { OwnershipSummary } from '@/components/shared/renspace/ownership-summary'
 import { WorkspaceGuestAccess } from '@/components/shared/renspace/workspace-guest-access'
 import { displayText } from '@/lib/branding'
-import { ACCESS_SECTIONS, businessOwnerRows, isTechnical } from '@/components/shared/workspace-access/access-sections'
+import { ACCESS_SECTIONS, businessOwnerRows, isTechnical, siteOwners } from '@/components/shared/workspace-access/access-sections'
 import { GroupTree } from '@/components/shared/workspace-access/group-tree'
 import { PolicyError, isPolicyMessage } from '@/components/shared/governance/policy-message'
 
@@ -432,6 +432,7 @@ export function WorkspaceAccessPanel({
         groupRef={openGroup?.ref ?? null}
         fallbackName={openGroup?.name}
         via={openGroup?.via}
+        owners={siteOwners(access)}
         onChanged={() => setTreeRevision((n) => n + 1)}
         onOpenChange={(open) => !open && setOpenGroup(null)}
       />

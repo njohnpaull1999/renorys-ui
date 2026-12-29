@@ -37,7 +37,6 @@ import {
   RefreshCw,
   ShieldAlert,
   UserMinus,
-  UserPlus,
   Users,
 } from 'lucide-react'
 
@@ -59,6 +58,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { GroupOwners, hasOwners, ownerCount } from '@/components/shared/group-owners'
 import { useEnhancedGroupView } from '@/components/shared/group-name-button'
 import { PrincipalIcon, PrincipalPicker } from '@/components/workspace/principal-picker'
+import type { SiteOwners } from '@/components/shared/workspace-access/access-sections'
+import { AddGroupMembers } from '@/components/shared/workspace-access/add-group-members'
 import { displayText } from '@/lib/branding'
 
 /** The service refuses paths deeper than this. */
@@ -130,6 +131,7 @@ export function GroupMembersDialog({
   groupRef,
   fallbackName,
   via: rootVia,
+  owners,
   onOpenChange,
   onChanged,
 }: {
@@ -142,6 +144,8 @@ export function GroupMembersDialog({
   /** For a nested group: the path of group IDs from the group that grants access down to its parent
    *  (the service re-checks it). Opened from a SharePoint group's members, for instance. */
   via?: readonly string[]
+  /** The site's owners, so its SharePoint groups don't offer to add them again. */
+  owners?: SiteOwners
   onOpenChange: (open: boolean) => void
   /** Called after a member is added or removed, so the page can re-read what it shows. */
   onChanged?: () => void
@@ -160,7 +164,6 @@ export function GroupMembersDialog({
   const [attempt, setAttempt] = useState(0)
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [selected, setSelected] = useState<DirectoryPrincipal | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   /** Entra groups open on Members, as before; Owners says who to contact. */
@@ -249,7 +252,6 @@ export function GroupMembersDialog({
   }, [key, loaded])
 
   const resetLevelState = () => {
-    setSelected(null)
     setConfirming(null)
     setActionError(null)
     setTab('members')
@@ -288,27 +290,14 @@ export function GroupMembersDialog({
     [scope, key, onChanged],
   )
 
-  const existing = useMemo(
-    () =>
-      new Set(
-        (group?.members ?? []).flatMap((m) => [m.id, ...(m.email ? [m.email.toLowerCase()] : [])]),
-      ),
-    [group],
-  )
-
-  const add = useCallback(async () => {
-    if (!level || !selected) return
-    setBusy('add')
-    setActionError(null)
-    try {
-      changed(await api.add(level.ref, selected.id, selected.kind, undefined, level.via))
-      setSelected(null)
-    } catch (cause) {
-      setActionError(message(cause, `Could not add ${selected.displayName}.`))
-    } finally {
-      setBusy(null)
-    }
-  }, [api, level, selected, changed])
+  /** Adds one person or group and shows them at once; the page itself is refreshed after the last (`changed`). */
+  const addOne = async (selected: DirectoryPrincipal) => {
+    if (!level || !key) throw new Error('No group is open.')
+    const g = await api.add(level.ref, selected.id, selected.kind, undefined, level.via)
+    cache.set(key, { group: g, at: Date.now() })
+    rerender()
+    return g
+  }
 
   const remove = useCallback(
     async (member: GroupMember) => {
@@ -464,24 +453,19 @@ export function GroupMembersDialog({
       )}
 
       {group?.editable && !showEffective && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-          <PrincipalPicker
-            value={selected}
-            onChange={(p) => {
-              setSelected(p)
-              setActionError(null)
-            }}
-            existing={existing}
-            existingLabel="In group"
-            kinds={group.accepts}
-            placeholder={group.accepts.includes('group') ? 'Add a person or group…' : 'Add a person…'}
-            label={`Person or group to add to ${group.displayName}`}
-          />
-          <Button size="sm" onClick={add} disabled={!selected || busy !== null}>
-            {busy === 'add' ? <Loader2 className="animate-spin" aria-hidden /> : <UserPlus aria-hidden />}
-            Add
-          </Button>
-        </div>
+        <AddGroupMembers
+          key={key}
+          Picker={PrincipalPicker}
+          group={group}
+          owners={owners}
+          busy={busy !== null}
+          onBusy={(adding) => {
+            setBusy(adding ? 'add' : null)
+            if (adding) setActionError(null)
+          }}
+          add={addOne}
+          onAdded={changed}
+        />
       )}
 
       <div ref={listRef} className="-mx-1 flex max-h-[50dvh] min-h-0 flex-col gap-3 overflow-y-auto px-1">
