@@ -30,7 +30,7 @@ on:
   # available once this file is on the default branch.
   push:
     branches:
-      - master
+      - main
       - "claude/**"
     paths:
       - ".github/workflows/production-check.yml"

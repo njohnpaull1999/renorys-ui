@@ -1,3 +1,46 @@
+# RENORYS web (renorys-ui)
+
+The Next.js web app for RENORYS. Split from the `polaris` repository on
+2026-12-29 with its history; `polaris` is kept read-only as the archive.
+
+| Repository | What it holds | How it deploys |
+|---|---|---|
+| **renorys-ui** (this one) | Next.js app, Playwright tests (`e2e/`), product docs (`docs/`) | Vercel, from Git |
+| renorys-api | Python API (`services/api`), migration engine (`migration-manager`) | renorys-infra **Deploy** (UAT), its own workflow (production) |
+| renorys-infra | Bicep, environment workflows | GitHub Actions |
+
+## Branches and environments
+
+Environment separation is Vercel's. One Vercel project builds this repository:
+
+| Branch | Vercel environment | Web address | API it calls |
+|---|---|---|---|
+| `main` | Production | renorys.renit.co.uk, www.renorys.com, ... | production API |
+| `staging-release` | Preview, with a branch domain | https://renorys-uat.renit.co.uk | UAT API |
+| any other branch | Preview | generated preview URL (Vercel sign-in) | same as Preview default |
+
+The API is chosen at build time by `NEXT_PUBLIC_POLARIS_API_URL`, set in Vercel per
+environment; the `staging-release` value is a branch-specific Preview variable. Pointing a
+branch at another API is a Vercel variable change and a redeploy, no code change.
+
+Because `staging-release` always serves from the same domain, Microsoft Entra needs one
+redirect URI for UAT, not one per preview.
+
+Release flow: work on a branch, merge to `staging-release` (UAT), test there, then merge
+`staging-release` to `main` (production).
+
+## Local development
+
+```bash
+pnpm install
+pnpm dev
+```
+
+Run the API from a sibling checkout of renorys-api (see its README) and set
+`NEXT_PUBLIC_POLARIS_API_URL=http://localhost:8000` in `.env.local`.
+
+---
+
 # Project Polaris
 
 AI-native Microsoft 365 workspace governance platform for large regulated
