@@ -100,7 +100,12 @@ export interface WorkspaceDashboard {
   violations: { workspaces: number; open: number }
   compliant: number
   staleLocked: number
-  options: { divisions: string[]; kinds: string[] }
+  options: {
+    divisions: string[]
+    kinds: string[]
+    /** The division and type pairs that exist in the whole report. Absent from an API before 0.3.3. */
+    combinations?: { division: string | null; kind: string | null; count: number }[]
+  }
 }
 
 export interface WorkspaceRow {
