@@ -325,6 +325,16 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 
 **Follow-ups:** Workspace members aren't persisted in the database, so expected members are never checked. Four pre-existing e2e failures, reproduced on the previous commit: manage-workspace "four views" and "tabs, actions menu"; renspace-refinement "My Tasks holds … Review due" in both themes. Plus the known SiteFromAdminPanel and enrolment data cases.
 
+### 2026-12-29 · Add several people to a group at once; owners are not offered again
+
+**What.** New shared `add-group-members.tsx`, used by the Modern (and so Signature) and Classic group dialogs: pick several, add them together, one result each. The picker shows "Already an owner", "In group" or "Selected" and doesn't let them be picked; a Business Owner without Microsoft 365 access is labelled but can be added. The reason is no longer dimmed with the row (hard to read in Signature Dark).
+
+**Why.** People could be added only one at a time, and an owner could be added to Visitors.
+
+**Alternatives rejected.** A bulk API call: adding one after another keeps every check and audit entry per person, and one refusal doesn't stop the rest.
+
+**Follow-ups.** renorys-api `dev/refuse-owner-in-site-group` enforces the owner rule.
+
 ### 2026-12-28 · Renewal: personal tasks, groups with access, button states, navigation, owner change
 
 **What.**
@@ -11009,6 +11019,13 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
 - Back end: 1616 passed, 36 skipped.
 - Browser tests (local API restarted with this code): notification-links, approval-rules, guest-lifecycle, renspace-governed-changes, branding-email-templates, create-workspace: 39 passed.
 - Released together with the eligibility entry above.
+
+### 2026-12-29 · Adding several people, and owners, to a site group
+
+Prompt: add several users at once; don't offer owners or people already added; in every theme, Signature included.
+
+Actions:
+- `dev/add-several-members`: the dialogs, pickers and a browser test. Run against the local in-memory API in Classic, Modern, Signature Light and Signature Dark: 5 passed. Nothing deployed; no tenant change.
 
 ### 2026-12-21 · Allowed classifications per workspace template (UAT only)
 

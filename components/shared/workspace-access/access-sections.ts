@@ -88,3 +88,23 @@ export function claimPeople(access: WorkspaceAccess, claim: 'owners' | 'members'
     (e) => e.principal.kind === 'user' && (claim === 'owners' ? nativeOwner(e) : nativeMember(e)),
   )
 }
+
+/** Who already has the workspace as an owner, for the add box of its SharePoint groups. */
+export interface SiteOwners {
+  /** IDs and emails of people with owner access: no need to add them again. */
+  withAccess: ReadonlySet<string>
+  /** Emails of registered Business Owners, who may have no Microsoft 365 access yet. */
+  registered: ReadonlySet<string>
+}
+
+/** From the access the page has already read. The API counts a Business Owner who is a Microsoft 365 member as an Owner. */
+export function siteOwners(access: WorkspaceAccess): SiteOwners {
+  return {
+    withAccess: new Set(
+      access.entries
+        .filter((e) => e.role === 'Owner' && e.principal.kind === 'user')
+        .flatMap((e) => [e.principal.id, ...(e.principal.email ? [e.principal.email.toLowerCase()] : [])]),
+    ),
+    registered: new Set((access.businessOwners ?? []).map((o) => o.upn.toLowerCase())),
+  }
+}
