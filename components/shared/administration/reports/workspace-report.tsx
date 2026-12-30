@@ -10,7 +10,7 @@
  * workspace locked to No access shows its last successfully read figures and says so.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronDown, Columns3, Download, ExternalLink, Search, X } from 'lucide-react'
 
 import {
@@ -201,6 +201,19 @@ function loadCols(all: ReportColumn[]): string[] {
   return all.filter((c) => c.default).map((c) => c.key)
 }
 
+/** The types a division has ('' = every division), by name, with their counts (null when the API doesn't give them). */
+function typesIn(options: WorkspaceDashboard['options'] | undefined, division: string): { kind: string; count: number | null }[] {
+  if (!options) return []
+  if (!options.combinations) return options.kinds.map((kind) => ({ kind, count: null }))
+  const counts = new Map<string, number>()
+  for (const c of options.combinations) {
+    if (c.kind && (!division || c.division === division)) counts.set(c.kind, (counts.get(c.kind) ?? 0) + c.count)
+  }
+  return [...counts].map(([kind, count]) => ({ kind, count })).sort((a, b) => a.kind.localeCompare(b.kind))
+}
+
+const withCount = (label: string, count: number | null | undefined) => (count == null ? label : `${label} (${fmt(count)})`)
+
 export function WorkspaceReport({ columns, refreshedAt }: { columns: ReportColumn[]; refreshedAt: string | null }) {
   const divisionText = useDivisionLabel()
   const navigate = useShellNavigation()
@@ -221,7 +234,6 @@ export function WorkspaceReport({ columns, refreshedAt }: { columns: ReportColum
   const [selected, setSelected] = useState<WorkspaceRow | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
-  const options = useRef<{ divisions: string[]; kinds: string[] }>({ divisions: [], kinds: [] })
 
   useEffect(() => setVisible(loadCols(columns)), [columns])
   useEffect(() => {
@@ -236,14 +248,13 @@ export function WorkspaceReport({ columns, refreshedAt }: { columns: ReportColum
     const controller = new AbortController()
     Promise.all([getWorkspaceDashboard(filters, controller.signal), getWorkspaceTrends(filters, controller.signal)])
       .then(([d, t]) => {
-        if (!division && !kind) options.current = d.options
         setDash(d)
         setTrends(t)
         setError(null)
       })
       .catch((e) => !controller.signal.aborted && setError(errorText(e, "Couldn't load the report.")))
     return () => controller.abort()
-  }, [filters, division, kind, refreshedAt])
+  }, [filters, refreshedAt])
 
   // The table: the shared filters, the drill-down and the search.
   useEffect(() => {
@@ -300,6 +311,13 @@ export function WorkspaceReport({ columns, refreshedAt }: { columns: ReportColum
     }
   }
 
+  // Type follows Division: only the types the selected division has.
+  const types = typesIn(dash?.options, division)
+  const allTypes = dash?.options.combinations?.reduce((n, c) => (!division || c.division === division ? n + c.count : n), 0)
+  // The selected type can lose its last workspace in a report update: keep it listed, so the filter in force is shown.
+  const typeOptions = kind && !types.some((t) => t.kind === kind) ? [...types, { kind, count: 0 }] : types
+  const onlyType = !kind && types.length === 1 && types[0].count === allTypes ? types[0] : null
+
   const total = dash?.total ?? 0
   const share = (n: number) => (total ? `${((n / total) * 100).toFixed(1)}% of workspaces` : '—')
   const tiles = dash
@@ -335,38 +353,51 @@ export function WorkspaceReport({ columns, refreshedAt }: { columns: ReportColum
             className="h-8 min-w-[10rem] rounded-md border border-input bg-background px-2 text-sm text-foreground"
             value={division}
             onChange={(e) => {
-              setDivision(e.target.value)
+              const next = e.target.value
+              const available = typesIn(dash?.options, next)
+              setDivision(next)
+              // A type the division doesn't have, or its only type, isn't a filter: back to all types.
+              if (available.length === 1 || !available.some((t) => t.kind === kind)) setKind('')
               setOffset(0)
             }}
             data-testid="report-division"
           >
             <option value="">All divisions</option>
-            {options.current.divisions.map((d) => (
+            {(dash?.options.divisions ?? []).map((d) => (
               <option key={d} value={d}>
                 {divisionText(d)}
               </option>
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Type
-          <select
-            className="h-8 min-w-[9rem] rounded-md border border-input bg-background px-2 text-sm text-foreground"
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value)
-              setOffset(0)
-            }}
-            data-testid="report-kind"
-          >
-            <option value="">All types</option>
-            {options.current.kinds.map((k) => (
-              <option key={k} value={k}>
-                {k}
-              </option>
-            ))}
-          </select>
-        </label>
+        {onlyType ? (
+          <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+            Type
+            <span className="flex h-8 items-center text-sm text-foreground" data-testid="report-kind-only">
+              {withCount(onlyType.kind, onlyType.count)}
+            </span>
+          </div>
+        ) : (
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            Type
+            <select
+              className="h-8 min-w-[9rem] rounded-md border border-input bg-background px-2 text-sm text-foreground"
+              value={kind}
+              onChange={(e) => {
+                setKind(e.target.value)
+                setOffset(0)
+              }}
+              data-testid="report-kind"
+            >
+              <option value="">{withCount('All types', allTypes)}</option>
+              {typeOptions.map((t) => (
+                <option key={t.kind} value={t.kind}>
+                  {withCount(t.kind, t.count)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <p className="min-w-[14rem] flex-1 text-xs text-muted-foreground">
           These filters apply to every tile, chart, trend, the table and filtered exports. Selecting a tile or chart segment narrows the table.
         </p>

@@ -279,6 +279,31 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-30 · Home footer: no "version mismatch" warning
+
+**What.** `version-footer.tsx` shows the UI and API versions without comparing them.
+
+**Why.** The UI and API are now separate repositories with their own versions, and the API's rises with every change. The warning would always show, so it meant nothing.
+
+**Alternatives rejected.** Raising the UI version to match the API: it would say the UI changed when it hadn't.
+
+**Follow-ups.** The docstring in renorys-api `app/version.py` still says the two must agree.
+
+### 2026-12-30 · Workspace Governance report: Type follows Division
+
+**What** (`workspace-report.tsx`, `lib/api/reports.ts`):
+- Type lists only the types the selected division has, with counts.
+- Changing the division resets a type it doesn't have to "All types".
+- A division with one type shows it as text instead of a dropdown.
+- Division always lists every division.
+- If a report update removes the selected type's last workspace, it stays listed with (0), so the filter in force is visible.
+
+**Why.** Every type was offered for every division, for example GADD Deal Site for Five Arrows, which can only give an empty report.
+
+**Alternatives rejected.** Removing one of the filters: "Teams in IT" is useful. Each filter narrowing the other: people get stuck and have to clear both. A fixed list of types per division: it goes out of date.
+
+**Follow-ups.** Needs API 0.3.3 (`options.combinations`). With an older API the page lists every type, without counts, as before.
+
 ### 2026-12-28 · Taxonomy is the single source of divisions; Division short codes; explicit term actions
 
 **What:** the Create Workspace wizard offered RBN while Taxonomy showed it deprecated as Redburn.
@@ -10973,6 +10998,26 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-30 · "Version mismatch" removed from the home footer, on dev/jp
+
+Prompt: why does UAT show "version mismatch" (UI 0.3.0, API 0.3.1)? Removal approved.
+
+Actions:
+- Removed the warning from `version-footer.tsx`. Type check passes; not checked in a browser.
+- Added to pull request #5. Not merged or deployed at the time of writing.
+
+### 2026-12-30 · Report type filter follows the division, on dev/jp
+
+Prompt: the Division and Type filters make no sense together, because Five Arrows never has GADD sites; the recommended change was approved.
+
+Actions:
+- Created `dev/jp` from `origin/staging-release` (`642e203`).
+- Changed `workspace-report.tsx` and `lib/api/reports.ts`; added a browser test to `governance-reports.spec.ts`.
+- Fixed an outdated selector in the "background report update" test: division labels include the code, "Global Advisory (GA)", since the Taxonomy change.
+- Type check passes. `check:design`: 43 findings, none in the changed lines.
+- `governance-reports.spec.ts` against a local API (mock provisioner, throw-away Postgres): all 13 tests passed, over two runs. The first run stopped at the outdated selector; the second ran the remaining tests.
+- Not merged, not pushed, nothing deployed.
+
 ### 2026-12-21 · Eligibility, exclusion list, four pickers, renewal wording, gap 6 (UAT only)
 
 **Prompt:** product owner approved:
