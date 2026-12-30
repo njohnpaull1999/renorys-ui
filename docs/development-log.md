@@ -279,6 +279,16 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-30 · Home footer: no "version mismatch" warning
+
+**What.** `version-footer.tsx` shows the UI and API versions without comparing them.
+
+**Why.** The UI and API are now separate repositories with their own versions, and the API's rises with every change. The warning would always show, so it meant nothing.
+
+**Alternatives rejected.** Raising the UI version to match the API: it would say the UI changed when it hadn't.
+
+**Follow-ups.** The docstring in renorys-api `app/version.py` still says the two must agree.
+
 ### 2026-12-30 · Workspace Governance report: Type follows Division
 
 **What** (`workspace-report.tsx`, `lib/api/reports.ts`):
@@ -10988,6 +10998,14 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-30 · "Version mismatch" removed from the home footer, on dev/jp
+
+Prompt: why does UAT show "version mismatch" (UI 0.3.0, API 0.3.1)? Removal approved.
+
+Actions:
+- Removed the warning from `version-footer.tsx`. Type check passes; not checked in a browser.
+- Added to pull request #5. Not merged or deployed at the time of writing.
+
 ### 2026-12-30 · Report type filter follows the division, on dev/jp
 
 Prompt: the Division and Type filters make no sense together, because Five Arrows never has GADD sites; the recommended change was approved.
