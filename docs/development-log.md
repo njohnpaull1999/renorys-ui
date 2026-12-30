@@ -279,6 +279,16 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-30 · Create workspace: the form of a numbered address (UI 0.3.2)
+
+**What.** The live summary's Site URL shows `…/sites/RS######-U (numbered when created)` for the types API 0.3.5 numbers in sequence (`siteUrlPattern`). Both the current and classic panels.
+
+**Why.** The number exists only once the workspace is being created, so the API no longer returns an address beforehand and the row would be blank.
+
+**Alternatives rejected.** Showing the next number: another request could take it first.
+
+**Follow-ups.** None. With an older API the row is as before.
+
 ### 2026-12-30 · UI version 0.3.1
 
 **What.** `package.json` `version` 0.3.0 → 0.3.1, shown in the home footer.
@@ -11008,6 +11018,15 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-30 · Form of a numbered address in the live summary (UI 0.3.2)
+
+Prompt: the RS / RT / RX URL naming convention (renorys-api 0.3.5), UAT only.
+
+Actions:
+- `lib/api/types.ts`, both `live-summary-panel.tsx`, `package.json` 0.3.2, on `dev/jp`, for `staging-release`.
+- TypeScript check: no errors. Not checked in a browser.
+- Production untouched.
+
 ### 2026-12-30 · UI #5 live in UAT; UI version 0.3.1
 
 Prompt: merge UI #5 into `staging-release`; then update the UI version and redeploy the UI.
