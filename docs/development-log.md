@@ -279,6 +279,16 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-30 · UI version 0.3.1
+
+**What.** `package.json` `version` 0.3.0 → 0.3.1, shown in the home footer.
+
+**Why.** UAT has new UI changes (Type follows Division, no version mismatch warning) but still showed 0.3.0.
+
+**Alternatives rejected.** Matching the API's 0.3.4: the UI and API are versioned separately.
+
+**Follow-ups.** None.
+
 ### 2026-12-30 · Home footer: no "version mismatch" warning
 
 **What.** `version-footer.tsx` shows the UI and API versions without comparing them.
@@ -10998,6 +11008,15 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-30 · UI #5 live in UAT; UI version 0.3.1
+
+Prompt: merge UI #5 into `staging-release`; then update the UI version and redeploy the UI.
+
+Actions:
+- Merged pull request #5 (`e30a60c`) without its GitHub check, as approved, because GitHub was not starting jobs. Vercel built it; UAT serves the new code. Pages not checked signed in.
+- `package.json` version raised to 0.3.1 on `dev/jp`, to be merged into `staging-release`, which Vercel deploys to UAT.
+- Production untouched.
+
 ### 2026-12-30 · "Version mismatch" removed from the home footer, on dev/jp
 
 Prompt: why does UAT show "version mismatch" (UI 0.3.0, API 0.3.1)? Removal approved.
