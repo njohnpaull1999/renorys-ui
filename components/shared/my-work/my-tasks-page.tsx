@@ -10,6 +10,8 @@
  * - Access Reviews: workspaces whose access they must review, with the renewals waiting on them
  *   (workspaces they renew as a Business Owner, guests they sponsor) above the list.
  *
+ * Tasks are shown under their type (Workspace, Migration, Environment), each with its icon.
+ *
  * Each request is in one tab: the person's own on My Requests, others' waiting on them on
  * Approvals. The tabs use the same lists, checks and service calls as the pages they replaced.
  * The addresses `my-requests` and `approvals` open this page on their tab, so links,
@@ -34,6 +36,7 @@ import { EmbeddedPages, LoadingRows } from '@/components/shared/governance/kit-p
 import { MyRequestsPage } from '@/components/shared/my-work/my-requests-page'
 import { ApprovalsPage } from '@/components/shared/governance/approvals-page'
 import { AccessReviewsPage } from '@/components/shared/governance/access-reviews-page'
+import { TaskTypeHeader } from '@/components/shared/my-work/task-type'
 import { RenewalTasks } from '@/components/shared/lifecycle/renewal-tasks'
 
 export type TaskTab = 'requests' | 'approvals' | 'reviews'
@@ -112,6 +115,8 @@ export function MyTasksPage({ navigate, tab: asked = 'requests' }: { navigate: N
       <EmbeddedPages>
         {waiting && <LoadingRows rows={3} />}
         {!waiting && tab === 'requests' && <MyRequestsPage navigate={navigate} item={item} onMissing={() => notHere('requests')} />}
+        {/* My Requests has a section per type; everything on these two tabs is Workspace. */}
+        {tab !== 'requests' && <TaskTypeHeader type="workspace" />}
         {tab === 'approvals' && <ApprovalsPage navigate={navigate} item={item} onMissing={() => notHere('approvals')} />}
         {tab === 'reviews' && <RenewalTasks navigate={navigate} />}
         {tab === 'reviews' && <AccessReviewsPage navigate={navigate} />}
