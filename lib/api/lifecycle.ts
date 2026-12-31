@@ -129,16 +129,6 @@ export interface GuestAccessPath {
   detail: string
   group: string | null
   role: string
-  /** Whether RENORYS itself can take this access away. */
-  removable: boolean
-}
-
-/** A way in that RENORYS doesn't remove, and what has to be done instead. */
-export interface GuestAccessStep {
-  kind: GuestAccessPath['kind']
-  label: string
-  detail: string
-  how: string
 }
 
 /** A workspace the guest reaches: listed once, with every way in. */
@@ -150,21 +140,10 @@ export interface GuestWorkspace {
   role: string
   source: string
   owners: string[]
-  paths: GuestAccessPath[]
-  cantRemove: GuestAccessStep[]
-}
-
-/** An access removal a sponsor asked for that people still have to carry out. */
-export interface GuestAccessFollowUp {
-  id: string
-  workspaceId: string
-  workspaceName: string
-  askedBy: string
-  askedAt: string
-  askedOf: string[]
-  steps: string[]
-  problems: string[]
-  escalatedAt: string | null
+  /** Absent on ``recordedOnly``. */
+  paths?: GuestAccessPath[]
+  /** Renewal: whether a keep or remove decision is asked for this workspace. */
+  decisionRequired?: boolean
 }
 
 export interface GovernedGuest {
@@ -209,11 +188,12 @@ export interface GovernedGuest {
   workspaceCount?: number
   renewalOpen: boolean
   snoozedUntil: string | null
-  renewals: { at: string; by: string; kept: string[]; removed: string[]; removalAsked: string[]; outcomes?: { workspaceId: string; name: string; result: 'removed' | 'partly' | 'asked'; removed: string[]; followUp: string[] }[]; note: string | null }[]
+  renewals: { at: string; by: string; kept: string[]; removed: string[]; removalAsked: string[]; note: string | null }[]
   events: { at: string; actor: string; action: string; detail?: string }[]
   isSponsor?: boolean
   workspaces?: GuestWorkspace[]
-  accessFollowUps?: GuestAccessFollowUp[]
+  /** On RENORYS's record but no longer in Microsoft 365: not counted, still decided on at renewal. */
+  recordedOnly?: GuestWorkspace[]
   pendingActions: string[]
   /** A change of sponsors waiting for both nominated sponsors (or done by override); only on the guest's own page. */
   sponsorChange?: SponsorChange | null

@@ -9,13 +9,12 @@
 import { useState } from 'react'
 import { Check, Circle, Pencil } from 'lucide-react'
 
-import type { GuestAccessFollowUp, GuestAccessPath } from '@/lib/api/lifecycle'
+import type { GuestAccessPath } from '@/lib/api/lifecycle'
 import type { DirectoryPrincipal } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { PrincipalPicker } from '@/components/workspace/principal-picker'
 import type { Tone } from '@/components/shared/status'
-import { shortUpn } from '@/components/shared/governance/kit-page'
 
 export const selectClass =
   'h-9 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60'
@@ -294,25 +293,5 @@ export function AccessPaths({ paths }: { paths: GuestAccessPath[] }) {
         </li>
       ))}
     </ul>
-  )
-}
-
-/** Access removals still waiting for someone outside RENORYS to act. */
-export function AccessFollowUps({ items }: { items: GuestAccessFollowUp[] }) {
-  if (items.length === 0) return null
-  return (
-    <section className="flex flex-col gap-1.5 rounded-md border border-warning/40 p-3" aria-label="Access removal waiting" data-testid="guest-access-follow-ups">
-      <h3 className="text-xs font-medium text-foreground">Access removal waiting</h3>
-      <ul className="flex flex-col gap-2 text-[13px]">
-        {items.map((f) => (
-          <li key={f.id}>
-            <span className="font-medium">{f.workspaceName}</span> · asked {day(f.askedAt)} of {f.askedOf.map(shortUpn).join(', ') || 'nobody'}
-            {f.escalatedAt ? ` · administrators told ${day(f.escalatedAt)}` : ''}
-            {f.steps.map((s) => <span key={s} className="block text-xs text-muted-foreground">{s}</span>)}
-            {f.problems.map((s) => <span key={s} className="block text-xs text-destructive">{s}</span>)}
-          </li>
-        ))}
-      </ul>
-    </section>
   )
 }
