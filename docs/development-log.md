@@ -11046,7 +11046,10 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
   signed in.
 - To go back: promote the previous production deployment, `renorys-9tv8jexte`.
 - GitHub checks were red, as on `main` before: 43 design-style remarks, and 52 browser tests (179 on the old
-  `main`). No migration, archive or restore screen changed.
+  `main`).
+- Correction: production was serving `8974fc4`, older than `main`. Compared with it, the migration, archive
+  and restore screens did change (Demonstration Mode notices, "Not enabled" wording, View archived files,
+  selections kept across sign-in). The release tests called the API; these screens weren't tested.
 - Details of the whole release: renorys-api's development log.
 
 ### 2026-12-31 · Enrolment message (UI 0.3.5)
