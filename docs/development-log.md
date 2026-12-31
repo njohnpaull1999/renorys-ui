@@ -11035,6 +11035,11 @@ Actions:
 - Type check and `next build` pass. `check:design`: 43 findings, none on lines changed here.
 - Browser tests against the local API: governance reports, guest lifecycle, guest users access, notification links (34 passed) and the new spec, both themes.
 
+### 2026-12-31 · UI 0.3.3 merged into staging-release; Vercel blocked the deployment
+
+- Merged after API 0.3.6 was live in UAT (`029433a`). Vercel: "Deployment was blocked", as for 0.3.2; the reason isn't visible from this computer's Vercel account. UAT keeps the earlier UI, which works with API 0.3.6 but doesn't show access sources.
+- The Web check failed on the 43 existing design findings, as on earlier merges.
+
 ### 2026-12-30 · Form of a numbered address in the live summary (UI 0.3.2)
 
 Prompt: the RS / RT / RX URL naming convention (renorys-api 0.3.5), UAT only.
