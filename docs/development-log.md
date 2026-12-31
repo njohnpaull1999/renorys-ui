@@ -21,6 +21,19 @@ IDs that are not secrets are recorded so they can be found again.
 Testing 3
 ---
 
+### 2026-12-31 · My Tasks shows tasks by type
+
+**What.** My Requests has a section per type (Workspace, Migration, Environment), each with a header, the
+service's icon and a count, open requests above completed ones. A type with no requests isn't shown. The
+Service column went, as the header says it. Approvals and Access Reviews carry the Workspace header.
+
+**Why.** Requested by the owner: the three were mixed in one list.
+
+**Alternatives rejected.** Tabs per type: tabs inside My Tasks' tabs were removed after UAT (19 Dec).
+
+**Follow-ups.** Environment and migration requests waiting for someone's approval aren't listed on Approvals
+or in its badge; they are decided on their own pages. Adding them needs an API change to the counts.
+
 ### 2026-09-27 · Terminal migration-status events were poison-queuing after their real save already succeeded
 
 **What.** Every terminal-status `Polaris.Migration.StatusChanged` event for a
@@ -11038,6 +11051,18 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-31 · My Tasks by type (UI 0.3.7)
+
+Prompt: separate My Tasks by type (Workspace, Migration, Environment) with the right icons as headers.
+
+- Code as under Decisions, on `dev/jp`. Not merged to `staging-release`; not deployed.
+- Checked: type check clean; design check 43 remarks, as before; new `my-tasks-types.spec.ts` 2 of 2 pass;
+  screenshots in both themes and at phone width.
+- Related browser tests run locally: 12 failures in `enrolment-request-status`, `my-requests`,
+  `renewal-navigation` and `renspace-refinement`. The same tests fail on `main` (GitHub run 53033823210).
+  `my-requests.spec.ts` was updated for the sections but stops at its search step, before My Tasks.
+- A `git stash` in one of my commands set the edits aside for a moment; restored, nothing lost.
+
 ### 2026-12-31 · UI 0.3.6 released to production
 
 - After API 0.3.11 was live and tested, merged PR #10 (`staging-release` to `main`, `aa347ac`). Vercel built it but
