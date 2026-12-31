@@ -279,6 +279,14 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-31 · Guests: how they reach each workspace, and what RENORYS can't remove (UI 0.3.3)
+
+**What.** The guest report's details, My Guest Users and guest renewal show each workspace once with every access source. In renewal, choosing Remove says what RENORYS can't remove itself and what happens instead; removals still waiting are listed on the guest. The coverage note names what isn't discovered.
+
+**Why.** The three pages gave different answers, and a sponsor couldn't tell why a guest still had access after a removal. Needs API 0.3.6 (its development log has the decision).
+
+**Alternatives rejected.** Hiding Remove where RENORYS can't act: the sponsor's decision still matters and is followed up.
+
 ### 2026-12-30 · Create workspace: the form of a numbered address (UI 0.3.2)
 
 **What.** The live summary's Site URL shows `…/sites/RS######-U (numbered when created)` for the types API 0.3.5 numbers in sequence (`siteUrlPattern`). Both the current and classic panels.
@@ -11018,6 +11026,15 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-31 · Guest access sources (UI 0.3.3) on dev/jp
+
+Prompt: one guest access discovery across the report, My Guest Users, renewal and details, showing the access source; UAT only.
+
+Actions:
+- Code as under Decisions; new `e2e/tests/guest-access-sources.spec.ts`.
+- Type check and `next build` pass. `check:design`: 43 findings, none on lines changed here.
+- Browser tests against the local API: governance reports, guest lifecycle, guest users access, notification links (34 passed) and the new spec, both themes.
+
 ### 2026-12-30 · Form of a numbered address in the live summary (UI 0.3.2)
 
 Prompt: the RS / RT / RX URL naming convention (renorys-api 0.3.5), UAT only.
