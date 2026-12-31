@@ -11051,6 +11051,13 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-31 · UI 0.3.7 released to UAT and production (approved by the owner)
+
+- PR #11 (`dev/jp` to `staging-release`): UAT serves the new My Tasks page. Then PR #12 (`staging-release` to
+  `main`, `e231aaf`), built as `renorys-aoy8sommv` and promoted with `vercel promote`. Checked that both sites'
+  scripts contain the new page and call their own API; pages not checked signed in. API unchanged (0.3.11).
+- To go back: promote the previous production deployment, `renorys-7fau0w6wp`.
+
 ### 2026-12-31 · My Tasks by type (UI 0.3.7)
 
 Prompt: separate My Tasks by type (Workspace, Migration, Environment) with the right icons as headers.
