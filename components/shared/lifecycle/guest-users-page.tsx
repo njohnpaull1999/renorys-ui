@@ -71,7 +71,7 @@ import {
   shortUpn,
   useLoad,
 } from '@/components/shared/governance/kit-page'
-import { CoverageNote, PrimarySponsorField, SignInValue, SponsorField, day, invitationText, renewalTone, selectClass } from '@/components/shared/lifecycle/common'
+import { AccessPaths, CoverageNote, PrimarySponsorField, SignInValue, SponsorField, day, invitationText, renewalTone, selectClass } from '@/components/shared/lifecycle/common'
 import { independentApprovalText } from '@/components/shared/approvals/approval-rules'
 
 const STATUSES = ['', 'Renewal Due', 'Renewal Pending', 'Renewal Overdue', 'Active', 'Invitation not sent']
@@ -257,6 +257,11 @@ function GuestList({ navigate, onNew }: { navigate: Navigate; onNew: () => void 
                     <TableCell>
                       <StatusIndicator tone={renewalTone(g.renewalStatus)}>{g.renewalStatus}</StatusIndicator>
                       <span className="block text-xs tabular-nums text-muted-foreground">Due {day(g.nextRenewalDue)}</span>
+                      {g.workspaceCount !== undefined && (
+                        <span className="block text-xs tabular-nums text-muted-foreground" data-testid="guest-workspace-count">
+                          {g.workspaceCount === 1 ? '1 workspace' : `${g.workspaceCount} workspaces`}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1.5">
@@ -491,12 +496,13 @@ function GuestDetails({
               <h3 className="text-xs font-medium text-foreground">Workspaces they can reach ({(guest.workspaces ?? []).length})</h3>
               {guest.workspaceCoverage && <CoverageNote text={guest.workspaceCoverage} />}
               {(guest.workspaces ?? []).length === 0 ? (
-                <p className="text-xs text-muted-foreground">None of the workspaces RENORYS governs has this guest as a member yet.</p>
+                <p className="text-xs text-muted-foreground">This guest reaches none of the workspaces registered in RENORYS.</p>
               ) : (
                 <ul className="flex flex-col gap-1 text-[13px]">
                   {(guest.workspaces ?? []).map((w) => (
                     <li key={w.workspaceId} className="rounded-md bg-muted/40 px-3 py-1.5">
-                      <span className="font-medium">{w.name}</span> · {w.classification} · {w.role} · owners {w.owners.map(shortUpn).join(', ') || '—'}
+                      <span className="font-medium">{w.name}</span> · {w.type} · {w.classification} · owners {w.owners.map(shortUpn).join(', ') || '—'}
+                      {w.paths && <AccessPaths paths={w.paths} />}
                     </li>
                   ))}
                 </ul>

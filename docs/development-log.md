@@ -279,6 +279,71 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-31 · A waiting enrolment names who can decide it (UI 0.3.5)
+
+**What.** The note on a workspace's page names the people who can decide, or says in red that nobody can and how to fix that. It links to My Requests for the requester, and to Approvals for someone who can decide. Needs API 0.3.9; with an older API it shows the general wording.
+
+**Why.** It sent requesters to Approvals, where their own request is never listed.
+
+### 2026-12-31 · Guest renewal: decisions as before, other access shown for information (UI 0.3.4)
+
+**What.** The "can't remove" explanation and the list of waiting removals from 0.3.3 are taken out (0.3.3 was never deployed). Renewal lists every workspace found with its access sources; keep or remove appears only where it did before.
+
+**Why.** The owner limited the update to discovery and reporting. Needs API 0.3.7.
+
+### 2026-12-31 · Guests: how they reach each workspace, and what RENORYS can't remove (UI 0.3.3)
+
+**What.** The guest report's details, My Guest Users and guest renewal show each workspace once with every access source. In renewal, choosing Remove says what RENORYS can't remove itself and what happens instead; removals still waiting are listed on the guest. The coverage note names what isn't discovered.
+
+**Why.** The three pages gave different answers, and a sponsor couldn't tell why a guest still had access after a removal. Needs API 0.3.6 (its development log has the decision).
+
+**Alternatives rejected.** Hiding Remove where RENORYS can't act: the sponsor's decision still matters and is followed up.
+
+### 2026-12-30 · Create workspace: the form of a numbered address (UI 0.3.2)
+
+**What.** The live summary's Site URL shows `…/sites/RS######-U (numbered when created)` for the types API 0.3.5 numbers in sequence (`siteUrlPattern`). Both the current and classic panels.
+
+**Why.** The number exists only once the workspace is being created, so the API no longer returns an address beforehand and the row would be blank.
+
+**Alternatives rejected.** Showing the next number: another request could take it first.
+
+**Follow-ups.** None. With an older API the row is as before.
+
+### 2026-12-30 · UI version 0.3.1
+
+**What.** `package.json` `version` 0.3.0 → 0.3.1, shown in the home footer.
+
+**Why.** UAT has new UI changes (Type follows Division, no version mismatch warning) but still showed 0.3.0.
+
+**Alternatives rejected.** Matching the API's 0.3.4: the UI and API are versioned separately.
+
+**Follow-ups.** None.
+
+### 2026-12-30 · Home footer: no "version mismatch" warning
+
+**What.** `version-footer.tsx` shows the UI and API versions without comparing them.
+
+**Why.** The UI and API are now separate repositories with their own versions, and the API's rises with every change. The warning would always show, so it meant nothing.
+
+**Alternatives rejected.** Raising the UI version to match the API: it would say the UI changed when it hadn't.
+
+**Follow-ups.** The docstring in renorys-api `app/version.py` still says the two must agree.
+
+### 2026-12-30 · Workspace Governance report: Type follows Division
+
+**What** (`workspace-report.tsx`, `lib/api/reports.ts`):
+- Type lists only the types the selected division has, with counts.
+- Changing the division resets a type it doesn't have to "All types".
+- A division with one type shows it as text instead of a dropdown.
+- Division always lists every division.
+- If a report update removes the selected type's last workspace, it stays listed with (0), so the filter in force is visible.
+
+**Why.** Every type was offered for every division, for example GADD Deal Site for Five Arrows, which can only give an empty report.
+
+**Alternatives rejected.** Removing one of the filters: "Teams in IT" is useful. Each filter narrowing the other: people get stuck and have to clear both. A fixed list of types per division: it goes out of date.
+
+**Follow-ups.** Needs API 0.3.3 (`options.combinations`). With an older API the page lists every type, without counts, as before.
+
 ### 2026-12-28 · Taxonomy is the single source of divisions; Division short codes; explicit term actions
 
 **What:** the Create Workspace wizard offered RBN while Taxonomy showed it deprecated as Redburn.
@@ -324,6 +389,16 @@ _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 
 - Dropping the unverified block for sites RENORYS doesn't manage.
 
 **Follow-ups:** Workspace members aren't persisted in the database, so expected members are never checked. Four pre-existing e2e failures, reproduced on the previous commit: manage-workspace "four views" and "tabs, actions menu"; renspace-refinement "My Tasks holds … Review due" in both themes. Plus the known SiteFromAdminPanel and enrolment data cases.
+
+### 2026-12-29 · Add several people to a group at once; owners are not offered again
+
+**What.** New shared `add-group-members.tsx`, used by the Modern (and so Signature) and Classic group dialogs: pick several, add them together, one result each. The picker shows "Already an owner", "In group" or "Selected" and doesn't let them be picked; a Business Owner without Microsoft 365 access is labelled but can be added. The reason is no longer dimmed with the row (hard to read in Signature Dark).
+
+**Why.** People could be added only one at a time, and an owner could be added to Visitors.
+
+**Alternatives rejected.** A bulk API call: adding one after another keeps every check and audit entry per person, and one refusal doesn't stop the rest.
+
+**Follow-ups.** renorys-api `dev/refuse-owner-in-site-group` enforces the owner rule.
 
 ### 2026-12-28 · Renewal: personal tasks, groups with access, button states, navigation, owner change
 
@@ -10963,6 +11038,71 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-31 · Enrolment message (UI 0.3.5)
+
+Prompt: yes to improving the enrolment message in UAT.
+
+- Code as under Decisions, with a browser test in `my-workspaces.spec.ts` (7 of 7 pass locally; the demo sites had to be registered by hand because the local API's startup job fills the inventory before the demo seed).
+- Released to UAT by a pull request from `dev/jp` to `staging-release`.
+
+### 2026-12-31 · UI 0.3.4, and why Vercel blocked 0.3.2 and 0.3.3
+
+- Vercel's reason: "the commit author doesn't have permission to create deployments for this project" (`TEAM_ACCESS_REQUIRED`). The commits at the head of the branch were authored by the GitHub account `johnrenik`; those by `njohnpaull1999` deploy.
+- Released as 0.3.1 was: a pull request from `dev/jp` into `staging-release`, merged by `njohnpaull1999`. No Vercel or Git identity setting changed.
+- Type check and build pass; `check:design` still has its 43 existing findings; browser tests 36 passed.
+
+### 2026-12-31 · Guest access sources (UI 0.3.3) on dev/jp
+
+Prompt: one guest access discovery across the report, My Guest Users, renewal and details, showing the access source; UAT only.
+
+Actions:
+- Code as under Decisions; new `e2e/tests/guest-access-sources.spec.ts`.
+- Type check and `next build` pass. `check:design`: 43 findings, none on lines changed here.
+- Browser tests against the local API: governance reports, guest lifecycle, guest users access, notification links (34 passed) and the new spec, both themes.
+
+### 2026-12-31 · UI 0.3.3 merged into staging-release; Vercel blocked the deployment
+
+- Merged after API 0.3.6 was live in UAT (`029433a`). Vercel: "Deployment was blocked", as for 0.3.2; the reason isn't visible from this computer's Vercel account. UAT keeps the earlier UI, which works with API 0.3.6 but doesn't show access sources.
+- The Web check failed on the 43 existing design findings, as on earlier merges.
+
+### 2026-12-30 · Form of a numbered address in the live summary (UI 0.3.2)
+
+Prompt: the RS / RT / RX URL naming convention (renorys-api 0.3.5), UAT only.
+
+Actions:
+- `lib/api/types.ts`, both `live-summary-panel.tsx`, `package.json` 0.3.2, on `dev/jp`, for `staging-release`.
+- TypeScript check: no errors. Not checked in a browser.
+- Production untouched.
+
+### 2026-12-30 · UI #5 live in UAT; UI version 0.3.1
+
+Prompt: merge UI #5 into `staging-release`; then update the UI version and redeploy the UI.
+
+Actions:
+- Merged pull request #5 (`e30a60c`) without its GitHub check, as approved, because GitHub was not starting jobs. Vercel built it; UAT serves the new code. Pages not checked signed in.
+- `package.json` version raised to 0.3.1 on `dev/jp`, to be merged into `staging-release`, which Vercel deploys to UAT.
+- Production untouched.
+
+### 2026-12-30 · "Version mismatch" removed from the home footer, on dev/jp
+
+Prompt: why does UAT show "version mismatch" (UI 0.3.0, API 0.3.1)? Removal approved.
+
+Actions:
+- Removed the warning from `version-footer.tsx`. Type check passes; not checked in a browser.
+- Added to pull request #5. Not merged or deployed at the time of writing.
+
+### 2026-12-30 · Report type filter follows the division, on dev/jp
+
+Prompt: the Division and Type filters make no sense together, because Five Arrows never has GADD sites; the recommended change was approved.
+
+Actions:
+- Created `dev/jp` from `origin/staging-release` (`642e203`).
+- Changed `workspace-report.tsx` and `lib/api/reports.ts`; added a browser test to `governance-reports.spec.ts`.
+- Fixed an outdated selector in the "background report update" test: division labels include the code, "Global Advisory (GA)", since the Taxonomy change.
+- Type check passes. `check:design`: 43 findings, none in the changed lines.
+- `governance-reports.spec.ts` against a local API (mock provisioner, throw-away Postgres): all 13 tests passed, over two runs. The first run stopped at the outdated selector; the second ran the remaining tests.
+- Not merged, not pushed, nothing deployed.
+
 ### 2026-12-21 · Eligibility, exclusion list, four pickers, renewal wording, gap 6 (UAT only)
 
 **Prompt:** product owner approved:
@@ -11009,6 +11149,13 @@ A follow-up message stressed: genuine users must not be excluded; confirmed inel
 - Back end: 1616 passed, 36 skipped.
 - Browser tests (local API restarted with this code): notification-links, approval-rules, guest-lifecycle, renspace-governed-changes, branding-email-templates, create-workspace: 39 passed.
 - Released together with the eligibility entry above.
+
+### 2026-12-29 · Adding several people, and owners, to a site group
+
+Prompt: add several users at once; don't offer owners or people already added; in every theme, Signature included.
+
+Actions:
+- `dev/add-several-members`: the dialogs, pickers and a browser test. Run against the local in-memory API in Classic, Modern, Signature Light and Signature Dark: 5 passed. Nothing deployed; no tenant change.
 
 ### 2026-12-21 · Allowed classifications per workspace template (UAT only)
 

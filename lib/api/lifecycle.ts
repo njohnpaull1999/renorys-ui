@@ -121,6 +121,17 @@ export interface GuestFlag {
   at: string
 }
 
+/** One way a guest has access to a workspace. */
+export interface GuestAccessPath {
+  kind: 'direct' | 'sharepoint-group' | 'microsoft365-group' | 'inherited' | 'recorded'
+  label: string
+  /** In words, naming the group where there is one. */
+  detail: string
+  group: string | null
+  role: string
+}
+
+/** A workspace the guest reaches: listed once, with every way in. */
 export interface GuestWorkspace {
   workspaceId: string
   name: string
@@ -129,6 +140,10 @@ export interface GuestWorkspace {
   role: string
   source: string
   owners: string[]
+  /** Absent on ``recordedOnly``. */
+  paths?: GuestAccessPath[]
+  /** Renewal: whether a keep or remove decision is asked for this workspace. */
+  decisionRequired?: boolean
 }
 
 export interface GovernedGuest {
@@ -177,6 +192,8 @@ export interface GovernedGuest {
   events: { at: string; actor: string; action: string; detail?: string }[]
   isSponsor?: boolean
   workspaces?: GuestWorkspace[]
+  /** On RENORYS's record but no longer in Microsoft 365: not counted, still decided on at renewal. */
+  recordedOnly?: GuestWorkspace[]
   pendingActions: string[]
   /** A change of sponsors waiting for both nominated sponsors (or done by override); only on the guest's own page. */
   sponsorChange?: SponsorChange | null

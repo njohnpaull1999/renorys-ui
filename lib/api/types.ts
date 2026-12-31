@@ -87,6 +87,8 @@ export interface PolicyEvaluation {
 export interface NamePreview {
   displayName: string
   siteUrl: string | null
+  /** For the types numbered in sequence, the form of the address until creation gives it a number (…/sites/RS######-U). */
+  siteUrlPattern?: string | null
   ownersGroup: string | null
   membersGroup: string | null
   complete: boolean

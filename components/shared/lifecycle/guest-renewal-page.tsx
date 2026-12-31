@@ -7,7 +7,8 @@
  * 1. Overview: who the guest is, their sponsors, invitation, account and sign-in, when it is due
  *    and what happens if it isn't renewed. Remind me later, I'm not responsible, or ask for removal.
  * 2. Sponsors: both sponsors must still be valid members of the organisation; change them here.
- * 3. Access: each governed workspace the guest can reach, keep or remove. Removal is applied where
+ * 3. Access: every registered workspace the guest can reach, and how. Keep or remove is asked for those
+ *    with the guest as a recorded owner or member; the others are shown for information. Removal is applied where
  *    the sponsor owns the workspace, otherwise its Business Owners are asked.
  * 4. Confirm: what will happen, then renew. The next due date follows the guest policy.
  *
@@ -39,7 +40,7 @@ import { StatusIndicator } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { ActionError, EmptyNote, GovernancePage, LoadingRows, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
 import { TermsNotAccepted, useTermsGate } from '@/components/shared/terms/terms-acceptance'
-import { CoverageNote, KeepRemove, SignInValue, SponsorField, StepList, day, invitationText, renewalTone, type Step } from '@/components/shared/lifecycle/common'
+import { AccessPaths, CoverageNote, KeepRemove, SignInValue, SponsorField, StepList, day, invitationText, renewalTone, type Step } from '@/components/shared/lifecycle/common'
 
 const STEPS: Step[] = [
   { key: 'overview', label: 'Overview', hint: 'Who the guest is and what is asked of you.' },
@@ -91,7 +92,9 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
   }, [id])
 
   const sponsorProblems = (data?.sponsorChecks ?? []).filter((c) => c.problem)
-  const undecided = (data?.workspaces ?? []).filter((w) => !decisions[w.workspaceId])
+  // The decisions asked for; what the guest reaches in other ways is shown without one.
+  const toDecide = [...(data?.workspaces ?? []).filter((w) => w.decisionRequired), ...(data?.recordedOnly ?? [])]
+  const undecided = toDecide.filter((w) => !decisions[w.workspaceId])
   const done = useMemo(() => {
     const s = new Set<string>()
     if (!data) return s
@@ -290,23 +293,29 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
 
             {step === 'access' && (
               <>
-                {data.workspaces.length === 0 ? (
-                  <EmptyNote>This guest isn’t a member of a workspace RENORYS governs. Confirm and renew.</EmptyNote>
+                <CoverageNote text={data.workspaceCoverage} />
+                {data.workspaces.length + toDecide.length === 0 ? (
+                  <EmptyNote>This guest reaches none of the workspaces registered in RENORYS. Confirm and renew.</EmptyNote>
                 ) : (
                   <ul className="flex flex-col gap-2">
-                    {data.workspaces.map((w) => (
+                    {[...data.workspaces, ...(data.recordedOnly ?? [])].map((w) => (
                       <li key={w.workspaceId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 px-3 py-2" data-testid="guest-workspace">
                         <span className="min-w-0">
                           <span className="block truncate text-sm font-medium">{w.name}</span>
                           <span className="block text-xs text-muted-foreground">
-                            {w.type} · {w.classification} · {w.role} · Business Owners {w.owners.map(shortUpn).join(', ') || '—'}
+                            {w.type} · {w.classification} · Business Owners {w.owners.map(shortUpn).join(', ') || '—'}
                           </span>
+                          {w.paths ? <AccessPaths paths={w.paths} /> : <span className="block text-xs text-muted-foreground">On RENORYS’s record only: Microsoft 365 no longer shows this access.</span>}
                         </span>
-                        <KeepRemove
-                          value={decisions[w.workspaceId]}
-                          onChange={(v) => setDecisions((d) => ({ ...d, [w.workspaceId]: v }))}
-                          label={`Decision on ${w.name}`}
-                        />
+                        {w.decisionRequired === false ? (
+                          <span className="text-xs text-muted-foreground" data-testid="guest-workspace-info">For information, no decision needed</span>
+                        ) : (
+                          <KeepRemove
+                            value={decisions[w.workspaceId]}
+                            onChange={(v) => setDecisions((d) => ({ ...d, [w.workspaceId]: v }))}
+                            label={`Decision on ${w.name}`}
+                          />
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -322,10 +331,10 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
               <>
                 <ul className="flex flex-col gap-1 text-sm">
                   <li>Sponsors: {shortUpn(data.primarySponsor)}{data.secondarySponsor ? ` and ${shortUpn(data.secondarySponsor)}` : ''}.</li>
-                  <li>Kept: {data.workspaces.filter((w) => decisions[w.workspaceId] === 'keep').map((w) => w.name).join(', ') || 'none'}.</li>
+                  <li>Kept: {toDecide.filter((w) => decisions[w.workspaceId] === 'keep').map((w) => w.name).join(', ') || 'none'}.</li>
                   <li>
-                    Removed: {data.workspaces.filter((w) => decisions[w.workspaceId] === 'remove').map((w) => w.name).join(', ') || 'none'}
-                    {data.workspaces.some((w) => decisions[w.workspaceId] === 'remove') ? ' (where you don’t own the workspace, its Business Owners are asked).' : '.'}
+                    Removed: {toDecide.filter((w) => decisions[w.workspaceId] === 'remove').map((w) => w.name).join(', ') || 'none'}
+                    {toDecide.some((w) => decisions[w.workspaceId] === 'remove') ? ' (where you don’t own the workspace, its Business Owners are asked).' : '.'}
                   </li>
                   <li>Next renewal: {day(data.nextIfRenewedNow)}.</li>
                 </ul>

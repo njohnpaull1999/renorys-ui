@@ -81,7 +81,7 @@ function buildSlots(
   }
   slots.push(
     { label: 'Template', value: spec?.templateName ?? body.templateId },
-    { label: 'Site URL', value: preview?.siteUrl || null },
+    { label: 'Site URL', value: preview?.siteUrl || (preview?.siteUrlPattern ? `${preview.siteUrlPattern} (numbered when created)` : null) },
     { label: 'Access group', value: preview?.membersGroup || null },
   )
   if (spec) {

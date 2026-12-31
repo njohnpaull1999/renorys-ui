@@ -765,11 +765,7 @@ export function InventorySiteDetail({
       )}
 
       {detail?.enrolmentRequest && (
-        <p className="rounded-lg bg-brand-muted px-3 py-2 text-sm text-primary" data-testid="enrolment-pending-note">
-          Enrolment requested {when(detail.enrolmentRequest.createdAt)} by {detail.enrolmentRequest.requestedBy}. An
-          authorised approver decides it; the workspace stays registered only until then. Follow it under My Tasks →
-          Approvals.
-        </p>
+        <EnrolmentPendingNote request={detail.enrolmentRequest} />
       )}
       {detail?.canRequestEnrolment && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 px-4 py-3">
@@ -814,6 +810,44 @@ const KINDS: Record<string, string> = {
   channel: 'Channel site (private or shared channel)',
 }
 const kindLabel = (k: string) => KINDS[k] ?? k
+
+/** A waiting enrolment request: who can decide it, and where this person follows or decides it. */
+function EnrolmentPendingNote({ request }: { request: NonNullable<InventoryDetail['enrolmentRequest']> }) {
+  const people = request.approvers ?? []
+  const own = request.isOwnRequest
+  return (
+    <div
+      className={cn(
+        'flex flex-col gap-1 rounded-lg px-3 py-2 text-sm break-words [overflow-wrap:anywhere]',
+        request.blockedReason ? 'bg-destructive/10 text-destructive' : 'bg-brand-muted text-primary',
+      )}
+      data-testid="enrolment-pending-note"
+    >
+      <p>
+        Enrolment requested {when(request.createdAt)} by {own ? 'you' : request.requestedBy}. The workspace stays
+        registered only until it is decided.
+      </p>
+      {request.blockedReason ? (
+        <p>{request.blockedReason}</p>
+      ) : (
+        <p>
+          {people.length > 0
+            ? `Waiting for a decision from ${people.length > 1 ? 'any one of: ' : ''}${people.join(', ')}.`
+            : `Who can decide: ${request.requiredRole ?? 'an authorised approver'}.`}
+          {own && ' You can’t decide your own request.'}
+        </p>
+      )}
+      {(own || request.canDecide) && (
+        <a
+          className="w-fit font-medium underline underline-offset-4"
+          href={`/?view=${own ? 'my-requests' : 'approvals'}&item=${encodeURIComponent(request.id)}`}
+        >
+          {own ? 'Follow it under My Tasks → My Requests' : 'Decide it under My Tasks → Approvals'}
+        </a>
+      )}
+    </div>
+  )
+}
 
 function EnrolDialog({
   open,

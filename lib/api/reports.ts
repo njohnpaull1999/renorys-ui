@@ -6,6 +6,7 @@
  * `getReportStatus` says so.
  */
 
+import type { GuestAccessPath } from '@/lib/api/lifecycle'
 import { ApiError, request, v1 } from '@/lib/api/client'
 
 const base = (p: string) => v1(`/reports${p}`)
@@ -100,7 +101,12 @@ export interface WorkspaceDashboard {
   violations: { workspaces: number; open: number }
   compliant: number
   staleLocked: number
-  options: { divisions: string[]; kinds: string[] }
+  options: {
+    divisions: string[]
+    kinds: string[]
+    /** The division and type pairs that exist in the whole report. Absent from an API before 0.3.3. */
+    combinations?: { division: string | null; kind: string | null; count: number }[]
+  }
 }
 
 export interface WorkspaceRow {
@@ -268,7 +274,9 @@ export interface GuestRow {
   activity: GuestActivity
   activityLabel: string
   rowRefreshedAt: string | null
-  workspaces?: { id: string; name: string | null; type: string | null; classification: string | null }[]
+  /** Details only: each workspace once, with every way in. */
+  workspaces?: { id: string; name: string | null; type: string | null; classification: string | null; role: string; paths: GuestAccessPath[] }[]
+  workspaceCoverage?: string
 }
 
 export interface GuestFilters {

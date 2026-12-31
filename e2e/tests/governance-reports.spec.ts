@@ -83,6 +83,54 @@ test.describe.serial('Governance Reports: Workspace Governance', () => {
     })
   }
 
+  test('Type offers only what the selected division has', async ({ page }) => {
+    // The options are fixed here, so the test doesn't depend on the local data; the page's handling is real.
+    const combinations = [
+      { division: 'Five Arrows', kind: 'External Collaboration', count: 1 },
+      { division: 'Five Arrows', kind: 'Five Arrows Deal Site', count: 1 },
+      { division: 'Global Advisory', kind: 'External Collaboration', count: 2 },
+      { division: 'Global Advisory', kind: 'GADD Deal Site', count: 3 },
+      { division: 'Legal', kind: 'Microsoft Team', count: 4 },
+    ]
+    await openAs(page, GOV, 'modern')
+    await page.route(/\/api\/v1\/reports\/workspaces\/dashboard/, async (r) => {
+      const real = await (await r.fetch({ headers: { ...r.request().headers(), ...as(GOV) } })).json()
+      const options = {
+        divisions: [...new Set(combinations.map((c) => c.division))],
+        kinds: [...new Set(combinations.map((c) => c.kind))].sort(),
+        combinations,
+      }
+      return r.fulfill({ json: { ...real, options } })
+    })
+    await page.goto('/?view=governance-reports')
+    const division = page.getByTestId('report-division')
+    const type = page.getByTestId('report-kind')
+    await expect(type.locator('option')).toHaveText([
+      'All types (11)', 'External Collaboration (3)', 'Five Arrows Deal Site (1)', 'GADD Deal Site (3)', 'Microsoft Team (4)',
+    ])
+
+    // GADD isn't offered for Five Arrows, and a GADD selection doesn't survive the switch.
+    await division.selectOption('Global Advisory')
+    await type.selectOption('GADD Deal Site')
+    await division.selectOption('Five Arrows')
+    await expect(type).toHaveValue('')
+    await expect(type.locator('option')).toHaveText(['All types (2)', 'External Collaboration (1)', 'Five Arrows Deal Site (1)'])
+    await page.screenshot({ path: `${SHOTS}/modern-8-type-follows-division.png` })
+
+    // A type both divisions have is kept.
+    await type.selectOption('External Collaboration')
+    await division.selectOption('Global Advisory')
+    await expect(type).toHaveValue('External Collaboration')
+
+    // One type only: shown as text, with no filter left on.
+    await division.selectOption('Legal')
+    await expect(page.getByTestId('report-kind-only')).toHaveText('Microsoft Team (4)')
+    await expect(type).toHaveCount(0)
+    await page.getByRole('button', { name: 'Clear filters' }).click()
+    await expect(type).toHaveValue('')
+    await expect(division).toHaveValue('')
+  })
+
   test('columns and CSV export', async ({ page }) => {
     await openAs(page, GOV, 'modern', 'governance-reports')
     await expect(page.getByTestId('report-table')).toBeVisible()
@@ -196,7 +244,7 @@ test.describe.serial('Governance Reports: Workspace Governance', () => {
       await expect(page.getByTestId('report-table')).toBeVisible()
 
       // Set a filter, a drill-down and a sort, then scroll down to the table.
-      await page.getByRole('combobox', { name: 'Division' }).selectOption({ label: 'Global Advisory' })
+      await page.getByRole('combobox', { name: 'Division' }).selectOption('Global Advisory')
       await page.getByRole('region', { name: 'Unique permissions scan results' }).getByRole('button', { name: /Not scanned/ }).click()
       await expect(page.getByTestId('report-drill')).toContainText('Not scanned')
       await page.getByTestId('report-table').getByRole('button', { name: /^Workspace/ }).click()

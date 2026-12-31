@@ -9,6 +9,7 @@
 import { useState } from 'react'
 import { Check, Circle, Pencil } from 'lucide-react'
 
+import type { GuestAccessPath } from '@/lib/api/lifecycle'
 import type { DirectoryPrincipal } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -280,4 +281,17 @@ export function SignInValue({ guest }: {
 /** What a guest's workspace list covers. */
 export function CoverageNote({ text }: { text: string }) {
   return <p className="text-[11px] text-muted-foreground" data-testid="guest-workspace-coverage">Coverage: {text}</p>
+}
+
+/** How a guest reaches a workspace: each source named, with the group or permission behind it. */
+export function AccessPaths({ paths }: { paths: GuestAccessPath[] }) {
+  return (
+    <ul className="flex flex-col gap-0.5" aria-label="Access source" data-testid="guest-access-paths">
+      {paths.map((p) => (
+        <li key={`${p.kind}:${p.detail}`} className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          <span className="font-medium text-foreground/90">{p.label}</span> · {p.role} · {p.detail}
+        </li>
+      ))}
+    </ul>
+  )
 }

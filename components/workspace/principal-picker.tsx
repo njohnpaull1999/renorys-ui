@@ -45,6 +45,7 @@ export function PrincipalPicker({
   onChange,
   existing,
   existingLabel = 'Has access',
+  status,
   kinds,
   members = false,
   guestsOnly = false,
@@ -58,6 +59,8 @@ export function PrincipalPicker({
   /** IDs (or emails) already present: shown, but not selectable. */
   existing?: Set<string>
   existingLabel?: string
+  /** What to say about someone, and whether they can still be picked; used before `existing`. */
+  status?: (principal: DirectoryPrincipal) => { label: string; disabled: boolean } | null
   /** Only offer these kinds. */
   kinds?: PrincipalKind[]
   /** For naming a Business Owner or Guest Sponsor: external (guest) accounts are never offered. */
@@ -111,8 +114,10 @@ export function PrincipalPicker({
       ),
     [results, kinds, members, guestsOnly, internalOnly, noGuests],
   )
-  const taken = (p: DirectoryPrincipal) =>
+  const present = (p: DirectoryPrincipal) =>
     !!existing && (existing.has(p.id) || (!!p.email && existing.has(p.email.toLowerCase())))
+  const statusOf = (p: DirectoryPrincipal) => status?.(p) ?? (present(p) ? { label: existingLabel, disabled: true } : null)
+  const taken = (p: DirectoryPrincipal) => !!statusOf(p)?.disabled
 
   return (
     <Combobox.Root<DirectoryPrincipal>
@@ -147,19 +152,22 @@ export function PrincipalPicker({
                   key={p.id}
                   value={p}
                   disabled={taken(p) || (members && !!p.nominationBlocked)}
-                  className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                  className="group/pick flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                 >
-                  <PrincipalIcon kind={p.kind} />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-medium">{p.displayName}</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {p.kind === 'group'
-                        ? `${p.groupType ?? 'Group'} group${p.email ? ` · ${p.email}` : ''}`
-                        : [p.email, p.jobTitle].filter(Boolean).join(' · ')}
+                  {/* Only the person is dimmed when they can’t be picked: the reason stays readable in every theme. */}
+                  <span className="flex min-w-0 flex-1 items-center gap-2 group-data-disabled/pick:opacity-50">
+                    <PrincipalIcon kind={p.kind} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-medium">{p.displayName}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {p.kind === 'group'
+                          ? `${p.groupType ?? 'Group'} group${p.email ? ` · ${p.email}` : ''}`
+                          : [p.email, p.jobTitle].filter(Boolean).join(' · ')}
+                      </span>
                     </span>
                   </span>
                   {p.guest && <Badge variant="outline">Guest</Badge>}
-                  {taken(p) && <span className="text-xs text-muted-foreground">{existingLabel}</span>}
+                  {statusOf(p) && <span className="shrink-0 text-xs text-muted-foreground">{statusOf(p)?.label}</span>}
                   {members && p.nominationBlocked && !taken(p) && (
                     <span className="max-w-[14rem] truncate text-xs text-muted-foreground" title={p.nominationBlocked} data-testid="principal-blocked">
                       {p.nominationBlocked}

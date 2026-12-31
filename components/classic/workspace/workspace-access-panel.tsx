@@ -42,7 +42,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { GroupMembersDialog } from '@/components/classic/workspace/group-members-dialog'
-import { ACCESS_SECTIONS, businessOwnerRows, isTechnical } from '@/components/shared/workspace-access/access-sections'
+import { ACCESS_SECTIONS, businessOwnerRows, isTechnical, siteOwners } from '@/components/shared/workspace-access/access-sections'
 import { GroupTree } from '@/components/shared/workspace-access/group-tree'
 import { PrincipalIcon, PrincipalPicker } from '@/components/classic/workspace/principal-picker'
 import { OwnershipSummary } from '@/components/shared/renspace/ownership-summary'
@@ -386,6 +386,7 @@ export function WorkspaceAccessPanel({
         groupRef={openGroup?.ref ?? null}
         fallbackName={openGroup?.name}
         via={openGroup?.via}
+        owners={siteOwners(access)}
         onChanged={() => setTreeRevision((n) => n + 1)}
         onOpenChange={(open) => !open && setOpenGroup(null)}
       />

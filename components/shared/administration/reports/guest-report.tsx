@@ -49,6 +49,7 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ActionError, LoadingRows, errorText, formatWhen } from '@/components/shared/governance/kit-page'
 import { BarList, Donut, Trend, type Bar } from '@/components/shared/administration/reports/charts'
+import { AccessPaths, CoverageNote } from '@/components/shared/lifecycle/common'
 import { ChartCard } from '@/components/shared/administration/reports/workspace-report'
 
 const GOOD = '#127a2e'
@@ -156,7 +157,7 @@ function cell(r: GuestRow, key: string): React.ReactNode {
     case 'createdAt':
       return formatWhen(r[key], false)
     case 'knownWorkspaces':
-      return r.source === 'entra' ? `${fmt(r.knownWorkspaces)} known*` : fmt(r.knownWorkspaces)
+      return fmt(r.knownWorkspaces)
     default: {
       const v = (r as unknown as Record<string, unknown>)[key]
       return v === null || v === undefined || v === '' ? '—' : typeof v === 'number' ? fmt(v) : String(v)
@@ -567,7 +568,7 @@ export function GuestReport({
           </div>
           {note && <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground" role="status">{note}</p>}
           <p className="px-4 pt-2 text-xs text-muted-foreground">
-            Select a row for details. Select a sortable heading to sort. * Entra only: workspaces RENORYS has scanned; other SharePoint access may exist.
+            Select a row for details. Select a sortable heading to sort. Workspaces: those registered in RENORYS, each counted once; open a row for how the guest reaches them.
           </p>
           {loading && !rows ? (
             <div className="p-4">
@@ -763,14 +764,17 @@ function GuestPanel({
         ) : (
           <ul className="flex flex-col gap-1">
             {r.workspaces.map((w) => (
-              <li key={w.id} className="flex justify-between gap-2">
-                <span className="truncate">{w.name ?? w.id}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{[w.type, w.classification].filter(Boolean).join(' · ')}</span>
+              <li key={w.id} className="flex flex-col gap-0.5">
+                <span className="flex justify-between gap-2">
+                  <span className="truncate">{w.name ?? w.id}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{[w.type, w.classification].filter(Boolean).join(' · ')}</span>
+                </span>
+                <AccessPaths paths={w.paths} />
               </li>
             ))}
           </ul>
         )}
-        {!governed && <span className="text-xs text-muted-foreground">Workspaces RENORYS has scanned. Other SharePoint access may exist.</span>}
+        {r.workspaceCoverage && <CoverageNote text={r.workspaceCoverage} />}
       </div>
       <div className="flex flex-wrap gap-2 border-t border-border pt-3">
         <Button variant="outline" size="sm" onClick={onOpen}>
