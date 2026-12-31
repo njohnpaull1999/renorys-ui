@@ -163,6 +163,13 @@ export interface EnrolmentRequest {
   createdAt: string
   decidedBy: string | null
   decidedAt: string | null
+  isOwnRequest?: boolean
+  canDecide?: boolean
+  /** Who can decide it: named only to the requester and to those who can; `requiredRole` says it in words. */
+  approvers?: string[]
+  requiredRole?: string
+  /** Set when nobody is authorised to decide it, with how to put that right. */
+  blockedReason?: string | null
 }
 
 /** What approving an enrolment would record, and anything mandatory still missing. */

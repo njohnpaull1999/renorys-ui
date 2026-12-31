@@ -177,4 +177,37 @@ test.describe('my workspaces', () => {
     await expect(detail.getByRole('button', { name: 'Add to favourites', exact: true })).toBeVisible()
     expect((await cleared).status()).toBe(204)
   })
+
+  test('a waiting enrolment says who can decide it and where to follow it', async ({ page }) => {
+    await asAmara(page)
+    // The request itself is simulated: other tests expect this demo site to have none waiting.
+    let request: Record<string, unknown> = {}
+    await page.route('**/api/v1/me/workspaces/sites/demo-site-admin-panel', async (route) => {
+      const res = await route.fetch({ headers: { ...route.request().headers(), 'x-polaris-user': AMARA } })
+      await route.fulfill({
+        response: res,
+        json: {
+          ...(await res.json()), canRequestEnrolment: false,
+          enrolmentRequest: { id: 'enr-test', requestedBy: AMARA, status: 'Pending', createdAt: '2026-12-31T13:59:00Z', ...request },
+        },
+      })
+    })
+    const note = page.getByTestId('enrolment-pending-note')
+    const open = async (r: Record<string, unknown>) => {
+      request = r
+      await page.goto('/')
+      await openFromTab(page, 'Owned by Me', 'SiteFromAdminPanel')
+      await expect(note).toBeVisible()
+    }
+
+    await open({ isOwnRequest: true, canDecide: false, approvers: ['aisha@example.com'], blockedReason: null })
+    await expect(note).toContainText('Waiting for a decision from aisha@example.com.')
+    await expect(note.getByRole('link')).toHaveAttribute('href', '/?view=my-requests&item=enr-test')
+
+    await open({ isOwnRequest: true, canDecide: false, approvers: [], blockedReason: 'Nobody else is authorised to decide this request.' })
+    await expect(note).toContainText('Nobody else is authorised')
+
+    await open({ isOwnRequest: false, canDecide: true, approvers: ['aisha@example.com'], blockedReason: null })
+    await expect(note.getByRole('link')).toHaveAttribute('href', '/?view=approvals&item=enr-test')
+  })
 })
