@@ -11038,6 +11038,17 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-31 · UI 0.3.6 released to production
+
+- After API 0.3.11 was live and tested, merged PR #10 (`staging-release` to `main`, `aa347ac`). Vercel built it but
+  kept `renorys.renit.co.uk` on 0.3.0: the project has automatic domain assignment off. Promoted the build
+  with `vercel promote`; the live address then served 0.3.6 against the production API. Pages not checked
+  signed in.
+- To go back: promote the previous production deployment, `renorys-9tv8jexte`.
+- GitHub checks were red, as on `main` before: 43 design-style remarks, and 52 browser tests (179 on the old
+  `main`). No migration, archive or restore screen changed.
+- Details of the whole release: renorys-api's development log.
+
 ### 2026-12-31 · Enrolment message (UI 0.3.5)
 
 Prompt: yes to improving the enrolment message in UAT.
