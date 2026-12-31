@@ -7,9 +7,9 @@
  * 1. Overview: who the guest is, their sponsors, invitation, account and sign-in, when it is due
  *    and what happens if it isn't renewed. Remind me later, I'm not responsible, or ask for removal.
  * 2. Sponsors: both sponsors must still be valid members of the organisation; change them here.
- * 3. Access: each registered workspace the guest can reach and how, keep or remove. Removal is applied
- *    where the sponsor owns the workspace and the access belongs to it alone; otherwise the people who
- *    can act are asked, and the request is followed until the access is gone.
+ * 3. Access: every registered workspace the guest can reach, and how. Keep or remove is asked for those
+ *    with the guest as a recorded owner or member; the others are shown for information. Removal is applied where
+ *    the sponsor owns the workspace, otherwise its Business Owners are asked.
  * 4. Confirm: what will happen, then renew. The next due date follows the guest policy.
  *
  * Nothing here disables or deletes an account: removal from the organisation is a request that
@@ -40,7 +40,7 @@ import { StatusIndicator } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { ActionError, EmptyNote, GovernancePage, LoadingRows, errorText, formatWhen, shortUpn } from '@/components/shared/governance/kit-page'
 import { TermsNotAccepted, useTermsGate } from '@/components/shared/terms/terms-acceptance'
-import { AccessFollowUps, AccessPaths, CoverageNote, KeepRemove, SignInValue, SponsorField, StepList, day, invitationText, renewalTone, type Step } from '@/components/shared/lifecycle/common'
+import { AccessPaths, CoverageNote, KeepRemove, SignInValue, SponsorField, StepList, day, invitationText, renewalTone, type Step } from '@/components/shared/lifecycle/common'
 
 const STEPS: Step[] = [
   { key: 'overview', label: 'Overview', hint: 'Who the guest is and what is asked of you.' },
@@ -92,7 +92,9 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
   }, [id])
 
   const sponsorProblems = (data?.sponsorChecks ?? []).filter((c) => c.problem)
-  const undecided = (data?.workspaces ?? []).filter((w) => !decisions[w.workspaceId])
+  // The decisions asked for; what the guest reaches in other ways is shown without one.
+  const toDecide = [...(data?.workspaces ?? []).filter((w) => w.decisionRequired), ...(data?.recordedOnly ?? [])]
+  const undecided = toDecide.filter((w) => !decisions[w.workspaceId])
   const done = useMemo(() => {
     const s = new Set<string>()
     if (!data) return s
@@ -292,34 +294,27 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
             {step === 'access' && (
               <>
                 <CoverageNote text={data.workspaceCoverage} />
-                <AccessFollowUps items={data.accessFollowUps ?? []} />
-                {data.workspaces.length === 0 ? (
+                {data.workspaces.length + toDecide.length === 0 ? (
                   <EmptyNote>This guest reaches none of the workspaces registered in RENORYS. Confirm and renew.</EmptyNote>
                 ) : (
                   <ul className="flex flex-col gap-2">
-                    {data.workspaces.map((w) => (
+                    {[...data.workspaces, ...(data.recordedOnly ?? [])].map((w) => (
                       <li key={w.workspaceId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 px-3 py-2" data-testid="guest-workspace">
                         <span className="min-w-0">
                           <span className="block truncate text-sm font-medium">{w.name}</span>
                           <span className="block text-xs text-muted-foreground">
                             {w.type} · {w.classification} · Business Owners {w.owners.map(shortUpn).join(', ') || '—'}
                           </span>
-                          <AccessPaths paths={w.paths} />
+                          {w.paths ? <AccessPaths paths={w.paths} /> : <span className="block text-xs text-muted-foreground">On RENORYS’s record only: Microsoft 365 no longer shows this access.</span>}
                         </span>
-                        <KeepRemove
-                          value={decisions[w.workspaceId]}
-                          onChange={(v) => setDecisions((d) => ({ ...d, [w.workspaceId]: v }))}
-                          label={`Decision on ${w.name}`}
-                        />
-                        {decisions[w.workspaceId] === 'remove' && w.cantRemove.length > 0 && (
-                          <Alert className="basis-full" data-testid="guest-cant-remove">
-                            <ShieldAlert />
-                            <AlertTitle>RENORYS can’t remove all of this access itself</AlertTitle>
-                            <AlertDescription>
-                              {w.cantRemove.map((s) => <p key={s.detail}>{s.how}</p>)}
-                              <p>When you renew, the people who can do this are asked, and the administrators are told if the guest still has access after 7 days.</p>
-                            </AlertDescription>
-                          </Alert>
+                        {w.decisionRequired === false ? (
+                          <span className="text-xs text-muted-foreground" data-testid="guest-workspace-info">For information, no decision needed</span>
+                        ) : (
+                          <KeepRemove
+                            value={decisions[w.workspaceId]}
+                            onChange={(v) => setDecisions((d) => ({ ...d, [w.workspaceId]: v }))}
+                            label={`Decision on ${w.name}`}
+                          />
                         )}
                       </li>
                     ))}
@@ -336,10 +331,10 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
               <>
                 <ul className="flex flex-col gap-1 text-sm">
                   <li>Sponsors: {shortUpn(data.primarySponsor)}{data.secondarySponsor ? ` and ${shortUpn(data.secondarySponsor)}` : ''}.</li>
-                  <li>Kept: {data.workspaces.filter((w) => decisions[w.workspaceId] === 'keep').map((w) => w.name).join(', ') || 'none'}.</li>
+                  <li>Kept: {toDecide.filter((w) => decisions[w.workspaceId] === 'keep').map((w) => w.name).join(', ') || 'none'}.</li>
                   <li>
-                    Removed: {data.workspaces.filter((w) => decisions[w.workspaceId] === 'remove').map((w) => w.name).join(', ') || 'none'}
-                    {data.workspaces.some((w) => decisions[w.workspaceId] === 'remove') ? ' (where you don’t own the workspace, or RENORYS can’t remove the access itself, the people who can are asked).' : '.'}
+                    Removed: {toDecide.filter((w) => decisions[w.workspaceId] === 'remove').map((w) => w.name).join(', ') || 'none'}
+                    {toDecide.some((w) => decisions[w.workspaceId] === 'remove') ? ' (where you don’t own the workspace, its Business Owners are asked).' : '.'}
                   </li>
                   <li>Next renewal: {day(data.nextIfRenewedNow)}.</li>
                 </ul>
@@ -354,12 +349,7 @@ export function GuestRenewalPage({ navigate }: { navigate: Navigate }) {
                           acceptLabel: 'Acknowledge & Renew',
                           context: { guestName: data.displayName, role: 'Guest Sponsor', meta: `Renewal of ${data.displayName}` },
                         })
-                        const last = r.renewals.at(-1)
-                        const outcome = [
-                          last?.removed.length ? ` Removed from ${last.removed.join(', ')}.` : '',
-                          last?.removalAsked.length ? ` Still has access until someone acts: ${last.removalAsked.join(', ')}. See the guest’s details.` : '',
-                        ].join('')
-                        setFinished(`${data.displayName} is renewed until ${day(r.nextRenewalDue)}.${outcome}`)
+                        setFinished(`${data.displayName} is renewed until ${day(r.nextRenewalDue)}.`)
                       })
                     }
                     data-testid="guest-renew-submit"

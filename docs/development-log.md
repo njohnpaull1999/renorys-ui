@@ -279,6 +279,12 @@ turn out to be fixable.
 ## Decisions
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-31 · Guest renewal: decisions as before, other access shown for information (UI 0.3.4)
+
+**What.** The "can't remove" explanation and the list of waiting removals from 0.3.3 are taken out (0.3.3 was never deployed). Renewal lists every workspace found with its access sources; keep or remove appears only where it did before.
+
+**Why.** The owner limited the update to discovery and reporting. Needs API 0.3.7.
+
 ### 2026-12-31 · Guests: how they reach each workspace, and what RENORYS can't remove (UI 0.3.3)
 
 **What.** The guest report's details, My Guest Users and guest renewal show each workspace once with every access source. In renewal, choosing Remove says what RENORYS can't remove itself and what happens instead; removals still waiting are listed on the guest. The coverage note names what isn't discovered.
@@ -11026,6 +11032,12 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2026-12-31 · UI 0.3.4, and why Vercel blocked 0.3.2 and 0.3.3
+
+- Vercel's reason: "the commit author doesn't have permission to create deployments for this project" (`TEAM_ACCESS_REQUIRED`). The commits at the head of the branch were authored by the GitHub account `johnrenik`; those by `njohnpaull1999` deploy.
+- Released as 0.3.1 was: a pull request from `dev/jp` into `staging-release`, merged by `njohnpaull1999`. No Vercel or Git identity setting changed.
+- Type check and build pass; `check:design` still has its 43 existing findings; browser tests 36 passed.
+
 ### 2026-12-31 · Guest access sources (UI 0.3.3) on dev/jp
 
 Prompt: one guest access discovery across the report, My Guest Users, renewal and details, showing the access source; UAT only.

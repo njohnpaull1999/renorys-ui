@@ -71,7 +71,7 @@ import {
   shortUpn,
   useLoad,
 } from '@/components/shared/governance/kit-page'
-import { AccessFollowUps, AccessPaths, CoverageNote, PrimarySponsorField, SignInValue, SponsorField, day, invitationText, renewalTone, selectClass } from '@/components/shared/lifecycle/common'
+import { AccessPaths, CoverageNote, PrimarySponsorField, SignInValue, SponsorField, day, invitationText, renewalTone, selectClass } from '@/components/shared/lifecycle/common'
 import { independentApprovalText } from '@/components/shared/approvals/approval-rules'
 
 const STATUSES = ['', 'Renewal Due', 'Renewal Pending', 'Renewal Overdue', 'Active', 'Invitation not sent']
@@ -502,14 +502,12 @@ function GuestDetails({
                   {(guest.workspaces ?? []).map((w) => (
                     <li key={w.workspaceId} className="rounded-md bg-muted/40 px-3 py-1.5">
                       <span className="font-medium">{w.name}</span> · {w.type} · {w.classification} · owners {w.owners.map(shortUpn).join(', ') || '—'}
-                      <AccessPaths paths={w.paths} />
+                      {w.paths && <AccessPaths paths={w.paths} />}
                     </li>
                   ))}
                 </ul>
               )}
             </section>
-
-            <AccessFollowUps items={guest.accessFollowUps ?? []} />
 
             {guest.sponsorChange && (
               <section className="flex flex-col gap-1.5 rounded-md border border-warning/40 p-3" aria-label="Sponsor change">

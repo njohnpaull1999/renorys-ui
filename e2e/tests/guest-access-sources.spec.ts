@@ -1,33 +1,26 @@
 import { expect, test, type Page } from '@playwright/test'
 
 /**
- * How a guest reaches a workspace, on guest renewal and in My Guest Users: every source on one
- * entry, what RENORYS can't remove with the way to have it removed, and a removal still waiting.
- * The demo directory has no such guest, so the workspaces are added to the API's answer here;
+ * How a guest reaches a workspace, in My Guest Users and on guest renewal: each workspace once with every
+ * source, and a decision asked only where the guest is a recorded owner or member. The demo directory
+ * has no such guest, so the workspaces are added to the API's answer here;
  * tests/test_guest_workspace_counts.py covers the API itself. Needs a guest sponsored by Eleanor
  * (guest-lifecycle.spec.ts makes one).
  */
 
 const API = process.env.API_URL ?? 'http://localhost:8000'
 const ELEANOR = 'eleanor.vance@cloudaventa.onmicrosoft.com'
-const HOW = 'Access comes through the Microsoft Entra group Partners, so RENORYS doesn\u2019t remove it.'
-
-const path = (kind: string, label: string, detail: string, removable: boolean) =>
-  ({ kind, label, detail, group: null, groupId: null, role: 'Member', rank: 20, levels: [], removable })
+const path = (kind: string, label: string, detail: string) =>
+  ({ kind, label, detail, group: null, groupId: null, role: 'Member', rank: 20, levels: [] })
 const WORKSPACE = {
   workspaceId: 'ws-e2e', siteId: 's', url: 'https://example.sharepoint.com/sites/e2e', groupId: null, registeredOnly: false,
   name: 'EXT Project', type: 'External Collaboration', classification: 'Confidential', owners: [ELEANOR], role: 'Member',
-  source: 'SharePoint group, Inherited through a group', removable: false,
-  paths: [path('sharepoint-group', 'SharePoint group', 'In the site’s SharePoint group EXT Project Visitors', true),
-          path('inherited', 'Inherited through a group', 'Through the Microsoft Entra group Partners', false)],
-  cantRemove: [{ kind: 'inherited', label: 'Inherited through a group', detail: 'Through the Microsoft Entra group Partners',
-                 group: 'Partners', groupId: 'g', alsoGives: ['Second'], how: HOW }],
+  source: 'SharePoint group, Inherited through a group',
+  paths: [path('sharepoint-group', 'SharePoint group', 'In the site’s SharePoint group EXT Project Visitors'),
+          path('inherited', 'Inherited through a group', 'Through the Microsoft Entra group Partners')],
+  decisionRequired: false,
 }
-const FOLLOW_UP = {
-  id: 'gaf-e2e', guestId: '', guestEmail: '', guestName: '', workspaceId: 'ws-e2e', workspaceName: 'EXT Project', askedBy: ELEANOR,
-  askedAt: '2026-12-01T09:00:00+00:00', askedOf: [ELEANOR], status: 'open', steps: [HOW], problems: [],
-  sources: ['Inherited through a group'], escalatedAt: null, closedAt: null,
-}
+const RECORDED = { ...WORKSPACE, workspaceId: 'ws-rec', name: 'Recorded Project', decisionRequired: true }
 
 async function open(page: Page, id: string, theme: string, view: string) {
   await page.addInitScript((t) => localStorage.setItem('polaris-ui-theme', t), theme)
@@ -35,13 +28,13 @@ async function open(page: Page, id: string, theme: string, view: string) {
   await page.route(new RegExp(`/api/v1/guests/${id}(/renewal)?$`), async (r) => {
     const answer = await r.fetch({ headers: { ...r.request().headers(), 'x-polaris-user': ELEANOR } })
     const body = await answer.json()
-    await r.fulfill({ response: answer, json: { ...body, ...(body.progress && { progress: { ...body.progress, stage: 'overview', decisions: {} } }), workspaces: [WORKSPACE], workspaceCount: 1, accessFollowUps: [FOLLOW_UP] } })
+    await r.fulfill({ response: answer, json: { ...body, ...(body.progress && { progress: { ...body.progress, stage: 'overview', decisions: {} } }), workspaces: [WORKSPACE, RECORDED], workspaceCount: 2 } })
   })
   await page.goto(`/?view=${view}&item=${id}`)
 }
 
 for (const theme of ['modern', 'classic']) {
-  test(`every source and what can't be removed are shown (${theme})`, async ({ page, request }) => {
+  test(`every source is shown, and decisions are asked as before (${theme})`, async ({ page, request }) => {
     test.skip(!!process.env.PRODUCTION, 'local demo identities only')
     const r = await request.get(`${API}/api/v1/guests?scope=mine`, { headers: { 'x-polaris-user': ELEANOR } })
     const { items } = (await r.json()) as { items: { id: string }[] }
@@ -58,10 +51,11 @@ for (const theme of ['modern', 'classic']) {
     await page.getByTestId('guest-start-renewal').click()
     await page.getByRole('button', { name: 'Continue' }).click()
     await expect(page.getByText('Inherited through a group').first()).toBeVisible()
-    await expect(page.getByTestId('guest-access-follow-ups')).toContainText('EXT Project')
-    await expect(page.getByTestId('guest-cant-remove')).toHaveCount(0)
-    await page.getByRole('radio', { name: 'Remove' }).click()
-    await expect(page.getByTestId('guest-cant-remove')).toContainText(HOW)
+    await expect(page.getByTestId('guest-workspace')).toHaveCount(2)
+    await expect(page.getByTestId('guest-workspace-info')).toHaveCount(1)
+    await expect(page.getByRole('radiogroup')).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled()
+    await page.getByRole('radio', { name: 'Keep' }).click()
     await expect(page.getByRole('button', { name: 'Continue' })).toBeEnabled()
     await page.screenshot({ path: `test-results/guest-access-sources/${theme}-renewal.png`, fullPage: true })
   })
