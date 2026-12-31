@@ -44,6 +44,10 @@ test.describe('my requests and approvals', () => {
     await expect(mine).toHaveCount(1)
     await expect(page_.getByRole('tab')).toHaveCount(0)
 
+    // Under its type's own header.
+    await expect(page_.getByTestId('my-requests-workspace').getByRole('heading', { level: 2, name: /^Workspace/ })).toBeVisible()
+    await expect(page_.getByTestId('my-requests-workspace').getByRole('row', { name: /Finance Legacy 2015.*Awaiting Approval/ })).toHaveCount(1)
+
     // Opening it shows everything about it, read from the request's own record.
     await mine.first().getByRole('button', { name: /Open/ }).click()
     const details = page.getByTestId('request-details')
@@ -73,9 +77,9 @@ test.describe('my requests and approvals', () => {
 
     // Once cancelled, My Requests lists it under Completed, not Open (UAT, 19 December).
     await page.goto('/?view=my-requests')
-    const completed = page.getByTestId('my-requests-completed')
+    const completed = page.getByTestId('my-requests-workspace').getByTestId('my-requests-completed')
     await expect(completed.getByRole('heading', { name: /Completed/ })).toBeVisible()
     await expect(completed.getByRole('row', { name: /Finance Legacy 2015/ }).first()).toBeVisible()
-    await expect(page.getByTestId('my-requests-open').getByRole('row', { name: /Finance Legacy 2015.*Awaiting Approval/ })).toHaveCount(0)
+    await expect(page.getByTestId('my-requests-workspace').getByTestId('my-requests-open').getByRole('row', { name: /Finance Legacy 2015.*Awaiting Approval/ })).toHaveCount(0)
   })
 })

@@ -2,8 +2,9 @@
 
 /**
  * My Requests (both themes; the first tab of My Tasks): everything the person has asked for, across
- * the modules they're entitled to, in one status vocabulary, each request once. Each row opens the
- * request's details, read from its own record; decisions are made through that module's checks.
+ * the modules they're entitled to, in one status vocabulary, each request once, in a section per type
+ * (Workspace, Migration, Environment). Each row opens the request's details, read from its own
+ * record; decisions are made through that module's checks.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -17,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { StatusIndicator, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
+import { TASK_TYPES, TaskTypeHeader, taskTypeName } from '@/components/shared/my-work/task-type'
 import { RequestDetails } from '@/components/shared/my-work/request-details'
 import {
   EmptyNote,
@@ -43,12 +45,6 @@ const tone: Record<WorkStatus, Tone> = {
   Rejected: 'danger',
   Cancelled: 'neutral',
   Expired: 'neutral',
-}
-
-const moduleName: Record<WorkItem['module'], string> = {
-  workspace: 'Workspaces',
-  environments: 'Environments',
-  migration: 'Migration',
 }
 
 /** What the request is waiting for, in words (never the status colour alone). */
@@ -78,7 +74,6 @@ function WorkTable({ items, onOpen, approvals }: { items: WorkItem[]; onOpen: (i
         <TableHeader>
           <TableRow>
             <TableHead>Request</TableHead>
-            <TableHead className="hidden sm:table-cell">Service</TableHead>
             <TableHead className="hidden xl:table-cell">Submitted</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="hidden lg:table-cell">Pending action</TableHead>
@@ -102,11 +97,10 @@ function WorkTable({ items, onOpen, approvals }: { items: WorkItem[]; onOpen: (i
                   {i.detail ? ` · ${i.detail}` : ''}
                 </span>
               </TableCell>
-              <TableCell className="hidden sm:table-cell">{moduleName[i.module] ?? i.module}</TableCell>
               <TableCell className="hidden tabular-nums xl:table-cell">{formatWhen(i.createdAt, false)}</TableCell>
               <TableCell>
                 {i.moduleStatus !== i.status ? (
-                  <WithTip tip={`${moduleName[i.module]}: ${i.moduleStatus}`}>
+                  <WithTip tip={`${taskTypeName[i.module]}: ${i.moduleStatus}`}>
                     <StatusIndicator tone={tone[i.status] ?? 'neutral'}>{i.status}</StatusIndicator>
                   </WithTip>
                 ) : (
@@ -135,7 +129,7 @@ function WorkTable({ items, onOpen, approvals }: { items: WorkItem[]; onOpen: (i
 }
 
 /**
- * My Requests: everything the person asked for, each request once, in one list. Opening a request
+ * My Requests: everything the person asked for, each request once, by type. Opening a request
  * shows its details (who can decide, the stage, the history) and the actions the person may take:
  * answer, cancel, retry. What waits on their decision is the Approvals tab of My Tasks, not here.
  */
@@ -151,8 +145,11 @@ export function MyRequestsPage({ navigate, item = null, onMissing }: {
   useWorkChanged(requests.reload)
   const [opened, setOpened] = useState<WorkItem | null>(null)
   const mine = requests.data?.items ?? []
-  const open = mine.filter((i) => i.open)
-  const closed = mine.filter((i) => !i.open)
+  // One section per type the person has requests of: Workspace, Migration, Environment.
+  const groups = TASK_TYPES.map((type) => {
+    const items = mine.filter((i) => i.module === type)
+    return { type, items, open: items.filter((i) => i.open), closed: items.filter((i) => !i.open) }
+  }).filter((g) => g.items.length > 0)
   const shown = useRef<string | null>(null)
   useEffect(() => {
     if (!item || !requests.data || shown.current === item) return
@@ -185,26 +182,29 @@ export function MyRequestsPage({ navigate, item = null, onMissing }: {
       </div>
       {requests.loading && !requests.data && <LoadingRows rows={3} />}
       {requests.data && mine.length === 0 && <EmptyNote>You haven’t requested anything yet.</EmptyNote>}
-      {/* Open first, then Completed: headings on one page, not tabs inside My Tasks' tab (UAT, 19 Dec). */}
-      {mine.length > 0 && (
-        <section className="flex flex-col gap-2" data-testid="my-requests-open">
-          <h3 className="text-sm font-medium text-foreground">Open · {open.length}</h3>
-          {open.length > 0 ? (
-            <WorkTable items={open} onOpen={setOpened} approvals={false} />
-          ) : (
-            <EmptyNote>Nothing is open: every request you made has been completed or closed.</EmptyNote>
+      {/* By type; in each, open first, then completed: headings on one page, not tabs inside My Tasks' tab (UAT, 19 Dec). */}
+      {groups.map(({ type, items, open, closed }) => (
+        <section key={type} className="flex flex-col gap-3" data-testid={`my-requests-${type}`} aria-label={`${taskTypeName[type]} requests`}>
+          <TaskTypeHeader type={type} count={items.length} />
+          <div className="flex flex-col gap-2" data-testid="my-requests-open">
+            <h3 className="text-sm font-medium text-foreground">Open · {open.length}</h3>
+            {open.length > 0 ? (
+              <WorkTable items={open} onOpen={setOpened} approvals={false} />
+            ) : (
+              <p className="text-sm text-muted-foreground">Nothing is open.</p>
+            )}
+          </div>
+          {closed.length > 0 && (
+            <div className="flex flex-col gap-2" data-testid="my-requests-completed">
+              <h3 className="text-sm font-medium text-foreground">
+                Completed · {closed.length}{' '}
+                <span className="font-normal text-muted-foreground">(done, rejected, cancelled or expired)</span>
+              </h3>
+              <WorkTable items={closed} onOpen={setOpened} approvals={false} />
+            </div>
           )}
         </section>
-      )}
-      {closed.length > 0 && (
-        <section className="flex flex-col gap-2" data-testid="my-requests-completed">
-          <h3 className="text-sm font-medium text-foreground">
-            Completed · {closed.length}{' '}
-            <span className="font-normal text-muted-foreground">(done, rejected, cancelled or expired)</span>
-          </h3>
-          <WorkTable items={closed} onOpen={setOpened} approvals={false} />
-        </section>
-      )}
+      ))}
       <RequestDetails
         item={opened}
         decide={false}
