@@ -11064,6 +11064,11 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2027-01-01 · UI 0.3.8 released to UAT
+
+- PR #13 merged to `staging-release`; UAT's scripts contain the change. Pages there not checked signed in. The pull request's
+  design check failed on the same 43 older issues as every recent release. Production unchanged (0.3.7).
+
 ### 2027-01-01 · Review access for guest violations (UI 0.3.8)
 
 - Prompt: build it and put it on UAT if it isn't there. It wasn't.
