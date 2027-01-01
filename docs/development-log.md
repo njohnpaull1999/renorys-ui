@@ -21,6 +21,19 @@ IDs that are not secrets are recorded so they can be found again.
 Testing 3
 ---
 
+### 2027-01-01 · Review access opens the files a guest can reach (UI 0.3.8)
+
+**What.** For the two guest rules (POL-001, GUEST), the violation's button opens the unique permissions filtered to
+Guests, scrolled into view, with each guest's name and role on the item. Guests are marked and listed first in an
+item and among the direct site permissions. Both themes, from the workspace's banner, Policy Violations and My Tasks.
+
+**Why.** It opened the whole list, so the owner couldn't find the two files behind a violation.
+
+**Details.** Panels above load late and pushed the list out of view, so it is held there for up to five seconds or until
+the person scrolls, clicks or types. With no guest found (POL-001 about sharing settings alone) the whole list stays.
+
+**Rejected.** A separate page or dialog listing the files: the existing filter already answers it.
+
 ### 2026-12-31 · My Tasks shows tasks by type
 
 **What.** My Requests has a section per type (Workspace, Migration, Environment), each with a header, the
@@ -11051,6 +11064,21 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2027-01-01 · Review access for guest violations (UI 0.3.8)
+
+- Prompt: build it and put it on UAT if it isn't there. It wasn't.
+- Code as under Decisions, on `dev/jp`, with a browser test (`review-guest-access.spec.ts`, both themes, 4 passed). Type check clean,
+  design check unchanged at 43. In the related browser tests
+  three fail locally, and fail the same way without this change: two in `manage-workspace.spec.ts`, and
+  `workspace-locking.spec.ts`, which needs a workspace another test creates (its other 4 tests didn't run).
+
+### 2026-12-31 · UI 0.3.7 released to UAT and production (approved by the owner)
+
+- PR #11 (`dev/jp` to `staging-release`): UAT serves the new My Tasks page. Then PR #12 (`staging-release` to
+  `main`, `e231aaf`), built as `renorys-aoy8sommv` and promoted with `vercel promote`. Checked that both sites'
+  scripts contain the new page and call their own API; pages not checked signed in. API unchanged (0.3.11).
+- To go back: promote the previous production deployment, `renorys-7fau0w6wp`.
+
 ### 2026-12-31 · My Tasks by type (UI 0.3.7)
 
 Prompt: separate My Tasks by type (Workspace, Migration, Environment) with the right icons as headers.

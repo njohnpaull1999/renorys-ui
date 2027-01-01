@@ -17,7 +17,7 @@
  * Microsoft 365, and nothing here decides anyone's access. Shared by both themes (`theme`).
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronRight, ExternalLink, FileSpreadsheet, Loader2, Search, ShieldAlert } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
@@ -136,6 +136,39 @@ const kindText = (g: PermissionGrant) =>
   g.kind === 'sharing link'
     ? 'Sharing link, not an assignment to a person or group · managed in SharePoint (Manage access)'
     : [g.kind, g.email].filter(Boolean).join(' · ')
+
+/** An external account, by its sign-in name: the same test the guest policy rules use. */
+const isGuest = (g: PermissionGrant) => g.key.toLowerCase().includes('#ext#') || (g.email ?? '').toLowerCase().includes('#ext#')
+
+const guestsFirst = (grants: PermissionGrant[]) => [...grants].sort((a, b) => Number(isGuest(b)) - Number(isGuest(a)))
+
+/**
+ * Scrolls to an element and holds it there while the panels above it load and push it down: for up to
+ * five seconds, and only until the person scrolls, clicks or types. Returns how to stop.
+ */
+function keepInView(target: HTMLElement): () => void {
+  const scroll = () => target.scrollIntoView({ block: 'start' })
+  const observer = new ResizeObserver(scroll)
+  for (let el = target.parentElement; el; el = el.parentElement) observer.observe(el)
+  const events = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
+  const stop = () => {
+    clearTimeout(timer)
+    observer.disconnect()
+    events.forEach((e) => window.removeEventListener(e, stop))
+  }
+  const timer = setTimeout(stop, 5000)
+  events.forEach((e) => window.addEventListener(e, stop, { passive: true }))
+  scroll()
+  return stop
+}
+
+function GuestBadge() {
+  return (
+    <ToneBadge tone="danger" className="shrink-0">
+      Guest
+    </ToneBadge>
+  )
+}
 
 interface Level {
   nodes: TreeNode[]
@@ -385,7 +418,7 @@ function ScopeSheet({
               <section className="flex flex-col gap-2">
                 <h4 className="text-sm font-medium text-foreground">Everyone with access here · {scope.grants.length}</h4>
                 <ul className="divide-y divide-border rounded-lg border border-border">
-                  {scope.grants.map((g) => {
+                  {guestsFirst(scope.grants).map((g) => {
                     const k = `grant:${g.key}`
                     return (
                       <li key={k} className="flex flex-col text-sm">
@@ -394,6 +427,7 @@ function ScopeSheet({
                             <GrantName grant={g} open={openGroups.has(k)} onToggle={() => toggle(k)} />
                             <span className="truncate text-xs text-muted-foreground">{kindText(g)}</span>
                           </div>
+                          {isGuest(g) && <GuestBadge />}
                           <Badge variant="secondary">{g.roles.join(', ')}</Badge>
                         </div>
                         {g.groupRef && openGroups.has(k) && (
@@ -440,12 +474,13 @@ function DirectSiteGrants({ overview }: { overview: PermissionOverview }) {
         </p>
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border">
-          {grants.map((g) => (
+          {guestsFirst(grants).map((g) => (
             <li key={g.key} className="flex items-center gap-3 px-3 py-2 text-sm">
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-foreground">{g.displayName}</span>
                 <span className="truncate text-xs text-muted-foreground">{kindText(g)}</span>
               </div>
+              {isGuest(g) && <GuestBadge />}
               <Badge variant="secondary">{g.roles.join(', ')}</Badge>
             </li>
           ))}
@@ -541,13 +576,16 @@ function StatsStrip({ stats }: { stats: PermissionStats }) {
 }
 
 /** One matching item in the searched list; opens the same side sheet as the tree. */
-function ResultRow({ scope, theme, selected, onSelect }: {
+function ResultRow({ scope, theme, showGuests, selected, onSelect }: {
   scope: UniqueScope
   theme: Theme
+  /** Name the guests with access, and what they can do. */
+  showGuests: boolean
   selected: boolean
   onSelect: () => void
 }) {
   const Icon = ConceptIcon[scope.kind]
+  const guests = showGuests ? scope.grants.filter(isGuest) : []
   return (
     <li>
       <button
@@ -565,6 +603,14 @@ function ResultRow({ scope, theme, selected, onSelect }: {
             {scope.library}
             {scope.path && ` / ${scope.path.split('/').slice(0, -1).join(' / ')}`}
           </span>
+          {guests.map((g) => (
+            <span key={g.key} className="mt-1 flex min-w-0 items-center gap-2 text-xs" data-testid="guest-on-item">
+              <GuestBadge />
+              <span className="truncate text-foreground">
+                {g.displayName} · {g.roles.join(', ')}
+              </span>
+            </span>
+          ))}
         </span>
         <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{changeSummary(scope.changes)}</span>
       </button>
@@ -579,6 +625,7 @@ export function UniquePermissions({
   onSummary,
   heading,
   theme = 'modern',
+  focusGuests = 0,
 }: {
   workspaceId: string
   hasSite: boolean
@@ -588,6 +635,8 @@ export function UniquePermissions({
   summary?: PermissionScanSummary
   onSummary: (summary: PermissionScanSummary) => void
   theme?: Theme
+  /** Raised each time a guest violation asks to be reviewed: shows only what guests can reach. */
+  focusGuests?: number
 }) {
   const [overview, setOverview] = useState<PermissionOverview | null>(null)
   const [loading, setLoading] = useState(false)
@@ -729,6 +778,34 @@ export function UniquePermissions({
     return () => controller.abort()
   }, [workspaceId, listing, hasItems, q, kind, change, principal, offset, resultsKey])
 
+  // Review access on a guest violation: once the scan is read, only the items a guest can reach. A
+  // violation about sharing settings alone has no guest to show, so the whole list stays.
+  const panel = useRef<HTMLDivElement>(null)
+  const guestAnchor = useRef<HTMLDivElement>(null)
+  const filterBar = useRef<HTMLDivElement>(null)
+  const [scrollTo, setScrollTo] = useState<{ to: 'site' | 'items' | 'panel' } | null>(null)
+  const focused = useRef(0)
+  const itemGuests = (overview?.stats.guests ?? 0) > 0
+  const siteGuests = (overview?.directSiteGrants ?? []).some(isGuest)
+  useEffect(() => {
+    if (!overview || focused.current === focusGuests) return
+    focused.current = focusGuests
+    if (!focusGuests) return
+    if (itemGuests) {
+      setQuery('')
+      setQ('')
+      setKind('')
+      setChange('')
+      setPrincipal('guest')
+    }
+    setScrollTo({ to: siteGuests ? 'site' : itemGuests ? 'items' : 'panel' })
+  }, [focusGuests, overview, itemGuests, siteGuests])
+  useEffect(() => {
+    if (!scrollTo) return
+    const target = { site: guestAnchor, items: filterBar, panel }[scrollTo.to].current
+    return target ? keepInView(target) : undefined
+  }, [scrollTo])
+
   async function start() {
     setStarting(true)
     setError(null)
@@ -810,7 +887,7 @@ export function UniquePermissions({
   const pages = page ? Math.max(1, Math.ceil(page.total / PAGE)) : 1
 
   return (
-    <div className="flex flex-col gap-3" data-testid="unique-permissions">
+    <div ref={panel} className="flex scroll-mt-4 flex-col gap-3" data-testid="unique-permissions">
       <div className={cn('flex flex-wrap justify-between gap-3', classic ? 'items-center gap-2' : 'items-start')}>
         {heading ?? summaryLine}
         <div className="flex flex-wrap gap-2">
@@ -865,7 +942,9 @@ export function UniquePermissions({
 
       {stats && stats.uniqueTotal > 0 && <StatsStrip stats={stats} />}
 
-      {overview && overview.completeness !== 'not scanned' && <DirectSiteGrants overview={overview} />}
+      <div ref={guestAnchor} className="scroll-mt-4 empty:hidden">
+        {overview && overview.completeness !== 'not scanned' && <DirectSiteGrants overview={overview} />}
+      </div>
 
       {error && (
         <Alert variant="destructive">
@@ -883,7 +962,7 @@ export function UniquePermissions({
       {!hasSite && <p className="text-sm text-muted-foreground">This workspace has no SharePoint site yet.</p>}
 
       {hasItems && (
-        <div className="flex flex-wrap items-center gap-2" data-testid="permission-filters">
+        <div ref={filterBar} className="flex scroll-mt-4 flex-wrap items-center gap-2" data-testid="permission-filters">
           <div className="relative min-w-48 flex-1">
             <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <Input
@@ -966,6 +1045,7 @@ export function UniquePermissions({
                   key={id}
                   scope={s}
                   theme={theme}
+                  showGuests={principal === 'guest'}
                   selected={selected?.id === id}
                   onSelect={() => setSelected({ scope: s, id })}
                 />

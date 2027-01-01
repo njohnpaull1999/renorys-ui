@@ -51,7 +51,7 @@ import type { WorkspaceStatus } from '@/lib/view-models'
 import { DataSourceBanner } from '@/components/shared/data-source'
 import { ReclassifyDialog } from '@/components/shared/renspace/reclassify-dialog'
 import { ReviewScopeList, type ReviewScope } from '@/components/shared/governance/review-scope-list'
-import { ReturnLink, WorkspaceViolationsBanner, useWorkspaceQuestions, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
+import { ReturnLink, REVIEW_GUESTS, WorkspaceViolationsBanner, manageAction, useWorkspaceQuestions, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
 import { RETURN_LABELS } from '@/components/shared/workspace-navigation'
 import { openDetail, setLifecycleTarget } from '@/lib/lifecycle-target'
 import type { Violation } from '@/lib/api/governance'
@@ -399,6 +399,8 @@ function WorkspaceDetail({
   const [tab, setTab] = useState<Tab>(TABS.some((t) => t.id === initialTab && t.available) ? (initialTab as Tab) : 'overview')
   // Nominate Business Owner: bumped to open the ownership change on the Members tab.
   const [askOwnership, setAskOwnership] = useState(initialAction === 'nominate-owner' ? 1 : 0)
+  // Review access on a guest violation: bumped to show only what guests can reach.
+  const [focusGuests, setFocusGuests] = useState(initialAction === REVIEW_GUESTS ? 1 : 0)
   // Other open violations (e.g. guests on a Strictly Confidential site), from the governance service.
   const violations = useWorkspaceViolations(workspace.id)
   const questions = useWorkspaceQuestions(workspace.id)
@@ -406,7 +408,10 @@ function WorkspaceDetail({
   const onAction = (v: Violation) => {
     const a = v.action
     if (!a) return
-    if (a.kind === 'nominate-owner') {
+    if (manageAction(v) === REVIEW_GUESTS) {
+      setTab('access')
+      setFocusGuests((n) => n + 1)
+    } else if (a.kind === 'nominate-owner') {
       setTab('members')
       setAskOwnership((n) => n + 1)
     } else if (a.kind === 'control-gaps') setGapsOpen(true)
@@ -480,7 +485,11 @@ function WorkspaceDetail({
                 disabled={!t.available}
                 aria-current={active ? 'page' : undefined}
                 title={t.available ? undefined : 'Coming soon'}
-                onClick={() => t.available && setTab(t.id as Tab)}
+                onClick={() => {
+                  if (!t.available) return
+                  setTab(t.id as Tab)
+                  setFocusGuests(0) // the guest list was for that one visit
+                }}
                 className={cn(
                   'relative shrink-0 px-3.5 py-2.5 text-sm font-medium transition-colors duration-150',
                   active ? 'text-primary' : 'text-foreground/75',
@@ -613,6 +622,7 @@ function WorkspaceDetail({
             hasSite={!!workspace.siteUrl}
             summary={scan}
             onSummary={onScan}
+            focusGuests={focusGuests}
             heading={
               <div className="flex min-w-0 flex-col gap-0.5">
                 <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
