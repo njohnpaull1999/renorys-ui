@@ -22,7 +22,7 @@ import { ConceptIcon } from '@/lib/icons'
 import type { WorkspaceStatus } from '@/lib/view-models'
 import { SectionHeader } from '@/components/shared/section-header'
 import { ReclassifyDialog } from '@/components/shared/renspace/reclassify-dialog'
-import { ReturnLink, WorkspaceViolationsBanner, useWorkspaceQuestions, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
+import { ReturnLink, REVIEW_GUESTS, WorkspaceViolationsBanner, manageAction, useWorkspaceQuestions, useWorkspaceViolations } from '@/components/shared/governance/workspace-violations'
 import { RETURN_LABELS } from '@/components/shared/workspace-navigation'
 import { useShellNavigation } from '@/components/app-shell/app-shell'
 import { openDetail, setLifecycleTarget } from '@/lib/lifecycle-target'
@@ -286,11 +286,14 @@ function WorkspaceDetail({
   )
   // Nominate Business Owner: bumped to open the ownership change.
   const [askOwnership, setAskOwnership] = useState(initialAction === 'nominate-owner' ? 1 : 0)
+  // Review access on a guest violation: bumped to show only what guests can reach.
+  const [focusGuests, setFocusGuests] = useState(initialAction === REVIEW_GUESTS ? 1 : 0)
   const questions = useWorkspaceQuestions(workspace.id)
   const onAction = (v: Violation) => {
     const a = v.action
     if (!a) return
-    if (a.kind === 'nominate-owner') setAskOwnership((n) => n + 1)
+    if (manageAction(v) === REVIEW_GUESTS) setFocusGuests((n) => n + 1)
+    else if (a.kind === 'nominate-owner') setAskOwnership((n) => n + 1)
     else if (a.kind === 'control-gaps') setGapsOpen(true)
     else if (a.kind === 'recertify') openDetail(navigate, 'workspace-renewal', workspace.id, { view: 'manage-workspace', label: 'Manage Workspaces', section: 'Workspaces' })
     else if (a.kind === 'oversight') {
@@ -469,6 +472,7 @@ function WorkspaceDetail({
             hasSite={!!workspace.siteUrl}
             summary={scan}
             onSummary={onScan}
+            focusGuests={focusGuests}
           />
         )}
       </div>

@@ -41,6 +41,15 @@ export function useWorkspaceQuestions(workspaceId: string): GovernanceQuestion[]
   return items
 }
 
+/** The action Manage Workspace opens for "Review access" on a guest violation: only what guests can reach. */
+export const REVIEW_GUESTS = 'review-guests'
+
+/** What a violation asks Manage Workspace to open: its own action, or the guest list for the guest rules. */
+export function manageAction(v: Violation): string | null {
+  const guestRule = v.ruleId === 'POL-001' || v.ruleId === 'GUEST'
+  return guestRule && v.action?.kind === 'access' ? REVIEW_GUESTS : (v.action?.kind ?? null)
+}
+
 /**
  * Opens a violation's corrective action from anywhere (Policy Violations, My Tasks): the workspace on
  * the right tab with the right dialog for an owner, Workspace Renewal for a recertification, or
@@ -60,7 +69,7 @@ export function useOpenViolation() {
       } else if (a?.view === 'workspace-renewal') {
         openDetail(navigate, 'workspace-renewal', v.workspaceId, { view: 'policy-violations', label: 'Policy Violations', section: 'SharePoint & Teams Governance' })
       } else {
-        openWorkspace(v.workspaceId, null, { tab: a?.tab ?? null, action: a?.kind ?? null, returnTo })
+        openWorkspace(v.workspaceId, null, { tab: a?.tab ?? null, action: manageAction(v), returnTo })
       }
     },
     [navigate, openWorkspace],
