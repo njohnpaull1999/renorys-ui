@@ -706,7 +706,7 @@ function AccessRequestsSection() {
     <Card title="Who approves access" testId="access-requests">
       <Row
         label="Owner approvals for access"
-        tip="A workspace's owners approve access to it; no approver role is needed. Ownership is read from Microsoft 365 when they decide, so new owners can decide at once and removed owners can't. With two, two different owners must approve. Nobody approves their own request, and administrators aren't approvers by default."
+        tip="A workspace's owners approve access to it; no approver role is needed. They are the site owners set in RENORYS, for every kind of site. An owner who is away can name a stand-in for 30 days on Approvals. With two, two different owners must approve. Nobody approves their own request, and administrators aren't approvers by default."
       >
         <select
           className={selectCls}
@@ -723,7 +723,7 @@ function AccessRequestsSection() {
       {value.ownerApprovals === 1 && labels.length > 0 && (
         <Row
           label="Two owners for these labels"
-          tip="Sites with these sensitivity labels need two different owners' approval even though one is the rule. With only one other owner, the second approval goes to a delegated approver if the policy below allows it."
+          tip="Sites with these sensitivity labels need two different owners' approval even though one is the rule. With only one other owner, that owner's approval is enough."
         >
           <ToggleGroup
             multiple
@@ -746,7 +746,7 @@ function AccessRequestsSection() {
       )}
       <Row
         label="Delegated approvers decide"
-        tip="Delegated approvers are people given the Workspace Approver role for a division or a workspace (Identity, Roles & Licensing); it can't be given tenant-wide. They always decide the governance approval of sensitive workspaces. Here: whether they also step in when a site has no other owner who can decide, or approve every request after the owners. A request nobody can approve is refused when it's raised."
+        tip="Delegated approvers are people given the Workspace Approver role for a division or a workspace (Identity, Roles & Licensing); it can't be given tenant-wide. They don't decide access requests: a site's owners do. Here: whether they step in on other workspace changes when no other owner can decide, or approve those after the owners."
       >
         <select
           className={selectCls}

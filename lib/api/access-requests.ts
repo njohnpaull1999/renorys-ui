@@ -206,6 +206,33 @@ export const resubmitAccessRequest = (id: string) =>
 
 export const retryAccessRequest = (id: string) => request<AccessRequest>(`${one(id)}/retry`, { method: 'POST' })
 
+/** A site owner's stand-in for access requests, for a fixed period or until the owner ends it. */
+export interface StandIn {
+  owner: string
+  delegate: string
+  delegateName: string | null
+  startedAt: string
+  endsAt: string
+}
+
+export interface StandInView {
+  /** The caller owns at least one site, so may name a stand-in. */
+  canDelegate: boolean
+  days: number
+  delegation: StandIn | null
+  coveringFor: StandIn[]
+}
+
+const STAND_IN = '/access-requests/delegation'
+
+export const getStandIn = (signal?: AbortSignal) => request<StandInView>(v1(STAND_IN), { signal })
+
+/** Name a stand-in (UPN or object id); replaces the one in force and starts the period again. */
+export const nameStandIn = (delegate: string) =>
+  request<StandInView>(v1(STAND_IN), { method: 'PUT', body: { delegate } })
+
+export const endStandIn = () => request<StandInView>(v1(STAND_IN), { method: 'DELETE' })
+
 export function durationLabel(days: number | null): string {
   if (days == null) return 'Until removed (reviewed in access reviews)'
   if (days % 365 === 0) return days === 365 ? '1 year' : `${days / 365} years`
