@@ -58,6 +58,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { StatusIndicator, ToneBadge, type Tone } from '@/components/shared/status'
 import type { Navigate } from '@/components/shared/views'
 import { AccessApprovalCard, accessTone } from '@/components/shared/access/find-access'
+import { StandInCard } from '@/components/shared/access/stand-in-card'
 import { FailedWorkspaceRequests } from '@/components/shared/workspace/failed-requests'
 import {
   ActionError,
@@ -514,6 +515,8 @@ export function ApprovalsPage({ item: linked = null, onMissing }: {
         <ActionError message={`Couldn't read ${data.unread.join(', ')}. The rest is shown; refresh to try again.`} />
       )}
       <ActionError message={retryError} />
+
+      <StandInCard onChange={refresh} />
 
       <section className="flex flex-col gap-3" aria-label="Pending approvals" data-testid="pending-approvals">
         <h2 className="text-base font-semibold text-foreground">Pending approvals{data ? ` (${pending.length})` : ''}</h2>

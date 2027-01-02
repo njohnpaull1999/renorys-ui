@@ -21,6 +21,19 @@ IDs that are not secrets are recorded so they can be found again.
 Testing 3
 ---
 
+### 2027-01-02 · A site owner names a stand-in on Approvals (UI 0.3.9)
+
+**What.** A card on Approvals (`stand-in-card.tsx`) lets a site owner name a colleague to decide their access requests for 30
+days, change or end it at any time, and shows a stand-in whom they cover. People who own no site and cover nobody don't see it.
+The tips in Settings → Access requests now say that the site owners set in RENORYS decide.
+
+**Why.** Asked for by the product owner (2 January 2027), for owners on long leave. Approvals is where the requests are decided.
+
+**Rejected.** A choice of length: the owner asked for about 30 days and can end or renew it. A page of its own: too much for one
+choice.
+
+**Follow-ups.** Needs API 0.3.16; with an older API the card doesn't show.
+
 ### 2027-01-01 · Review access opens the files a guest can reach (UI 0.3.8)
 
 **What.** For the two guest rules (POL-001, GUEST), the violation's button opens the unique permissions filtered to
@@ -11064,6 +11077,14 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2027-01-02 · Stand-in for site owners: UI 0.3.9 built, not released
+
+- Prompt: an owner on long leave can delegate to someone temporarily, reverse it, or have it end after about 30 days.
+- Built on `dev/jp`. Type check and production build pass; design check unchanged at 43 older issues.
+- Browser tests against a local in-memory API: 32 passed (new `stand-in.spec.ts`, Find & Request Access, Settings, approval
+  counters). The Find & Request Access ones first failed because the demo site "Finance Legacy 2015" isn't registered there; they
+  pass once it is. They fail the same way on GitHub since earlier releases. The specs weren't changed.
+
 ### 2027-01-01 · UI 0.3.8 released to UAT
 
 - PR #13 merged to `staging-release`; UAT's scripts contain the change. Pages there not checked signed in. The pull request's
