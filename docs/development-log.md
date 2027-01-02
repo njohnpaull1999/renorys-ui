@@ -11077,6 +11077,11 @@ does not guarantee order). Schema migration `0007`.
 ## Audit log
 
 _The decisions and audit entries below dated 2026-10-03 and marked “Microsoft 365 Archive” / “Restoring archived sites” / “File Archive” / “notification” come from `master`, merged in on 2026-10-05 alongside the RenOrisX redesign work below._
+### 2027-01-02 · UI 0.3.9 released to UAT (approved by the owner)
+
+- PR #14 merged to `staging-release` (`9af44c3`); the Vercel deployment succeeded. The pull request's design check failed on the same
+  43 older issues. Pages not checked signed in. Production unchanged (0.3.7).
+
 ### 2027-01-02 · Stand-in for site owners: UI 0.3.9 built, not released
 
 - Prompt: an owner on long leave can delegate to someone temporarily, reverse it, or have it end after about 30 days.
